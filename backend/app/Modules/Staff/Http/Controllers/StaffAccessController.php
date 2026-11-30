@@ -71,8 +71,8 @@ class StaffAccessController extends Controller
         $keys  = array_keys(config('access_sections'));
 
         $data = $request->validate([
-            'portal_access' => ['required', 'boolean'],
-            'mobile_access' => ['required', 'boolean'],
+            'portal_access' => ['sometimes', 'boolean'],   // every block is optional so each card on the page can save on its own
+            'mobile_access' => ['sometimes', 'boolean'],
             'extra_permissions'   => ['sometimes', 'array'],
             'extra_permissions.*' => ['string', 'max:100'],
             'follow_role'   => ['sometimes', 'boolean'],   // true = drop their own sections and follow the role's defaults
@@ -91,12 +91,12 @@ class StaffAccessController extends Controller
             'mobile_screens.pages.*'        => ['string', 'max:100'],
         ]);
 
-        if ($user->id === $actor->id && !$data['portal_access'] && !$actor->isOwner()) {
+        if ($user->id === $actor->id && array_key_exists('portal_access', $data) && !$data['portal_access'] && !$actor->isOwner()) {
             return response()->json(['message' => 'You cannot turn off your own web portal access.'], 422);
         }
 
         DB::transaction(function () use ($user, $data) {
-            $user->update(['portal_access' => $data['portal_access'], 'mobile_access' => $data['mobile_access']]);
+            $user->update(array_intersect_key($data, array_flip(['portal_access', 'mobile_access'])));
             if (array_key_exists('extra_permissions', $data)) {
                 // Only real permissions, and nobody can hand out more than they hold themselves (owners / superadmins excepted).
                 $valid = \App\Models\Permission::pluck('key')->all();
@@ -116,6 +116,7 @@ class StaffAccessController extends Controller
                     'pages' => array_values(array_intersect(array_unique($ms['pages'] ?? []), $valid)),
                 ]]);
             }
+            if (! array_intersect(['follow_role', 'main', 'subs'], array_keys($data))) { return; }   // sections card not part of this save
             StaffAccessSection::where('user_id', $user->id)->delete();
             if ($data['follow_role'] ?? false) { return; }   // no rows → the role's sections apply
 

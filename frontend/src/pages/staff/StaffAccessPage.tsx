@@ -26,7 +26,6 @@ export default function StaffAccessPage() {
   const [params] = useSearchParams()
   const [selectedId, setSelectedId] = useState<number | null>(() => decodePid(params.get('staff')))   // /staff/access?staff=u1k9x (or an old plain number) opens that person
   const [busy, setBusy] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [portal, setPortal] = useState(true)
   const [mobile, setMobile] = useState(true)
   const [main, setMain] = useState<string | null>(null)
@@ -65,15 +64,18 @@ export default function StaffAccessPage() {
   )
   const selected = staff.find((s) => s.id === selectedId) ?? null
 
-  const save = async () => {
+  // Every card saves on its own: pass only the fields that card owns.
+  const [savingKey, setSavingKey] = useState<string | null>(null)
+  const saveCard = async (key: string, payload: Parameters<typeof staffAccessApi.update>[1], done: string) => {
     if (!selectedId) return
-    setSaving(true)
-    try {
-      await staffAccessApi.update(selectedId, { portal_access: portal, mobile_access: mobile, extra_permissions: extraPerms, ...(followsRole ? { follow_role: true } : { main, subs }), mobile_screens: screens, web_screens: webScreens === null ? null : { sections: webScreens } })
-      toast.success('Access saved.')
-    } catch (e) { toast.error(getError(e)) }
-    finally { setSaving(false) }
+    setSavingKey(key)
+    try { await staffAccessApi.update(selectedId, payload); toast.success(done) }
+    catch (e) { toast.error(getError(e)) }
+    finally { setSavingKey(null) }
   }
+  const cardSave = (key: string, payload: Parameters<typeof staffAccessApi.update>[1], done: string) => (
+    <div className="flex justify-end pt-1"><Button size="sm" loading={savingKey === key} onClick={() => saveCard(key, payload, done)}>Save</Button></div>
+  )
 
   if (loading) return <div className="flex justify-center py-24"><Spinner size="lg" /></div>
 
@@ -111,6 +113,7 @@ export default function StaffAccessPage() {
                   <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={portal} onChange={(e) => setPortal(e.target.checked)} /> 🖥️ Web portal</label>
                   <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={mobile} onChange={(e) => setMobile(e.target.checked)} /> 📱 Mobile app</label>
                   <p className="text-xs text-gray-400">Owners are never locked out.</p>
+                  {cardSave('channels', { portal_access: portal, mobile_access: mobile }, 'Sign-in access saved.')}
                 </div>
               </div>
 
@@ -125,10 +128,12 @@ export default function StaffAccessPage() {
                   <div className={followsRole ? 'opacity-60 pointer-events-none' : ''} aria-disabled={followsRole}>
                     <AccessSectionPicker sections={sections} main={main} subs={subs} onChange={(n) => { setMain(n.main); setSubs(n.subs) }} />
                   </div>
+                  {cardSave('sections', followsRole ? { follow_role: true } : { main, subs }, 'Access sections saved.')}
                 </div>
               </div>
 
               <ExtraPermissionsCard name={selected.name} catalogue={permCatalogue} fromRole={rolePerms} fromSections={sectionPerms} value={extraPerms} onChange={setExtraPerms} />
+              {cardSave('extra', { extra_permissions: extraPerms }, 'Extra permissions saved.')}
 
               {(() => {
                 const keys = [...(main ? [main] : []), ...subs]
@@ -153,10 +158,9 @@ export default function StaffAccessPage() {
                 )
               })()}
 
-              {portal && <WebScreensCard name={selected.name} value={webScreens} sections={webSections} onChange={setWebScreens} />}
-              {mobile && screensMeta && <MobileScreensCard name={selected.name} value={screens} meta={screensMeta} onChange={setScreens} />}
+              {portal && <><WebScreensCard name={selected.name} value={webScreens} sections={webSections} onChange={setWebScreens} />{cardSave('web', { web_screens: webScreens === null ? null : { sections: webScreens } }, 'Web menu saved.')}</>}
+              {mobile && screensMeta && <><MobileScreensCard name={selected.name} value={screens} meta={screensMeta} onChange={setScreens} />{cardSave('mobile', { mobile_screens: screens }, 'Mobile screens saved.')}</>}
 
-              <div className="flex justify-end"><Button loading={saving} onClick={save}>Save access</Button></div>
 
               <div>
                 <h2 className="text-base font-semibold text-gray-900">Connected accounts</h2>
