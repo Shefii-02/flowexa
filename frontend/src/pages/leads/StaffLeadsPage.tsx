@@ -1,4 +1,5 @@
 // One employee's leads, on their own page — every stage, with status, switch and delete.
+import { usePermission } from '@/store'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDecodedParams as useParams, pid } from '@/lib/publicId'
@@ -21,6 +22,7 @@ export default function StaffLeadsPage() {
   const [stageFilter, setStageFilter] = useState('')
   const [insight, setInsight] = useState<StaffInsight | null>(null)
   const [counsellors, setCounsellors] = useState<any[]>([])
+  const canSeeStaff = usePermission('staff.view')   // the staff list is closed to people without it — asking anyway showed \"Access denied\"
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [switchTarget, setSwitchTarget] = useState('')
@@ -58,7 +60,7 @@ export default function StaffLeadsPage() {
     if (!staffId) return
     leadApi.staffDetail(+staffId).then((r) => setInsight(r.data.staff)).catch(() => {})
     staffApi.show(+staffId).then((r) => setStaff(r.data.staff)).catch(() => {})
-    staffApi.performance().then((r) => setCounsellors(r.data.performance || [])).catch(() => {})
+    if (canSeeStaff) staffApi.performance().then((r) => setCounsellors(r.data.performance || [])).catch(() => {})
   }, [staffId])
 
   const byStage = STAGES.reduce((acc, s) => { acc[s] = leads.filter((l) => l.stage === s).length; return acc }, {} as Record<LeadStage, number>)

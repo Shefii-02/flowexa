@@ -1,3 +1,4 @@
+import { useStaffAgents } from '@/hooks/useStaffAgents'
 // Appointments & followups — a month calendar (like Google Calendar) with prev / next, a day panel and the usual booking actions.
 // Books locally and, when the company has connected Google (Settings → Integrations), best-effort mirrors into Google Calendar too.
 // Visibility follows the "Calendar" permissions: without calendar.view_all you see only your own bookings; without
@@ -73,7 +74,7 @@ export default function CalendarPage() {
   const [canViewAll, setCanViewAll] = useState(false)
   const [canManageAll, setCanManageAll] = useState(false)
   const [me, setMe] = useState<number | null>(null)
-  const [agents, setAgents] = useState<Agent[]>([])
+  const agents: Agent[] = useStaffAgents()
   const [googleConnected, setGoogleConnected] = useState(false)
   const [selected, setSelected] = useState<Date | null>(null)
   const [detail, setDetail] = useState<CalEvent | null>(null)
@@ -105,9 +106,6 @@ export default function CalendarPage() {
   useEffect(() => { void load() }, [load])
 
   useEffect(() => {
-    api.get('/staff/performance')
-      .then(r => setAgents((r.data?.performance ?? []).map((p: { id: number; name: string }) => ({ id: p.id, name: p.name }))))
-      .catch(() => api.get('/wa-cloud/inbox-analytics/agents').then(r => setAgents(r.data?.data ?? [])).catch(() => {}))
     api.get('/google/status').then(r => setGoogleConnected(!!r.data?.integration?.is_active)).catch(() => setGoogleConnected(false))
   }, [])
 

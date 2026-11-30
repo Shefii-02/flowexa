@@ -1,3 +1,4 @@
+import { useStaffAgents } from '@/hooks/useStaffAgents'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
@@ -58,7 +59,7 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
   const visibleTabs = TABS.filter(t => (mode === 'followups' ? t.key === 'followup' : t.key !== 'followup'))
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
-  const [agents, setAgents] = useState<Agent[]>([])
+  const agents: Agent[] = useStaffAgents()
   const [tab, setTab] = useState<Tab>(mode === 'followups' ? 'followup' : 'todo')
   const [scope, setScope] = useState<'all' | 'mine' | 'by_me'>('all')
   const [monitor, setMonitor] = useState(false)
@@ -86,7 +87,6 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
     }, 300)
     return () => clearTimeout(t)
   }, [leadQ, lead, modal, form.type])
-  useEffect(() => { api.get('/wa-cloud/inbox-analytics/agents').then(r => setAgents(r.data?.data ?? [])).catch(() => {}) }, [])
 
   const grouped = useMemo(() => {
     const g: Record<string, Task[]> = { overdue: [], today: [], upcoming: [], nodate: [], done: [] }

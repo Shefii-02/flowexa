@@ -71,6 +71,7 @@ export default function LeadDetailPage() {
   const [mergeOther, setMergeOther] = useState<number | null>(null)   // the existing contact that already has the number being entered
   const [listings, setListings] = useState<any[]>([])
   const [counsellors, setCounsellors] = useState<any[]>([])
+  const canSeeStaff = usePermission('staff.view')   // the staff list is closed to people without it — asking anyway showed \"Access denied\"
 
   const [activityText, setActivityText] = useState('')
   const [postingActivity, setPostingActivity] = useState(false)
@@ -105,7 +106,7 @@ export default function LeadDetailPage() {
     leadCategoryApi.list({ active_only: true }).then((r) => setCatList(r.data.categories ?? [])).catch(() => {})
     labelApi.list().then((r) => setLabelList(r.data?.labels ?? r.data?.data ?? r.data ?? [])).catch(() => {})
     catalogApi.list({ status: 'active', per_page: 100 }).then((r) => setListings(r.data.data ?? r.data ?? [])).catch(() => {})
-    staffApi.performance().then((r) => setCounsellors(r.data.performance ?? [])).catch(() => {})
+    if (canSeeStaff) staffApi.performance().then((r) => setCounsellors(r.data.performance ?? [])).catch(() => {})
   }, [])
 
   const { askNote, noteModal } = useStageNote()

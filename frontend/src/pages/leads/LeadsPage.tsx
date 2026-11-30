@@ -4,7 +4,7 @@ import LimitBadge from '@/components/plan/LimitBadge'
 import { useEffect, useState, useCallback } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, useDraggable, useDroppable, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { useAppDispatch, useAppSelector } from '@/store'
+import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { fetchLeadsThunk, fetchLeadAnalyticsThunk, updateLeadInList } from '@/store/slices'
 import { leadApi, staffApi, leadImportExportApi, contactApi, leadCategoryApi } from '@/api'
 import { catalogApi } from '@/pages/wa-agent/catalog/api'
@@ -14,7 +14,7 @@ import { useStageNote, stageNoteRule } from './components/StageReason'
 import StaffScopePicker, { needsStaff, type StaffScope } from './components/StaffScopePicker'
 import { Button, Modal, Drawer, ConfirmModal, Badge, EmptyState, Pagination, TableSkeleton, StatCard } from '@/components/ui'
 import DateRangePicker from '@/components/ui/DateRangePicker'
-import { useAssignMethods, usePermission } from '@/store'
+import { useAssignMethods } from '@/store'
 import { fmt, formatPhone, phoneLabel, getError, downloadBlob, stageConfig, priorityConfig } from '@/utils'
 import toast from 'react-hot-toast'
 import type { Lead, LeadStage } from '@/types'
@@ -57,6 +57,7 @@ export default function LeadsPage() {
   const [showAssign,setShowAssign] = useState<Lead | null>(null)
   const [assignUserId, setAssignUserId] = useState('')
   const [counsellors,  setCounsellors]  = useState<any[]>([])
+  const canSeeStaff = usePermission('staff.view')   // the staff list is closed to people without it — asking anyway showed \"Access denied\"
   const [assigning,   setAssigning]     = useState(false)
   const [stageUpdating, setStageUpdating] = useState<number|null>(null)
 
@@ -184,7 +185,7 @@ export default function LeadsPage() {
   useEffect(() => { setSelectedIds(new Set()) }, [list])
 
   useEffect(() => {
-    staffApi.performance().then((r) => setCounsellors(r.data.performance || []))
+    if (canSeeStaff) staffApi.performance().then((r) => setCounsellors(r.data.performance || [])).catch(() => {})
     leadCategoryApi.list({ names_only: true, active_only: true }).then((r) => setCategories(r.data.categories ?? [])).catch(() => {})
     leadApi.sources().then((r) => setSources(r.data.sources ?? {})).catch(() => {})
   }, [])

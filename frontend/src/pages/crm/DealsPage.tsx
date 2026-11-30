@@ -1,3 +1,4 @@
+import { useStaffAgents } from '@/hooks/useStaffAgents'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -44,7 +45,7 @@ export default function DealsPage() {
   const [columns, setColumns] = useState<Column[]>([])
   const [loading, setLoading] = useState(true)
   const [contacts, setContacts] = useState<Contact[]>([])
-  const [agents, setAgents] = useState<Agent[]>([])
+  const agents: Agent[] = useStaffAgents()
   const [incentiveRules, setIncentiveRules] = useState<{ id: number; name: string; percent: number; kind: string; fixed_amount: number }[]>([])
   const [modal, setModal] = useState(false)
   const [editId, setEditId] = useState<number | null>(null)
@@ -62,9 +63,6 @@ export default function DealsPage() {
     api.get('/contacts', { params: { per_page: 100 } })
       .then(r => setContacts(Array.isArray(r.data?.data) ? r.data.data : Array.isArray(r.data?.contacts) ? r.data.contacts : []))
       .catch(() => {})
-    api.get('/staff/performance')
-      .then(r => setAgents((r.data?.performance ?? []).map((p: any) => ({ id: p.id, name: p.name }))))
-      .catch(() => api.get('/wa-cloud/inbox-analytics/agents').then(r => setAgents(r.data?.data ?? [])).catch(() => {}))
     api.get('/hr/incentive-rules').then(r => setIncentiveRules(r.data?.data ?? [])).catch(() => {})
   }, [])
 

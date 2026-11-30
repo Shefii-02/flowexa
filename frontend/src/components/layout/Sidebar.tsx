@@ -973,11 +973,14 @@ const SidebarInner = () => {
 // ── Sales team menu ───────────────────────────────────────────────────────────
 // Staff in the Sales section work from their assigned leads, so their menu is short and lead-first. Links may carry a
 // query (?stage=new); they're active only when the page AND that query match.
-function QLink({ to, icon, label, top }: { to: string; icon: string; label: string; top?: boolean }) {
+// `needs` = an extra permission the link requires; `personal` = a page about the signed-in person themselves (profile, display, devices),
+// open to everyone whatever their role grants.
+function QLink({ to, icon, label, top, needs, personal }: { to: string; icon: string; label: string; top?: boolean; needs?: string; personal?: boolean }) {
   const loc = useLocation()
   const [base, query = ''] = to.split('?')
-  const allowed = usePermissionAny(PAGE_PERMS[base])
-  if (!useEntitled(base) || !allowed) return null
+  const allowed = usePermissionAny(personal ? undefined : PAGE_PERMS[base])
+  const extra = usePermissionAny(needs ? [needs] : undefined)
+  if (!useEntitled(base) || !allowed || !extra) return null
   const want = new URLSearchParams(query), have = new URLSearchParams(loc.search)
   const keys = ['stage', 'mine', 'transferred', 'tab']
   const active = loc.pathname === base && keys.every(k => (want.get(k) ?? '') === (have.get(k) ?? ''))
@@ -1020,7 +1023,7 @@ function SalesNav() {
       </NestedAccordion>
 
       <NestedAccordion id="s-leads" icon="🎯" label="Leads" basePaths={['/crm/leads']}>
-        <QLink to="/crm/leads" icon="🎯" label="All Leads" />
+        <QLink to="/crm/leads" icon="🎯" label="All Leads" needs="leads.view_all" />   {/* "My Leads" above is the same list for everyone else */}
         <QLink to="/crm/leads?stage=new" icon="🆕" label="New Leads" />
         <QLink to="/crm/leads?stage=follow_up" icon="🔁" label="Followup Leads" />
         <QLink to="/crm/leads?stage=enrolled" icon="🏆" label="Closed / Converted Leads" />
@@ -1042,9 +1045,9 @@ function SalesNav() {
       </div>
 
       <NestedAccordion id="s-settings" icon="⚙️" label="Settings" basePaths={['/settings/index']}>
-        <QLink to="/settings/index?tab=profile" icon="👤" label="My Profile" />
-        <QLink to="/settings/index?tab=display" icon="🖥️" label="Display" />
-        <QLink to="/settings/index?tab=devices" icon="📱" label="Linked Devices" />
+        <QLink to="/settings/index?tab=profile" icon="👤" label="My Profile" personal />
+        <QLink to="/settings/index?tab=display" icon="🖥️" label="Display" personal />
+        <QLink to="/settings/index?tab=devices" icon="📱" label="Linked Devices" personal />
       </NestedAccordion>
     </>
   )
