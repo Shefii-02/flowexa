@@ -87,7 +87,7 @@ class StaffAccessController extends Controller
             'mobile_screens.tabs.*'         => ['boolean'],
             'mobile_screens.profile_items'  => ['required_with:mobile_screens', 'array'],
             'mobile_screens.profile_items.*' => ['boolean'],
-            'mobile_screens.pages'          => ['present_with:mobile_screens', 'array'],
+            'mobile_screens.pages'          => ['nullable', 'array'],
             'mobile_screens.pages.*'        => ['string', 'max:100'],
         ]);
 
@@ -113,7 +113,7 @@ class StaffAccessController extends Controller
                 $user->update(['mobile_screens' => $ms === null ? null : [
                     'tabs' => array_intersect_key(array_map('boolval', $ms['tabs']), \App\Http\Controllers\MobileAppConfigController::TABS),
                     'profile_items' => array_intersect_key(array_map('boolval', $ms['profile_items']), \App\Http\Controllers\MobileAppConfigController::PROFILE_ITEMS),
-                    'pages' => array_values(array_intersect(array_unique($ms['pages']), $valid)),
+                    'pages' => array_values(array_intersect(array_unique($ms['pages'] ?? []), $valid)),
                 ]]);
             }
             StaffAccessSection::where('user_id', $user->id)->delete();
