@@ -32,7 +32,10 @@ export const DashboardLayout = () => {
   const sessionExpired = useAppSelector((s) => s.appError.sessionExpired)
   const connection = useAppSelector((s) => s.appError.connection)
   // Plan/trial over (past the grace days): everything except the purchase pages is replaced by the "plan expired" page.
-  const planLocked = !!(user?.company as any)?.subscription?.locked && !isSuperAdminRole(user?.role?.name) && !['/plan-purchase', '/support'].some((p) => location.pathname.startsWith(p))
+  const planSub = (user?.company as any)?.subscription
+  // The server flag, or the end date passing while the page stays open (re-evaluated on every route change).
+  const planEnded = !!planSub?.locked || (!!planSub?.ends_at && new Date(planSub.ends_at).getTime() < Date.now())
+  const planLocked = planEnded && !isSuperAdminRole(user?.role?.name) && !['/plan-purchase', '/support'].some((p) => location.pathname.startsWith(p))
 
   useEffect(() => {
     if (!user?.id) return
