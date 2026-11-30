@@ -5,7 +5,7 @@ import { Toaster } from 'react-hot-toast'
 import { useEffect } from 'react'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
 import LockedFeature from '@/components/plan/LockedFeature'
-import { useAppDispatch, useAppSelector, useModule, useAnyModule } from '@/store'
+import { useAppDispatch, useAppSelector, useModule, useAnyModule, isSuperAdminRole } from '@/store'
 import { toggleSidebar, clearForbidden, clearSessionExpired, clearConnectionError, logoutThunk } from '@/store/slices'
 import { Sidebar } from './Sidebar'
 import { SessionStatusIndicator } from './SessionStatusIndicator'
@@ -18,6 +18,7 @@ import { connectStaffSocket, disconnectStaffSocket } from '@/socket/staffSocket'
 import { ErrorBoundary, AccessDeniedScreen, ConnectionErrorScreen } from '@/components/error'
 import { Spinner } from '@/components/ui'
 import PlanNoticeBanner from '@/components/plan/PlanNoticeBanner'
+import PlanExpiredPage from '@/components/plan/PlanExpiredPage'
 import { resyncWebPush } from '@/lib/push'
 import NotificationPermissionBanner from './NotificationPermissionBanner'
 
@@ -30,6 +31,8 @@ export const DashboardLayout = () => {
   const forbidden   = useAppSelector((s) => s.appError.forbidden)
   const sessionExpired = useAppSelector((s) => s.appError.sessionExpired)
   const connection = useAppSelector((s) => s.appError.connection)
+  // Plan/trial over (past the grace days): everything except the purchase pages is replaced by the "plan expired" page.
+  const planLocked = !!(user?.company as any)?.subscription?.locked && !isSuperAdminRole(user?.role?.name) && !location.pathname.startsWith('/plan-purchase')
 
   useEffect(() => {
     if (!user?.id) return
@@ -96,7 +99,7 @@ export const DashboardLayout = () => {
         {/* Page content */}
         <main className="flex-1 overflow-y-auto p-6">
           <NotificationPermissionBanner />
-          <PlanNoticeBanner />
+          {!planLocked && <PlanNoticeBanner />}
           <ErrorBoundary resetKey={location.pathname}>
             {sessionExpired ? (
               <div className="min-h-[60vh] flex items-center justify-center">
@@ -106,6 +109,8 @@ export const DashboardLayout = () => {
               <ConnectionErrorScreen />
             ) : forbidden ? (
               <AccessDeniedScreen />
+            ) : planLocked ? (
+              <PlanExpiredPage />
             ) : (
               <ModuleGuard />
             )}

@@ -15,6 +15,10 @@ class CompanyResource extends JsonResource
         $daysLeft  = $endsAt ? (int) ceil(now()->floatDiffInDays($endsAt, false)) : null;
         $alertDays = $this->relationLoaded('plan') ? ($this->plan?->alert_before_days ?? 7) : 7;
 
+        // Past the end date + the grace window (config billing.grace_days) — web and app show only the "plan expired" page.
+        $locked = $this->status === 'expired'
+            || ($endsAt && $endsAt->lt(now()->subDays((int) config('billing.grace_days', 3))));
+
         return [
             'id'            => $this->id,
             'name'          => $this->name,
@@ -34,6 +38,8 @@ class CompanyResource extends JsonResource
                 'ends_at'       => $endsAt?->toIso8601String(),
                 'days_left'     => $daysLeft,
                 'expired'       => $daysLeft !== null && $daysLeft < 0,
+                'locked'        => (bool) $locked,
+                'plan_name'     => $this->relationLoaded('plan') ? $this->plan?->name : null,
                 'expiring_soon' => $daysLeft !== null && $daysLeft >= 0 && $daysLeft <= $alertDays,
                 'alert_days'    => $alertDays,
             ],
