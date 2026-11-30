@@ -27,7 +27,7 @@ export default function PlanExpiredPage() {
             <p className="mt-1 text-sm text-white/90">Renew now to keep using Teamzo. Your data is safe.</p>
           </div>
 
-          <div className="px-8 pb-8 -mt-5">
+          <div className="px-8 pb-8 mt-5">
             {/* Account summary */}
             <div className="bg-white rounded-2xl border border-gray-100 shadow-md grid grid-cols-3 divide-x divide-gray-100 text-center">
               <div className="p-3"><p className="text-[11px] text-gray-400">Company</p><p className="text-sm font-semibold text-gray-900 truncate">{user?.company?.name}</p></div>
