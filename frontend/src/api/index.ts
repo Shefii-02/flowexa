@@ -38,6 +38,7 @@ export const staffApi = {
   create: (d: Record<string, unknown>) => api.post('/staff', d),
   update: (id: number, d: Record<string, unknown>) => api.put(`/staff/${id}`, d),
   toggle: (id: number) => api.patch(`/staff/${id}/toggle-active`),
+  avatar: (id: number, file: File) => { const fd = new FormData(); fd.append('avatar', file); return api.post(`/staff/${id}/avatar`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }) },
   resetPwd: (id: number, d: Record<string, string>) => api.patch(`/staff/${id}/reset-password`, d),
   delete: (id: number, plan?: Record<string, unknown>) => api.delete(`/staff/${id}`, plan ? { data: plan } : undefined),
 }

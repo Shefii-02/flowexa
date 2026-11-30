@@ -117,6 +117,7 @@ import TeamChatPage from '@/pages/team-chat/TeamChatPage'
 import MessengerPagesPage from '@/pages/messenger/MessengerPagesPage'
 import LeadStagesPage from '@/pages/leads/LeadStagesPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
+import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
 import { TasksDashboardPage, MetaAdsDashboardPage, InstagramDashboardPage, MessengerDashboardPage, AiAgentDashboardPage, CrmDashboardPage, LeadsDashboardPage, HrDashboardPage } from '@/pages/section-dashboards'
 import InstagramAutoDmPage from '@/pages/instagram/InstagramAutoDmPage'
 import InstagramReviewDemoPage from '@/pages/instagram/InstagramReviewDemoPage'
@@ -354,6 +355,7 @@ export default function App() {
               <Route path="crm/leads/dashboard" element={<LeadsDashboardPage />} />
               <Route path="crm/leads/stages" element={<LeadStagesPage />} />
               <Route path="crm/leads/priorities" element={<LeadPrioritiesPage />} />
+              <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />
               <Route path="crm/labels" element={<LabelsPage />} />

@@ -6,7 +6,8 @@ import { useEffect } from 'react'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
 import LockedFeature from '@/components/plan/LockedFeature'
 import { useAppDispatch, useAppSelector, useModule, useAnyModule, isSuperAdminRole } from '@/store'
-import { toggleSidebar, clearForbidden, clearSessionExpired, clearConnectionError, logoutThunk } from '@/store/slices'
+import { toggleSidebar, clearForbidden, clearSessionExpired, clearConnectionError, logoutThunk, setUser } from '@/store/slices'
+import { authApi } from '@/api'
 import { Sidebar } from './Sidebar'
 import { SessionStatusIndicator } from './SessionStatusIndicator'
 import WorkspaceSwitcher from './WorkspaceSwitcher'
@@ -46,6 +47,21 @@ export const DashboardLayout = () => {
     const timer = setInterval(() => void resyncWebPush(), 60 * 60 * 1000)
     return () => { document.removeEventListener('visibilitychange', onVisible); clearInterval(timer) }
   }, [user?.id])
+
+  // Permissions, access sections, plan and screens can be changed by an admin while this tab stays open: re-read the signed-in user
+  // whenever the tab comes back into view (at most every 30 s), so the change applies without logging out and in again.
+  useEffect(() => {
+    if (!user?.id) return
+    let last = Date.now()
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 30_000) return
+      last = Date.now()
+      authApi.me().then((r) => dispatch(setUser(r.data.user))).catch(() => undefined)
+    }
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
+  }, [user?.id, dispatch])
 
   useEffect(() => {
     if (user?.id && user.company?.id) {

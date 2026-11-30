@@ -403,6 +403,11 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:staff.manage')
                 ->name('update');
 
+            // Optional profile photo (admin, owner)
+            Route::post('/{staff}/avatar', [StaffController::class, 'avatar'])
+                ->middleware('permission:staff.manage')
+                ->name('avatar');
+
             // Toggle active status (admin, owner)
             Route::patch('/{staff}/toggle-active', [StaffController::class, 'toggleActive'])
                 ->middleware('permission:staff.manage')
@@ -847,6 +852,8 @@ Route::prefix('v1')->group(function () {
 
             // Reads — every action below requires at least leads.view (previously ungated).
             Route::get('/dashboard',  [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'leads'])->middleware('permission:leads.view');   // Leads section dashboard
+            Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
+            Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');
             // company-managed lead stages — fixed paths, registered before any /{lead} route
             Route::get('/priorities',         [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'index'])->middleware('permission:leads.view');
             Route::post('/priorities',        [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'store'])->middleware('permission:leads.manage');

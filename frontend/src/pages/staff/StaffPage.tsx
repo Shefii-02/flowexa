@@ -17,6 +17,46 @@ import toast from 'react-hot-toast'
 import { pid } from '@/lib/publicId'
 import StaffFormDrawer from './StaffFormDrawer'
 
+/** Round photo for a staff member; the initial shows when there is no photo or it fails to load. */
+function StaffAvatar({ name, src }: { name?: string; src?: string | null }) {
+  const [bad, setBad] = useState(false)
+  return (
+    <div className="w-8 h-8 shrink-0 overflow-hidden rounded-full bg-brand-100 flex items-center justify-center text-xs font-medium text-brand-700">
+      {src && !bad ? <img src={src} alt="" className="w-full h-full object-cover" onError={() => setBad(true)} /> : name?.charAt(0).toUpperCase()}
+    </div>
+  )
+}
+
+type MenuItem = { label: string; onClick?: () => void; to?: string; danger?: boolean }
+/** The row's "Actions ▾" menu — only the entries the signed-in person is allowed to use. */
+function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[] }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, right: 0 })   // fixed, so the table's scroll area never clips the menu
+  const navigate = useNavigate()
+  const list = items.filter(Boolean) as MenuItem[]
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    document.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    return () => { document.removeEventListener('click', close); window.removeEventListener('scroll', close, true) }
+  }, [open])
+  return (
+    <div className="relative inline-block text-left">
+      <button type="button" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); setOpen((o) => !o) }} aria-haspopup="menu" aria-expanded={open}
+        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Actions <span aria-hidden>▾</span></button>
+      {open && (
+        <div role="menu" style={{ top: pos.top, right: pos.right }} className="fixed z-50 w-40 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+          {list.map((it) => (
+            <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.to ? navigate(it.to) : it.onClick?.() }}
+              className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-gray-50 ${it.danger ? 'text-red-600' : 'text-gray-700'}`}>{it.label}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 interface Role { id: number; name: string; label: string; access_main?: string | null; access_subs?: string[] }
 
 export default function StaffPage() {
@@ -134,9 +174,7 @@ export default function StaffPage() {
                   <tr key={u.id}>
                     <td>
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center text-xs font-medium text-brand-700">
-                          {u.name?.charAt(0).toUpperCase()}
-                        </div>
+                        <StaffAvatar name={u.name} src={u.avatar} />
                         <div>
                           <p className="font-medium text-gray-900">{u.name}</p>
                           <p className="text-xs text-gray-400">{u.email}</p>
@@ -169,25 +207,15 @@ export default function StaffPage() {
                       <Badge variant={u.is_active ? 'green' : 'gray'}>{u.is_active ? 'Active' : 'Inactive'}</Badge>
                     </td>
                     <td>
-                      <div className="flex gap-1">
-                        {canManage && <Link to={`/staff/view/${pid(u.id)}`} className="text-xs text-teal-600 hover:underline px-1 font-medium">View details</Link>}
-                        <button onClick={() => setDeviceUser(u)} className="text-xs text-indigo-600 hover:underline px-1">Devices</button>
-                        {canLoginAs && u.id !== me?.id && u.role?.name !== 'owner' && u.is_active && (
-                          <button onClick={() => loginAs(u)} className="text-xs text-emerald-600 hover:underline px-1" title="Sign in as this staff member">Login as</button>
-                        )}
-                        {canEdit && (
-                          <>
-                            <button onClick={() => openEdit(u)} className="text-xs text-blue-600 hover:underline px-1">Edit</button>
-                            {canManageAccess && <Link to={`/staff/access?staff=${pid(u.id)}`} className="text-xs text-violet-600 hover:underline px-1">Access</Link>}
-                            <button onClick={() => handleToggle(u)} className="text-xs text-gray-500 hover:underline px-1">
-                              {u.is_active ? 'Deactivate' : 'Activate'}
-                            </button>
-                          </>
-                        )}
-                        {canDelete && (
-                          <button onClick={() => setDelUser(u)} className="text-xs text-red-500 hover:underline px-1">Remove</button>
-                        )}
-                      </div>
+                      <ActionsMenu items={[
+                        canManage && { label: 'View details', to: `/staff/view/${pid(u.id)}` },
+                        { label: 'Devices', onClick: () => setDeviceUser(u) },
+                        canLoginAs && u.id !== me?.id && u.role?.name !== 'owner' && u.is_active && { label: 'Login as', onClick: () => loginAs(u) },
+                        canEdit && { label: 'Edit', onClick: () => openEdit(u) },
+                        canEdit && canManageAccess && { label: 'Access', to: `/staff/access?staff=${pid(u.id)}` },
+                        canEdit && { label: u.is_active ? 'Deactivate' : 'Activate', onClick: () => handleToggle(u) },
+                        canDelete && { label: 'Remove', onClick: () => setDelUser(u), danger: true },
+                      ]} />
                     </td>
                   </tr>
                 ))}

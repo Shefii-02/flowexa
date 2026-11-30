@@ -9,6 +9,7 @@ interface Payload {
   title: string; range_days: number; kpis: Kpi[]
   series: { title: string; lines: Line_[] }
   lists: { title: string; columns: string[]; rows: (string | number)[][] }[]
+  filters?: { from: string; to: string; staff_id: number | null; staff: { id: number; name: string }[] }
 }
 
 const TONE: Record<string, string> = { green: 'text-green-700', red: 'text-red-600', amber: 'text-amber-600' }
@@ -26,7 +27,22 @@ export function formatKpi(k: Kpi): string {
  * the content; each section's page only says which endpoint to call — so Tasks, Meta Ads, Instagram, Messenger and AI Agent each get
  * their own dashboard inside their own sidebar group.
  */
-export default function SectionDashboard({ endpoint, params, icon, name }: { endpoint: string; params?: Record<string, string>; icon: string; name: string }) {
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d) }
+const PRESETS: { id: string; label: string; range: () => [string, string] }[] = [
+  { id: 'today', label: 'Today', range: () => [ago(0), ago(0)] },
+  { id: 'yesterday', label: 'Yesterday', range: () => [ago(1), ago(1)] },
+  { id: '7d', label: 'Last 7 days', range: () => [ago(6), ago(0)] },
+  { id: '30d', label: 'Last 30 days', range: () => [ago(29), ago(0)] },
+  { id: 'month', label: 'This month', range: () => { const d = new Date(); d.setDate(1); return [ymd(d), ago(0)] } },
+]
+
+export default function SectionDashboard({ endpoint, params, icon, name, withFilters }: { endpoint: string; params?: Record<string, string>; icon: string; name: string; withFilters?: boolean }) {
+  // date + staff filter (Leads dashboard): the server answers for exactly these dates and this person
+  const [preset, setPreset] = useState('today')
+  const [range, setRange] = useState<[string, string]>(() => PRESETS[0].range())
+  const [staff, setStaff] = useState('')
+  const q = withFilters ? { from: range[0], to: range[1], ...(staff ? { staff_id: staff } : {}) } : {}
   const [data, setData] = useState<Payload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -34,12 +50,12 @@ export default function SectionDashboard({ endpoint, params, icon, name }: { end
   useEffect(() => {
     let live = true
     setLoading(true); setError(null)
-    api.get(endpoint, { params })
+    api.get(endpoint, { params: { ...params, ...q } })
       .then(r => { if (live) setData(r.data) })
       .catch(e => { if (live) setError(e?.response?.data?.message ?? 'Could not load the dashboard.') })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [endpoint, JSON.stringify(params)])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [endpoint, JSON.stringify(params), JSON.stringify(q)])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // one row per day, one key per line, for recharts
   const chart = data ? data.series.lines[0]?.points.map((p, i) => ({
@@ -54,7 +70,29 @@ export default function SectionDashboard({ endpoint, params, icon, name }: { end
         <p className="page-sub">{data?.title ?? 'Loading…'}</p>
       </div>
 
-      {loading ? <div className="flex justify-center py-16"><Spinner size="lg" /></div>
+      {withFilters && (
+        <div className="card p-3 flex flex-wrap items-center gap-2" data-testid="dash-filters">
+          <div className="flex flex-wrap gap-1.5">
+            {PRESETS.map((p) => (
+              <button key={p.id} type="button" onClick={() => { setPreset(p.id); setRange(p.range()) }}
+                className={`px-3 py-1 text-xs rounded-full border ${preset === p.id ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{p.label}</button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-gray-500">
+            <input type="date" className="input !py-1 !w-auto" value={range[0]} max={range[1]} onChange={(e) => { setPreset('custom'); setRange([e.target.value, range[1]]) }} />
+            <span>to</span>
+            <input type="date" className="input !py-1 !w-auto" value={range[1]} min={range[0]} onChange={(e) => { setPreset('custom'); setRange([range[0], e.target.value]) }} />
+          </div>
+          {(data?.filters?.staff?.length ?? 0) > 0 && (
+            <select className="input !py-1 !w-auto ml-auto" value={staff} onChange={(e) => setStaff(e.target.value)} data-testid="dash-staff">
+              <option value="">All staff</option>
+              {data!.filters!.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          )}
+        </div>
+      )}
+
+      {loading && !data ? <div className="flex justify-center py-16"><Spinner size="lg" /></div>
         : error ? <div className="card p-6 text-sm text-red-600" data-testid="dash-error">{error}</div>
         : data && (
           <>

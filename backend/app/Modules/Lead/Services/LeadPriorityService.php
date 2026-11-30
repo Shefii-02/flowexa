@@ -5,13 +5,13 @@ namespace App\Modules\Lead\Services;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** A company's lead priorities. Low / Medium / High are prefilled the first time they are needed; the company manages the list from there. */
+/** A company's lead priorities, listed in the company's own order (High → Low by default). Low / Medium / High are prefilled the first time they are needed; the company manages the list from there. */
 class LeadPriorityService
 {
     public const DEFAULTS = [
-        ['key' => 'low',    'label' => 'Low',    'color' => '#6b7280'],
-        ['key' => 'medium', 'label' => 'Medium', 'color' => '#f59e0b'],
         ['key' => 'high',   'label' => 'High',   'color' => '#dc2626'],
+        ['key' => 'medium', 'label' => 'Medium', 'color' => '#f59e0b'],
+        ['key' => 'low',    'label' => 'Low',    'color' => '#6b7280'],
     ];
 
     public static function ensure(int $companyId): void

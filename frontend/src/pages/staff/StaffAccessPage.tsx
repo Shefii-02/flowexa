@@ -3,8 +3,10 @@
 // staff member's role) and which channels they may use — the web portal and/or the mobile app.
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { staffAccessApi, staffAccountAccessApi } from '@/api'
+import { staffAccessApi, staffAccountAccessApi, authApi } from '@/api'
 import { Button, EmptyState, Spinner } from '@/components/ui'
+import { useAppDispatch, useAppSelector } from '@/store'
+import { setUser } from '@/store/slices'
 import StaffAccountAccessCards, { type AccountRow } from './StaffAccountAccessCards'
 import AccessSectionPicker, { sectionAddedPermissions, type AccessSection } from './AccessSectionPicker'
 import ExtraPermissionsCard, { type PermDef } from './ExtraPermissionsCard'
@@ -27,6 +29,8 @@ const TABS = [
 
 export default function StaffAccessPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('signin')
+  const dispatch = useAppDispatch()
+  const meId = useAppSelector((st) => st.auth.user?.id)
   const [loading, setLoading] = useState(true)
   const [staff, setStaff] = useState<StaffRow[]>([])
   const [sections, setSections] = useState<Section[]>([])
@@ -78,7 +82,11 @@ export default function StaffAccessPage() {
   const saveCard = async (key: string, payload: Parameters<typeof staffAccessApi.update>[1], done: string) => {
     if (!selectedId) return
     setSavingKey(key)
-    try { await staffAccessApi.update(selectedId, payload); toast.success(done) }
+    try {
+      await staffAccessApi.update(selectedId, payload); toast.success(done)
+      // changing your own access: re-read it now so the menu and pages follow at once
+      if (selectedId === meId) authApi.me().then((r) => dispatch(setUser(r.data.user))).catch(() => undefined)
+    }
     catch (e) { toast.error(getError(e)) }
     finally { setSavingKey(null) }
   }

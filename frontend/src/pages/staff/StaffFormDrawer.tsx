@@ -1,6 +1,6 @@
 // src/pages/staff/StaffFormDrawer.tsx
 // The Add / Edit staff form — one drawer used by the Staff page and by Settings → Staff, so both always look and behave the same.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { staffApi, staffAccessApi, staffExtrasApi } from '@/api'
 import { type AccessSection } from './AccessSectionPicker'
@@ -27,6 +27,9 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
   const [roles, setRoles] = useState<Role[]>([])
   const [sections, setSections] = useState<AccessSection[]>([])
   const [saving, setSaving] = useState(false)
+  const [photo, setPhoto] = useState<File | null>(null)   // optional profile photo, uploaded right after the member is saved
+  const photoUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
+  useEffect(() => { if (!open) setPhoto(null) }, [open])
   const sectionLabel = (k?: string) => sections.find((s) => s.key === k)
 
   const [form, setForm] = useState({
@@ -135,6 +138,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
         await staffExtrasApi.update(editUser.id, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible })
         await staffExtrasApi.updatePersonal(editUser.id, personal)
         if (payLoaded) await staffExtrasApi.updateSalary(editUser.id, payBody())
+        if (photo) await staffApi.avatar(editUser.id, photo).catch((e) => toast.error(getError(e)))
         toast.success('Staff updated.')
       } else {
         const { data } = await staffApi.create({ ...form, phone: personal.phone || undefined, role_id: +form.role_id, max_leads: maxLeadsValue })
@@ -142,6 +146,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
         if (newId) await staffExtrasApi.update(newId, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible }).catch(() => {})
         if (newId) await staffExtrasApi.updatePersonal(newId, personal).catch(() => {})
         if (newId && (pay.monthly_salary !== '' || pay.hourly_rate !== '')) await staffExtrasApi.updateSalary(newId, payBody()).catch(() => {})
+        if (newId && photo) await staffApi.avatar(newId, photo).catch((e) => toast.error(getError(e)))
         toast.success('Staff created — set their access next.')
         onSaved({ created: true, id: newId })
         return
@@ -164,6 +169,15 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
         </>
       }
     >
+      <div className="mb-4 flex items-center gap-3" data-testid="staff-photo">
+        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-brand-100 flex items-center justify-center text-lg font-semibold text-brand-700">
+          {photoUrl || editUser?.avatar ? <img src={photoUrl ?? editUser.avatar} alt="" className="h-full w-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} /> : (form.name || '?').charAt(0).toUpperCase()}
+        </div>
+        <label className="text-xs text-gray-600">Profile photo <span className="text-gray-400">(optional)</span>
+          <input type="file" accept="image/*" className="mt-1 block text-xs" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+        </label>
+      </div>
+
       <div className="grid grid-cols-2 gap-4">
         <Input label="Full name" value={form.name} onChange={(e) => set('name', e.target.value)} required />
         <Input label="Email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!editUser} required={!editUser} />

@@ -80,8 +80,21 @@ class TaskController extends Controller
         if ($isTodo && ($data['status'] ?? 'open') === 'open') { \App\Support\PlanLimits::assertUserCanAdd(auth()->user(), 'todos_per_user', 1, $wantsTodoFor()); }
         if ($sync && ($data['type'] ?? null) === 'followup') { \App\Support\PlanLimits::assertUserCanAdd(auth()->user(), 'todos_per_user', 1, $wantsTodoFor()); }
 
-        $task = DB::transaction(function () use ($data, $sync) {
+        // a lead has ONE live follow-up: the new one replaces (cancels) the earlier open one(s), and the answer says which were cancelled
+        $cancelled = [];
+        $isLeadFollowup = ($data['type'] ?? null) === 'followup' && !empty($data['lead_id']);
+
+        $task = DB::transaction(function () use ($data, $sync, $isLeadFollowup, &$cancelled) {
             $task = CrmTask::create($data);
+            if ($isLeadFollowup) {
+                $old = CrmTask::where('company_id', $this->companyId())->where('lead_id', $data['lead_id'])->where('type', 'followup')
+                    ->where('status', 'open')->where('id', '!=', $task->id)->get();
+                foreach ($old as $o) {
+                    $o->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => 'Replaced by a new follow-up' . ($task->due_at ? ' on ' . $task->due_at->format('j M Y') : ''), 'replaced_by_id' => $task->id]);
+                    $this->mirror($o, ['status' => 'cancelled']);
+                    $cancelled[] = ['id' => $o->id, 'title' => $o->title, 'note' => $o->description, 'due_at' => $o->due_at?->toIso8601String()];
+                }
+            }
             // "Also add to my to-do list": a linked to-do copy for whoever owns the follow-up; completing either completes both
             if ($sync && ($data['type'] ?? null) === 'followup') {
                 $todo = CrmTask::create(array_merge($data, [
@@ -92,7 +105,7 @@ class TaskController extends Controller
             return $task;
         });
 
-        return response()->json(['data' => $task->fresh()->load($this->with())], 201);
+        return response()->json(['data' => $task->fresh()->load($this->with()), 'cancelled' => $cancelled], 201);
     }
 
     public function update(Request $request, int $id): JsonResponse
@@ -159,9 +172,9 @@ class TaskController extends Controller
             'title'       => [$req, 'string', 'max:200'],
             'description' => ['nullable', 'string'],
             'type'        => ['nullable', Rule::in(CrmTask::TYPES)],
-            'priority'    => ['nullable', 'in:low,medium,high'],
+            'priority'    => ['nullable', 'string', 'max:10', Rule::in(array_unique(array_merge(['low', 'medium', 'high'], \App\Modules\Lead\Services\LeadPriorityService::keys($this->companyId()))))],
             'status'      => ['nullable', 'in:open,done,cancelled'],
-            'due_at'      => ['nullable', 'date'],
+            'due_at'      => [$request->input('type') === 'followup' && $request->filled('lead_id') && !$isUpdate ? 'required' : 'nullable', 'date'],   // a lead follow-up is always for a date
             'contact_id'  => ['nullable', 'integer', Rule::exists('contacts', 'id')->where('company_id', $this->companyId())],
             'deal_id'     => ['nullable', 'integer', Rule::exists('crm_deals', 'id')->where('company_id', $this->companyId())],
             'assigned_to' => ['nullable', 'integer', Rule::exists('users', 'id')->where('company_id', $this->companyId())],

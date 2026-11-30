@@ -78,6 +78,17 @@ class StaffController extends Controller
         ]);
     }
 
+    // ─── POST /staff/{id}/avatar ──────────────────────────────────────────────
+    /** Optional profile photo for a staff member (Staff form). Stored like every profile photo — in the Media Library's "Profile Photos" folder. */
+    public function avatar(\Illuminate\Http\Request $request, int $staff): JsonResponse
+    {
+        $request->validate(['avatar' => ['required', 'file', 'image', 'max:4096']]);
+        $user = User::where('company_id', auth()->user()->company_id)->findOrFail($staff);
+        $user->update(['avatar' => app(\App\Modules\Auth\Support\ProfilePhotoStorage::class)->store($user, $request->file('avatar'))]);
+
+        return response()->json(['message' => 'Photo saved.', 'avatar' => $user->avatar]);
+    }
+
     // ─── PATCH /staff/{id}/toggle-active ─────────────────────────────────────
     public function toggleActive(int $staff): JsonResponse
     {

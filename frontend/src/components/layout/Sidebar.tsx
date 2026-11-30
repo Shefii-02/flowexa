@@ -797,6 +797,7 @@ const SidebarInner = () => {
               {canManageLeads && <SubLink to="/crm/leads/deleted" icon="🗑️" label="Deleted Leads" />}
               {canManageLeads && <SubLink to="/crm/leads/stages" icon="🧩" label="Lead Stages" />}
               {canManageLeads && <SubLink to="/crm/leads/priorities" icon="🚩" label="Lead Priorities" />}
+              {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
               <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
               <SubLink to="/crm/leads/sources" icon="🧭" label="Lead Sources" />
 

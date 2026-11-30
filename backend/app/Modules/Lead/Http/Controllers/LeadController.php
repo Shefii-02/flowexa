@@ -316,7 +316,24 @@ class LeadController extends Controller
     /** GET /leads/sources — the canonical "Lead Source" list (config/lead_sources.php), for filter/create dropdowns. */
     public function sources(): JsonResponse
     {
-        return response()->json(['sources' => config('lead_sources', [])]);
+        // Only the sources this company has selected: an incoming channel (WA Chat, WhatsApp Cloud, Instagram, Website, Meta Ads, Flow)
+        // shows only while it is switched ON under Assignment Rules → Lead sources (and its plan feature is there). The hand-entered ones
+        // (manual, import, referral, walk-in, API, organic) always show; any other source shows only if the company really has leads from it.
+        $company = auth()->user()->company;
+        $cid = (int) $company->id;
+        $used = \Illuminate\Support\Facades\DB::table('leads')->where('company_id', $cid)->whereNotNull('source')->distinct()->pluck('source')->all();
+        $always = ['manual', 'import', 'referral', 'walk_in', 'api', 'organic'];
+
+        $out = array_filter(config('lead_sources', []), function ($meta, $key) use ($company, $cid, $used, $always) {
+            $gated = \App\Services\LeadSourceGate::canonical($key);
+            if ($gated !== null) {
+                return \App\Services\LeadSourceGate::available($company, $gated) && \App\Services\LeadSourceGate::isOn($cid, $gated);
+            }
+
+            return in_array($key, $always, true) || in_array($key, $used, true);
+        }, ARRAY_FILTER_USE_BOTH);
+
+        return response()->json(['sources' => $out]);
     }
 
     /** GET /leads/logs — company-wide feed of lead activity (assigned, accepted, declined, timed out & reassigned, stage changes, notes, AI hand-off…), newest first. */

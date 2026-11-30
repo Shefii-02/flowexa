@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Modules\Lead\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\CrmTask;
+use App\Models\Lead;
+use App\Modules\Lead\Repositories\LeadRepository;
+use App\Modules\Lead\Services\LeadStageService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Cover for absent staff. For a day (default today) it lists the staff who are NOT present — no clock-in that day, or on approved
+ * leave — together with the leads they must follow up or contact that day (open follow-up tasks due that day + the "call back on"
+ * dates logged on calls). A team head can then switch those follow-ups to a staff member who IS present, optionally moving the lead too.
+ * Needs leads.manage.
+ */
+class FollowUpCoverController extends Controller
+{
+    private function cid(): int
+    {
+        return (int) auth()->user()->company_id;
+    }
+
+    private function day(Request $request): Carbon
+    {
+        return rescue(fn () => Carbon::parse((string) $request->query('date', $request->input('date')))->startOfDay(), Carbon::today(), false);
+    }
+
+    /** GET /leads/follow-up-cover?date= */
+    public function index(Request $request): JsonResponse
+    {
+        $cid = $this->cid();
+        $day = $this->day($request);
+        $from = $day->toDateTimeString(); $to = $day->copy()->endOfDay()->toDateTimeString();
+        $closed = array_merge(LeadStageService::keysOfType($cid, 'won'), LeadStageService::keysOfType($cid, 'lost'));
+
+        $present = DB::table('hr_attendance')->where('company_id', $cid)->whereDate('work_date', $day->toDateString())->whereNotNull('clock_in_at')->pluck('user_id')->map(fn ($v) => (int) $v)->all();
+        $onLeave = DB::table('hr_leave_requests')->where('company_id', $cid)->where('status', 'approved')
+            ->whereDate('start_date', '<=', $day->toDateString())->whereDate('end_date', '>=', $day->toDateString())->pluck('user_id')->map(fn ($v) => (int) $v)->all();
+
+        // (lead, owner) pairs that have something to do on the day
+        $tasks = CrmTask::where('company_id', $cid)->where('type', 'followup')->where('status', 'open')->whereNotNull('lead_id')->whereBetween('due_at', [$from, $to])
+            ->get(['id', 'lead_id', 'assigned_to', 'due_at', 'priority', 'description', 'title']);
+        $calls = DB::table('lead_activities')->where('company_id', $cid)->whereBetween('next_follow_up_at', [$from, $to])->get(['lead_id', 'user_id', 'next_follow_up_at', 'notes']);
+
+        $leadIds = $tasks->pluck('lead_id')->merge($calls->pluck('lead_id'))->unique()->all();
+        $leads = Lead::with('contact:id,name,phone')->where('company_id', $cid)->whereIn('id', $leadIds)->whereNotIn('stage', $closed)->get()->keyBy('id');
+
+        $rows = [];   // owner => rows
+        $add = function (int $leadId, ?int $owner, array $row) use (&$rows, $leads) {
+            $lead = $leads[$leadId] ?? null;
+            if (!$lead) { return; }
+            $owner = $owner ?: $lead->assigned_to;   // an unowned task is covered by the lead's owner
+            if (!$owner) { return; }
+            $key = $leadId . ':' . ($row['task_id'] ?? 'call');
+            $rows[$owner][$key] = $row + ['lead_id' => $leadId, 'name' => $lead->contact?->name ?: 'Lead #' . $leadId, 'phone' => $lead->contact?->phone, 'stage' => $lead->stage, 'lead_owner' => $lead->assigned_to];
+        };
+        foreach ($tasks as $t) {
+            $add((int) $t->lead_id, $t->assigned_to ? (int) $t->assigned_to : null, ['task_id' => $t->id, 'kind' => 'follow-up task', 'due_at' => $t->due_at?->toIso8601String(), 'priority' => $t->priority, 'note' => $t->description ?: $t->title]);
+        }
+        foreach ($calls as $c) {
+            $add((int) $c->lead_id, $c->user_id ? (int) $c->user_id : null, ['task_id' => null, 'kind' => 'call back', 'due_at' => Carbon::parse($c->next_follow_up_at)->toIso8601String(), 'priority' => null, 'note' => $c->notes]);
+        }
+
+        $users = DB::table('users')->where('company_id', $cid)->where('is_active', true)->get(['id', 'name'])->keyBy('id');
+        $absent = [];
+        foreach ($rows as $owner => $list) {
+            if (in_array($owner, $present, true) || !isset($users[$owner])) { continue; }
+            $absent[] = [
+                'user_id' => $owner, 'name' => $users[$owner]->name, 'on_leave' => in_array($owner, $onLeave, true),
+                'items' => array_values($list),
+            ];
+        }
+        usort($absent, fn ($a, $b) => count($b['items']) <=> count($a['items']));
+
+        return response()->json([
+            'date' => $day->toDateString(),
+            'absent' => $absent,
+            // who can take over: present on that day (clocked in) and not on leave
+            'present' => collect($present)->diff($onLeave)->map(fn ($id) => isset($users[$id]) ? ['id' => (int) $id, 'name' => $users[$id]->name] : null)->filter()->values(),
+        ]);
+    }
+
+    /** POST /leads/follow-up-cover/switch  { date, from_user_id, to_user_id, lead_ids?[], move_lead? } */
+    public function switch(Request $request, LeadRepository $repo): JsonResponse
+    {
+        $cid = $this->cid();
+        $d = $request->validate([
+            'date' => ['required', 'date'], 'from_user_id' => ['required', 'integer'], 'to_user_id' => ['required', 'integer', 'different:from_user_id'],
+            'lead_ids' => ['nullable', 'array'], 'lead_ids.*' => ['integer'], 'move_lead' => ['nullable', 'boolean'],
+        ]);
+        abort_unless(DB::table('users')->where('company_id', $cid)->where('id', $d['to_user_id'])->where('is_active', true)->exists(), 422, 'Pick an active staff member.');
+        $day = Carbon::parse($d['date'])->startOfDay();
+        $from = $day->toDateTimeString(); $to = $day->copy()->endOfDay()->toDateTimeString();
+
+        $tasks = CrmTask::where('company_id', $cid)->where('type', 'followup')->where('status', 'open')->whereBetween('due_at', [$from, $to])
+            ->where(fn ($q) => $q->where('assigned_to', $d['from_user_id'])->orWhereIn('lead_id', Lead::where('company_id', $cid)->where('assigned_to', $d['from_user_id'])->select('id')))
+            ->when(!empty($d['lead_ids']), fn ($q) => $q->whereIn('lead_id', $d['lead_ids']))->get();
+        $callLeadIds = DB::table('lead_activities')->where('company_id', $cid)->where('user_id', $d['from_user_id'])->whereBetween('next_follow_up_at', [$from, $to])
+            ->when(!empty($d['lead_ids']), fn ($q) => $q->whereIn('lead_id', $d['lead_ids']))->pluck('lead_id')->all();
+
+        $movedTasks = 0; $movedLeads = 0;
+        DB::transaction(function () use ($tasks, $callLeadIds, $d, $cid, $repo, &$movedTasks, &$movedLeads) {
+            foreach ($tasks as $t) {
+                $t->update(['assigned_to' => $d['to_user_id']]);
+                if ($t->synced_task_id) { CrmTask::whereKey($t->synced_task_id)->update(['assigned_to' => $d['to_user_id']]); }
+                $movedTasks++;
+            }
+            // a call-back with no task has nothing to hand over except the lead itself; otherwise the lead moves only when asked
+            $leadIds = collect($callLeadIds)->when(!empty($d['move_lead']), fn ($c) => $c->merge($tasks->pluck('lead_id')))->unique();
+            foreach (Lead::where('company_id', $cid)->whereIn('id', $leadIds)->get() as $lead) {
+                $lead->update(['assigned_to' => $d['to_user_id'], 'assigned_by' => auth()->id(), 'assigned_at' => now()]);
+                $repo->logEvent($lead, 'follow_up_switched', ['from' => (int) $d['from_user_id'], 'to' => (int) $d['to_user_id'], 'date' => $d['date']]);
+                $movedLeads++;
+            }
+        });
+
+        return response()->json(['message' => "Switched {$movedTasks} follow-up(s)" . ($movedLeads ? " and {$movedLeads} lead(s)" : '') . '.', 'tasks' => $movedTasks, 'leads' => $movedLeads]);
+    }
+}

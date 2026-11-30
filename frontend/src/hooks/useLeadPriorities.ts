@@ -4,7 +4,7 @@ import { priorityConfig } from '@/utils'
 
 export interface PriorityRow { id: number; key: string; label: string; color: string; sort: number; is_default: boolean; leads: number }
 
-const DEFAULT_KEYS = ['low', 'medium', 'high']
+const DEFAULT_KEYS = ['high', 'medium', 'low']   // High → Low, until the company's own order arrives
 let cache: PriorityRow[] | null = null
 const subs = new Set<() => void>()
 

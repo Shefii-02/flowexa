@@ -2,6 +2,7 @@
 
 namespace App\Modules\Analytics\Http\Controllers;
 
+use App\Modules\Lead\Services\LeadStageService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -257,98 +258,120 @@ class SectionDashboardController extends Controller
 
     // ─────────────────────────── Leads ───────────────────────────
 
-    /** GET /leads/dashboard — funnel, sources and conversion; whole company for a team head, only your own leads otherwise. */
-    public function leads(): JsonResponse
+    /**
+     * GET /leads/dashboard?from=&to=&staff_id= — funnel, sources and conversion for a date range (default: today).
+     * Whole company for a team head (optionally one staff member), only your own leads otherwise.
+     * "Stock" cards (total, active, follow-ups, unassigned) are the lead pile as it stands now; every other card is for the chosen dates.
+     */
+    public function leads(Request $request): JsonResponse
     {
         $u = auth()->user()->loadMissing('role');
         $cid = $this->companyId();
         $team = TeamMembersController::canSeeTeam($u);
-        $leads = fn () => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
 
-        // "won" / "lost" come from the company's own stage list (enrolled / lost are the built-ins)
-        $won = \App\Modules\Lead\Services\LeadStageService::keysOfType($cid, 'won');
-        $lostKeys = \App\Modules\Lead\Services\LeadStageService::keysOfType($cid, 'lost');
+        // ── filters ──
+        $from = rescue(fn () => Carbon::parse((string) $request->query('from'))->startOfDay(), Carbon::today(), false);
+        $to = rescue(fn () => Carbon::parse((string) $request->query('to'))->endOfDay(), Carbon::today()->endOfDay(), false);
+        if ($to->lt($from)) { [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()]; }
+        if ($from->diffInDays($to) > 365) { $from = $to->copy()->subDays(365)->startOfDay(); }
+        $staffId = $team && $request->filled('staff_id')
+            ? (DB::table('users')->where('company_id', $cid)->where('id', $request->integer('staff_id'))->value('id') ?: null) : null;
+        $owner = $team ? $staffId : $u->id;   // null = whole company
+        $F = $from->toDateTimeString(); $T = $to->toDateTimeString();
+        $days = (int) $from->diffInDays($to) + 1;
+        $label = $from->isSameDay($to) ? ($from->isToday() ? 'today' : $from->format('j M')) : $from->format('j M') . ' – ' . $to->format('j M');
+        // the same length of time just before, for the "previous period" comparison
+        $pF = $from->copy()->subDays($days)->toDateTimeString(); $pT = $from->copy()->subSecond()->toDateTimeString();
+
+        $leads = fn () => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->when($owner, fn ($q) => $q->where('assigned_to', $owner));
+        $won = LeadStageService::keysOfType($cid, 'won');
+        $lostKeys = LeadStageService::keysOfType($cid, 'lost');
         $closed = array_merge($won, $lostKeys);
-        $total = $leads()->count();
-        $enrolled = $leads()->whereIn('stage', $won)->count();
-        $deleted = DB::table('leads')->where('company_id', $cid)->whereNotNull('deleted_at')->when(!$team, fn ($q) => $q->where('assigned_to', $u->id))->count();
-        // each card: a headline number and a secondary one beside it
-        $kpis = [
-            ['label' => 'Total leads', 'value' => $total, 'sub' => ['label' => 'Unassigned', 'perm' => 'leads.manage', 'value' => $team ? $leads()->whereNull('assigned_to')->count() : 0]],
-            ['label' => 'New today', 'value' => $leads()->where('created_at', '>=', today()->toDateTimeString())->count(), 'sub' => ['label' => 'New (30 d)', 'value' => $leads()->where('created_at', '>=', $this->since())->count()]],
-            ['label' => 'Active', 'value' => $leads()->whereNotIn('stage', $closed)->count(), 'sub' => ['label' => 'Follow-ups', 'value' => $leads()->where('stage', 'follow_up')->count()]],
-            ['label' => 'Lost', 'value' => $leads()->whereIn('stage', $lostKeys)->count(), 'tone' => 'red', 'sub' => ['label' => 'Deleted', 'value' => $deleted]],
-            ['label' => 'Enrolled', 'value' => $enrolled, 'tone' => 'green', 'sub' => ['label' => 'Conversion', 'value' => $total > 0 ? round($enrolled / $total * 100, 1) : 0, 'format' => 'percent']],
-        ];
-
-        // ── today / money cards ──
-        $todayStart = today()->toDateTimeString();
-        $monthStart = today()->startOfMonth()->toDateTimeString();
         $defaultCost = (float) DB::table('sales_activity_targets')->where('company_id', $cid)->whereNull('user_id')->value('default_lead_cost');
-        $acts = fn () => DB::table('lead_activities as a')->join('leads as l', 'l.id', '=', 'a.lead_id')
-            ->where('a.company_id', $cid)->whereNull('l.deleted_at')->when(!$team, fn ($q) => $q->where('l.assigned_to', $u->id));
-        $contactedToday = (clone $acts())->where('a.happened_at', '>=', $todayStart)->distinct()->count('a.lead_id');
-        $callsToday = (clone $acts())->where('a.happened_at', '>=', $todayStart)->count();
-        $convToday = fn () => $leads()->whereIn('stage', $won)->where('enrolled_at', '>=', $todayStart);
-        $convMonth = fn () => $leads()->whereIn('stage', $won)->where('enrolled_at', '>=', $monthStart);
-        $convTodayN = $convToday()->count();
-        $convMonthN = $convMonth()->count();
+        // activity: by the chosen staff member, or (for a non-team user) on their own leads, or the whole company
+        $acts = fn () => DB::table('lead_activities as a')->join('leads as l', 'l.id', '=', 'a.lead_id')->where('a.company_id', $cid)->whereNull('l.deleted_at')
+            ->when($staffId, fn ($q) => $q->where('a.user_id', $staffId))
+            ->when(!$team, fn ($q) => $q->where('l.assigned_to', $u->id));
         $costOf = fn ($q) => round((float) $q->selectRaw('COALESCE(SUM(COALESCE(cost, ?)), 0) c', [$defaultCost])->value('c'), 2);
-        $costToday = $costOf($convToday());
-        $costMonth = $costOf($convMonth());
-        $dueToday = (clone $acts())->whereBetween('a.next_follow_up_at', [$todayStart, today()->endOfDay()->toDateTimeString()])->whereNotIn('l.stage', $closed)->distinct()->count('a.lead_id');
+
+        // ── numbers ──
+        $total = $leads()->count();
+        $created = fn ($a, $b) => $leads()->whereBetween('created_at', [$a, $b])->count();
+        $newN = $created($F, $T);
+        $conv = fn () => $leads()->whereIn('stage', $won)->whereBetween('enrolled_at', [$F, $T]);
+        $convN = $conv()->count();
+        $convCost = $costOf($conv());
+        $deleted = DB::table('leads')->where('company_id', $cid)->whereBetween('deleted_at', [$F, $T])->when($owner, fn ($q) => $q->where('assigned_to', $owner))->count();
+        $dueN = (clone $acts())->whereBetween('a.next_follow_up_at', [$F, $T])->whereNotIn('l.stage', $closed)->distinct()->count('a.lead_id');
         $untouched = $leads()->where('stage', 'new')->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))->count();
-        array_push($kpis,
-            ['label' => 'Contacted today', 'value' => $contactedToday, 'sub' => ['label' => 'Calls / activities', 'value' => $callsToday]],
-            ['label' => 'Converted today', 'value' => $convTodayN, 'tone' => 'green', 'sub' => ['label' => 'This month', 'value' => $convMonthN]],
-            ['label' => 'Conversion cost today', 'perm' => 'leads.manage', 'value' => $costToday, 'format' => 'money', 'sub' => ['label' => 'Per conversion', 'value' => $convTodayN > 0 ? round($costToday / $convTodayN, 2) : 0, 'format' => 'money']],
-            ['label' => 'Cost this month', 'perm' => 'leads.manage', 'value' => $costMonth, 'format' => 'money', 'sub' => ['label' => 'Per conversion', 'value' => $convMonthN > 0 ? round($costMonth / $convMonthN, 2) : 0, 'format' => 'money']],
-            ['label' => 'Follow-ups due today', 'value' => $dueToday, 'tone' => 'amber', 'sub' => ['label' => 'Never contacted', 'value' => $untouched]],
-        );
-        $saleToday = round((float) $convToday()->sum('sale_value'), 2);
-        $saleMonth = round((float) $convMonth()->sum('sale_value'), 2);
-        $kpis[] = ['label' => 'Sale value today', 'perm' => 'leads.manage', 'value' => $saleToday, 'format' => 'money', 'tone' => 'green', 'sub' => ['label' => 'This month', 'value' => $saleMonth, 'format' => 'money']];
+        $received = $leads()->whereBetween('created_at', [$F, $T]);
 
-        $created = $this->daily($leads()->where('created_at', '>=', $this->since())->selectRaw('DATE(created_at) d, COUNT(*) v')->groupBy('d')->get());
-        $conv = $this->daily($leads()->whereIn('stage', $won)->where('enrolled_at', '>=', $this->since())->selectRaw('DATE(enrolled_at) d, COUNT(*) v')->groupBy('d')->get());
-
-        $lists = [
-            ['title' => 'Converted today', 'columns' => ['Lead', 'Source', 'Staff', 'Cost', 'Sale value'],
-                'rows' => DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->leftJoin('users as u', 'u.id', '=', 'l.assigned_to')
-                    ->where('l.company_id', $cid)->whereNull('l.deleted_at')->whereIn('l.stage', $won)->where('l.enrolled_at', '>=', $todayStart)
-                    ->when(!$team, fn ($q) => $q->where('l.assigned_to', $u->id))->orderByDesc('l.enrolled_at')->limit(15)
-                    ->get(['c.name as n', 'l.source', 'u.name as staff', 'l.cost', 'l.sale_value'])
-                    ->map(fn ($r) => [$r->n ?: '—', ucfirst((string) $r->source), $r->staff ?: '—', '₹' . number_format((float) ($r->cost ?? $defaultCost), 2), $r->sale_value ? '₹' . number_format((float) $r->sale_value, 2) : '—'])->all()],
-            ['title' => 'By stage', 'columns' => ['Stage', 'Leads'],
-                'rows' => $leads()->selectRaw('stage, COUNT(*) n')->groupBy('stage')->orderByDesc('n')->get()->map(fn ($r) => [\App\Modules\Lead\Services\LeadStageService::all($cid)->firstWhere('key', $r->stage)->label ?? ucfirst(str_replace('_', ' ', (string) $r->stage)), (int) $r->n])->all()],
-            ['title' => 'By source', 'columns' => ['Source', 'Leads', 'Enrolled'],
-                'rows' => $leads()->selectRaw("source, COUNT(*) n, SUM(stage='enrolled') e")->groupBy('source')->orderByDesc('n')->limit(10)->get()
-                    ->map(fn ($r) => [ucfirst((string) $r->source), (int) $r->n, (int) $r->e])->all()],
+        $kpis = [
+            ['label' => 'Total leads', 'value' => $total, 'sub' => ['label' => 'Unassigned', 'perm' => 'leads.manage', 'value' => $team ? DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->whereNull('assigned_to')->count() : 0]],
+            ['label' => "New leads · $label", 'value' => $newN, 'sub' => ['label' => 'Previous period', 'value' => $created($pF, $pT)]],
+            ['label' => 'Active', 'value' => $leads()->whereNotIn('stage', $closed)->count(), 'sub' => ['label' => 'Follow-ups', 'value' => $leads()->where('stage', 'follow_up')->count()]],
+            ['label' => "Contacted · $label", 'value' => (clone $acts())->whereBetween('a.happened_at', [$F, $T])->distinct()->count('a.lead_id'), 'sub' => ['label' => 'Calls / activities', 'value' => (clone $acts())->whereBetween('a.happened_at', [$F, $T])->count()]],
+            ['label' => "Enrolled · $label", 'value' => $convN, 'tone' => 'green', 'sub' => ['label' => 'Conversion', 'value' => $newN > 0 ? round($convN / $newN * 100, 1) : 0, 'format' => 'percent']],
+            ['label' => "Lost · $label", 'value' => $leads()->whereIn('stage', $lostKeys)->whereBetween('lost_at', [$F, $T])->count(), 'tone' => 'red', 'sub' => ['label' => 'Deleted', 'value' => $deleted]],
+            ['label' => "Conversion cost · $label", 'perm' => 'leads.manage', 'value' => $convCost, 'format' => 'money', 'sub' => ['label' => 'Per conversion', 'value' => $convN > 0 ? round($convCost / $convN, 2) : 0, 'format' => 'money']],
+            ['label' => "Lead spend · $label", 'perm' => 'leads.manage', 'value' => $costOf($received), 'format' => 'money', 'sub' => ['label' => 'Per lead', 'value' => $newN > 0 ? round($costOf($leads()->whereBetween('created_at', [$F, $T])) / $newN, 2) : 0, 'format' => 'money']],
+            ['label' => "Follow-ups due · $label", 'value' => $dueN, 'tone' => 'amber', 'sub' => ['label' => 'Never contacted', 'value' => $untouched]],
+            ['label' => "Sale value · $label", 'perm' => 'leads.manage', 'value' => round((float) $conv()->sum('sale_value'), 2), 'format' => 'money', 'tone' => 'green', 'sub' => ['label' => 'Per conversion', 'value' => $convN > 0 ? round((float) $conv()->sum('sale_value') / $convN, 2) : 0, 'format' => 'money']],
         ];
-        if ($team) {
+
+        // ── chart: at least a week, ending on the last chosen day ──
+        $chartFrom = $days >= 7 ? $from->copy() : $to->copy()->subDays(6)->startOfDay();
+        $series = function ($q, $col) use ($chartFrom, $to) {
+            $rows = $q->whereBetween($col, [$chartFrom->toDateTimeString(), $to->toDateTimeString()])->selectRaw("DATE($col) d, COUNT(*) v")->groupBy('d')->get()->pluck('v', 'd');
+            $out = [];
+            for ($d = $chartFrom->copy(); $d->lte($to); $d->addDay()) { $out[] = ['date' => $d->toDateString(), 'value' => (float) ($rows[$d->toDateString()] ?? 0)]; }
+
+            return $out;
+        };
+
+        $stageLabels = LeadStageService::all($cid)->pluck('label', 'key');
+        $lists = [
+            ['title' => "Enrolled · $label", 'columns' => ['Lead', 'Source', 'Staff', 'Cost', 'Sale value'],
+                'rows' => DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->leftJoin('users as us', 'us.id', '=', 'l.assigned_to')
+                    ->where('l.company_id', $cid)->whereNull('l.deleted_at')->whereIn('l.stage', $won)->whereBetween('l.enrolled_at', [$F, $T])
+                    ->when($owner, fn ($q) => $q->where('l.assigned_to', $owner))->orderByDesc('l.enrolled_at')->limit(20)
+                    ->get(['c.name as n', 'l.source', 'us.name as staff', 'l.cost', 'l.sale_value'])
+                    ->map(fn ($r) => [$r->n ?: '—', ucfirst((string) $r->source), $r->staff ?: '—', '₹' . number_format((float) ($r->cost ?? $defaultCost), 2), $r->sale_value ? '₹' . number_format((float) $r->sale_value, 2) : '—'])->all()],
+            ['title' => 'By stage (now)', 'columns' => ['Stage', 'Leads'],
+                'rows' => (function () use ($leads, $stageLabels) {   // in the company's own stage order
+                    $n = $leads()->selectRaw('stage, COUNT(*) n')->groupBy('stage')->pluck('n', 'stage');
+
+                    return $stageLabels->map(fn ($label, $key) => [$label, (int) ($n[$key] ?? 0)])->values()->all();
+                })()],
+            ['title' => "By source · $label", 'columns' => ['Source', 'New leads', 'Enrolled'],
+                'rows' => $leads()->whereBetween('created_at', [$F, $T])->selectRaw('source, COUNT(*) n, SUM(stage IN (' . implode(',', array_map(fn ($k) => DB::getPdo()->quote($k), $won ?: ['_'])) . ')) e')
+                    ->groupBy('source')->orderByDesc('n')->limit(10)->get()->map(fn ($r) => [ucfirst((string) $r->source), (int) $r->n, (int) $r->e])->all()],
+        ];
+        if ($team && !$staffId) {
             $lists[] = [
-                'title' => 'Today by staff', 'columns' => ['Staff', 'Calls', 'Contacted', 'Converted'],
-                'rows' => DB::table('users as u')->where('u.company_id', $cid)->where('u.is_active', true)
-                    ->selectRaw("u.name,
-                        (SELECT COUNT(*) FROM lead_activities a WHERE a.user_id = u.id AND a.happened_at >= ?) calls,
-                        (SELECT COUNT(DISTINCT a.lead_id) FROM lead_activities a WHERE a.user_id = u.id AND a.happened_at >= ?) contacted,
-                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.deleted_at IS NULL AND l.enrolled_at >= ?) converted", [$todayStart, $todayStart, $todayStart])
-                    ->havingRaw('calls > 0 OR converted > 0')->orderByDesc('calls')->limit(20)->get()
-                    ->map(fn ($r) => [$r->name, (int) $r->calls, (int) $r->contacted, (int) $r->converted])->all(),
-            ];
-        }
-        if ($team) {
-            $lists[] = [
-                'title' => 'By staff', 'columns' => ['Staff', 'Assigned', 'Active', 'Enrolled'],
-                'rows' => DB::table('leads as l')->join('users as u', 'u.id', '=', 'l.assigned_to')->where('l.company_id', $cid)->whereNull('l.deleted_at')
-                    ->selectRaw("u.name, COUNT(*) n, SUM(l.stage NOT IN ('enrolled','lost')) a, SUM(l.stage='enrolled') e")
-                    ->groupBy('u.id', 'u.name')->orderByDesc('n')->limit(20)->get()
-                    ->map(fn ($r) => [$r->name, (int) $r->n, (int) $r->a, (int) $r->e])->all(),
+                'title' => "By staff · $label", 'columns' => ['Staff', 'Calls', 'Contacted', 'New leads', 'Enrolled'],
+                'rows' => DB::table('users as us')->where('us.company_id', $cid)->where('us.is_active', true)
+                    ->selectRaw("us.name,
+                        (SELECT COUNT(*) FROM lead_activities a WHERE a.user_id = us.id AND a.happened_at BETWEEN ? AND ?) calls,
+                        (SELECT COUNT(DISTINCT a.lead_id) FROM lead_activities a WHERE a.user_id = us.id AND a.happened_at BETWEEN ? AND ?) contacted,
+                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.created_at BETWEEN ? AND ?) received,
+                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.enrolled_at BETWEEN ? AND ?) converted", [$F, $T, $F, $T, $F, $T, $F, $T])
+                    ->havingRaw('calls > 0 OR received > 0 OR converted > 0')->orderByDesc('calls')->limit(30)->get()
+                    ->map(fn ($r) => [$r->name, (int) $r->calls, (int) $r->contacted, (int) $r->received, (int) $r->converted])->all(),
             ];
         }
 
-        return $this->respond($team ? 'Leads · whole team' : 'Leads · mine', $kpis, 'New leads vs enrolled',
-            [['label' => 'New leads', 'color' => '#6366f1', 'points' => $created], ['label' => 'Enrolled', 'color' => '#16a34a', 'points' => $conv]], $lists);
+        $title = ($staffId ? 'Leads · ' . DB::table('users')->where('id', $staffId)->value('name') : ($team ? 'Leads · whole team' : 'Leads · mine')) . ' · ' . $label;
+        $res = $this->respond($title, $kpis, 'New leads vs enrolled',
+            [['label' => 'New leads', 'color' => '#6366f1', 'points' => $series($leads(), 'created_at')], ['label' => 'Enrolled', 'color' => '#16a34a', 'points' => $series($leads()->whereIn('stage', $won), 'enrolled_at')]], $lists);
+        $payload = $res->getData(true);
+        $payload['range_days'] = max($days, 7);
+        $payload['filters'] = [
+            'from' => $from->toDateString(), 'to' => $to->toDateString(), 'staff_id' => $staffId,
+            'staff' => $team ? DB::table('users')->where('company_id', $cid)->where('is_active', true)->orderBy('name')->get(['id', 'name'])->all() : [],
+        ];
+
+        return response()->json($payload);
     }
 
     // ─────────────────────────── HR ───────────────────────────

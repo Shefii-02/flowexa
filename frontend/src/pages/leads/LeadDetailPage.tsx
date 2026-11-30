@@ -2,6 +2,7 @@
 import { usePermission } from '@/store'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import LeadCallLog from './components/LeadCallLog'
+import LeadFollowUps from './components/LeadFollowUps'
 import ContactMergePanel from './components/ContactMergePanel'
 import LeadChannelChats from './components/LeadChannelChats'
 import LeadReferrer from './components/LeadReferrer'
@@ -344,8 +345,8 @@ export default function LeadDetailPage() {
     ...(showInstallments ? [{ id: 'installments', icon: '💳', label: 'Installments' }] : []),
   ]
   const tab = detailTabs.find((t) => t.id === params.get('tab'))?.id ?? 'pipeline'
-  const sub = (['main', 'call', 'activity'] as const).find((k) => k === params.get('sub')) ?? 'main'
-  const setSub = (k: 'main' | 'call' | 'activity') => { const next = new URLSearchParams(params); if (k === 'main') next.delete('sub'); else next.set('sub', k); setParams(next, { replace: true }) }
+  const sub = (['main', 'call', 'tasks', 'activity'] as const).find((k) => k === params.get('sub')) ?? 'main'
+  const setSub = (k: 'main' | 'call' | 'tasks' | 'activity') => { const next = new URLSearchParams(params); if (k === 'main') next.delete('sub'); else next.set('sub', k); setParams(next, { replace: true }) }
   const setTab = (id: string) => setParams(id === 'pipeline' ? {} : { tab: id }, { replace: true })
   return (
     <div className="space-y-5 max-w-6xl">
@@ -391,7 +392,7 @@ export default function LeadDetailPage() {
         <div className="space-y-5">
           {/* inner tabs — the first tab held too much at once */}
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Contact and pipeline">
-            {([['main', '👤 Contact & pipeline'], ['call', '📞 Log a call / follow-up'], ['activity', `📝 Lead activities${(lead.events?.length ?? 0) > 0 ? ` (${lead.events!.filter((e) => eventLine(e) !== null).length})` : ''}`]] as const).map(([k, label]) => (
+            {([['main', '👤 Contact & pipeline'], ['call', '📞 Log a call'], ['tasks', '🔁 Follow-up tasks'], ['activity', `📝 Lead activities${(lead.events?.length ?? 0) > 0 ? ` (${lead.events!.filter((e) => eventLine(e) !== null).length})` : ''}`]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)}
                 className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${sub === k ? 'border-brand-600 font-semibold text-gray-900' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}
                 style={sub === k ? { borderWidth: 1.5 } : undefined}>{label}</button>
@@ -471,6 +472,7 @@ export default function LeadDetailPage() {
           </div>
           )}
           {sub === 'call' && <div className="max-w-3xl"><LeadCallLog leadId={lead.id} cost={(lead as any).cost} onChanged={load} callSignal={callSignal} /></div>}
+          {sub === 'tasks' && <div className="max-w-3xl"><LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} /></div>}
           {sub === 'activity' && (
           <div className="max-w-3xl">
           <div className="card p-5">
