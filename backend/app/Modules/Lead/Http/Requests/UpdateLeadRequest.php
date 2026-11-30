@@ -13,10 +13,10 @@ class UpdateLeadRequest extends FormRequest
     public function authorize(): bool { return true; }
     public function rules(): array {
         return [
-            'stage'          => ['sometimes', 'in:new,contacted,follow_up,enrolled,lost'],
+            'stage'          => ['sometimes', \Illuminate\Validation\Rule::in(\App\Modules\Lead\Services\LeadStageService::keys((int) auth()->user()?->company_id))],
             'reason'         => ['nullable', 'string', 'max:500'],   // why — required when closing as lost or reopening a closed lead
 
-            'priority'       => ['sometimes', 'in:low,medium,high'],
+            'priority'       => ['sometimes', \Illuminate\Validation\Rule::in(array_merge(\App\Modules\Lead\Services\LeadPriorityService::keys((int) auth()->user()?->company_id)))],
             'category'       => ['nullable', 'string', 'max:100'],
             'notes'          => ['nullable', 'string', 'max:1000'],
             'followed_up_at' => ['nullable', 'date'],

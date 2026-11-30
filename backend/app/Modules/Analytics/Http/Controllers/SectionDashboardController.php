@@ -51,10 +51,14 @@ class SectionDashboardController extends Controller
     {
         $u = auth()->user();
 
-        return array_values(array_map(
-            fn ($i) => array_diff_key($i, ['perm' => 1]),
-            array_filter($items, fn ($i) => empty($i['perm']) || $u->hasAnyPermission((array) $i['perm'])),
-        ));
+        return array_values(array_map(function ($i) use ($u) {
+            // a card's secondary figure ("sub") may carry its own perm too
+            if (isset($i['sub']['perm'])) {
+                if ($u->hasAnyPermission((array) $i['sub']['perm'])) { unset($i['sub']['perm']); } else { unset($i['sub']); }
+            }
+
+            return array_diff_key($i, ['perm' => 1]);
+        }, array_filter($items, fn ($i) => empty($i['perm']) || $u->hasAnyPermission((array) $i['perm']))));
     }
 
     private function respond(string $title, array $kpis, string $seriesTitle, array $lines, array $lists): JsonResponse
@@ -261,29 +265,78 @@ class SectionDashboardController extends Controller
         $team = TeamMembersController::canSeeTeam($u);
         $leads = fn () => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
 
+        // "won" / "lost" come from the company's own stage list (enrolled / lost are the built-ins)
+        $won = \App\Modules\Lead\Services\LeadStageService::keysOfType($cid, 'won');
+        $lostKeys = \App\Modules\Lead\Services\LeadStageService::keysOfType($cid, 'lost');
+        $closed = array_merge($won, $lostKeys);
         $total = $leads()->count();
-        $enrolled = $leads()->where('stage', 'enrolled')->count();
+        $enrolled = $leads()->whereIn('stage', $won)->count();
+        $deleted = DB::table('leads')->where('company_id', $cid)->whereNotNull('deleted_at')->when(!$team, fn ($q) => $q->where('assigned_to', $u->id))->count();
+        // each card: a headline number and a secondary one beside it
         $kpis = [
-            ['label' => 'Total leads', 'value' => $total],
-            ['label' => 'New today', 'value' => $leads()->where('created_at', '>=', today()->toDateTimeString())->count()],
-            ['label' => 'New (30 d)', 'value' => $leads()->where('created_at', '>=', $this->since())->count()],
-            ['label' => 'Active', 'value' => $leads()->whereNotIn('stage', ['enrolled', 'lost'])->count()],
-            ['label' => 'Enrolled', 'value' => $enrolled, 'tone' => 'green'],
-            ['label' => 'Lost', 'value' => $leads()->where('stage', 'lost')->count(), 'tone' => 'red'],
-            ['label' => 'Conversion', 'value' => $total > 0 ? round($enrolled / $total * 100, 1) : 0, 'format' => 'percent', 'tone' => 'green'],
-            ['label' => 'Unassigned', 'perm' => 'leads.manage', 'value' => $team ? $leads()->whereNull('assigned_to')->count() : 0, 'tone' => 'amber'],
+            ['label' => 'Total leads', 'value' => $total, 'sub' => ['label' => 'Unassigned', 'perm' => 'leads.manage', 'value' => $team ? $leads()->whereNull('assigned_to')->count() : 0]],
+            ['label' => 'New today', 'value' => $leads()->where('created_at', '>=', today()->toDateTimeString())->count(), 'sub' => ['label' => 'New (30 d)', 'value' => $leads()->where('created_at', '>=', $this->since())->count()]],
+            ['label' => 'Active', 'value' => $leads()->whereNotIn('stage', $closed)->count(), 'sub' => ['label' => 'Follow-ups', 'value' => $leads()->where('stage', 'follow_up')->count()]],
+            ['label' => 'Lost', 'value' => $leads()->whereIn('stage', $lostKeys)->count(), 'tone' => 'red', 'sub' => ['label' => 'Deleted', 'value' => $deleted]],
+            ['label' => 'Enrolled', 'value' => $enrolled, 'tone' => 'green', 'sub' => ['label' => 'Conversion', 'value' => $total > 0 ? round($enrolled / $total * 100, 1) : 0, 'format' => 'percent']],
         ];
 
+        // ── today / money cards ──
+        $todayStart = today()->toDateTimeString();
+        $monthStart = today()->startOfMonth()->toDateTimeString();
+        $defaultCost = (float) DB::table('sales_activity_targets')->where('company_id', $cid)->whereNull('user_id')->value('default_lead_cost');
+        $acts = fn () => DB::table('lead_activities as a')->join('leads as l', 'l.id', '=', 'a.lead_id')
+            ->where('a.company_id', $cid)->whereNull('l.deleted_at')->when(!$team, fn ($q) => $q->where('l.assigned_to', $u->id));
+        $contactedToday = (clone $acts())->where('a.happened_at', '>=', $todayStart)->distinct()->count('a.lead_id');
+        $callsToday = (clone $acts())->where('a.happened_at', '>=', $todayStart)->count();
+        $convToday = fn () => $leads()->whereIn('stage', $won)->where('enrolled_at', '>=', $todayStart);
+        $convMonth = fn () => $leads()->whereIn('stage', $won)->where('enrolled_at', '>=', $monthStart);
+        $convTodayN = $convToday()->count();
+        $convMonthN = $convMonth()->count();
+        $costOf = fn ($q) => round((float) $q->selectRaw('COALESCE(SUM(COALESCE(cost, ?)), 0) c', [$defaultCost])->value('c'), 2);
+        $costToday = $costOf($convToday());
+        $costMonth = $costOf($convMonth());
+        $dueToday = (clone $acts())->whereBetween('a.next_follow_up_at', [$todayStart, today()->endOfDay()->toDateTimeString()])->whereNotIn('l.stage', $closed)->distinct()->count('a.lead_id');
+        $untouched = $leads()->where('stage', 'new')->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))->count();
+        array_push($kpis,
+            ['label' => 'Contacted today', 'value' => $contactedToday, 'sub' => ['label' => 'Calls / activities', 'value' => $callsToday]],
+            ['label' => 'Converted today', 'value' => $convTodayN, 'tone' => 'green', 'sub' => ['label' => 'This month', 'value' => $convMonthN]],
+            ['label' => 'Conversion cost today', 'perm' => 'leads.manage', 'value' => $costToday, 'format' => 'money', 'sub' => ['label' => 'Per conversion', 'value' => $convTodayN > 0 ? round($costToday / $convTodayN, 2) : 0, 'format' => 'money']],
+            ['label' => 'Cost this month', 'perm' => 'leads.manage', 'value' => $costMonth, 'format' => 'money', 'sub' => ['label' => 'Per conversion', 'value' => $convMonthN > 0 ? round($costMonth / $convMonthN, 2) : 0, 'format' => 'money']],
+            ['label' => 'Follow-ups due today', 'value' => $dueToday, 'tone' => 'amber', 'sub' => ['label' => 'Never contacted', 'value' => $untouched]],
+        );
+        $saleToday = round((float) $convToday()->sum('sale_value'), 2);
+        $saleMonth = round((float) $convMonth()->sum('sale_value'), 2);
+        $kpis[] = ['label' => 'Sale value today', 'perm' => 'leads.manage', 'value' => $saleToday, 'format' => 'money', 'tone' => 'green', 'sub' => ['label' => 'This month', 'value' => $saleMonth, 'format' => 'money']];
+
         $created = $this->daily($leads()->where('created_at', '>=', $this->since())->selectRaw('DATE(created_at) d, COUNT(*) v')->groupBy('d')->get());
-        $conv = $this->daily($leads()->where('stage', 'enrolled')->where('enrolled_at', '>=', $this->since())->selectRaw('DATE(enrolled_at) d, COUNT(*) v')->groupBy('d')->get());
+        $conv = $this->daily($leads()->whereIn('stage', $won)->where('enrolled_at', '>=', $this->since())->selectRaw('DATE(enrolled_at) d, COUNT(*) v')->groupBy('d')->get());
 
         $lists = [
+            ['title' => 'Converted today', 'columns' => ['Lead', 'Source', 'Staff', 'Cost', 'Sale value'],
+                'rows' => DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->leftJoin('users as u', 'u.id', '=', 'l.assigned_to')
+                    ->where('l.company_id', $cid)->whereNull('l.deleted_at')->whereIn('l.stage', $won)->where('l.enrolled_at', '>=', $todayStart)
+                    ->when(!$team, fn ($q) => $q->where('l.assigned_to', $u->id))->orderByDesc('l.enrolled_at')->limit(15)
+                    ->get(['c.name as n', 'l.source', 'u.name as staff', 'l.cost', 'l.sale_value'])
+                    ->map(fn ($r) => [$r->n ?: '—', ucfirst((string) $r->source), $r->staff ?: '—', '₹' . number_format((float) ($r->cost ?? $defaultCost), 2), $r->sale_value ? '₹' . number_format((float) $r->sale_value, 2) : '—'])->all()],
             ['title' => 'By stage', 'columns' => ['Stage', 'Leads'],
-                'rows' => $leads()->selectRaw('stage, COUNT(*) n')->groupBy('stage')->orderByDesc('n')->get()->map(fn ($r) => [ucfirst(str_replace('_', ' ', (string) $r->stage)), (int) $r->n])->all()],
+                'rows' => $leads()->selectRaw('stage, COUNT(*) n')->groupBy('stage')->orderByDesc('n')->get()->map(fn ($r) => [\App\Modules\Lead\Services\LeadStageService::all($cid)->firstWhere('key', $r->stage)->label ?? ucfirst(str_replace('_', ' ', (string) $r->stage)), (int) $r->n])->all()],
             ['title' => 'By source', 'columns' => ['Source', 'Leads', 'Enrolled'],
                 'rows' => $leads()->selectRaw("source, COUNT(*) n, SUM(stage='enrolled') e")->groupBy('source')->orderByDesc('n')->limit(10)->get()
                     ->map(fn ($r) => [ucfirst((string) $r->source), (int) $r->n, (int) $r->e])->all()],
         ];
+        if ($team) {
+            $lists[] = [
+                'title' => 'Today by staff', 'columns' => ['Staff', 'Calls', 'Contacted', 'Converted'],
+                'rows' => DB::table('users as u')->where('u.company_id', $cid)->where('u.is_active', true)
+                    ->selectRaw("u.name,
+                        (SELECT COUNT(*) FROM lead_activities a WHERE a.user_id = u.id AND a.happened_at >= ?) calls,
+                        (SELECT COUNT(DISTINCT a.lead_id) FROM lead_activities a WHERE a.user_id = u.id AND a.happened_at >= ?) contacted,
+                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.deleted_at IS NULL AND l.enrolled_at >= ?) converted", [$todayStart, $todayStart, $todayStart])
+                    ->havingRaw('calls > 0 OR converted > 0')->orderByDesc('calls')->limit(20)->get()
+                    ->map(fn ($r) => [$r->name, (int) $r->calls, (int) $r->contacted, (int) $r->converted])->all(),
+            ];
+        }
         if ($team) {
             $lists[] = [
                 'title' => 'By staff', 'columns' => ['Staff', 'Assigned', 'Active', 'Enrolled'],

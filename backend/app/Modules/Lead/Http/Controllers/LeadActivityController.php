@@ -84,7 +84,7 @@ class LeadActivityController extends Controller
             'duration_seconds'  => ['nullable', 'integer', 'min:0', 'max:86400'],
             'notes'             => ['nullable', 'string', 'max:2000'],
             'next_follow_up_at' => ['nullable', 'date', 'after:now'],
-            'stage'             => ['nullable', 'in:new,contacted,follow_up,enrolled,lost'],
+            'stage'             => ['nullable', \Illuminate\Validation\Rule::in(\App\Modules\Lead\Services\LeadStageService::keys((int) auth()->user()->company_id))],
             'happened_at'       => ['nullable', 'date', 'before_or_equal:now'],
         ]);
         $l = $this->lead($lead);

@@ -14,7 +14,7 @@ class CreateLeadRequest extends FormRequest
         return [
             'contact_id'   => ['required', 'integer', 'exists:contacts,id'],
             'category'     => ['nullable', 'string', 'max:100'],
-            'priority'     => ['nullable', 'in:low,medium,high'],
+            'priority'     => ['nullable', \Illuminate\Validation\Rule::in(array_merge(\App\Modules\Lead\Services\LeadPriorityService::keys((int) auth()->user()?->company_id)))],
             'notes'        => ['nullable', 'string', 'max:1000'],
             'listing_id'   => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('listings', 'id')->where('company_id', auth()->user()->company_id)],
             'assigned_to'  => ['nullable', 'integer', 'exists:users,id'],

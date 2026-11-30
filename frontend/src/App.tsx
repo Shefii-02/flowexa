@@ -115,6 +115,8 @@ import StickyNotesPage from '@/pages/tools/StickyNotesPage'
 import TodoPage from '@/pages/tools/TodoPage'
 import TeamChatPage from '@/pages/team-chat/TeamChatPage'
 import MessengerPagesPage from '@/pages/messenger/MessengerPagesPage'
+import LeadStagesPage from '@/pages/leads/LeadStagesPage'
+import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import { TasksDashboardPage, MetaAdsDashboardPage, InstagramDashboardPage, MessengerDashboardPage, AiAgentDashboardPage, CrmDashboardPage, LeadsDashboardPage, HrDashboardPage } from '@/pages/section-dashboards'
 import InstagramAutoDmPage from '@/pages/instagram/InstagramAutoDmPage'
 import InstagramReviewDemoPage from '@/pages/instagram/InstagramReviewDemoPage'
@@ -350,6 +352,8 @@ export default function App() {
               <Route path="staff/account-access" element={<Navigate to="/staff/access" replace />} />
               <Route path="crm/dashboard" element={<CrmDashboardPage />} />
               <Route path="crm/leads/dashboard" element={<LeadsDashboardPage />} />
+              <Route path="crm/leads/stages" element={<LeadStagesPage />} />
+              <Route path="crm/leads/priorities" element={<LeadPrioritiesPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />
               <Route path="crm/labels" element={<LabelsPage />} />

@@ -13,8 +13,8 @@ class LeadFilterRequest extends FormRequest
     public function authorize(): bool { return true; }
     public function rules(): array {
         return [
-            'stage'       => ['nullable', 'in:new,contacted,follow_up,enrolled,lost'],
-            'priority'    => ['nullable', 'in:low,medium,high'],
+            'stage'       => ['nullable', \Illuminate\Validation\Rule::in(\App\Modules\Lead\Services\LeadStageService::keys((int) auth()->user()?->company_id))],
+            'priority'    => ['nullable', \Illuminate\Validation\Rule::in(array_merge(\App\Modules\Lead\Services\LeadPriorityService::keys((int) auth()->user()?->company_id)))],
             'category'    => ['nullable', 'string', 'max:100'],
             'assigned_to' => ['nullable', 'integer'],
             'source'      => ['nullable', 'string'],

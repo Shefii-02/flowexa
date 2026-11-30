@@ -21,9 +21,13 @@ import type { Lead, LeadStage } from '@/types'
 import { pid } from '@/lib/publicId'
 import DuplicateLeadPrompt, { type ExistingLead } from './components/DuplicateLeadPrompt'
 
-const STAGES: LeadStage[] = ['new', 'contacted', 'follow_up', 'enrolled', 'lost']
+
+import { useLeadStages } from '@/hooks/useLeadStages'
+import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 
 export default function LeadsPage() {
+  const { keys: STAGES } = useLeadStages()
+  const { keys: PRIORITIES } = useLeadPriorities()
   const planLim = useLimit('leads')
   const dispatch   = useAppDispatch()
   const navigate   = useNavigate()
@@ -616,7 +620,7 @@ export default function LeadsPage() {
               </select>
               <select className="text-sm border border-gray-200 rounded-lg px-2 py-1.5 bg-white" value={bulkPriority} onChange={(e) => setBulkPriority(e.target.value)}>
                 <option value="">Set priority…</option>
-                {Object.entries(priorityConfig).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
+                {PRIORITIES.map((k) => <option key={k} value={k}>{priorityConfig[k].label}</option>)}
               </select>
               <div className="relative">
                 <button type="button" onClick={() => setCatMenu(o => !o)}
@@ -801,11 +805,11 @@ export default function LeadsPage() {
           <div className="grid grid-cols-2 gap-3">
             <label className="text-xs text-gray-600">Lead stage
               <select className="input mt-1" value={imp.stage} onChange={(e) => setImp({ ...imp, stage: e.target.value })}>
-                {['new', 'contacted', 'follow_up', 'enrolled', 'lost'].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}
+                {STAGES.map((x) => <option key={x} value={x}>{stageConfig[x]?.label ?? x}</option>)}
               </select></label>
             <label className="text-xs text-gray-600">Priority
               <select className="input mt-1" value={imp.priority} onChange={(e) => setImp({ ...imp, priority: e.target.value })}>
-                {['low', 'medium', 'high'].map((x) => <option key={x} value={x}>{x}</option>)}
+                {PRIORITIES.map((x) => <option key={x} value={x}>{priorityConfig[x].label}</option>)}
               </select></label>
             <label className="text-xs text-gray-600">Lead category
               <input className="input mt-1" placeholder="e.g. Admissions" value={imp.category} onChange={(e) => setImp({ ...imp, category: e.target.value })} /></label>

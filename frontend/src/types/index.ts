@@ -199,8 +199,8 @@ export interface CampaignContact {
   contact?: { id: number; name: string | null }
 }
 
-export type LeadStage = 'new' | 'contacted' | 'follow_up' | 'enrolled' | 'lost'
-export type LeadPriority = 'low' | 'medium' | 'high'
+export type LeadStage = string   // the company's stage keys — 'new' | 'contacted' | 'follow_up' | 'enrolled' | 'lost' plus any it adds (hooks/useLeadStages)
+export type LeadPriority = string   // the company's priority keys (hooks/useLeadPriorities) — was: 'low' | 'medium' | 'high'
 // Open-ended — the canonical set lives server-side in config/lead_sources.php (GET /leads/sources)
 // so a new channel can be added without a frontend release.
 export type LeadSource = string

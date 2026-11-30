@@ -20,7 +20,6 @@ import { fmt, formatPhone, phoneLabel, getError, stageConfig, priorityConfig } f
 import toast from 'react-hot-toast'
 import type { Lead, LeadStage } from '@/types'
 
-const STAGES: LeadStage[] = ['new', 'contacted', 'follow_up', 'enrolled', 'lost']
 
 const PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#9333ea', '#0891b2', '#db2777', '#64748b']
 
@@ -37,7 +36,10 @@ const Swatches = ({ value, onChange }: { value: string; onChange: (c: string) =>
 )
 
 
+import { useLeadStages } from '@/hooks/useLeadStages'
+
 export default function LeadDetailPage() {
+  const { keys: STAGES } = useLeadStages()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()   // the open tab lives in the URL (?tab=activity) so refresh, links and Back all work

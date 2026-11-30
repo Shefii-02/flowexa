@@ -3,7 +3,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 
-interface Kpi { label: string; value: number | string; format?: 'money' | 'percent'; tone?: 'green' | 'red' | 'amber' }
+interface Kpi { label: string; value: number | string; format?: 'money' | 'percent'; tone?: 'green' | 'red' | 'amber'; sub?: { label: string; value: number | string; format?: 'money' | 'percent' } }
 interface Line_ { label: string; color: string; points: { date: string; value: number }[] }
 interface Payload {
   title: string; range_days: number; kpis: Kpi[]
@@ -63,6 +63,12 @@ export default function SectionDashboard({ endpoint, params, icon, name }: { end
                 <div key={k.label} className="card p-4" data-testid="kpi">
                   <div className="text-[11px] font-medium text-gray-500 uppercase tracking-wide">{k.label}</div>
                   <div className={`text-2xl font-bold mt-1 ${k.tone ? TONE[k.tone] : 'text-gray-900'}`}>{formatKpi(k)}</div>
+                  {k.sub && (
+                    <div className="mt-2 pt-2 border-t border-gray-100 flex items-baseline justify-between gap-2" data-testid="kpi-sub">
+                      <span className="text-[11px] text-gray-500">{k.sub.label}</span>
+                      <span className="text-sm font-semibold text-gray-700">{formatKpi(k.sub as Kpi)}</span>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -847,6 +847,17 @@ Route::prefix('v1')->group(function () {
 
             // Reads — every action below requires at least leads.view (previously ungated).
             Route::get('/dashboard',  [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'leads'])->middleware('permission:leads.view');   // Leads section dashboard
+            // company-managed lead stages — fixed paths, registered before any /{lead} route
+            Route::get('/priorities',         [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'index'])->middleware('permission:leads.view');
+            Route::post('/priorities',        [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'store'])->middleware('permission:leads.manage');
+            Route::put('/priorities/order',   [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'reorder'])->middleware('permission:leads.manage');
+            Route::patch('/priorities/{id}',  [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'update'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::delete('/priorities/{id}', [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'destroy'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::get('/stages',          [\App\Modules\Lead\Http\Controllers\LeadStageController::class, 'index'])->middleware('permission:leads.view');
+            Route::post('/stages',         [\App\Modules\Lead\Http\Controllers\LeadStageController::class, 'store'])->middleware('permission:leads.manage');
+            Route::put('/stages/order',    [\App\Modules\Lead\Http\Controllers\LeadStageController::class, 'reorder'])->middleware('permission:leads.manage');
+            Route::patch('/stages/{id}',   [\App\Modules\Lead\Http\Controllers\LeadStageController::class, 'update'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::delete('/stages/{id}',  [\App\Modules\Lead\Http\Controllers\LeadStageController::class, 'destroy'])->middleware('permission:leads.manage')->whereNumber('id');
             Route::get('/',           [LeadController::class, 'index'])->middleware('permission:leads.view')->name('index');
             Route::get('/analytics',  [LeadController::class, 'analytics'])->middleware('permission:leads.view')->name('analytics');
             Route::get('/logs',       [LeadController::class, 'logs'])->middleware(['permission:leads.view', 'advanced:leads.manage'])->name('logs');   // Lead Logs is a team-head screen

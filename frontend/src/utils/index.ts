@@ -45,19 +45,27 @@ export const phoneLabel = (c?: { phone?: string | null; phone_is_real?: boolean 
 }
 
 // ── Stage config ──────────────────────────────────────────────────────────────
-export const stageConfig: Record<string, { label: string; color: string; badge: string }> = {
+// A stage the company added (or one not loaded yet) falls back to its own name in grey instead of being undefined.
+const stageConfigBase: Record<string, { label: string; color: string; badge: string }> = {
   new:        { label: 'New',        color: 'text-blue-600',  badge: 'badge-blue' },
   contacted:  { label: 'Contacted',  color: 'text-yellow-600',badge: 'badge-yellow' },
   follow_up:  { label: 'Follow up',  color: 'text-purple-600',badge: 'badge-purple' },
   enrolled:   { label: 'Enrolled',   color: 'text-green-600', badge: 'badge-green' },
   lost:       { label: 'Lost',       color: 'text-red-500',   badge: 'badge-red' },
 }
+export const stageConfig: Record<string, { label: string; color: string; badge: string }> = new Proxy(stageConfigBase, {
+  get: (t, k) => t[k as string] ?? { label: String(k).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), color: 'text-gray-600', badge: 'badge-gray' },
+})
 
-export const priorityConfig: Record<string, { label: string; badge: string; dot: string }> = {
+const priorityConfigBase: Record<string, { label: string; badge: string; dot: string }> = {
   low:    { label: 'Low',    badge: 'badge-gray',   dot: 'dot-gray' },
   medium: { label: 'Medium', badge: 'badge-yellow', dot: 'dot-yellow' },
   high:   { label: 'High',   badge: 'badge-red',    dot: 'dot-red' },
 }
+// A priority the company added (or one not loaded yet) falls back to its own name in grey instead of being undefined.
+export const priorityConfig: Record<string, { label: string; badge: string; dot: string }> = new Proxy(priorityConfigBase, {
+  get: (t, k) => t[k as string] ?? { label: String(k).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), badge: 'badge-gray', dot: 'dot-gray' },
+})
 
 export const campaignStatusConfig: Record<string, { label: string; badge: string }> = {
   draft:     { label: 'Draft',     badge: 'badge-gray' },
