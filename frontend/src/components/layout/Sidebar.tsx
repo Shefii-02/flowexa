@@ -1040,6 +1040,7 @@ function SalesNav() {
       <QLink top to="/hr/admin/leave" icon="📨" label="Leave Requests" />
 
       <div className="pt-2 mt-2 border-t border-gray-100 space-y-0.5">
+        <QLink top to="/team-chat" icon="💬" label="Team Chat" />
         <QLink top to="/sticky-notes" icon="📝" label="Sticky Notes" />
         <QLink top to="/todo" icon="✅" label="Todo List" />
       </div>

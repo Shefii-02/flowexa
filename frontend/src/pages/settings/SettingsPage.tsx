@@ -699,10 +699,16 @@ export default function SettingsPage() {
   const isSuper = useIsSuperAdmin()
   const isDesktop = useIsDesktop()
   // Superadmins have no company (so no company details or working hours): profile, display, staff, devices, permissions and push only.
-  const tabs = useMemo(
-    () => isSuper ? TABS.filter(t => t.id !== 'company' && t.id !== 'hours' && t.id !== 'mobile') : TABS,
-    [isSuper],
-  )
+  // A tab shows only for people who can use it: company details, working hours and the mobile layout need settings.view, Staff needs
+  // staff.view, Permissions needs roles.view. My Profile, Display, Linked Devices and Push are about the person themselves — always there.
+  const canSettings = usePermission('settings.view')
+  const canStaff = usePermission('staff.view')
+  const canRoles = usePermission('roles.view')
+  const tabs = useMemo(() => {
+    const base = isSuper ? TABS.filter(t => t.id !== 'company' && t.id !== 'hours' && t.id !== 'mobile') : TABS
+    const need: Record<string, boolean> = { company: canSettings, hours: canSettings, mobile: canSettings, staff: canStaff, permissions: canRoles }
+    return base.filter(t => need[t.id] ?? true)
+  }, [isSuper, canSettings, canStaff, canRoles])
 
   // The open section lives in the URL (?tab=staff) so refresh, links and the browser back button all work.
   const [params, setParams] = useSearchParams()

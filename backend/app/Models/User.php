@@ -95,7 +95,11 @@ class User extends Authenticatable implements JWTSubject
         $perms = array_values(array_unique($perms));
         // The company's plan caps what its roles can use inside each feature (Plan → Included features → permissions).
         if (!$this->isSuperAdmin() && ($plan = $this->company?->plan) && $plan->permissions !== null) {
-            $perms = array_values(array_filter($perms, fn ($k) => $plan->allowsPermission($k)));
+            // A feature that is not in the plan's own list but is switched on another way — complimentary for a while, or a bought add-on —
+            // brings all its permissions with it; the plan's permission list only caps the features the plan itself includes.
+            $e = \App\Support\Entitlements::forCompany($this->company);
+            $viaOther = array_merge($e['from_complimentary'] ?? [], $e['from_addons'] ?? []);
+            $perms = array_values(array_filter($perms, fn ($k) => $plan->allowsPermission($k) || in_array(\App\Support\Modules::permissionModule($k), $viaOther, true)));
         }
         return $this->_effectivePerms = $perms;
     }

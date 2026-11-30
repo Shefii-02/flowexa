@@ -3,6 +3,7 @@ import { useStaffAgents } from '@/hooks/useStaffAgents'
 // Books locally and, when the company has connected Google (Settings → Integrations), best-effort mirrors into Google Calendar too.
 // Visibility follows the "Calendar" permissions: without calendar.view_all you see only your own bookings; without
 // calendar.manage_all you can only book for, change and cancel your own.
+import { usePermission } from '@/store'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfDay, startOfMonth, startOfWeek, subMonths,
@@ -105,9 +106,12 @@ export default function CalendarPage() {
   }, [gridStart, gridEnd, who])
   useEffect(() => { void load() }, [load])
 
+  // Google status needs integrations.view — without it the request is refused, so it is not made (the "connect Google" hint stays hidden too)
+  const canSeeGoogle = usePermission('integrations.view')
   useEffect(() => {
+    if (!canSeeGoogle) return
     api.get('/google/status').then(r => setGoogleConnected(!!r.data?.integration?.is_active)).catch(() => setGoogleConnected(false))
-  }, [])
+  }, [canSeeGoogle])
 
   useEffect(() => {
     if (!editor || contactQuery.trim().length < 2) { setContactOptions([]); return }
@@ -224,7 +228,7 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {!googleConnected && (
+      {canSeeGoogle && !googleConnected && (
         <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
           Google Calendar isn't connected — bookings are still saved and tracked here, but won't show up on staff's Google Calendar.{' '}
           <a href="/settings/integrations/calendar" className="underline font-medium">Connect Google</a> to enable that.
