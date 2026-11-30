@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { getError } from '@/utils'
-import HowItWorks, { GuideItem } from './HowItWorks'
+import { InfoDrawer, GuideItem } from './HowItWorks'
 import TeamMembersPanel from '@/components/dashboard/TeamMembersPanel'
 
 const STAGES = ['new', 'qualified', 'proposal', 'negotiation', 'won', 'lost'] as const
@@ -145,20 +145,8 @@ export default function DealsPage() {
     <div className="p-6 space-y-5">
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
-          <h1 className="page-title">💼 Deals Pipeline</h1>
-          <p className="page-sub">Open pipeline: <span className="font-semibold text-gray-700">{money(totalPipeline)}</span> · Won: <span className="font-semibold text-green-700">{money(won?.value ?? 0)}</span></p>
-        </div>
-        <div className="flex items-center gap-2">
-          {hasSample
-            ? <button data-testid="sample-remove" disabled={sampleBusy} onClick={() => sample(false)} className="px-3 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50">Remove sample data</button>
-            : <button data-testid="sample-add" disabled={sampleBusy} onClick={() => sample(true)} className="px-3 py-2 border border-indigo-300 text-indigo-700 rounded-lg text-sm hover:bg-indigo-50 disabled:opacity-50">{sampleBusy ? 'Adding…' : '✨ Add sample data'}</button>}
-          <button onClick={openCreate} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">+ New Deal</button>
-        </div>
-      </div>
-      {/* company admin / team head: every member's deals and tasks (renders nothing for anyone else) */}
-      <TeamMembersPanel sections={['crm']} />
-
-      <HowItWorks id="deals" title="How deals work">
+          <div className="flex items-center gap-2"><h1 className="page-title">💼 Deals Pipeline</h1><InfoDrawer title="How deals work">
+        <div className="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-900"><b>What is this page for?</b><br />Use the pipeline to see every sale you are working on, how much money is in each step, and what is still open or won — so nothing gets forgotten.</div>
         <p>A <b>deal</b> is a sale you are working on — a customer, an amount and where it stands. Each deal sits in one column of the pipeline and moves left to right as it progresses.</p>
         <div className="space-y-1.5">
           <GuideItem label="New">A fresh opportunity — nothing agreed yet.</GuideItem>
@@ -175,7 +163,19 @@ export default function DealsPage() {
           <li><b>Staff incentive:</b> if a deal has an <i>owner</i> and an <i>incentive rule</i>, moving it to <b>Won</b> adds a pending incentive for that person in HR — a manager approves it there. Moving it back out of Won withdraws it while it is still pending.</li>
           <li>New here? <b>Add sample data</b> fills the pipeline with examples to try; <b>Remove sample data</b> clears only those.</li>
         </ul>
-      </HowItWorks>
+        </InfoDrawer></div>
+          <p className="page-sub">Open pipeline: <span className="font-semibold text-gray-700">{money(totalPipeline)}</span> · Won: <span className="font-semibold text-green-700">{money(won?.value ?? 0)}</span></p>
+        </div>
+        <div className="flex items-center gap-2">
+          {hasSample
+            ? <button data-testid="sample-remove" disabled={sampleBusy} onClick={() => sample(false)} className="px-3 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50">Remove sample data</button>
+            : <button data-testid="sample-add" disabled={sampleBusy} onClick={() => sample(true)} className="px-3 py-2 border border-indigo-300 text-indigo-700 rounded-lg text-sm hover:bg-indigo-50 disabled:opacity-50">{sampleBusy ? 'Adding…' : '✨ Add sample data'}</button>}
+          <button onClick={openCreate} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">+ New Deal</button>
+        </div>
+      </div>
+      {/* company admin / team head: every member's deals and tasks (renders nothing for anyone else) */}
+      <TeamMembersPanel sections={['crm']} />
+
       {!loading && !hasAnyDeal && (
         <div data-testid="sample-hint" className="rounded-xl border border-dashed border-indigo-200 bg-indigo-50/50 px-4 py-3 text-sm text-indigo-800">
           No deals yet. Click <b>Add sample data</b> to fill the pipeline with a few examples and see how it works — you can remove them any time.

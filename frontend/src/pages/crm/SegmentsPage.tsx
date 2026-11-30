@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { getError } from '@/utils'
-import HowItWorks, { GuideItem } from './HowItWorks'
+import { InfoDrawer, GuideItem } from './HowItWorks'
 
 type Filters = {
   lead_stage?: string
@@ -102,18 +102,8 @@ export default function SegmentsPage() {
     <div className="p-6 space-y-5 ">
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
-          <h1 className="page-title">🧩 Segments</h1>
-          <p className="page-sub">Saved smart lists — reusable dynamic contact filters</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {hasSample
-            ? <button data-testid="sample-remove" disabled={sampleBusy} onClick={() => sample(false)} className="px-3 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50">Remove sample data</button>
-            : <button data-testid="sample-add" disabled={sampleBusy} onClick={() => sample(true)} className="px-3 py-2 border border-indigo-300 text-indigo-700 rounded-lg text-sm hover:bg-indigo-50 disabled:opacity-50">{sampleBusy ? 'Adding…' : '✨ Add sample data'}</button>}
-          <button onClick={openCreate} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">+ New Segment</button>
-        </div>
-      </div>
-
-      <HowItWorks id="segments" title="How segments work">
+          <div className="flex items-center gap-2"><h1 className="page-title">🧩 Segments</h1><InfoDrawer title="How segments work">
+        <div className="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-900"><b>What is this page for?</b><br />Use segments to find the right group of contacts in one click — and to send a campaign or follow up with exactly those people — without filtering every time.</div>
         <p>A <b>segment</b> is a saved filter over your contacts — a smart list that updates itself. You describe who you want once (for example “opted-in contacts who messaged in the last 7 days”) and the segment always shows the people who match <i>right now</i>. The big number on each card is that live count.</p>
         <div className="space-y-1.5">
           <GuideItem label="Lead stage">Only contacts at this stage (new, contacted, interested, qualified, converted, lost).</GuideItem>
@@ -130,7 +120,17 @@ export default function SegmentsPage() {
           <li>Tick <b>Shared with team</b> so everyone in your company can see and edit it; leave it unticked to keep it private to you.</li>
           <li>New here? <b>Add sample data</b> creates a few ready-made segments to look at; <b>Remove sample data</b> clears only those.</li>
         </ul>
-      </HowItWorks>
+        </InfoDrawer></div>
+          <p className="page-sub">Saved smart lists — reusable dynamic contact filters</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {hasSample
+            ? <button data-testid="sample-remove" disabled={sampleBusy} onClick={() => sample(false)} className="px-3 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50">Remove sample data</button>
+            : <button data-testid="sample-add" disabled={sampleBusy} onClick={() => sample(true)} className="px-3 py-2 border border-indigo-300 text-indigo-700 rounded-lg text-sm hover:bg-indigo-50 disabled:opacity-50">{sampleBusy ? 'Adding…' : '✨ Add sample data'}</button>}
+          <button onClick={openCreate} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">+ New Segment</button>
+        </div>
+      </div>
+
 
       {loading ? (
         <div className="text-center py-16 text-gray-400">Loading…</div>
