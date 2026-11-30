@@ -32,7 +32,7 @@ export const DashboardLayout = () => {
   const sessionExpired = useAppSelector((s) => s.appError.sessionExpired)
   const connection = useAppSelector((s) => s.appError.connection)
   // Plan/trial over (past the grace days): everything except the purchase pages is replaced by the "plan expired" page.
-  const planLocked = !!(user?.company as any)?.subscription?.locked && !isSuperAdminRole(user?.role?.name) && !location.pathname.startsWith('/plan-purchase')
+  const planLocked = !!(user?.company as any)?.subscription?.locked && !isSuperAdminRole(user?.role?.name) && !['/plan-purchase', '/support'].some((p) => location.pathname.startsWith(p))
 
   useEffect(() => {
     if (!user?.id) return
@@ -109,8 +109,6 @@ export const DashboardLayout = () => {
               <ConnectionErrorScreen />
             ) : forbidden ? (
               <AccessDeniedScreen />
-            ) : planLocked ? (
-              <PlanExpiredPage />
             ) : (
               <ModuleGuard />
             )}
@@ -118,6 +116,8 @@ export const DashboardLayout = () => {
           </ErrorBoundary>
         </main>
       </div>
+
+      {planLocked && <PlanExpiredPage />}
 
       {/* Real-time lead notification popups */}
       <LeadNotificationPopup />
