@@ -30,7 +30,8 @@ class AutomationEngine
 
         if (!$sessionId || !$phone || $isGroup) return;
 
-        $session = WahaSession::where('session_id', $sessionId)->first();
+        // openwa_sessions has no session_id column — the gateway's session is identified by its name
+        $session = WahaSession::where('session_name', $sessionId)->first();
         if (!$session) return;
 
         $companyId = $session->company_id;

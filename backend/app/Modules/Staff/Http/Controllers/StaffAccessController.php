@@ -95,7 +95,7 @@ class StaffAccessController extends Controller
             return response()->json(['message' => 'You cannot turn off your own web portal access.'], 422);
         }
 
-        DB::transaction(function () use ($user, $data) {
+        DB::transaction(function () use ($user, $data, $actor) {
             $user->update(array_intersect_key($data, array_flip(['portal_access', 'mobile_access'])));
             if (array_key_exists('extra_permissions', $data)) {
                 // Only real permissions, and nobody can hand out more than they hold themselves (owners / superadmins excepted).
