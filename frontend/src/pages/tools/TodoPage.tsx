@@ -48,7 +48,7 @@ export default function TodoPage() {
   const overdue = (t: Todo) => t.status === 'open' && t.due_at && new Date(t.due_at) < new Date()
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <div className="mx-auto space-y-5">
       <div><h1 className="page-title">To-do list</h1><p className="page-sub">Your own tasks. They also appear under CRM → Tasks.</p></div>
 
       <form className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3" onSubmit={e => { e.preventDefault(); void add() }}>

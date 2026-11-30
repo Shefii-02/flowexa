@@ -3,9 +3,9 @@
 // staff member's role) and which channels they may use — the web portal and/or the mobile app.
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { staffAccessApi, staffAccountAccessApi, authApi } from '@/api'
+import { staffAccessApi, staffAccountAccessApi, authApi, roleApi } from '@/api'
 import { Button, EmptyState, Spinner } from '@/components/ui'
-import { useAppDispatch, useAppSelector } from '@/store'
+import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { setUser } from '@/store/slices'
 import StaffAccountAccessCards, { type AccountRow } from './StaffAccountAccessCards'
 import AccessSectionPicker, { sectionAddedPermissions, type AccessSection } from './AccessSectionPicker'
@@ -32,6 +32,8 @@ export default function StaffAccessPage() {
   const dispatch = useAppDispatch()
   const meId = useAppSelector((st) => st.auth.user?.id)
   const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
+  const canManageRoles = usePermission('roles.manage')   // the endpoint is for role managers only
   const [staff, setStaff] = useState<StaffRow[]>([])
   const [sections, setSections] = useState<Section[]>([])
   const [accounts, setAccounts] = useState<Record<string, AccountRow[]>>({})
@@ -76,6 +78,18 @@ export default function StaffAccessPage() {
     [staff, search],
   )
   const selected = staff.find((s) => s.id === selectedId) ?? null
+
+  // Re-apply the current permission catalogue to every role (what a new release added or removed), then re-read this person's access.
+  const refreshPermissions = async () => {
+    if (!selectedId) return
+    setSyncing(true)
+    try {
+      const r = await roleApi.syncCatalogue()
+      toast.success(r.data?.message ?? 'Permissions refreshed')
+      load(selectedId)
+      if (selectedId === meId) authApi.me().then((m) => dispatch(setUser(m.data.user))).catch(() => undefined)
+    } catch (e) { toast.error(getError(e)) } finally { setSyncing(false) }
+  }
 
   // Every card saves on its own: pass only the fields that card owns.
   const [savingKey, setSavingKey] = useState<string | null>(null)
@@ -187,6 +201,18 @@ export default function StaffAccessPage() {
                         </div>
                       )}
                       <p className="text-xs text-gray-400">Change the role's own permissions under Roles.</p>
+                      {canManageRoles && (
+                        <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-700 flex items-start justify-between gap-3" data-testid="refresh-permissions">
+                          <p>
+                            <strong>Refresh permissions</strong> re-applies the current permission catalogue to every role — picking up permissions that were added or removed by a new release.
+                            System roles return to their factory defaults; custom roles keep their selections minus any permission that no longer exists.
+                          </p>
+                          <button onClick={refreshPermissions} disabled={syncing}
+                            className="flex-shrink-0 text-xs px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-blue-700 hover:bg-blue-100 disabled:opacity-40 transition-colors">
+                            {syncing ? '⏳ Refreshing…' : '⟳ Refresh permissions'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )
