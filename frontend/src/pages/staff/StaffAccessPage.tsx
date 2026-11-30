@@ -17,7 +17,16 @@ import { decodePid } from '@/lib/publicId'
 type Section = AccessSection
 type StaffRow = { id: number; name: string; email: string; role?: { label: string } }
 
+const TABS = [
+  { id: 'signin', label: '🔑 Sign in & screens' },
+  { id: 'sections', label: 'Access sections' },
+  { id: 'extra', label: '➕ Additional access' },
+  { id: 'role', label: 'Role & permissions' },
+  { id: 'accounts', label: 'Connected accounts' },
+] as const
+
 export default function StaffAccessPage() {
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('signin')
   const [loading, setLoading] = useState(true)
   const [staff, setStaff] = useState<StaffRow[]>([])
   const [sections, setSections] = useState<Section[]>([])
@@ -107,6 +116,14 @@ export default function StaffAccessPage() {
             <div className="flex justify-center py-16"><Spinner /></div>
           ) : (
             <>
+              <div className="flex flex-wrap gap-1.5" role="tablist">
+                {TABS.map((t) => (
+                  <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+                    className={`px-3 py-1.5 text-xs rounded-full border ${tab === t.id ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{t.label}</button>
+                ))}
+              </div>
+
+              {tab === 'signin' && <>
               <div className="card">
                 <div className="card-header"><h3 className="card-title">Where {selected.name} can sign in</h3></div>
                 <div className="card-body space-y-2">
@@ -117,6 +134,11 @@ export default function StaffAccessPage() {
                 </div>
               </div>
 
+              {portal && <><WebScreensCard name={selected.name} value={webScreens} sections={webSections} onChange={setWebScreens} />{cardSave('web', { web_screens: webScreens === null ? null : { sections: webScreens } }, 'Web menu saved.')}</>}
+              {mobile && screensMeta && <><MobileScreensCard name={selected.name} value={screens} meta={screensMeta} onChange={setScreens} />{cardSave('mobile', { mobile_screens: screens }, 'Mobile screens saved.')}</>}
+              </>}
+
+              {tab === 'sections' && <>
               <div className="card">
                 <div className="card-header"><h3 className="card-title">Access sections</h3><span className="text-xs text-gray-400">Choose one main, tick any extra sub sections</span></div>
                 <div className="card-body space-y-3">
@@ -131,10 +153,14 @@ export default function StaffAccessPage() {
                   {cardSave('sections', followsRole ? { follow_role: true } : { main, subs }, 'Access sections saved.')}
                 </div>
               </div>
+              </>}
 
+              {tab === 'extra' && <>
               <ExtraPermissionsCard name={selected.name} catalogue={permCatalogue} fromRole={rolePerms} fromSections={sectionPerms} value={extraPerms} onChange={setExtraPerms} />
               {cardSave('extra', { extra_permissions: extraPerms }, 'Extra permissions saved.')}
+              </>}
 
+              {tab === 'role' && <>
               {(() => {
                 const keys = [...(main ? [main] : []), ...subs]
                 const { all, added } = sectionAddedPermissions(sections, keys, rolePerms, allPerms)
@@ -157,16 +183,15 @@ export default function StaffAccessPage() {
                   </div>
                 )
               })()}
+              </>}
 
-              {portal && <><WebScreensCard name={selected.name} value={webScreens} sections={webSections} onChange={setWebScreens} />{cardSave('web', { web_screens: webScreens === null ? null : { sections: webScreens } }, 'Web menu saved.')}</>}
-              {mobile && screensMeta && <><MobileScreensCard name={selected.name} value={screens} meta={screensMeta} onChange={setScreens} />{cardSave('mobile', { mobile_screens: screens }, 'Mobile screens saved.')}</>}
-
-
+              {tab === 'accounts' && <>
               <div>
                 <h2 className="text-base font-semibold text-gray-900">Connected accounts</h2>
                 <p className="text-sm text-gray-500">Restrict {selected.name} to specific WA Chat sessions, WA Cloud numbers, Instagram or Meta Ads accounts. Leave a type unchecked to keep full access to it.</p>
               </div>
               <StaffAccountAccessCards staffId={selected.id} staffName={selected.name} roleLabel={selected.role?.label} accounts={accounts} />
+              </>}
             </>
           )}
         </div>
