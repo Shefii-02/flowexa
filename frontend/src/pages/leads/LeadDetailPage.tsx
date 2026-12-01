@@ -3,6 +3,7 @@ import { usePermission } from '@/store'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import LeadCallLog from './components/LeadCallLog'
 import LeadFollowUps from './components/LeadFollowUps'
+import ConversionModal from './components/ConversionModal'
 import ContactMergePanel from './components/ContactMergePanel'
 import LeadChannelChats from './components/LeadChannelChats'
 import LeadReferrer from './components/LeadReferrer'
@@ -118,19 +119,6 @@ export default function LeadDetailPage() {
   const [moveTo, setMoveTo] = useState<LeadStage | null>(null)   // a tapped pipeline step: opens the popup to log the move
   const [callSignal, setCallSignal] = useState(0)   // bumps when "Phone call" is tapped, so the call log opens ready to fill
   const [conv, setConv] = useState<{ sale_value: string; cost: string } | null>(null)
-  const [convSaving, setConvSaving] = useState(false)
-  const saveConversion = async (thenInstallments: boolean) => {
-    if (!lead || !conv) return
-    setConvSaving(true)
-    try {
-      if (conv.sale_value !== '') await leadApi.update(lead.id, { sale_value: Number(conv.sale_value) })
-      if (conv.cost !== '') await leadActivityApi.setCost(lead.id, Number(conv.cost))
-      setConv(null)
-      await load()
-      toast.success('Conversion details saved.')
-      if (thenInstallments) setParams({ tab: 'installments' }, { replace: true })
-    } catch (e) { toast.error(getError(e)) } finally { setConvSaving(false) }
-  }
   const handleStageChange = async (stage: LeadStage) => {
     if (!lead || lead.stage === stage) return
     const note = await askNote(lead.stage, stage)   // closing as lost / reopening asks for a note first
@@ -668,21 +656,8 @@ export default function LeadDetailPage() {
         )}
       </Modal>
 
-      <Modal open={conv !== null} onClose={() => setConv(null)} title="Conversion details"
-        footer={<div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={() => setConv(null)}>Skip for now</Button>
-          <Button variant="secondary" onClick={() => saveConversion(false)} loading={convSaving}>Save</Button>
-          <Button onClick={() => saveConversion(true)} loading={convSaving} disabled={!conv?.sale_value}>Save &amp; set up installments</Button>
-        </div>}>
-        <div className="space-y-3 text-sm">
-          <p className="text-gray-600">Nice — this lead is converted. Add what it was worth and what it cost, so reports and incentives are right. You can change both later.</p>
-          <label className="block"><span className="label">Deal value (₹)</span>
-            <input type="number" min={0} autoFocus className="input w-full mt-1" placeholder="Total amount for this sale" value={conv?.sale_value ?? ''} onChange={(e) => setConv((c) => c && { ...c, sale_value: e.target.value })} /></label>
-          <label className="block"><span className="label">Lead cost (₹)</span>
-            <input type="number" min={0} className="input w-full mt-1" placeholder="What this lead cost to get (ad spend etc.) — optional" value={conv?.cost ?? ''} onChange={(e) => setConv((c) => c && { ...c, cost: e.target.value })} /></label>
-          <p className="text-xs text-gray-400">Collecting in parts? “Save &amp; set up installments” opens the Installments tab to set the dates and amounts.</p>
-        </div>
-      </Modal>
+      <ConversionModal open={conv !== null} lead={lead} listings={listings} onClose={() => setConv(null)}
+        onSaved={({ installments }) => { setConv(null); void load(); setFuTick((n) => n + 1); if (installments) setParams({ tab: 'installments' }, { replace: true }) }} />
 
       {/* Edit lead */}
       <SideDrawer open={editing} onClose={() => setEditing(false)} title="Edit lead" subtitle={lead.contact?.name || formatPhone(lead.contact?.phone || '')} width="max-w-lg"
