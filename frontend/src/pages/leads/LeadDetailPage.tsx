@@ -114,6 +114,8 @@ export default function LeadDetailPage() {
   // Edit drawer: categories are multi-select, and a converted lead also carries its lead cost
   const [editCats, setEditCats] = useState<string[]>([])
   const [editCost, setEditCost] = useState('')
+  const [fuTick, setFuTick] = useState(0)   // bumps when a call is logged, so the follow-up list re-reads
+  const [moveTo, setMoveTo] = useState<LeadStage | null>(null)   // a tapped pipeline step: opens the popup to log the move
   const [callSignal, setCallSignal] = useState(0)   // bumps when "Phone call" is tapped, so the call log opens ready to fill
   const [conv, setConv] = useState<{ sale_value: string; cost: string } | null>(null)
   const [convSaving, setConvSaving] = useState(false)
@@ -346,8 +348,8 @@ export default function LeadDetailPage() {
     ...(showInstallments ? [{ id: 'installments', icon: '💳', label: 'Installments' }] : []),
   ]
   const tab = detailTabs.find((t) => t.id === params.get('tab'))?.id ?? 'pipeline'
-  const sub = (['main', 'call', 'tasks', 'activity'] as const).find((k) => k === params.get('sub')) ?? 'main'
-  const setSub = (k: 'main' | 'call' | 'tasks' | 'activity') => { const next = new URLSearchParams(params); if (k === 'main') next.delete('sub'); else next.set('sub', k); setParams(next, { replace: true }) }
+  const sub = (['main', 'activity'] as const).find((k) => k === params.get('sub')) ?? 'main'
+  const setSub = (k: 'main' | 'activity') => { const next = new URLSearchParams(params); if (k === 'main') next.delete('sub'); else next.set('sub', k); setParams(next, { replace: true }) }
   const setTab = (id: string) => setParams(id === 'pipeline' ? {} : { tab: id }, { replace: true })
   return (
     <div className="space-y-5 max-w-6xl">
@@ -393,13 +395,13 @@ export default function LeadDetailPage() {
         <div className="space-y-5">
           {/* inner tabs — the first tab held too much at once */}
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Contact and pipeline">
-            {([['main', '👤 Contact & pipeline'], ['call', '📞 Log a call'], ['tasks', '🔁 Follow-up tasks'], ['activity', `📝 Lead activities${(lead.events?.length ?? 0) > 0 ? ` (${lead.events!.filter((e) => eventLine(e) !== null).length})` : ''}`]] as const).map(([k, label]) => (
+            {([['main', '👤 Contact, pipeline & follow-ups'], ['activity', `📝 Lead activities${(lead.events?.length ?? 0) > 0 ? ` (${lead.events!.filter((e) => eventLine(e) !== null).length})` : ''}`]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)}
                 className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${sub === k ? 'border-brand-600 font-semibold text-gray-900' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}
                 style={sub === k ? { borderWidth: 1.5 } : undefined}>{label}</button>
             ))}
           </div>
-          {sub === 'main' && (
+          {sub === 'main' && (<>
           <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
           <div className="card p-5">
             <div className="flex items-center justify-between mb-3">
@@ -453,7 +455,7 @@ export default function LeadDetailPage() {
               const current = s === lead.stage
               return (
                 <div key={s} className="flex items-center flex-1 last:flex-none">
-                  <button disabled={stageUpdating} onClick={() => handleStageChange(s)} className="flex flex-col items-center gap-1.5 group">
+                  <button disabled={stageUpdating} onClick={() => !current && setMoveTo(s)} className="flex flex-col items-center gap-1.5 group">
                     <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-colors ${
                       current ? 'bg-brand-500 text-white' : done ? 'bg-brand-100 text-brand-600' : 'bg-gray-100 text-gray-400 group-hover:bg-gray-200'
                     }`}>{done ? '✓' : i + 1}</span>
@@ -463,7 +465,7 @@ export default function LeadDetailPage() {
                 </div>
               )
             }) })()}
-            <button disabled={stageUpdating} onClick={() => handleStageChange('lost')}
+            <button disabled={stageUpdating} onClick={() => setMoveTo('lost')}
               className="ml-4 text-xs text-red-400 hover:text-red-600 hover:underline whitespace-nowrap">Mark as Lost</button>
           </div>
         )}
@@ -471,9 +473,12 @@ export default function LeadDetailPage() {
 
 
           </div>
-          )}
-          {sub === 'call' && <div className="max-w-3xl"><LeadCallLog leadId={lead.id} cost={(lead as any).cost} onChanged={load} callSignal={callSignal} /></div>}
-          {sub === 'tasks' && <div className="max-w-3xl"><LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} /></div>}
+          {/* one tab: who they are + pipeline above, then logging a call and the lead's follow-up beneath */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+            <LeadCallLog leadId={lead.id} cost={(lead as any).cost} onChanged={() => { void load(); setFuTick((n) => n + 1) }} callSignal={callSignal} />
+            <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} reloadKey={fuTick} />
+          </div>
+          </>)}
           {sub === 'activity' && (
           <div className="max-w-3xl">
           <div className="card p-5">
@@ -648,6 +653,21 @@ export default function LeadDetailPage() {
         busyId={assigning ? assignTo : null} onAssign={handleAssign} onClose={() => setAssignOpen(false)} />
 
       {/* Conversion details — shown right after a lead is marked converted */}
+      {/* Tap a pipeline step → this popup: log how it went, optionally book the next follow-up, and the lead moves to the tapped stage (no separate stage pick) */}
+      <Modal open={moveTo !== null} onClose={() => setMoveTo(null)} size="lg" title={moveTo ? `Move to ${stageConfig[moveTo].label}` : ''}>
+        {moveTo && (
+          <LeadCallLog leadId={lead.id} compact stage={moveTo} stageLabel={stageConfig[moveTo].label} cost={(lead as any).cost}
+            onChanged={() => { void load(); setFuTick((n) => n + 1) }}
+            onSaved={() => {
+              const was = moveTo
+              setMoveTo(null)
+              if (was === 'enrolled') {   // converted: capture what it was worth and what it cost while it's fresh
+                setConv({ sale_value: lead.sale_value != null ? String(lead.sale_value) : '', cost: (lead as any).cost != null ? String((lead as any).cost) : '' })
+              }
+            }} />
+        )}
+      </Modal>
+
       <Modal open={conv !== null} onClose={() => setConv(null)} title="Conversion details"
         footer={<div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={() => setConv(null)}>Skip for now</Button>

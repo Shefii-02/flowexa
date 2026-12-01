@@ -86,15 +86,7 @@ class TaskController extends Controller
 
         $task = DB::transaction(function () use ($data, $sync, $isLeadFollowup, &$cancelled) {
             $task = CrmTask::create($data);
-            if ($isLeadFollowup) {
-                $old = CrmTask::where('company_id', $this->companyId())->where('lead_id', $data['lead_id'])->where('type', 'followup')
-                    ->where('status', 'open')->where('id', '!=', $task->id)->get();
-                foreach ($old as $o) {
-                    $o->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => 'Replaced by a new follow-up' . ($task->due_at ? ' on ' . $task->due_at->format('j M Y') : ''), 'replaced_by_id' => $task->id]);
-                    $this->mirror($o, ['status' => 'cancelled']);
-                    $cancelled[] = ['id' => $o->id, 'title' => $o->title, 'note' => $o->description, 'due_at' => $o->due_at?->toIso8601String()];
-                }
-            }
+            if ($isLeadFollowup) { $cancelled = \App\Modules\Lead\Services\LeadFollowUpService::cancelOthers($task); }
             // "Also add to my to-do list": a linked to-do copy for whoever owns the follow-up; completing either completes both
             if ($sync && ($data['type'] ?? null) === 'followup') {
                 $todo = CrmTask::create(array_merge($data, [

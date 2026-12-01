@@ -63,6 +63,7 @@ class FollowUpCoverController extends Controller
             $add((int) $t->lead_id, $t->assigned_to ? (int) $t->assigned_to : null, ['task_id' => $t->id, 'kind' => 'follow-up task', 'due_at' => $t->due_at?->toIso8601String(), 'priority' => $t->priority, 'note' => $t->description ?: $t->title]);
         }
         foreach ($calls as $c) {
+            if ($tasks->contains('lead_id', $c->lead_id)) { continue; }   // booked from a call: already listed as its follow-up task
             $add((int) $c->lead_id, $c->user_id ? (int) $c->user_id : null, ['task_id' => null, 'kind' => 'call back', 'due_at' => Carbon::parse($c->next_follow_up_at)->toIso8601String(), 'priority' => null, 'note' => $c->notes]);
         }
 

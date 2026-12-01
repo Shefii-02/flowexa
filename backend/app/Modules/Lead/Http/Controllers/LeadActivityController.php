@@ -86,6 +86,7 @@ class LeadActivityController extends Controller
             'next_follow_up_at' => ['nullable', 'date', 'after:now'],
             'stage'             => ['nullable', \Illuminate\Validation\Rule::in(\App\Modules\Lead\Services\LeadStageService::keys((int) auth()->user()->company_id))],
             'happened_at'       => ['nullable', 'date', 'before_or_equal:now'],
+            'priority'          => ['nullable', 'string', 'max:10'],   // of the follow-up booked with next_follow_up_at
         ]);
         $l = $this->lead($lead);
         $user = auth()->user();
@@ -96,7 +97,8 @@ class LeadActivityController extends Controller
             catch (\App\Modules\Lead\Exceptions\LeadException $e) { throw \Illuminate\Validation\ValidationException::withMessages(['notes' => $e->getMessage()]); }
         }
 
-        $activity = DB::transaction(function () use ($l, $user, $d, $kind) {
+        $cancelled = [];
+        $activity = DB::transaction(function () use ($l, $user, $d, $kind, &$cancelled) {
             \App\Models\Lead::whereKey($l->id)->lockForUpdate()->first();   // two calls logged at once must not both count as the first
             $first = !LeadActivity::where('lead_id', $l->id)->exists();
             $a = LeadActivity::create([
@@ -112,10 +114,14 @@ class LeadActivityController extends Controller
             if (!$stage && !empty($d['next_follow_up_at']) && in_array($l->stage, ['new', 'contacted'], true)) { $stage = 'follow_up'; }
             $this->repo->update($l, new UpdateLeadDTO(stage: $stage && $stage !== $l->stage ? $stage : null, followedUpAt: $a->happened_at, reason: $d['notes'] ?? null));
             $this->repo->logEvent($l, $kind . '_logged', ['activity_id' => $a->id, 'outcome' => $a->outcome, 'first' => $first, 'notes' => $a->notes]);
+            // a booked "next follow-up" is the lead's one live follow-up task: it replaces (cancels) the earlier open one
+            if (!empty($d['next_follow_up_at'])) {
+                $cancelled = \App\Modules\Lead\Services\LeadFollowUpService::replace($l, Carbon::parse($d['next_follow_up_at']), $d['priority'] ?? null, $d['notes'] ?? null, (int) $user->id)['cancelled'];
+            }
             return $a;
         });
 
-        return response()->json(['message' => ucfirst($kind) . ' logged.', 'data' => ['id' => $activity->id, 'first' => $activity->is_first_contact, 'stage' => $l->fresh()->stage]], 201);
+        return response()->json(['message' => ucfirst($kind) . ' logged.', 'cancelled' => $cancelled, 'data' => ['id' => $activity->id, 'first' => $activity->is_first_contact, 'stage' => $l->fresh()->stage]], 201);
     }
 
     /** PUT /leads/{lead}/cost — what this lead cost to get (ad spend etc.); feeds cost per converted lead. */

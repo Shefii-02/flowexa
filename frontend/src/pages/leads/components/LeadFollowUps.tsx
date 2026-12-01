@@ -12,7 +12,7 @@ type Task = { id: number; title: string; description: string | null; priority: s
 const toLocal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 const tomorrow9 = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return toLocal(d) }
 
-export default function LeadFollowUps({ leadId, assignedTo }: { leadId: number; assignedTo?: number | null }) {
+export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { leadId: number; assignedTo?: number | null; reloadKey?: number }) {
   const { keys: PRIORITIES } = useLeadPriorities()
   const [rows, setRows] = useState<Task[] | null>(null)
   const [f, setF] = useState({ due: tomorrow9(), priority: 'medium', note: '' })
@@ -21,7 +21,7 @@ export default function LeadFollowUps({ leadId, assignedTo }: { leadId: number; 
   const load = useCallback(() => {
     api.get('/crm/tasks', { params: { tab: 'followup', lead_id: leadId } }).then((r) => setRows(r.data.data ?? [])).catch((e) => toast.error(getError(e)))
   }, [leadId])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, reloadKey])
 
   const open = (rows ?? []).filter((t) => t.status === 'open')
 
