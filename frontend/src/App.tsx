@@ -118,6 +118,8 @@ import MessengerPagesPage from '@/pages/messenger/MessengerPagesPage'
 import LeadStagesPage from '@/pages/leads/LeadStagesPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
+import StaffWorkPage from '@/pages/leads/StaffWorkPage'
+import InstallmentRulesPage from '@/pages/hr/InstallmentRulesPage'
 import { TasksDashboardPage, MetaAdsDashboardPage, InstagramDashboardPage, MessengerDashboardPage, AiAgentDashboardPage, CrmDashboardPage, LeadsDashboardPage, HrDashboardPage } from '@/pages/section-dashboards'
 import InstagramAutoDmPage from '@/pages/instagram/InstagramAutoDmPage'
 import InstagramReviewDemoPage from '@/pages/instagram/InstagramReviewDemoPage'
@@ -374,6 +376,7 @@ export default function App() {
               <Route path="crm/leads" element={<LeadsPage />} />
               <Route path="crm/leads/by-staff" element={<LeadsByStaffPage />} />
               <Route path="crm/installments" element={<InstallmentsPage />} />
+              <Route path="hr/admin/installment-rules" element={<InstallmentRulesPage />} />
               <Route path="crm/leads/logs" element={<LeadLogsPage />} />
               <Route path="crm/leads/verification" element={<LeadVerificationPage />} />
               <Route path="crm/leads/held" element={<HeldLeadsPage />} />
@@ -381,6 +384,7 @@ export default function App() {
               <Route path="crm/leads/reports" element={<LeadReportsPage />} />
               <Route path="crm/leads/sources" element={<LeadSourcesPage />} />
               <Route path="crm/leads/staff/:staffId" element={<StaffLeadsPage />} />
+              <Route path="crm/leads/staff/:staffId/work" element={<StaffWorkPage />} />
               <Route path="crm/leads/:id" element={<LeadDetailPage />} />
               <Route path="crm/leads/summary" element={<LeadsSummaryPage />} />
               <Route path="crm/leads/report" element={<Navigate to="/crm/leads/reports?tab=custom" replace />} />

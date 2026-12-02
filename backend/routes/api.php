@@ -876,6 +876,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/verification/approve', [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'approve'])->middleware('permission:leads.verify')->name('verification.approve');
             Route::post('/verification/revoke',  [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'revoke'])->middleware('permission:leads.verify')->name('verification.revoke');
             Route::get('/staff-overview',         [LeadController::class, 'staffOverview'])->middleware('permission:leads.view_all')->name('staff-overview');
+            Route::get('/staff-overview/summary', [\App\Modules\Lead\Http\Controllers\StaffWorkController::class, 'summary'])->middleware('permission:leads.view_all')->name('staff-summary');
+            Route::get('/staff-overview/{staff}/work', [\App\Modules\Lead\Http\Controllers\StaffWorkController::class, 'show'])->middleware('permission:leads.view_all')->whereNumber('staff')->name('staff-work');
             Route::get('/staff-overview/{staff}', [LeadController::class, 'staffDetail'])->middleware('permission:leads.view_all')->whereNumber('staff')->name('staff-detail');
             Route::get('/sources',    [LeadController::class, 'sources'])->middleware('permission:leads.view')->name('sources');
             Route::get('/origins',    [LeadController::class, 'origins'])->middleware('permission:leads.view')->name('origins');

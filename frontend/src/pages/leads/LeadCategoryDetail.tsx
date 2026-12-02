@@ -83,6 +83,7 @@ export default function LeadCategoryDetail({ cat, onClose, onChanged }: { cat: C
   const [openContact, setOpenContact] = useState<any>(null)
   const [tab, setTab] = useState<'contacts' | 'clicks'>('contacts')
   const [assignAll, setAssignAll] = useState(false)
+  const [assignment, setAssignment] = useState<'all' | 'assigned' | 'unassigned'>('all')   // tabs over the leads: everyone's · with an owner · nobody's yet
   const [pickedLeads, setPickedLeads] = useState<number[]>([])
   const [assignPicked, setAssignPicked] = useState(false)
 
@@ -90,11 +91,11 @@ export default function LeadCategoryDetail({ cat, onClose, onChanged }: { cat: C
 
   const load = useCallback(() => {
     setLoading(true)
-    leadCategoryApi.contacts(cat.id, { search: query || undefined, page, per_page: 25 })
+    leadCategoryApi.contacts(cat.id, { search: query || undefined, page, per_page: 25, assignment: assignment === 'all' ? undefined : assignment })
       .then(r => setData(r.data)).catch(e => toast.error(getError(e))).finally(() => setLoading(false))
-  }, [cat.id, query, page])
+  }, [cat.id, query, page, assignment])
   useEffect(() => { load() }, [load])
-  useEffect(() => { setPickedLeads([]) }, [query, page])
+  useEffect(() => { setPickedLeads([]) }, [query, page, assignment])
 
   const remove = async (c: any) => {
     if (!window.confirm(`Take ${c.name || c.phone} out of “${cat.name}”? Their lead stays, without this category.`)) return
@@ -135,6 +136,14 @@ export default function LeadCategoryDetail({ cat, onClose, onChanged }: { cat: C
         {tab === 'clicks' && <LeadCategoryFlowClicks cat={cat} onOpenContact={setOpenContact} onChanged={() => { load(); onChanged() }} />}
 
         {tab === 'contacts' && (<>
+        <div className="px-6 pt-3 flex gap-2" role="tablist" aria-label="Assigned or unassigned" data-testid="category-assign-tabs">
+          {([['all', 'All leads', data?.leads_count], ['assigned', 'Assigned', data?.assigned_count], ['unassigned', 'Unassigned', data?.unassigned_count]] as const).map(([k, l, n]) => (
+            <button key={k} role="tab" aria-selected={assignment === k} onClick={() => { setAssignment(k); setPage(1) }}
+              className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${assignment === k ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>
+              {l} <span className="ml-1 text-xs tabular-nums">{n ?? 0}</span>
+            </button>
+          ))}
+        </div>
         <div className="px-6 py-3 border-b border-gray-100">
           <div className="flex items-center gap-3">
             <input className="w-full max-w-sm border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="Search name or number" value={search} onChange={e => setSearch(e.target.value)} />

@@ -13,7 +13,7 @@ export const fetchLeadsThunk = createAsyncThunk('leads/list',
   })
 
 export const fetchLeadAnalyticsThunk = createAsyncThunk('leads/analytics',
-  async () => { const { data } = await leadApi.analytics(); return data.analytics })
+  async (staffId?: string | number) => { const { data } = await leadApi.analytics(staffId); return data.analytics })
 
 export const leadSlice = createSlice({
   name: 'leads',

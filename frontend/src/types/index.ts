@@ -226,6 +226,9 @@ export interface Lead {
   lost_at?: string | null
   assigned_at: string | null
   last_activity_at?: string
+  close_reason?: string | null        // why it was closed (the note given when it was marked enrolled / lost)
+  last_contact_at?: string | null     // list rows: when it was last contacted
+  next_follow_up_at?: string | null   // list rows: date of its open follow-up
   created_at: string
   // Opportunity — the catalog item + amount this lead converts on.
   listing_id?: number | null

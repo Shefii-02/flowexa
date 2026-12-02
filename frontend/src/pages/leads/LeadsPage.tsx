@@ -25,6 +25,8 @@ import DuplicateLeadPrompt, { type ExistingLead } from './components/DuplicateLe
 import { useLeadStages } from '@/hooks/useLeadStages'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 
+const shortWhen = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
 export default function LeadsPage() {
   const { keys: STAGES } = useLeadStages()
   const { keys: PRIORITIES } = useLeadPriorities()
@@ -96,6 +98,7 @@ export default function LeadsPage() {
   useEffect(() => { if (showCreate && items.length === 0) catalogApi.list({ status: 'active', per_page: 100 }).then((r) => setItems(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (showCreate && origins.length === 0) leadApi.origins().then((r) => setOrigins(r.data?.data ?? r.data?.origins ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
   const [categories, setCategories] = useState<string[]>([])
+  const [categoryFilter, setCategoryFilter] = useState(new URLSearchParams(window.location.search).get('category') ?? '')   // arrives from the Lead Categories page
 
   // Switch leads: pick a "from" employee, list their leads, check the ones to move, pick "to"
   const [showReassign, setShowReassign] = useState(false)
@@ -145,6 +148,7 @@ export default function LeadsPage() {
   const [onlyStarred, setOnlyStarred] = useState(false)   // show only the leads I starred
   // The summary cards: tapping a number lists exactly those leads ('' = no card picked).
   //   all · unassigned · new[_assigned|_unassigned] · contacts[_pending|_done] (today's new leads) · fu_today[_pending|_done] · fu_missed[_pending|_done]
+  const [reasonFor, setReasonFor] = useState<Lead | null>(null)   // the ⓘ on an Enrolled / Lost row: opens the reason it was closed with
   const [card, setCard] = useState('')
   const day = new Date(); const todayStr = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
   const viewFilters: Record<string, unknown> = (() => {
@@ -171,6 +175,7 @@ export default function LeadsPage() {
     stage: stage || undefined,
     source: sourceFilter || undefined,
     assigned_to: assignedFilter || undefined,
+    category: categoryFilter || undefined,
     search: search || undefined,
     created_from: createdFrom || undefined,
     created_to: createdTo || undefined,
@@ -178,13 +183,13 @@ export default function LeadsPage() {
     closed_to: closedTo || undefined,
     transferred: urlTransferred ? 1 : undefined,
     starred: onlyStarred ? 1 : undefined,
-    ...(assignedFilter ? {} : viewFilters),   // a staff pick in the filter row wins over a card
+    ...viewFilters,   // a card narrows the list further; a staff pick in the filter row works with it (the server ignores Unassigned / Assigned once a staff member is picked)
   }
 
   const load = useCallback(() => {
     dispatch(fetchLeadsThunk({ page, per_page: perPage, ...filters }))
-    dispatch(fetchLeadAnalyticsThunk())   // the Total / Unassigned cards follow every assignment, delete or import
-  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
+    dispatch(fetchLeadAnalyticsThunk(assignedFilter || undefined))   // the cards follow every assignment, delete or import — and the staff member picked in the filter
+  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Kanban: every column loads its own leads (own count, own "load more") instead of slicing the table's single page
   type Col = { items: Lead[]; total: number; page: number; loading: boolean }
@@ -201,7 +206,7 @@ export default function LeadsPage() {
         items: pg === 1 ? data.data : [...c[st].items, ...data.data.filter((n: Lead) => !c[st].items.some((o) => o.id === n.id))],
         total: data.total, page: data.current_page, loading: false } }))
     } catch (e) { toast.error(getError(e)); setCols((c) => ({ ...c, [st]: { ...c[st], loading: false } })) }
-  }, [stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadKanban = useCallback(() => { kanbanStages.forEach((st) => void fetchColumn(st, 1)) }, [fetchColumn, stage]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (view === 'kanban') loadKanban() }, [view, loadKanban])
@@ -392,7 +397,7 @@ export default function LeadsPage() {
       setCols((c) => Object.fromEntries(Object.entries(c).map(([k, col]) => [k, { ...col, items: col.items.map((x) => (x.id === l.id ? { ...x, starred: v } : x)) }])) as typeof c)
     }
     apply(next)
-    try { await leadApi.star(l.id, next) } catch (e) { apply(!next); toast.error(getError(e)) }
+    try { await leadApi.star(l.id, next); dispatch(fetchLeadAnalyticsThunk(assignedFilter || undefined)) } catch (e) { apply(!next); toast.error(getError(e)) }   // the Starred count follows
   }
   const toggleSelect = (id: number) => setSelectedIds((s) => {
     const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n
@@ -543,7 +548,7 @@ export default function LeadsPage() {
           { title: 'New today', icon: '🆕', head: { key: 'new', label: 'Total', value: nt.total }, parts: [{ key: 'new_assigned', label: 'Assigned', value: nt.assigned }, { key: 'new_unassigned', label: 'Unassigned', value: nt.unassigned, tone: 'amber' }] },
           { title: "Today's contacts", icon: '📞', head: { key: 'contacts', label: 'Total', value: ct.total }, parts: [{ key: 'contacts_pending', label: 'Pending', value: ct.pending, tone: 'amber' }, { key: 'contacts_done', label: 'Completed', value: ct.completed, tone: 'green' }] },
           { title: "Today's follow-ups", icon: '🔁', head: { key: 'fu_today', label: 'Total', value: ft.total }, parts: [{ key: 'fu_today_pending', label: 'Pending', value: ft.pending, tone: 'amber' }, { key: 'fu_today_done', label: 'Completed', value: ft.completed, tone: 'green' }] },
-          { title: 'Missed follow-ups', icon: '⏰', head: { key: 'fu_missed', label: 'Total', value: fm.total }, parts: [{ key: 'fu_missed_pending', label: 'Pending', value: fm.pending, tone: 'red' }, { key: 'fu_missed_done', label: 'Completed late', value: fm.completed, tone: 'green' }] },
+          { title: 'Missed follow-ups', icon: '⏰', head: { key: 'fu_missed', label: 'Total', value: fm.total }, parts: [{ key: 'fu_missed_pending', label: 'Pending', value: fm.pending, tone: 'red' }, { key: 'fu_missed_done', label: 'Completed late', value: fm.completed, tone: 'green' }] },   // missed = not called on its day or within 2 days after
         ]
         const pick = (k: string) => { setCard((v) => (v === k && k !== 'all' ? '' : k === 'all' ? '' : k)); if (k !== 'all') setAssignedFilter(''); setPage(1) }
         const TONE: Record<string, string> = { amber: 'text-amber-600', green: 'text-green-600', red: 'text-red-600' }
@@ -566,12 +571,45 @@ export default function LeadsPage() {
                       </button>
                     ))}
                   </div>
+                  {/* each person's own missed follow-ups (team heads, when no one is picked) */}
+                  {c.title === 'Missed follow-ups' && (fm.by_staff?.length ?? 0) > 0 && (
+                    <details className="mt-2 text-[11px]" data-testid="missed-by-staff">
+                      <summary className="cursor-pointer text-gray-500 hover:text-gray-700">By staff</summary>
+                      <ul className="mt-1 space-y-0.5">
+                        {fm.by_staff.map((s: { id: number; name: string; pending: number; completed: number }) => (
+                          <li key={s.id}>
+                            <button type="button" onClick={() => { setAssignedFilter(String(s.id)); setCard('fu_missed'); setPage(1) }}
+                              className="flex w-full items-center justify-between rounded px-1.5 py-0.5 text-left hover:bg-gray-100">
+                              <span className="truncate text-gray-700">{s.name}</span>
+                              <span><b className="text-red-600">{s.pending}</b> <span className="text-gray-400">/</span> <b className="text-green-600">{s.completed}</b></span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </div>
               )
             })}
           </div>
         )
       })()}
+
+      <Modal open={reasonFor !== null} onClose={() => setReasonFor(null)} size="sm"
+        title={reasonFor?.stage === 'lost' ? 'Why this lead was lost' : 'How this lead was enrolled'}>
+        {reasonFor && (
+          <div className="space-y-2 text-sm">
+            <p className="font-medium text-gray-900">{reasonFor.contact?.name || reasonFor.contact?.phone || `Lead #${reasonFor.id}`}</p>
+            <p className="text-xs text-gray-500">
+              {reasonFor.stage === 'lost' ? 'Marked lost' : 'Enrolled'}{(reasonFor.stage === 'lost' ? reasonFor.lost_at : reasonFor.enrolled_at) ? ` on ${shortWhen((reasonFor.stage === 'lost' ? reasonFor.lost_at : reasonFor.enrolled_at) as string)}` : ''}
+              {(reasonFor.assigned_to as any)?.name ? ` · ${(reasonFor.assigned_to as any).name}` : ''}
+            </p>
+            <div className={`rounded-lg border px-3 py-2 whitespace-pre-wrap ${reasonFor.close_reason ? 'border-gray-200 bg-gray-50 text-gray-800' : 'border-dashed border-gray-200 text-gray-400'}`}>
+              {reasonFor.close_reason || (reasonFor.stage === 'lost' ? 'No reason was noted when this lead was marked lost.' : 'No note was added when this lead was enrolled.')}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Stages — tap one to list its leads */}
       {analytics && (
@@ -592,11 +630,15 @@ export default function LeadsPage() {
           onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
         <button type="button" onClick={() => { setOnlyStarred((v) => !v); setPage(1) }} aria-pressed={onlyStarred}
           className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors ${onlyStarred ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-          <span className={onlyStarred ? 'text-amber-500' : 'text-gray-400'}>{onlyStarred ? '★' : '☆'}</span> Starred
+          <span className={onlyStarred ? 'text-amber-500' : 'text-gray-400'}>{onlyStarred ? '★' : '☆'}</span> Starred ({fmt.number((analytics as any)?.starred ?? 0)})
         </button>
         <select className="select max-w-[180px]" value={stage} onChange={(e) => { setStage(e.target.value); setPage(1) }}>
           <option value="">All stages</option>
           {STAGES.map((s) => <option key={s} value={s}>{stageConfig[s].label}</option>)}
+        </select>
+        <select className="select max-w-[200px]" value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(1) }} data-testid="lead-category-filter">
+          <option value="">All categories</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <select className="select max-w-[200px]" value={sourceFilter} onChange={(e) => { setSourceFilter(e.target.value); setPage(1) }}>
           <option value="">All sources</option>
@@ -759,14 +801,22 @@ export default function LeadsPage() {
                                   className="mt-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 hover:bg-amber-100">🔁 {l.repeat_count} more lead{l.repeat_count > 1 ? 's' : ''}</button>)}
                             </td>
                             <td>
-                              <select
-                                className="text-xs border border-gray-200 rounded px-1.5 py-0.5"
-                                value={l.stage}
-                                disabled={stageUpdating === l.id}
-                                onChange={(e) => handleStageUpdate(l, e.target.value as LeadStage)}
-                              >
-                                {STAGES.map((s) => <option key={s} value={s}>{stageConfig[s].label}</option>)}
-                              </select>
+                              {/* the stage is read-only here — it is moved from the lead's own page (tap a pipeline step) */}
+                              <span className={`badge ${stageConfig[l.stage].badge}`} data-testid="lead-stage-badge">{stageConfig[l.stage].label}</span>
+                              {/* when it was last contacted, and when the next follow-up is due (red once it is overdue) */}
+                              {l.stage === 'enrolled' || l.stage === 'lost' ? (
+                                // closed: when it closed, and an ⓘ that opens the reason it was given
+                                <div className="mt-1 flex items-center gap-1 text-[10px] leading-tight" data-testid="lead-closed-info">
+                                  <span className={l.stage === 'lost' ? 'text-red-600' : 'text-green-700'}>{l.stage === 'lost' ? '📅 Lost on' : '📅 Enrolled on'} {(l.stage === 'lost' ? l.lost_at : l.enrolled_at) ? shortWhen((l.stage === 'lost' ? l.lost_at : l.enrolled_at) as string) : '—'}</span>
+                                  <button type="button" onClick={() => setReasonFor(l)} aria-label={l.stage === 'lost' ? 'Why was this lead lost?' : 'Enrollment note'}
+                                    className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-gray-300 text-[9px] font-semibold text-gray-500 hover:bg-gray-100">i</button>
+                                </div>
+                              ) : (
+                                <div className="mt-1 space-y-0.5 text-[10px] leading-tight" data-testid="lead-contact-times">
+                                  <p className="text-gray-500" title="Last contacted">📞 {l.last_contact_at ? shortWhen(l.last_contact_at) : 'Not contacted yet'}</p>
+                                  <p className={l.next_follow_up_at && new Date(l.next_follow_up_at).getTime() < Date.now() ? 'text-red-600' : 'text-amber-600'} title="Next follow-up">🔁 {l.next_follow_up_at ? shortWhen(l.next_follow_up_at) : 'No follow-up set'}</p>
+                                </div>
+                              )}
                             </td>
                             <td><span className={`badge ${pc.badge}`}>{pc.label}</span></td>
                             <td className="text-xs text-gray-600">{(l.categories?.length ? l.categories : l.category ? [l.category] : []).length

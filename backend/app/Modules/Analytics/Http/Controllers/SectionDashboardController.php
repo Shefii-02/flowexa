@@ -349,15 +349,16 @@ class SectionDashboardController extends Controller
         ];
         if ($team && !$staffId) {
             $lists[] = [
-                'title' => "By staff · $label", 'columns' => ['Staff', 'Calls', 'Contacted', 'New leads', 'Enrolled'],
+                'title' => "By staff · $label", 'columns' => ['Staff', 'Calls', 'Contacted', 'New leads', 'Enrolled', 'Missed follow-ups'],
                 'rows' => DB::table('users as us')->where('us.company_id', $cid)->where('us.is_active', true)
                     ->selectRaw("us.name,
                         (SELECT COUNT(*) FROM lead_activities a WHERE a.user_id = us.id AND a.happened_at BETWEEN ? AND ?) calls,
                         (SELECT COUNT(DISTINCT a.lead_id) FROM lead_activities a WHERE a.user_id = us.id AND a.happened_at BETWEEN ? AND ?) contacted,
                         (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.created_at BETWEEN ? AND ?) received,
-                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.enrolled_at BETWEEN ? AND ?) converted", [$F, $T, $F, $T, $F, $T, $F, $T])
-                    ->havingRaw('calls > 0 OR received > 0 OR converted > 0')->orderByDesc('calls')->limit(30)->get()
-                    ->map(fn ($r) => [$r->name, (int) $r->calls, (int) $r->contacted, (int) $r->received, (int) $r->converted])->all(),
+                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.enrolled_at BETWEEN ? AND ?) converted,
+                        (SELECT COUNT(DISTINCT t.lead_id) FROM crm_tasks t WHERE t.assigned_to = us.id AND t.type = 'followup' AND t.status = 'open' AND t.due_at < ? AND NOT EXISTS (SELECT 1 FROM lead_activities la WHERE la.lead_id = t.lead_id AND la.happened_at >= DATE(t.due_at) AND la.happened_at < DATE_ADD(DATE(t.due_at), INTERVAL 3 DAY))) missed", [$F, $T, $F, $T, $F, $T, $F, $T, today()->toDateTimeString()])
+                    ->havingRaw('calls > 0 OR received > 0 OR converted > 0 OR missed > 0')->orderByDesc('calls')->limit(30)->get()
+                    ->map(fn ($r) => [$r->name, (int) $r->calls, (int) $r->contacted, (int) $r->received, (int) $r->converted, (int) $r->missed])->all(),
             ];
         }
 

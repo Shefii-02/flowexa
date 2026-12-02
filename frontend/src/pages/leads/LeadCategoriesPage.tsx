@@ -252,7 +252,7 @@ export default function LeadCategoriesPage() {
                           onClick={() => setDetailCat(cat)}
                           className="text-xs px-3 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50 transition-colors"
                         >
-                          Contacts
+                          Leads
                         </button>
                         <button
                           onClick={() => openEdit(cat)}

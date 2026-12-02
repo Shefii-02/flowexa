@@ -79,7 +79,7 @@ export const PAGE_SECTIONS: PageSection[] = [
     p('/hr/sales-activity', 'Sales Activity', 'pages.sales_activity'), p('/hr/payroll', 'My Payroll', 'pages.my_payroll'),
     p('/hr/admin/attendance', 'Attendance (admin)', 'hr.attendance.view_all', 'hr.manage'), p('/hr/admin/payroll', 'Payroll (admin)', 'hr.manage'), p('/hr/admin/sales', 'Sales (admin)', 'hr.manage'),
     p('/hr/admin/incentives', 'Incentives', 'hr.manage'), p('/hr/admin/leave', 'Leave Requests', 'hr.leave.approve', 'hr.manage'), p('/hr/admin/staff-setup', 'Staff Setup', 'hr.manage'),
-    p('/hr/admin/staff-availability', 'Staff Availability', 'staff.view'), p('/hr/admin/break-types', 'Break Types', 'hr.manage'), p('/hr/admin/leave-types', 'Leave Types', 'hr.manage'),
+    p('/hr/admin/staff-availability', 'Staff Availability', 'staff.view'), p('/hr/admin/installment-rules', 'Installment Rules', 'hr.manage'), p('/hr/admin/break-types', 'Break Types', 'hr.manage'), p('/hr/admin/leave-types', 'Leave Types', 'hr.manage'),
     p('/hr/admin/office', 'Office Details', 'hr.manage'),
   ] },
   { section: 'My workspace', pages: [p('/ask', 'Ask in portal', 'pages.ask'), p('/team-chat', 'Team chat', 'team_chat.view'), p('/sticky-notes', 'Sticky notes', 'pages.sticky_notes'), p('/todo', 'To-do list', 'pages.todo')] },

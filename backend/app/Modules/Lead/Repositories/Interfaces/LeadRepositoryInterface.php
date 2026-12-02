@@ -28,7 +28,7 @@ interface LeadRepositoryInterface
     public function logEvent(Lead $lead, string $event, array $payload): LeadEvent;
     public function findCounsellor(int $userId, int $companyId): ?User;
     public function countActiveLeadsFor(int $userId): int;
-    public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true): array;
+    public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true, ?int $staffId = null): array;
     public function logs(int $companyId, int $userId, bool $viewAll, array $filter): LengthAwarePaginator;
     public function pushCrmOutbox(Lead $lead, string $event): void;
     public function exportAll(int $companyId, LeadFilterDTO $filter): Collection;

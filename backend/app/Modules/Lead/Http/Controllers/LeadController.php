@@ -272,9 +272,12 @@ class LeadController extends Controller
         return response()->json(['message' => 'Lead queued for CRM sync.']);
     }
 
-    public function analytics(): JsonResponse
+    public function analytics(\Illuminate\Http\Request $request): JsonResponse
     {
-        return response()->json(['analytics' => $this->leadService->analytics(auth()->user()->company_id, auth()->id(), $this->canViewAll())]);
+        $staff = $this->canViewAll() && $request->filled('staff_id')
+            ? (\Illuminate\Support\Facades\DB::table('users')->where('company_id', auth()->user()->company_id)->where('id', $request->integer('staff_id'))->value('id') ?: null) : null;
+
+        return response()->json(['analytics' => $this->leadService->analytics(auth()->user()->company_id, auth()->id(), $this->canViewAll(), $staff ? (int) $staff : null)]);
     }
 
     /** GET /leads/staff-overview — every active employee's pipeline, workload and routing stats. */

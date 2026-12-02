@@ -32,6 +32,10 @@ class LeadRepository implements LeadRepositoryInterface
         return $this->applyFilters(
             Lead::with(['contact:id,name,phone,email,wa_id', 'assignedTo:id,name,email,department', 'categoryLinks'])
                 ->withMax('events as last_event_at', 'created_at')   // last activity = the latest thing logged on the lead
+                ->addSelect([   // for the list's Stage cell: when it was last contacted, and its next follow-up date
+                    'last_contact_at'   => DB::table('lead_activities')->select('happened_at')->whereColumn('lead_activities.lead_id', 'leads.id')->orderByDesc('happened_at')->limit(1),
+                    'next_follow_up_at' => DB::table('crm_tasks')->select('due_at')->whereColumn('crm_tasks.lead_id', 'leads.id')->where('type', 'followup')->where('status', 'open')->orderBy('due_at')->limit(1),
+                ])
                 ->withCount('siblings as contact_leads_count')
                 ->withExists(['stars as starred' => fn ($s) => $s->where('user_id', $userId)])   // this user's own star
                 ->when($filter->starred, fn ($q) => $q->whereHas('stars', fn ($s) => $s->where('user_id', $userId)))
@@ -79,13 +83,13 @@ class LeadRepository implements LeadRepositoryInterface
             ->when($filter->stage,      fn($q) => $q->where('stage', $filter->stage))
             ->when($filter->priority,   fn($q) => $q->where('priority', $filter->priority))
             ->when($filter->category,   fn($q) => $q->where(fn ($w) => $w->where('leads.category', $filter->category)->orWhere(fn ($x) => $x->inCategory($filter->category))))   // any of its categories, not just the primary
-            ->when($filter->assignedTo, fn($q) => $q->where('assigned_to', $filter->assignedTo))
+            ->when($filter->assignedTo && !$filter->followup, fn($q) => $q->where('assigned_to', $filter->assignedTo))
             ->when($filter->unassigned && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to'))
             ->when($filter->assigned && !$filter->assignedTo && !$filter->unassigned, fn($q) => $q->whereNotNull('assigned_to'))
             // contacted = something was logged on it, or it has moved past New
             ->when($filter->contacted === true, fn($q) => $q->where(fn ($w) => $w->where('stage', '!=', 'new')->orWhereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))))
             ->when($filter->contacted === false, fn($q) => $q->where('stage', 'new')->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id')))
-            ->when($filter->followup, fn($q) => $q->whereExists(fn ($e) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks($e->selectRaw('1')->from('crm_tasks as t')->whereColumn('t.lead_id', 'leads.id'), $filter->followup)))
+            ->when($filter->followup, fn($q) => $q->whereExists(fn ($e) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks($e->selectRaw('1')->from('crm_tasks as t')->whereColumn('t.lead_id', 'leads.id'), $filter->followup, $filter->assignedTo)))
             ->when($filter->source,     fn($q) => $q->where('source', $filter->source))
             ->when($filter->transferred, fn($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('lead_events')
                 ->whereColumn('lead_events.lead_id', 'leads.id')->where('lead_events.event', 'assigned')
@@ -339,7 +343,7 @@ class LeadRepository implements LeadRepositoryInterface
             ->paginate((int) ($filter['per_page'] ?? 30), ['*'], 'page', (int) ($filter['page'] ?? 1));
     }
 
-    public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true): array
+    public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true, ?int $staffId = null): array
     {
         // the same reach as the list: everyone's leads for a team head, otherwise their own (+ shared accounts they were given)
         $scopedOrigin = $viewAll || !$userId ? [] : (($user = User::find($userId)) ? Lead::scopedOriginAccessFor($user) : []);
@@ -350,23 +354,27 @@ class LeadRepository implements LeadRepositoryInterface
                 $qq->orWhere(fn ($o) => $o->where('origin_type', $originType)->whereIn('origin_id', $ids));
             }
         }));
+        // one staff member picked (team heads): every number below is theirs
+        if ($staffId && $viewAll) { $leads->where('assigned_to', $staffId); }
         $total = (clone $leads)->count();
 
         // ── today's work board ──
         $ids = (clone $leads)->select('leads.id');
         $newToday = fn () => (clone $leads)->whereDate('created_at', today());
         $contacted = fn ($q) => $q->where(fn ($w) => $w->where('stage', '!=', 'new')->orWhereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id')));
-        $tasks = fn (string $bucket) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereIn('t.lead_id', $ids), $bucket)->distinct()->count('t.lead_id');
+        $tasks = fn (string $bucket) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereIn('t.lead_id', $ids), $bucket, $viewAll ? $staffId : null)->distinct()->count('t.lead_id');
         $newTotal = $newToday()->count();
         $newContacted = $contacted($newToday())->count();
 
         return [
             'total'           => $total,
             'unassigned'      => (clone $leads)->whereNull('assigned_to')->count(),
+            'starred'         => $userId ? (clone $leads)->whereHas('stars', fn ($s) => $s->where('user_id', $userId))->count() : 0,   // the leads I starred
             'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->count()],
             'contacts_today'  => ['total' => $newTotal, 'completed' => $newContacted, 'pending' => $newTotal - $newContacted],   // today's new leads: contacted vs still waiting
             'followups_today' => ['total' => $tasks('today_all'), 'pending' => $tasks('today_pending'), 'completed' => $tasks('today_done')],
-            'followups_missed' => ['total' => $tasks('missed_all'), 'pending' => $tasks('missed_pending'), 'completed' => $tasks('missed_done')],
+            'followups_missed' => ['total' => $tasks('missed_all'), 'pending' => $tasks('missed_pending'), 'completed' => $tasks('missed_done')]
+                + ['by_staff' => ($viewAll && !$staffId) ? $this->missedByStaff($companyId) : []],   // each person's own missed follow-ups — not one company-wide lump
             'by_stage'        => (clone $leads)->selectRaw('stage, count(*) as total')->groupBy('stage')->pluck('total', 'stage'),
             'by_category'     => (clone $leads)->selectRaw('category, count(*) as total')->groupBy('category')->pluck('total', 'category'),
             'by_source'       => (clone $leads)->selectRaw('source, count(*) as total')->groupBy('source')->pluck('total', 'source'),
@@ -375,6 +383,19 @@ class LeadRepository implements LeadRepositoryInterface
                 ? round(((clone $leads)->where('stage', 'enrolled')->count() / $total) * 100, 1)
                 : 0,
         ];
+    }
+
+    /** Missed follow-ups per staff member (the person the follow-up is assigned to), highest first. @return list<array{id:int,name:string,pending:int,completed:int,total:int}> */
+    private function missedByStaff(int $companyId): array
+    {
+        $svc = \App\Modules\Lead\Services\LeadFollowUpService::class;
+        $count = fn (string $bucket) => $svc::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereNotNull('t.assigned_to'), $bucket)
+            ->selectRaw('t.assigned_to as uid, COUNT(DISTINCT t.lead_id) n')->groupBy('t.assigned_to')->pluck('n', 'uid');
+        $pending = $count('missed_pending'); $done = $count('missed_done');
+        $names = DB::table('users')->where('company_id', $companyId)->whereIn('id', $pending->keys()->merge($done->keys())->unique())->pluck('name', 'id');
+
+        return $names->map(fn ($name, $id) => ['id' => (int) $id, 'name' => $name, 'pending' => (int) ($pending[$id] ?? 0), 'completed' => (int) ($done[$id] ?? 0), 'total' => (int) ($pending[$id] ?? 0) + (int) ($done[$id] ?? 0)])
+            ->sortByDesc('total')->values()->take(15)->all();
     }
 
     public function pushCrmOutbox(Lead $lead, string $event): void

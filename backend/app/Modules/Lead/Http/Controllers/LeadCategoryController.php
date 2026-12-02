@@ -148,7 +148,10 @@ class LeadCategoryController extends Controller
         $category = $this->findCategory($id);
 
         $q = \App\Models\Contact::where('contacts.company_id', $cid)
-            ->whereIn('contacts.id', \App\Models\Lead::where('company_id', $cid)->inCategory($category->name)->select('contact_id'))
+            ->whereIn('contacts.id', \App\Models\Lead::where('company_id', $cid)->inCategory($category->name)
+                ->when($request->query('assignment') === 'assigned', fn ($l) => $l->whereNotNull('assigned_to'))      // tabs: only contacts whose lead has an owner …
+                ->when($request->query('assignment') === 'unassigned', fn ($l) => $l->whereNull('assigned_to'))      // … or none yet
+                ->select('contact_id'))
             ->when(trim((string) $request->search) !== '', function ($q) use ($request) {
                 $t = '%' . trim((string) $request->search) . '%';
                 $q->where(fn ($w) => $w->where('contacts.name', 'like', $t)->orWhere('contacts.phone', 'like', $t));
@@ -188,6 +191,8 @@ class LeadCategoryController extends Controller
         return response()->json([
             'category' => $category, 'contacts' => $rows, 'total' => $page->total(), 'page' => $page->currentPage(), 'has_more' => $page->hasMorePages(),
             'stages' => $stages, 'leads_count' => (int) $stages->sum(),
+            'assigned_count' => \App\Models\Lead::where('company_id', $cid)->inCategory($category->name)->whereNotNull('assigned_to')->count(),
+            'unassigned_count' => \App\Models\Lead::where('company_id', $cid)->inCategory($category->name)->whereNull('assigned_to')->count(),
         ]);
     }
 

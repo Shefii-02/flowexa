@@ -15,15 +15,20 @@ class LeadFollowUpService
 {
     public const BUCKETS = ['today_all', 'today_pending', 'today_done', 'missed_all', 'missed_pending', 'missed_done'];
 
+    /** A missed follow-up is forgiven when the lead was called again within this many days after the day it was due. */
+    public const GRACE_DAYS = 2;
+
     /**
-     * Narrows a query on `crm_tasks as t` to one follow-up bucket:
+     * Narrows a query on `crm_tasks as t` to one follow-up bucket (and, with $staffId, to the follow-ups assigned to that staff member):
      *  today_*  — follow-ups due today (pending = still open, done = completed; cancelled ones never count)
-     *  missed_* — follow-ups whose day has passed without being done on time: pending = still open, done = completed late (last 30 days)
+     *  missed_* — the follow-up's day has passed and the lead was NOT called on that day or in the GRACE_DAYS days after it
+     *             (a call in that window = it was followed up in time, so it is not missed). pending = still open;
+     *             done = completed, but only after that window had closed (last 30 days).
      */
-    public static function scopeTasks($q, string $bucket)
+    public static function scopeTasks($q, string $bucket, ?int $staffId = null)
     {
         $start = now()->startOfDay(); $end = now()->endOfDay();
-        $q->where('t.type', 'followup')->whereNotNull('t.lead_id');
+        $q->where('t.type', 'followup')->whereNotNull('t.lead_id')->when($staffId, fn ($x) => $x->where('t.assigned_to', $staffId));
         [$when, $kind] = explode('_', $bucket) + [1 => 'all'];
         if ($when === 'today') {
             $q->whereBetween('t.due_at', [$start, $end])
@@ -31,11 +36,14 @@ class LeadFollowUpService
               ->when($kind === 'done', fn ($x) => $x->where('t.status', 'done'))
               ->when($kind === 'all', fn ($x) => $x->whereIn('t.status', ['open', 'done']));
         } else {
-            $late = fn ($x) => $x->where('t.status', 'done')->whereRaw('DATE(t.completed_at) > DATE(t.due_at)')->where('t.completed_at', '>=', now()->subDays(30));
-            $q->where('t.due_at', '<', $start)->where(function ($x) use ($kind, $late) {
-                if ($kind === 'pending') { $x->where('t.status', 'open'); }
-                elseif ($kind === 'done') { $late($x); }
-                else { $x->where('t.status', 'open')->orWhere(fn ($y) => $late($y)); }
+            $g = (int) self::GRACE_DAYS + 1;   // the due day + GRACE_DAYS more
+            $notCalledInTime = fn ($x) => $x->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 't.lead_id')
+                ->whereRaw('la.happened_at >= DATE(t.due_at)')->whereRaw("la.happened_at < DATE_ADD(DATE(t.due_at), INTERVAL {$g} DAY)"));
+            $late = fn ($x) => $x->where('t.status', 'done')->whereRaw("t.completed_at >= DATE_ADD(DATE(t.due_at), INTERVAL {$g} DAY)")->where('t.completed_at', '>=', now()->subDays(30));
+            $q->where('t.due_at', '<', $start)->where(function ($x) use ($kind, $late, $notCalledInTime) {
+                if ($kind === 'pending') { $x->where('t.status', 'open')->where($notCalledInTime); }
+                elseif ($kind === 'done') { $x->where($late); }
+                else { $x->where(fn ($y) => $y->where('t.status', 'open')->where($notCalledInTime))->orWhere($late); }
             });
         }
 

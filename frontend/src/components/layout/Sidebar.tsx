@@ -847,6 +847,7 @@ const SidebarInner = () => {
                 <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
                 <SubLink to="/hr/admin/staff-setup" icon="⚙️" label="Staff Setup" />
                 <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />
+                <SubLink to="/hr/admin/installment-rules" icon="📑" label="Installment Rules" />
               </NestedAccordion>
 
               <NestedAccordion icon="🔧" label="Configuration"
