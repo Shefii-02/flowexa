@@ -11,16 +11,28 @@ import { fmt, getError, priorityConfig } from '@/utils'
 type Act = { id: number; kind: string; outcome: string | null; first: boolean; duration_seconds: number | null; notes: string | null; next_follow_up_at: string | null; happened_at: string; by: string | null }
 
 const KINDS = [['call', '📞 Call'], ['message', '💬 Message'], ['meeting', '🤝 Meeting'], ['visit', '🏢 Visit'], ['other', '📝 Other']] as const
-const OUTCOMES: [string, string][] = [['', '— outcome —'], ['connected', 'Spoke to them'], ['interested', 'Interested'], ['callback', 'Asked to call back'], ['not_interested', 'Not interested'], ['not_reachable', 'Not reachable / no answer'], ['wrong_number', 'Wrong number']]
-const outcomeLabel = (o: string | null) => OUTCOMES.find(x => x[0] === o)?.[1] ?? ''
+// The outcome choices (and whether "minutes" applies) follow what kind of contact it was — the same few values, worded for the kind.
+const OUTCOME_LABELS: Record<string, Record<string, string>> = {
+  call:    { connected: 'Spoke to them', interested: 'Interested', callback: 'Asked to call back', not_interested: 'Not interested', not_reachable: 'Not reachable / no answer', wrong_number: 'Wrong number' },
+  message: { connected: 'Replied', interested: 'Interested', callback: 'Asked to message later', not_interested: 'Not interested', not_reachable: 'No reply', wrong_number: 'Wrong number' },
+  meeting: { connected: 'Met them', interested: 'Interested', callback: 'Asked to reschedule', not_interested: 'Not interested', not_reachable: 'No-show' },
+  visit:   { connected: 'Visited / met', interested: 'Interested', callback: 'Asked to come later', not_interested: 'Not interested', not_reachable: 'Not found / closed' },
+  other:   { connected: 'Done', interested: 'Interested', not_interested: 'Not interested' },
+}
+const MINUTES_LABEL: Record<string, string> = { call: 'Minutes on call', meeting: 'Minutes in meeting', visit: 'Minutes spent' }   // message / other: no minutes
+const outcomesFor = (kind: string, only?: string[]): [string, string][] =>
+  Object.entries(OUTCOME_LABELS[kind] ?? OUTCOME_LABELS.call).filter(([k]) => !only || only.includes(k))
+const ALL_LABELS = Object.values(OUTCOME_LABELS).reduce((a, m) => ({ ...a, ...m }), {} as Record<string, string>)
+const outcomeLabel = (o: string | null) => (o ? ALL_LABELS[o] ?? o : '')
 
 /** `callSignal` goes up by one each time the staff taps "Phone call" on the lead: the form scrolls into view as a call, ready to log how it went. */
 /**
  * `stage` = the pipeline step being moved to (set when this form opens from a tap on the pipeline): saving logs the call AND moves the lead
  * there, so the stage is never picked a second time. Without it the lead keeps its stage (a booked call-back moves it to Follow-up).
  * `compact` drops the lead cost and the call history (the popup).
+ * `mode` shapes the popup's form for the stage: contact (kind, outcome, minutes), followup (next date required), lost (reason), reopen (just why it goes back).
  */
-export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, stage, stageLabel, compact, onSaved }: { leadId: number; cost?: string | number | null; onChanged?: () => void; callSignal?: number; stage?: string; stageLabel?: string; compact?: boolean; onSaved?: (r: { stage: string }) => void }) {
+export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, stage, stageLabel, compact, mode, onSaved }: { leadId: number; cost?: string | number | null; onChanged?: () => void; callSignal?: number; stage?: string; stageLabel?: string; compact?: boolean; mode?: 'contact' | 'followup' | 'lost' | 'reopen'; onSaved?: (r: { stage: string }) => void }) {
   const root = useRef<HTMLDivElement>(null)
   const outcomeRef = useRef<HTMLSelectElement>(null)
   const [justCalled, setJustCalled] = useState(false)
@@ -30,6 +42,14 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
   const [f, setF] = useState({ kind: 'call', outcome: '', minutes: '', notes: '', next: '', priority: 'medium' })
   const [openFollowUp, setOpenFollowUp] = useState<{ due_at: string | null; description: string | null } | null>(null)   // the lead's live follow-up task, if any
   const stageNow = stage ?? ''
+  const quiet = mode === 'lost' || mode === 'reopen'            // closing / sending back is not a call — it must not count in the calls numbers
+  const showKind = !quiet && mode !== 'followup'
+  const showOutcome = mode !== 'reopen'
+  const showMinutes = !quiet && mode !== 'followup' && !!MINUTES_LABEL[f.kind]
+  // the lead's follow-up has its own card beside this one, and the lead cost is set when it converts — so the plain log asks for neither;
+  // only the Follow up step (a date is the point of it) shows the next-follow-up date
+  const showNext = mode === 'followup'
+  const outcomeOpts = outcomesFor(quiet || mode === 'followup' ? 'call' : f.kind, mode === 'lost' ? ['not_interested', 'wrong_number', 'not_reachable'] : mode === 'followup' ? ['callback', 'interested', 'not_reachable'] : undefined)
   const [busy, setBusy] = useState(false)
   const [costVal, setCostVal] = useState(cost == null ? '' : String(cost))
 
@@ -49,12 +69,14 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
   useEffect(() => { setCostVal(cost == null ? '' : String(cost)) }, [cost])
 
   const save = async () => {
-    if (stageNow === 'lost' && !f.notes.trim()) { toast.error('Write in the notes why this lead is being closed as lost.'); return }
+    if ((mode === 'lost' || stageNow === 'lost') && !f.notes.trim()) { toast.error('Write in the notes why this lead is being closed as lost.'); return }
+    if (mode === 'reopen' && !f.notes.trim()) { toast.error('Write in the notes why this lead is going back a stage.'); return }
+    if (mode === 'followup' && !f.next) { toast.error('Pick the next follow-up date.'); return }
     setBusy(true)
     try {
       const res = await leadActivityApi.log(leadId, {
-        kind: f.kind, outcome: f.outcome || undefined, notes: f.notes || undefined, stage: stageNow || undefined,
-        duration_seconds: f.minutes ? Math.round(Number(f.minutes) * 60) : undefined,
+        kind: quiet ? 'other' : f.kind, outcome: f.outcome || undefined, notes: f.notes || undefined, stage: stageNow || undefined,
+        duration_seconds: showMinutes && f.minutes ? Math.round(Number(f.minutes) * 60) : undefined,
         next_follow_up_at: f.next ? new Date(f.next).toISOString() : undefined, priority: f.next ? f.priority : undefined,
       })
       toast.success(stageNow ? `Moved to ${stageLabel ?? stageNow}.` : 'Logged.')
@@ -74,31 +96,36 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
     <div ref={root} className={`card p-5 space-y-4 transition-shadow ${justCalled ? 'ring-2 ring-green-400' : ''}`}>
       {justCalled && <p className="rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800">📞 Call started — when you're done, note how it went and save it here.</p>}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-sm font-semibold text-gray-800">Log a call / follow-up</p>
-        {canCost && !compact && (
+        <p className="text-sm font-semibold text-gray-800">{mode ? 'Log it' : 'Log a call'}</p>
+        {false && canCost && !compact && (
           <label className="flex items-center gap-2 text-xs text-gray-500" title="What this lead cost to get (ad spend etc.). Used for cost per converted lead.">
             Lead cost ₹
             <input type="number" min={0} className="w-24 border border-gray-300 rounded-lg px-2 py-1 text-sm" value={costVal} onChange={e => setCostVal(e.target.value)} onBlur={saveCost} placeholder="default" />
           </label>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        <select className={sel} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <select ref={outcomeRef} className={sel} value={f.outcome} onChange={e => setF({ ...f, outcome: e.target.value })}>{OUTCOMES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <input type="number" min={0} step="0.5" className={sel} placeholder="Minutes on call" value={f.minutes} onChange={e => setF({ ...f, minutes: e.target.value })} />
+      <div className={`grid gap-2 ${[showKind, showOutcome, showMinutes].filter(Boolean).length >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        {showKind && <select className={sel} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value, outcome: outcomesFor(e.target.value).some(([k]) => k === f.outcome) ? f.outcome : '', minutes: MINUTES_LABEL[e.target.value] ? f.minutes : '' })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+        {showOutcome && (
+          <select ref={outcomeRef} className={sel} value={f.outcome} onChange={e => setF({ ...f, outcome: e.target.value })}>
+            <option value="">{mode === 'lost' ? '— why lost? —' : '— outcome —'}</option>
+            {outcomeOpts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        )}
+        {showMinutes && <input type="number" min={0} step="0.5" className={sel} placeholder={MINUTES_LABEL[f.kind]} value={f.minutes} onChange={e => setF({ ...f, minutes: e.target.value })} />}
       </div>
-      <textarea className="textarea w-full" rows={2} placeholder={stageNow === 'lost' || stageNow === 'enrolled' ? 'What happened? (saved as the reason)' : 'What was discussed?'} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
-      {f.next && openFollowUp && (
+      <textarea className="textarea w-full" rows={2} placeholder={mode === 'reopen' ? 'Why is this lead going back a stage? (required)' : mode === 'lost' ? 'Why is it lost? (required — saved as the reason)' : mode === 'followup' ? 'What should the follow-up cover?' : 'What was discussed?'} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
+      {showNext && f.next && openFollowUp && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="followup-warning">
           ⚠️ This lead already has a follow-up{openFollowUp.due_at ? ` on ${fmt.date(openFollowUp.due_at)}` : ''}{openFollowUp.description ? ` (“${openFollowUp.description}”)` : ''}.
           Saving this next follow-up will <b>cancel</b> it — a lead keeps one live follow-up.
         </div>
       )}
       <div className="flex items-end gap-3 flex-wrap">
-        <label className="text-xs text-gray-500">Next follow-up (optional)
+        {showNext && <label className="text-xs text-gray-500">{mode === 'followup' ? 'Follow-up date & time (required)' : 'Next follow-up (optional)'}
           <input type="datetime-local" className={`block mt-1 ${sel}`} value={f.next} onChange={e => setF({ ...f, next: e.target.value })} />
-        </label>
-        {f.next && (
+        </label>}
+        {showNext && f.next && (
           <label className="text-xs text-gray-500">Priority
             <select className={`block mt-1 ${sel}`} value={f.priority} onChange={e => setF({ ...f, priority: e.target.value })}>{PRIORITIES.map(k => <option key={k} value={k}>{priorityConfig[k].label}</option>)}</select>
           </label>

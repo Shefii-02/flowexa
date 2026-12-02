@@ -274,7 +274,7 @@ class LeadController extends Controller
 
     public function analytics(): JsonResponse
     {
-        return response()->json(['analytics' => $this->leadService->analytics(auth()->user()->company_id)]);
+        return response()->json(['analytics' => $this->leadService->analytics(auth()->user()->company_id, auth()->id(), $this->canViewAll())]);
     }
 
     /** GET /leads/staff-overview — every active employee's pipeline, workload and routing stats. */

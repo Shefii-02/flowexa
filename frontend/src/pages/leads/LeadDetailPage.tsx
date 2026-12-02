@@ -641,19 +641,27 @@ export default function LeadDetailPage() {
         busyId={assigning ? assignTo : null} onAssign={handleAssign} onClose={() => setAssignOpen(false)} />
 
       {/* Conversion details — shown right after a lead is marked converted */}
-      {/* Tap a pipeline step → this popup: log how it went, optionally book the next follow-up, and the lead moves to the tapped stage (no separate stage pick) */}
-      <Modal open={moveTo !== null} onClose={() => setMoveTo(null)} size="lg" title={moveTo ? `Move to ${stageConfig[moveTo].label}` : ''}>
-        {moveTo && (
-          <LeadCallLog leadId={lead.id} compact stage={moveTo} stageLabel={stageConfig[moveTo].label} cost={(lead as any).cost}
-            onChanged={() => { void load(); setFuTick((n) => n + 1) }}
-            onSaved={() => {
-              const was = moveTo
-              setMoveTo(null)
-              if (was === 'enrolled') {   // converted: capture what it was worth and what it cost while it's fresh
-                setConv({ sale_value: lead.sale_value != null ? String(lead.sale_value) : '', cost: (lead as any).cost != null ? String((lead as any).cost) : '' })
-              }
-            }} />
-        )}
+      {/* Tap a pipeline step → a popup shaped for that stage; saving moves the lead there (no separate stage pick).
+          Enrolled = conversion & payment details · Follow up = needs the next date · Lost = why · back from a closed stage = why it goes back · otherwise = log the contact */}
+      <ConversionModal open={moveTo === 'enrolled'} lead={lead} listings={listings} moveToStage onClose={() => setMoveTo(null)}
+        onSaved={({ installments }) => { setMoveTo(null); void load(); setFuTick((n) => n + 1); if (installments) setParams({ tab: 'installments' }, { replace: true }) }} />
+      <Modal open={moveTo !== null && moveTo !== 'enrolled'} onClose={() => setMoveTo(null)} size="lg" title={moveTo ? `Move to ${stageConfig[moveTo].label}` : ''}>
+        {moveTo && moveTo !== 'enrolled' && (() => {
+          const closed = ['enrolled', 'lost']
+          const order = STAGES.filter((x) => x !== 'lost')
+          const mode = moveTo === 'lost' ? 'lost'
+            : closed.includes(lead.stage) ? 'reopen'                               // back out of Enrolled / Lost
+            : moveTo === 'follow_up' ? 'followup'
+            : order.indexOf(moveTo) < order.indexOf(lead.stage) ? 'reopen'         // any step backwards
+            : 'contact'
+          return (
+            <>
+              {lead.stage === 'enrolled' && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">This lead is Enrolled. Sending it back does not undo its recorded sale, incentive or installment plan — check those afterwards.</p>}
+              <LeadCallLog leadId={lead.id} compact mode={mode} stage={moveTo} stageLabel={stageConfig[moveTo].label} cost={(lead as any).cost}
+                onChanged={() => { void load(); setFuTick((n) => n + 1) }} onSaved={() => setMoveTo(null)} />
+            </>
+          )
+        })()}
       </Modal>
 
       <ConversionModal open={conv !== null} lead={lead} listings={listings} onClose={() => setConv(null)}

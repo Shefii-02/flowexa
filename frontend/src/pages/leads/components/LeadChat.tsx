@@ -187,7 +187,17 @@ function InboxComposer({ conv, phone, contactId, onSent }: { conv: Conv | null; 
   const sendText = async () => {
     const t = text.trim(); if (!t || !conv || sending) return
     setSending(true)
-    try { await conversationApi.send(conv.id, { body: t }); setText(''); onSent() } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
+    try {
+      try { await conversationApi.send(conv.id, { body: t }) }
+      catch (e: any) {
+        // nobody has claimed this conversation yet: claim it for the person replying (first come, first served), then send
+        if (e?.response?.status === 403 && /claim this conversation/i.test(e?.response?.data?.message ?? '')) {
+          await conversationApi.claim(conv.id)
+          await conversationApi.send(conv.id, { body: t })
+        } else throw e
+      }
+      setText(''); onSent()
+    } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
   }
   const sendTemplate = async () => {
     if (!tpl || !numberId || sending) return

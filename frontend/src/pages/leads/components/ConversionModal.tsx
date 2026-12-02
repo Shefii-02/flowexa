@@ -16,8 +16,10 @@ const addMonths = (iso: string, n: number) => { const d = new Date(iso + 'T00:00
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d) }
 const r2 = (n: number) => Math.round(n * 100) / 100
 
-export default function ConversionModal({ open, lead, listings, onClose, onSaved }: {
-  open: boolean; lead: any; listings: Item[]; onClose: () => void; onSaved: (opts: { installments: boolean }) => void
+/** `moveToStage` = opened from a tap on the pipeline's Enrolled step: saving also moves the lead to Enrolled — after the item, value and plan are in,
+ *  so the sale (and incentive) is recorded with the right amounts. */
+export default function ConversionModal({ open, lead, listings, onClose, onSaved, moveToStage }: {
+  open: boolean; lead: any; listings: Item[]; onClose: () => void; onSaved: (opts: { installments: boolean }) => void; moveToStage?: boolean
 }) {
   const [listingId, setListingId] = useState('')
   const [sale, setSale] = useState('')
@@ -69,6 +71,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
       if (pay === 'installments') {
         await installmentApi.createPlan(lead.id, { total_amount: total, installments: rows.map((r) => ({ due_date: r.due_date, amount: +r.amount })), note: note.trim().slice(0, 255) || undefined })
       }
+      if (moveToStage && lead.stage !== 'enrolled') await leadApi.update(lead.id, { stage: 'enrolled', reason: note.trim() || undefined })
       if (note.trim()) await leadApi.addNote(lead.id, `Sale: ${note.trim()}`)
       toast.success(pay === 'installments' ? `Saved — ${rows.length} installment${rows.length === 1 ? '' : 's'} set up.` : 'Conversion details saved.')
       onSaved({ installments: pay === 'installments' })
@@ -78,13 +81,13 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   const setRow = (i: number, k: keyof Row, v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
 
   return (
-    <Modal open={open} onClose={onClose} title="Conversion details" size="lg"
+    <Modal open={open} onClose={onClose} title={moveToStage ? 'Enrolled — conversion & payment details' : 'Conversion details'} size="lg"
       footer={<div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>Skip for now</Button>
-        <Button onClick={save} loading={saving} disabled={!planOk}>{pay === 'installments' ? 'Save & create installments' : 'Save'}</Button>
+        <Button variant="secondary" onClick={onClose}>{moveToStage ? 'Cancel' : 'Skip for now'}</Button>
+        <Button onClick={save} loading={saving} disabled={!planOk}>{pay === 'installments' ? (moveToStage ? 'Enroll & create installments' : 'Save & create installments') : (moveToStage ? 'Enroll' : 'Save')}</Button>
       </div>}>
       <div className="space-y-4 text-sm">
-        <p className="text-gray-600">Nice — this lead is converted. Confirm what was bought and how it is paid, so reports, incentives and follow-ups are right. You can change these later.</p>
+        <p className="text-gray-600">{moveToStage ? 'Enter what was bought and how it is paid — the lead moves to Enrolled when you save.' : 'Nice — this lead is converted. Confirm what was bought and how it is paid, so reports, incentives and follow-ups are right. You can change these later.'} You can change these later.</p>
 
         <label className="block"><span className="label">Product / item</span>
           <select className="select w-full mt-1" value={listingId} onChange={(e) => pickItem(e.target.value)} data-testid="conv-item">

@@ -23,6 +23,8 @@ readonly class LeadFilterDTO
         public bool    $transferred = false,
         // Only the leads the signed-in user has starred
         public bool    $starred     = false,
+        // Only leads with no owner yet
+        public bool    $unassigned  = false,
         public int     $perPage    = 20,
         public int     $page       = 1,
     ) {}
@@ -42,6 +44,7 @@ readonly class LeadFilterDTO
             closedTo:    $data['closed_to']    ?? null,
             transferred: (bool) ($data['transferred'] ?? false),
             starred:     (bool) ($data['starred'] ?? false),
+            unassigned:  (bool) ($data['unassigned'] ?? false),
             perPage:     (int) ($data['per_page'] ?? 20),
             page:        (int) ($data['page']     ?? 1),
         );

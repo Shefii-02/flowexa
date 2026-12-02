@@ -374,6 +374,16 @@ class ConversationController extends Controller
         $canReplyToAny = $user->hasPermission('inbox.view_all');
         $isAssignedToMe = $conversation->assigned_to === $user->id;
 
+        // An unclaimed conversation with a contact whose LEAD is theirs: the lead's owner is the right person to answer, so it is claimed for
+        // them on the spot (a first-come claim — nothing changes if someone else got there first) instead of asking them to claim it by hand.
+        if (!$canReplyToAny && !$isAssignedToMe && !$conversation->assigned_to && $conversation->contact_id
+            && \App\Models\Lead::where('company_id', $user->company_id)->where('contact_id', $conversation->contact_id)->where('assigned_to', $user->id)->exists()) {
+            if (WaConversation::where('id', $conversation->id)->whereNull('assigned_to')->update(['assigned_to' => $user->id, 'updated_at' => now()])) {
+                $conversation->assigned_to = $user->id;
+                $isAssignedToMe = true;
+            }
+        }
+
         if (!$canReplyToAny && !$isAssignedToMe) {
             return response()->json([
                 'message' => $conversation->assigned_to

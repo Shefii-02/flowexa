@@ -394,9 +394,9 @@ class LeadService
         return $this->leadRepository->logs($companyId, $userId, $viewAll, $filter);
     }
 
-    public function analytics(int $companyId): array
+    public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true): array
     {
-        return $this->leadRepository->analytics($companyId);
+        return $this->leadRepository->analytics($companyId, $userId, $viewAll);
     }
 
     public function import(int $companyId, int $userId, ImportLeadDTO $dto): \App\Models\LeadImport

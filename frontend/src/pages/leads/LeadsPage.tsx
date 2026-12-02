@@ -143,6 +143,7 @@ export default function LeadsPage() {
   const [bulkDeleting, setBulkDeleting] = useState(false)
 
   const [onlyStarred, setOnlyStarred] = useState(false)   // show only the leads I starred
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false)   // the "Unassigned" card: only leads nobody owns yet
   const filters = {
     stage: stage || undefined,
     source: sourceFilter || undefined,
@@ -154,11 +155,13 @@ export default function LeadsPage() {
     closed_to: closedTo || undefined,
     transferred: urlTransferred ? 1 : undefined,
     starred: onlyStarred ? 1 : undefined,
+    unassigned: onlyUnassigned && !assignedFilter ? 1 : undefined,
   }
 
   const load = useCallback(() => {
     dispatch(fetchLeadsThunk({ page, per_page: perPage, ...filters }))
-  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred]) // eslint-disable-line react-hooks/exhaustive-deps
+    dispatch(fetchLeadAnalyticsThunk())   // the Total / Unassigned cards follow every assignment, delete or import
+  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, onlyUnassigned]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Kanban: every column loads its own leads (own count, own "load more") instead of slicing the table's single page
   type Col = { items: Lead[]; total: number; page: number; loading: boolean }
@@ -175,7 +178,7 @@ export default function LeadsPage() {
         items: pg === 1 ? data.data : [...c[st].items, ...data.data.filter((n: Lead) => !c[st].items.some((o) => o.id === n.id))],
         total: data.total, page: data.current_page, loading: false } }))
     } catch (e) { toast.error(getError(e)); setCols((c) => ({ ...c, [st]: { ...c[st], loading: false } })) }
-  }, [stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, onlyUnassigned]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadKanban = useCallback(() => { kanbanStages.forEach((st) => void fetchColumn(st, 1)) }, [fetchColumn, stage]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (view === 'kanban') loadKanban() }, [view, loadKanban])
@@ -502,6 +505,24 @@ export default function LeadsPage() {
           <Button onClick={() => planLim.guard() && setShowCreate(true)}>+ Add lead</Button>
         </div>
       </div>
+
+      {/* Total / Unassigned — tap a card to list just those */}
+      {analytics && (
+        <div className="grid grid-cols-2 gap-3 max-w-xl" role="tablist" aria-label="Lead scope" data-testid="lead-scope-cards">
+          {([
+            { id: 'all', label: 'Total leads', value: (analytics as any).total ?? total, icon: '🎯', on: !(onlyUnassigned && !assignedFilter) },
+            ...(!onlyMine ? [{ id: 'unassigned', label: 'Unassigned leads', value: (analytics as any).unassigned ?? 0, icon: '🧍', on: onlyUnassigned && !assignedFilter }] : []),
+          ]).map((c) => (
+            <button key={c.id} role="tab" aria-selected={c.on} type="button"
+              onClick={() => { setOnlyUnassigned(c.id === 'unassigned'); if (c.id === 'unassigned') setAssignedFilter(''); setPage(1) }}
+              className={`text-left rounded-xl border p-4 transition-colors ${c.on ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
+              <div className="flex items-center justify-between"><span className="text-xs font-medium uppercase tracking-wide text-gray-500">{c.label}</span><span className="text-xl">{c.icon}</span></div>
+              <p className={`mt-1 text-2xl font-bold ${c.id === 'unassigned' && Number(c.value) > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{fmt.number(Number(c.value))}</p>
+              <p className="text-[11px] text-gray-400">{c.on ? 'Showing below' : 'Tap to show'}</p>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Analytics mini */}
       {analytics && (

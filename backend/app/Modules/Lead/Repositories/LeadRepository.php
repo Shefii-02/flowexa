@@ -80,6 +80,7 @@ class LeadRepository implements LeadRepositoryInterface
             ->when($filter->priority,   fn($q) => $q->where('priority', $filter->priority))
             ->when($filter->category,   fn($q) => $q->where(fn ($w) => $w->where('leads.category', $filter->category)->orWhere(fn ($x) => $x->inCategory($filter->category))))   // any of its categories, not just the primary
             ->when($filter->assignedTo, fn($q) => $q->where('assigned_to', $filter->assignedTo))
+            ->when($filter->unassigned && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to'))
             ->when($filter->source,     fn($q) => $q->where('source', $filter->source))
             ->when($filter->transferred, fn($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('lead_events')
                 ->whereColumn('lead_events.lead_id', 'leads.id')->where('lead_events.event', 'assigned')
@@ -190,6 +191,9 @@ class LeadRepository implements LeadRepositoryInterface
         if (isset($data['stage']) && $data['stage'] === 'lost') {
             $data['lost_at'] = now();
         }
+        // sent back from a closed stage: it is no longer enrolled / lost, so the date of that outcome goes too (reports count by it)
+        if (isset($data['stage']) && $oldStage === 'enrolled' && $data['stage'] !== 'enrolled') { $data['enrolled_at'] = null; }
+        if (isset($data['stage']) && $oldStage === 'lost' && $data['stage'] !== 'lost') { $data['lost_at'] = null; }
         if (isset($data['stage']) && $data['stage'] !== $oldStage) {
             // the note of the move: kept on the lead while it is closed, gone when it is reopened (the timeline keeps every one)
             $data['close_reason'] = in_array($data['stage'], ['enrolled', 'lost'], true) ? $dto->reason : null;
@@ -330,13 +334,22 @@ class LeadRepository implements LeadRepositoryInterface
             ->paginate((int) ($filter['per_page'] ?? 30), ['*'], 'page', (int) ($filter['page'] ?? 1));
     }
 
-    public function analytics(int $companyId): array
+    public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true): array
     {
-        $leads = Lead::where('company_id', $companyId);
+        // the same reach as the list: everyone's leads for a team head, otherwise their own (+ shared accounts they were given)
+        $scopedOrigin = $viewAll || !$userId ? [] : (($user = User::find($userId)) ? Lead::scopedOriginAccessFor($user) : []);
+        $owners = ($user ?? null) ? $user->leadOwnerIds() : [$userId];
+        $leads = Lead::where('company_id', $companyId)->when(!$viewAll && $userId, fn ($q) => $q->where(function ($qq) use ($scopedOrigin, $owners) {
+            $qq->whereIn('assigned_to', $owners);
+            foreach ($scopedOrigin as $originType => $ids) {
+                $qq->orWhere(fn ($o) => $o->where('origin_type', $originType)->whereIn('origin_id', $ids));
+            }
+        }));
         $total = (clone $leads)->count();
 
         return [
             'total'           => $total,
+            'unassigned'      => (clone $leads)->whereNull('assigned_to')->count(),
             'by_stage'        => (clone $leads)->selectRaw('stage, count(*) as total')->groupBy('stage')->pluck('total', 'stage'),
             'by_category'     => (clone $leads)->selectRaw('category, count(*) as total')->groupBy('category')->pluck('total', 'category'),
             'by_source'       => (clone $leads)->selectRaw('source, count(*) as total')->groupBy('source')->pluck('total', 'source'),
