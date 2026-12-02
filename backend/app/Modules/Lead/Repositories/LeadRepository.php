@@ -83,8 +83,16 @@ class LeadRepository implements LeadRepositoryInterface
             ->when($filter->stage,      fn($q) => $q->where('stage', $filter->stage))
             ->when($filter->priority,   fn($q) => $q->where('priority', $filter->priority))
             ->when($filter->category,   fn($q) => $q->where(fn ($w) => $w->where('leads.category', $filter->category)->orWhere(fn ($x) => $x->inCategory($filter->category))))   // any of its categories, not just the primary
-            ->when($filter->assignedTo && !$filter->followup, fn($q) => $q->where('assigned_to', $filter->assignedTo))
+            ->when($filter->assignedTo && !$filter->followup && !$filter->contactFrom && !$filter->contactTo && !$filter->dueFrom && !$filter->dueTo, fn($q) => $q->where('assigned_to', $filter->assignedTo))
+            ->when($filter->open, fn($q) => $q->whereNotIn('stage', array_merge(\App\Modules\Lead\Services\LeadStageService::keysOfType((int) auth()->user()->company_id, 'won'), \App\Modules\Lead\Services\LeadStageService::keysOfType((int) auth()->user()->company_id, 'lost'))))
+            ->when($filter->contactFrom || $filter->contactTo, fn($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 'leads.id')
+                ->when($filter->contactFrom, fn ($x) => $x->whereDate('la.happened_at', '>=', $filter->contactFrom))->when($filter->contactTo, fn ($x) => $x->whereDate('la.happened_at', '<=', $filter->contactTo))
+                ->when($filter->assignedTo, fn ($x) => $x->where('la.user_id', $filter->assignedTo))))
+            ->when($filter->dueFrom || $filter->dueTo, fn($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('crm_tasks as t')->whereColumn('t.lead_id', 'leads.id')->where('t.type', 'followup')->where('t.status', 'open')
+                ->when($filter->dueFrom, fn ($x) => $x->whereDate('t.due_at', '>=', $filter->dueFrom))->when($filter->dueTo, fn ($x) => $x->whereDate('t.due_at', '<=', $filter->dueTo))
+                ->when($filter->assignedTo, fn ($x) => $x->where('t.assigned_to', $filter->assignedTo))))
             ->when($filter->unassigned && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to'))
+            ->when($filter->ids, fn($q) => $q->whereIn('leads.id', $filter->ids))
             ->when($filter->assigned && !$filter->assignedTo && !$filter->unassigned, fn($q) => $q->whereNotNull('assigned_to'))
             // contacted = something was logged on it, or it has moved past New
             ->when($filter->contacted === true, fn($q) => $q->where(fn ($w) => $w->where('stage', '!=', 'new')->orWhereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))))

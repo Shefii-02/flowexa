@@ -81,7 +81,7 @@ class LeadAssignmentEngine
         // (the Auto assign button following the routing rules counts too — only a hand-picked pool or a WA Cloud pool has its own say)
         $ignoreByScope = $poolOverride === false && !$callerPool && $this->pools->ignoresAvailability($poolScope);
 
-        $dupCheck = $this->detector->check($company, $contact, $campaignId);
+        $dupCheck = $this->detector->check($company, $contact, $campaignId, $lead);
 
         // Handle duplicate according to rule
         if ($dupCheck['is_duplicate']) {

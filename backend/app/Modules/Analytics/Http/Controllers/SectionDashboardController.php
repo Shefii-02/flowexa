@@ -306,17 +306,22 @@ class SectionDashboardController extends Controller
         $untouched = $leads()->where('stage', 'new')->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))->count();
         $received = $leads()->whereBetween('created_at', [$F, $T]);
 
+        // where each card leads: the Leads list, already filtered to exactly what the card counts (for the chosen staff member too)
+        $link = fn (array $p, string $path = '/crm/leads') => $path . '?' . http_build_query(array_filter($p + ($staffId && $path === '/crm/leads' ? ['assigned_to' => $staffId] : []), fn ($v) => $v !== null && $v !== ''));
+        $Fd = $from->toDateString(); $Td = $to->toDateString();
+        $newL = $link(['created_from' => $Fd, 'created_to' => $Td]);
+        $enrL = $link(['stage' => $won[0] ?? 'enrolled', 'closed_from' => $Fd, 'closed_to' => $Td]);
         $kpis = [
-            ['label' => 'Total leads', 'value' => $total, 'sub' => ['label' => 'Unassigned', 'perm' => 'leads.manage', 'value' => $team ? DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->whereNull('assigned_to')->count() : 0]],
-            ['label' => "New leads · $label", 'value' => $newN, 'sub' => ['label' => 'Previous period', 'value' => $created($pF, $pT)]],
-            ['label' => 'Active', 'value' => $leads()->whereNotIn('stage', $closed)->count(), 'sub' => ['label' => 'Follow-ups', 'value' => $leads()->where('stage', 'follow_up')->count()]],
-            ['label' => "Contacted · $label", 'value' => (clone $acts())->whereBetween('a.happened_at', [$F, $T])->distinct()->count('a.lead_id'), 'sub' => ['label' => 'Calls / activities', 'value' => (clone $acts())->whereBetween('a.happened_at', [$F, $T])->count()]],
-            ['label' => "Enrolled · $label", 'value' => $convN, 'tone' => 'green', 'sub' => ['label' => 'Conversion', 'value' => $newN > 0 ? round($convN / $newN * 100, 1) : 0, 'format' => 'percent']],
-            ['label' => "Lost · $label", 'value' => $leads()->whereIn('stage', $lostKeys)->whereBetween('lost_at', [$F, $T])->count(), 'tone' => 'red', 'sub' => ['label' => 'Deleted', 'value' => $deleted]],
-            ['label' => "Conversion cost · $label", 'perm' => 'leads.manage', 'value' => $convCost, 'format' => 'money', 'sub' => ['label' => 'Per conversion', 'value' => $convN > 0 ? round($convCost / $convN, 2) : 0, 'format' => 'money']],
-            ['label' => "Lead spend · $label", 'perm' => 'leads.manage', 'value' => $costOf($received), 'format' => 'money', 'sub' => ['label' => 'Per lead', 'value' => $newN > 0 ? round($costOf($leads()->whereBetween('created_at', [$F, $T])) / $newN, 2) : 0, 'format' => 'money']],
-            ['label' => "Follow-ups due · $label", 'value' => $dueN, 'tone' => 'amber', 'sub' => ['label' => 'Never contacted', 'value' => $untouched]],
-            ['label' => "Sale value · $label", 'perm' => 'leads.manage', 'value' => round((float) $conv()->sum('sale_value'), 2), 'format' => 'money', 'tone' => 'green', 'sub' => ['label' => 'Per conversion', 'value' => $convN > 0 ? round((float) $conv()->sum('sale_value') / $convN, 2) : 0, 'format' => 'money']],
+            ['label' => 'Total leads', 'value' => $total, 'link' => $link([]), 'sub' => ['label' => 'Unassigned', 'link' => $link(['unassigned' => 1]), 'perm' => 'leads.manage', 'value' => $team ? DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->whereNull('assigned_to')->count() : 0]],
+            ['label' => "New leads · $label", 'value' => $newN, 'link' => $newL, 'sub' => ['label' => 'Previous period', 'link' => $link(['created_from' => substr($pF, 0, 10), 'created_to' => substr($pT, 0, 10)]), 'value' => $created($pF, $pT)]],
+            ['label' => 'Active', 'value' => $leads()->whereNotIn('stage', $closed)->count(), 'link' => $link(['open' => 1]), 'sub' => ['label' => 'Follow-ups', 'link' => $link(['stage' => 'follow_up']), 'value' => $leads()->where('stage', 'follow_up')->count()]],
+            ['label' => "Contacted · $label", 'value' => (clone $acts())->whereBetween('a.happened_at', [$F, $T])->distinct()->count('a.lead_id'), 'link' => $link(['contact_from' => $Fd, 'contact_to' => $Td]), 'sub' => ['label' => 'Calls / activities', 'link' => $link(['contact_from' => $Fd, 'contact_to' => $Td]), 'value' => (clone $acts())->whereBetween('a.happened_at', [$F, $T])->count()]],
+            ['label' => "Enrolled · $label", 'value' => $convN, 'tone' => 'green', 'link' => $enrL, 'sub' => ['label' => 'Conversion', 'link' => $newL, 'value' => $newN > 0 ? round($convN / $newN * 100, 1) : 0, 'format' => 'percent']],
+            ['label' => "Lost · $label", 'value' => $leads()->whereIn('stage', $lostKeys)->whereBetween('lost_at', [$F, $T])->count(), 'tone' => 'red', 'link' => $link(['stage' => $lostKeys[0] ?? 'lost', 'closed_from' => $Fd, 'closed_to' => $Td]), 'sub' => ['label' => 'Deleted', 'link' => $link(['from' => $Fd, 'to' => $Td], '/crm/leads/deleted'), 'value' => $deleted]],
+            ['label' => "Conversion cost · $label", 'perm' => 'leads.manage', 'value' => $convCost, 'format' => 'money', 'link' => $enrL, 'sub' => ['label' => 'Per conversion', 'link' => $enrL, 'value' => $convN > 0 ? round($convCost / $convN, 2) : 0, 'format' => 'money']],
+            ['label' => "Lead spend · $label", 'perm' => 'leads.manage', 'value' => $costOf($received), 'format' => 'money', 'link' => $newL, 'sub' => ['label' => 'Per lead', 'link' => $newL, 'value' => $newN > 0 ? round($costOf($leads()->whereBetween('created_at', [$F, $T])) / $newN, 2) : 0, 'format' => 'money']],
+            ['label' => "Follow-ups due · $label", 'value' => $dueN, 'tone' => 'amber', 'link' => $link(['due_from' => $Fd, 'due_to' => $Td]), 'sub' => ['label' => 'Never contacted', 'link' => $link(['stage' => 'new', 'contacted' => 0]), 'value' => $untouched]],
+            ['label' => "Sale value · $label", 'perm' => 'leads.manage', 'value' => round((float) $conv()->sum('sale_value'), 2), 'format' => 'money', 'tone' => 'green', 'link' => $enrL, 'sub' => ['label' => 'Per conversion', 'link' => $enrL, 'value' => $convN > 0 ? round((float) $conv()->sum('sale_value') / $convN, 2) : 0, 'format' => 'money']],
         ];
 
         // ── chart: at least a week, ending on the last chosen day ──

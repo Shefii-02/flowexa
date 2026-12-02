@@ -116,6 +116,7 @@ import TodoPage from '@/pages/tools/TodoPage'
 import TeamChatPage from '@/pages/team-chat/TeamChatPage'
 import MessengerPagesPage from '@/pages/messenger/MessengerPagesPage'
 import LeadStagesPage from '@/pages/leads/LeadStagesPage'
+import LeadApiIntegrationPage from '@/pages/leads/LeadApiIntegrationPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
@@ -356,6 +357,8 @@ export default function App() {
               <Route path="crm/dashboard" element={<CrmDashboardPage />} />
               <Route path="crm/leads/dashboard" element={<LeadsDashboardPage />} />
               <Route path="crm/leads/stages" element={<LeadStagesPage />} />
+              <Route path="crm/leads/api" element={<LeadApiIntegrationPage />} />
+              <Route path="crm/leads/api/docs" element={<LeadApiIntegrationPage />} />
               <Route path="crm/leads/priorities" element={<LeadPrioritiesPage />} />
               <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />

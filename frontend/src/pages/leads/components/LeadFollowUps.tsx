@@ -31,7 +31,7 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
     try {
       const { data } = await api.post('/crm/tasks', {
         type: 'followup', lead_id: leadId, title: f.note.trim().slice(0, 60) || 'Follow up', description: f.note.trim() || undefined,
-        priority: f.priority, due_at: new Date(f.due).toISOString(), ...(assignedTo ? { assigned_to: assignedTo } : {}),
+        priority: f.priority, due_at: f.due,   // the wall-clock time as picked (the company's own time) — converting to UTC here stored it 5½ h early ...(assignedTo ? { assigned_to: assignedTo } : {}),
       })
       const gone: { due_at: string | null; note: string | null }[] = data.cancelled ?? []
       toast.success('Follow-up added.')

@@ -73,23 +73,23 @@ export default function StaffWorkPage() {
 
           <div className="card"><div className="table-wrapper">
             {tab === 'contacts' && (d.contacts.length === 0 ? <EmptyState icon="📞" title="No contacts logged" /> : (
-              <table className="table"><thead><tr><th>Lead</th><th>Stage</th><th>Contact</th><th>Outcome</th><th>Note</th><th>When</th></tr></thead><tbody>
-                {d.contacts.map((r: any) => <tr key={r.id}><td>{who(r)}</td><td>{stage(r.stage)}</td><td>{KIND[r.kind] ?? r.kind}</td><td className="text-xs text-gray-600">{r.outcome?.replace('_', ' ') ?? '—'}</td><td className="max-w-[260px] truncate text-xs text-gray-500" title={r.note ?? ''}>{r.note ?? '—'}</td><td className="whitespace-nowrap text-xs text-gray-500">{when(r.at)}</td></tr>)}
+              <table className="table"><thead><tr><th>Lead</th><th>Stage</th><th>Contact</th><th>Outcome</th><th>Note</th><th>When</th><th className="text-right">Action</th></tr></thead><tbody>
+                {d.contacts.map((r: any) => <tr key={r.id}><td>{who(r)}</td><td>{stage(r.stage)}</td><td>{KIND[r.kind] ?? r.kind}</td><td className="text-xs text-gray-600">{r.outcome?.replace('_', ' ') ?? '—'}</td><td className="max-w-[260px] truncate text-xs text-gray-500" title={r.note ?? ''}>{r.note ?? '—'}</td><td className="whitespace-nowrap text-xs text-gray-500">{when(r.at)}</td><td className="text-right whitespace-nowrap"><Link to={`/crm/leads/${pid(r.lead_id)}`} className="text-xs px-3 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50">View</Link></td></tr>)}
               </tbody></table>
             ))}
             {(tab === 'followups' || tab === 'missed') && ((tab === 'followups' ? d.followups : d.missed).length === 0 ? <EmptyState icon={tab === 'missed' ? '🎉' : '🔁'} title={tab === 'missed' ? 'Nothing missed' : 'No follow-ups'} /> : (
-              <table className="table"><thead><tr><th>Lead</th><th>Stage</th><th>Due</th><th>Status</th><th>Priority</th><th>Note</th></tr></thead><tbody>
+              <table className="table"><thead><tr><th>Lead</th><th>Stage</th><th>Due</th><th>Status</th><th>Priority</th><th>Note</th><th className="text-right">Action</th></tr></thead><tbody>
                 {(tab === 'followups' ? d.followups : d.missed).map((r: any) => (
                   <tr key={r.id}><td>{who(r)}</td><td>{stage(r.stage)}</td><td className="whitespace-nowrap text-xs">{when(r.due_at)}</td>
                     <td><Badge variant={r.status === 'done' ? 'green' : tab === 'missed' ? 'red' : 'yellow'}>{STATUS[r.status] ?? r.status}</Badge></td>
                     <td><span className={`badge ${priorityConfig[r.priority]?.badge ?? 'badge-gray'}`}>{priorityConfig[r.priority]?.label ?? r.priority}</span></td>
-                    <td className="max-w-[260px] truncate text-xs text-gray-500" title={r.note ?? ''}>{r.note ?? '—'}</td></tr>
+                    <td className="max-w-[260px] truncate text-xs text-gray-500" title={r.note ?? ''}>{r.note ?? '—'}</td><td className="text-right whitespace-nowrap"><Link to={`/crm/leads/${pid(r.lead_id)}`} className="text-xs px-3 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50">View</Link></td></tr>
                 ))}
               </tbody></table>
             ))}
             {tab === 'completed' && (d.completed.length === 0 ? <EmptyState icon="✅" title="No completed leads" /> : (
-              <table className="table"><thead><tr><th>Lead</th><th>Result</th><th>Closed on</th><th className="text-right">Sale value</th><th>Reason / note</th></tr></thead><tbody>
-                {d.completed.map((r: any) => <tr key={r.lead_id}><td>{who(r)}</td><td>{stage(r.stage)}</td><td className="whitespace-nowrap text-xs">{day(r.closed_at)}</td><td className="text-right">{r.sale_value != null ? fmt.currency(r.sale_value) : '—'}</td><td className="max-w-[300px] truncate text-xs text-gray-500" title={r.reason ?? ''}>{r.reason ?? '—'}</td></tr>)}
+              <table className="table"><thead><tr><th>Lead</th><th>Result</th><th>Closed on</th><th className="text-right">Sale value</th><th>Reason / note</th><th className="text-right">Action</th></tr></thead><tbody>
+                {d.completed.map((r: any) => <tr key={r.lead_id}><td>{who(r)}</td><td>{stage(r.stage)}</td><td className="whitespace-nowrap text-xs">{day(r.closed_at)}</td><td className="text-right">{r.sale_value != null ? fmt.currency(r.sale_value) : '—'}</td><td className="max-w-[300px] truncate text-xs text-gray-500" title={r.reason ?? ''}>{r.reason ?? '—'}</td><td className="text-right whitespace-nowrap"><Link to={`/crm/leads/${pid(r.lead_id)}`} className="text-xs px-3 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50">View</Link></td></tr>)}
               </tbody></table>
             ))}
           </div></div>

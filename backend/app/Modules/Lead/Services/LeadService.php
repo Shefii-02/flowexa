@@ -421,7 +421,10 @@ class LeadService
             throw new \RuntimeException("Unable to open export file for writing: {$path}");
         }
 
-        fputcsv($handle, ['id', 'phone', 'name', 'email', 'stage', 'priority', 'category', 'source', 'assigned_to', 'notes', 'created_at', 'closed_at']);
+        fwrite($handle, "\xEF\xBB\xBF");   // so Excel opens Malayalam / Hindi names correctly
+        $stages = \App\Modules\Lead\Services\LeadStageService::all($companyId)->pluck('label', 'key');
+        $prios = \App\Modules\Lead\Services\LeadPriorityService::all($companyId)->pluck('label', 'key');
+        fputcsv($handle, ['id', 'phone', 'name', 'email', 'stage', 'priority', 'category', 'source', 'origin', 'assigned_to', 'notes', 'created_at', 'enrolled_at', 'lost_at', 'close_reason', 'sale_value', 'cost']);
 
         foreach ($leads as $lead) {
             fputcsv($handle, [
@@ -429,14 +432,19 @@ class LeadService
                 $lead->contact?->phone,
                 $lead->contact?->name,
                 $lead->contact?->email,
-                $lead->stage,
-                $lead->priority,
+                $stages[$lead->stage] ?? $lead->stage,
+                $prios[$lead->priority] ?? $lead->priority,
                 implode(', ', $lead->categoryNames()),
                 $lead->source,
+                $lead->origin_label,
                 $lead->assignedTo?->name,
                 $lead->notes,
                 $lead->created_at?->toDateTimeString(),
-                $lead->closed_at?->toDateTimeString(),
+                $lead->enrolled_at?->toDateTimeString(),
+                $lead->lost_at?->toDateTimeString(),
+                $lead->close_reason,
+                $lead->sale_value,
+                $lead->cost,
             ]);
         }
 

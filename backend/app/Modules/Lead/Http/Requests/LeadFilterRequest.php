@@ -23,7 +23,14 @@ class LeadFilterRequest extends FormRequest
             'transferred' => ['nullable', 'boolean'],
             'starred'     => ['nullable', 'boolean'],
             'unassigned'  => ['nullable', 'boolean'],
-            'assigned'    => ['nullable', 'boolean'],   // only leads that have an owner
+            'ids'         => ['nullable', 'array', 'max:5000'],   // only these leads (export of a ticked selection)
+            'ids.*'       => ['integer'],
+            'assigned'    => ['nullable', 'boolean'],
+            'open'        => ['nullable', 'boolean'],         // only leads still being worked (not enrolled / lost)
+            'contact_from' => ['nullable', 'date'],           // leads contacted (a call / message logged) between these dates …
+            'contact_to'   => ['nullable', 'date'],
+            'due_from'     => ['nullable', 'date'],           // … or with an open follow-up due between these dates
+            'due_to'       => ['nullable', 'date'],   // only leads that have an owner
             'contacted'   => ['nullable', 'boolean'],   // 1 = already contacted (a call / message logged, or past New) · 0 = not yet
             'followup'    => ['nullable', 'in:' . implode(',', \App\Modules\Lead\Services\LeadFollowUpService::BUCKETS)],   // only leads nobody owns yet
             'created_to'  => ['nullable', 'date'],

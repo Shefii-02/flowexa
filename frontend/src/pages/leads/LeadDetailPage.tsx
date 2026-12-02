@@ -82,6 +82,7 @@ export default function LeadDetailPage() {
   const [assigning, setAssigning] = useState(false)
 
   const [showDelete, setShowDelete] = useState(false)
+  const [deleteReason, setDeleteReason] = useState('')   // asked before a lead is deleted; kept and shown under Deleted Leads
   const [deleting, setDeleting] = useState(false)
 
   const load = () => {
@@ -283,7 +284,7 @@ export default function LeadDetailPage() {
     if (!lead) return
     setDeleting(true)
     try {
-      await leadApi.delete(lead.id)
+      await leadApi.delete(lead.id, deleteReason.trim())
       toast.success('Lead deleted.')
       navigate('/crm/leads')
     } catch (e) { toast.error(getError(e)) }
@@ -785,10 +786,17 @@ export default function LeadDetailPage() {
       {noteModal}
       {lead.contact && <ContactMergePanel contactId={lead.contact.id} otherId={mergeOther} onClose={() => setMergeOther(null)} onRewrite={() => setContactEditing(true)}
         onMerged={() => { setMergeOther(null); setContactEditing(false); load() }} />}
-      <ConfirmModal open={showDelete} title="Delete this lead?"
-        message={`This permanently removes the lead for ${lead.contact?.name || 'this contact'}. The contact itself is kept.`}
-        confirmLabel="Delete" confirmVariant="danger" loading={deleting}
-        onConfirm={handleDelete} onCancel={() => setShowDelete(false)} />
+      <Modal open={showDelete} onClose={() => { setShowDelete(false); setDeleteReason('') }} size="md" title="Delete this lead?"
+        footer={<div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => { setShowDelete(false); setDeleteReason('') }}>Cancel</Button>
+          <Button variant="danger" loading={deleting} disabled={!deleteReason.trim()} onClick={handleDelete}>Delete lead</Button>
+        </div>}>
+        <div className="space-y-3 text-sm">
+          <p className="text-gray-600">The lead for <b>{lead.contact?.name || 'this contact'}</b> is removed from the list. The contact itself is kept, and you can roll it back from <b>Deleted Leads</b>.</p>
+          <label className="block"><span className="label">Why is it being deleted? (required)</span>
+            <textarea className="textarea w-full mt-1" rows={3} autoFocus value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="e.g. duplicate of another lead, wrong number, test entry…" /></label>
+        </div>
+      </Modal>
     </div>
   )
 }

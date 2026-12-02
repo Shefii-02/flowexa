@@ -3,15 +3,18 @@ import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { leadReportApi } from '@/api'
 import { EmptyState, Spinner } from '@/components/ui'
-import { fmt, getError } from '@/utils'
+import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
 import LeadsReportPage from './LeadsReportPage'
-import { ChannelsTab, DisciplineTab, FunnelTab, LostReasonsTab, SourceRevenueTab, TrendsTab } from './LeadReportTabs'
+import { ChannelsTab, DeletedTab, DisciplineTab, FunnelTab, LostReasonsTab, SourceRevenueTab, TrendsTab, VerificationTab } from './LeadReportTabs'
+import { useLeadStages } from '@/hooks/useLeadStages'
+import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 
-type Tab = 'scheduled' | 'staff' | 'rejected' | 'summary' | 'campaigns' | 'funnel' | 'lostReasons' | 'discipline' | 'sourceRevenue' | 'trends' | 'channels' | 'custom'
+type Tab = 'scheduled' | 'staff' | 'rejected' | 'summary' | 'campaigns' | 'funnel' | 'lostReasons' | 'discipline' | 'sourceRevenue' | 'trends' | 'channels' | 'verification' | 'deleted' | 'custom'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'scheduled', label: 'Scheduled follow-ups' }, { id: 'staff', label: 'Staff report' }, { id: 'rejected', label: 'Rejected leads' },
   { id: 'summary', label: 'Detailed summary' }, { id: 'campaigns', label: 'Campaign-wise (Facebook)' }, { id: 'funnel', label: 'Funnel' }, { id: 'lostReasons', label: 'Lost reasons' }, { id: 'discipline', label: 'Follow-up discipline' },
-  { id: 'sourceRevenue', label: 'Source revenue & ad spend' }, { id: 'trends', label: 'Trends' }, { id: 'channels', label: 'Channels' }, { id: 'custom', label: 'Custom report' },
+  { id: 'sourceRevenue', label: 'Source revenue & ad spend' }, { id: 'trends', label: 'Trends' }, { id: 'channels', label: 'Channels' },
+  { id: 'verification', label: 'Verification' }, { id: 'deleted', label: 'Deleted leads' }, { id: 'custom', label: 'Custom report' },
 ]
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const monthStart = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth(), 1)) }
@@ -32,6 +35,9 @@ function csvRows(tab: Tab, d: any): (string | number | null)[][] {
       [], ['Campaign', 'Spend', 'Leads', 'Cost per lead', 'Enrolled', 'Cost per enrolment', 'Value', 'Net', 'ROAS'], ...rows('campaigns').map(c => [c.name, c.spend, c.leads, c.cost_per_lead, c.enrolled, c.cost_per_enrolment, c.value, c.net, c.roas])]
     case 'trends': return [['Metric', 'Current', 'Previous', 'Change %'], ...rows('metrics').map(m => [m.key, m.current, m.previous, m.change_pct]), [], ['Staff', 'Closed', 'Previous', 'Change'], ...rows('leaderboard').map(b => [b.name, b.closed, b.previous, b.change])]
     case 'channels': return [['Channel', 'Origin', 'Leads', 'Active', 'Enrolled', 'Lost', 'Conversion %', 'Revenue'], ...rows().flatMap(r => [[r.label, '(all)', r.total, r.active, r.enrolled, r.lost, r.conversion, r.revenue], ...r.origins.map((o: any) => [r.label, o.label, o.total, o.active, o.enrolled, o.lost, o.conversion, o.revenue])])]
+    case 'verification': return [['Staff', 'Converted', 'Closed (lost)', 'Verified', 'Waiting', 'Sent back'], ...rows().map(r => [r.name, r.converted, r.closed, r.verified, r.waiting, r.sent_back]),
+      [], ['Reviewer', 'Approved', 'Rejected'], ...rows('reviewers').map(r => [r.name, r.approved, r.rejected]), [], ['Reject reason', 'Count'], ...rows('reasons').map(r => [r.label, r.count])]
+    case 'deleted': return [['Lead', 'Phone', 'Stage', 'Owner', 'Deleted by', 'Reason', 'Deleted on'], ...rows().map(r => [r.name, r.phone, r.stage, r.staff, r.deleted_by, r.reason, r.deleted_at])]
     default: return []
   }
 }
@@ -44,6 +50,7 @@ const secs = (n: number) => `${Math.floor(n / 3600)}h ${Math.floor((n % 3600) / 
 
 /** The lead report pack in one place: scheduled follow-ups calendar, staff, rejected, detailed summary and campaign-wise. */
 export default function LeadReportsPage() {
+  useLeadStages(); useLeadPriorities()   // load the company's own stage / priority names, so every report shows them (not the raw keys)
   const [searchParams] = useSearchParams()
   const initialTab = searchParams.get('tab')
   const [tab, setTab] = useState<Tab>(TABS.some(t => t.id === initialTab) ? (initialTab as Tab) : 'scheduled')
@@ -139,10 +146,10 @@ export default function LeadReportsPage() {
           {tab === 'staff' && (
             !data.rows?.length ? <EmptyState icon="👥" title="No staff data" /> : (
               <div className="card overflow-x-auto"><table className="table">
-                <thead><tr><th>Staff</th><th>Assigned</th><th>New</th><th>Calls</th><th>Connected</th><th>Call time</th><th>Follow-ups done</th><th>Closed</th><th>Rejected</th><th>Conversion</th></tr></thead>
+                <thead><tr><th>Staff</th><th>Assigned</th><th>New</th><th>Calls</th><th>Connected</th><th>Call time</th><th>Follow-ups done</th><th>Contacted</th><th title="The follow-up's day passed and the lead was not called on it or within 2 days after">Missed follow-ups</th><th>Closed</th><th>Rejected</th><th>Conversion</th></tr></thead>
                 <tbody>{data.rows.map((r: any) => (
                   <tr key={r.id}><td><div className="font-medium text-gray-900">{r.name}</div><div className="text-xs text-gray-400">{r.designation}</div></td>
-                    <td>{r.assigned}</td><td>{r.new}</td><td>{r.calls}</td><td>{r.connected}</td><td>{secs(r.call_seconds)}</td><td>{r.followups_done}</td>
+                    <td>{r.assigned}</td><td>{r.new}</td><td>{r.calls}</td><td>{r.connected}</td><td>{secs(r.call_seconds)}</td><td>{r.followups_done}</td><td>{r.contacted}</td><td className={r.missed ? 'text-red-600 font-medium' : ''}>{r.missed}</td>
                     <td className="text-green-700">{r.closed}</td><td className="text-red-600">{r.rejected}</td><td>{r.conversion}%</td></tr>
                 ))}</tbody></table></div>
             )
@@ -174,7 +181,7 @@ export default function LeadReportsPage() {
                       <h3 className="text-sm font-semibold mb-3">{title}</h3>
                       {!list?.length ? <p className="text-xs text-gray-400">No data.</p> : list.map((x: any) => (
                         <div key={x.label} className="mb-2">
-                          <div className="flex justify-between text-xs"><span className="capitalize">{x.label.replace('_', ' ')}</span><span className="font-medium">{x.count}</span></div>
+                          <div className="flex justify-between text-xs"><span className="capitalize">{title === 'By stage' ? stageConfig[x.label].label : title === 'By priority' ? (priorityConfig[x.label]?.label ?? x.label) : x.label.replace('_', ' ')}</span><span className="font-medium">{x.count}</span></div>
                           <div className="h-1.5 rounded bg-gray-100 mt-1"><div className="h-full rounded bg-brand-500" style={{ width: `${x.count / max * 100}%` }} /></div>
                         </div>
                       ))}
@@ -191,6 +198,8 @@ export default function LeadReportsPage() {
           {tab === 'sourceRevenue' && <SourceRevenueTab data={data} />}
           {tab === 'trends' && <TrendsTab data={data} />}
           {tab === 'channels' && <ChannelsTab data={data} />}
+          {tab === 'verification' && <VerificationTab data={data} />}
+          {tab === 'deleted' && <DeletedTab data={data} />}
 
           {tab === 'campaigns' && (
             !data.rows?.length ? <EmptyState icon="📣" title="No campaign data" desc="Leads that came in through Facebook / Instagram lead ads appear here by campaign." /> : (

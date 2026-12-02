@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 
-interface Kpi { label: string; value: number | string; format?: 'money' | 'percent'; tone?: 'green' | 'red' | 'amber'; sub?: { label: string; value: number | string; format?: 'money' | 'percent' } }
+interface Kpi { label: string; value: number | string; format?: 'money' | 'percent'; tone?: 'green' | 'red' | 'amber'; link?: string; sub?: { label: string; value: number | string; format?: 'money' | 'percent'; link?: string } }
 interface Line_ { label: string; color: string; points: { date: string; value: number }[] }
 interface Payload {
   title: string; range_days: number; kpis: Kpi[]
@@ -98,15 +99,23 @@ export default function SectionDashboard({ endpoint, params, icon, name, withFil
           <>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
               {data.kpis.map(k => (
-                <div key={k.label} className="card p-4" data-testid="kpi">
-                  <div className="text-[11px] font-medium text-gray-500 uppercase tracking-wide">{k.label}</div>
-                  <div className={`text-2xl font-bold mt-1 ${k.tone ? TONE[k.tone] : 'text-gray-900'}`}>{formatKpi(k)}</div>
-                  {k.sub && (
-                    <div className="mt-2 pt-2 border-t border-gray-100 flex items-baseline justify-between gap-2" data-testid="kpi-sub">
+                // a card with a link opens the Leads list already filtered to what it counts; its smaller number does the same for its own part
+                <div key={k.label} className={`card p-4 ${k.link ? 'hover:border-brand-300 transition-colors' : ''}`} data-testid="kpi">
+                  {(() => {
+                    const head = (<>
+                      <div className="text-[11px] font-medium text-gray-500 uppercase tracking-wide">{k.label}</div>
+                      <div className={`text-2xl font-bold mt-1 ${k.tone ? TONE[k.tone] : 'text-gray-900'}`}>{formatKpi(k)}</div>
+                    </>)
+                    return k.link ? <Link to={k.link} className="block" title="Show these leads">{head}</Link> : head
+                  })()}
+                  {k.sub && (() => {
+                    const row = (<>
                       <span className="text-[11px] text-gray-500">{k.sub.label}</span>
                       <span className="text-sm font-semibold text-gray-700">{formatKpi(k.sub as Kpi)}</span>
-                    </div>
-                  )}
+                    </>)
+                    const cls = 'mt-2 pt-2 border-t border-gray-100 flex items-baseline justify-between gap-2'
+                    return k.sub.link ? <Link to={k.sub.link} className={`${cls} hover:text-brand-700`} data-testid="kpi-sub" title="Show these leads">{row}</Link> : <div className={cls} data-testid="kpi-sub">{row}</div>
+                  })()}
                 </div>
               ))}
             </div>

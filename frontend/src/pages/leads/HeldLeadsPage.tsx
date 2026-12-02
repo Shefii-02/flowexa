@@ -8,6 +8,8 @@ import { Badge, Button, EmptyState, Pagination, Spinner, StatCard } from '@/comp
 import { fmt, getError, phoneLabel } from '@/utils'
 import type { SourceRow } from './components/LeadSourcesPanel'
 import { pid } from '@/lib/publicId'
+import ContactInfoDrawer from '../inbox/ContactInfoDrawer'
+import '../inbox/inbox.css'
 
 type Row = {
   id: number; source: string; status: 'held' | 'moved' | 'discarded'; hits: number
@@ -32,6 +34,7 @@ export default function HeldLeadsPage() {
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [summary, setSummary] = useState({ held: 0, moved: 0, discarded: 0 })
+  const [viewContact, setViewContact] = useState<{ id: number; name: string | null; phone: string | null } | null>(null)   // the "View" drawer for a contact that has no lead yet
   const [sources, setSources] = useState<SourceRow[]>([])
   const [loading, setLoading] = useState(true)
   const [picked, setPicked] = useState<Set<number>>(new Set())
@@ -72,10 +75,16 @@ export default function HeldLeadsPage() {
         <h1 className="page-title">Review &amp; held leads</h1>
         <p className="page-sub">New contacts that are waiting for a check, or were captured while their source was switched off. Look at what they wrote, then move the real ones into Leads with one click — or discard the rest</p>
       </div>
-      <div className="grid grid-cols-3 gap-3">
-        <StatCard label="Waiting" value={fmt.number(summary.held)} icon="⏸" />
-        <StatCard label="Moved to leads" value={fmt.number(summary.moved)} icon="✅" />
-        <StatCard label="Discarded" value={fmt.number(summary.discarded)} icon="🗑️" />
+      {/* tap a card to list just those */}
+      <div className="grid grid-cols-3 gap-3" role="tablist" data-testid="held-cards">
+        {([['held', 'Waiting', summary.held, '⏸'], ['moved', 'Moved to leads', summary.moved, '✅'], ['discarded', 'Discarded', summary.discarded, '🗑️']] as const).map(([k, label, n, icon]) => (
+          <button key={k} type="button" role="tab" aria-selected={status === k} onClick={() => setStatus(k)}
+            className={`text-left rounded-xl border p-4 transition-colors ${status === k ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
+            <div className="flex items-center justify-between"><span className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</span><span className="text-xl">{icon}</span></div>
+            <p className="mt-1 text-2xl font-bold text-gray-900">{fmt.number(n)}</p>
+            <p className="text-[11px] text-gray-400">{status === k ? 'Showing below' : 'Tap to show'}</p>
+          </button>
+        ))}
       </div>
 
       <div className="card p-4 flex flex-wrap items-center gap-3">
@@ -148,10 +157,13 @@ held ? (
                       <span className="block text-gray-400">{r.result_note ?? ''}{r.handled_by ? ` · ${r.handled_by}` : ''}</span></>}
                   </td>
                   <td className="whitespace-nowrap text-right">
-                    {held ? <>
+                    {/* View: a moved lead opens its lead page; a lead still waiting has no lead page yet, so the contact's chat and details open on the side */}
+                    {r.lead_id
+                      ? <Link className="mr-3 text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50" to={`/crm/leads/${pid(r.lead_id)}`}>View lead</Link>
+                      : r.contact?.id ? <button className="mr-3 text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50" onClick={() => setViewContact(r.contact)}>View</button> : null}
+                    {held && <>
                       <button className="text-xs text-brand-700 hover:underline mr-3" onClick={() => run('move', { ids: [r.id] })}>Move to Leads</button>
-                      <button className="text-xs text-gray-400 hover:underline" onClick={() => run('discard', { ids: [r.id] })}>Discard</button></>
-                      : r.lead_id ? <Link className="text-xs text-brand-700 hover:underline" to={`/crm/leads/${pid(r.lead_id)}`}>Open lead →</Link> : null}
+                      <button className="text-xs text-gray-400 hover:underline" onClick={() => run('discard', { ids: [r.id] })}>Discard</button></>}
                   </td>
                 </tr>))}
               </tbody>
@@ -160,6 +172,12 @@ held ? (
           </>
         )}
       </div>
+
+      {viewContact && (
+        <div className="wa-inbox" style={{ position: 'fixed', right: 0, top: 0, bottom: 0, width: 340, height: 'auto', minHeight: 0, display: 'block', borderRadius: 0, zIndex: 80, boxShadow: '-8px 0 24px rgba(11,20,26,.18)' }}>
+          <ContactInfoDrawer open contactId={viewContact.id} fallbackName={viewContact.name || ''} fallbackPhone={viewContact.phone || ''} showChat onClose={() => setViewContact(null)} />
+        </div>
+      )}
     </div>
   )
 }

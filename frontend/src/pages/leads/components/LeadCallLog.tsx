@@ -77,7 +77,7 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
       const res = await leadActivityApi.log(leadId, {
         kind: quiet ? 'other' : f.kind, outcome: f.outcome || undefined, notes: f.notes || undefined, stage: stageNow || undefined,
         duration_seconds: showMinutes && f.minutes ? Math.round(Number(f.minutes) * 60) : undefined,
-        next_follow_up_at: f.next ? new Date(f.next).toISOString() : undefined, priority: f.next ? f.priority : undefined,
+        next_follow_up_at: f.next || undefined,   // as picked — see LeadFollowUps priority: f.next ? f.priority : undefined,
       })
       toast.success(stageNow ? `Moved to ${stageLabel ?? stageNow}.` : 'Logged.')
       const gone: { due_at: string | null; note: string | null }[] = res.data?.cancelled ?? []

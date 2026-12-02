@@ -225,9 +225,17 @@ class LeadController extends Controller
         return response()->json(['message' => "{$count} lead(s) moved.", 'count' => $count]);
     }
 
-    public function destroy(int $lead): JsonResponse
+    public function destroy(\Illuminate\Http\Request $request, int $lead): JsonResponse
     {
-        $this->leadService->delete($lead, auth()->user()->company_id);
+        // the reason is asked for on the lead page; it is kept on the lead (and shown under Deleted Leads) so a delete is never a mystery
+        $reason = trim((string) $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? '') ?: null;
+        $companyId = auth()->user()->company_id;
+        $row = \App\Models\Lead::where('company_id', $companyId)->find($lead);
+        if ($row) {
+            $row->update(['delete_reason' => $reason, 'deleted_by' => auth()->id()]);
+            \App\Models\LeadEvent::create(['lead_id' => $row->id, 'company_id' => $companyId, 'user_id' => auth()->id(), 'event' => 'lead_deleted', 'payload' => array_filter(['reason' => $reason])]);
+        }
+        $this->leadService->delete($lead, $companyId);
         return response()->json(['message' => 'Lead deleted.']);
     }
 
@@ -413,12 +421,30 @@ class LeadController extends Controller
             ->orderByDesc('deleted_at');
 
         $page = $q->paginate(max(5, min(100, $request->integer('per_page', 20))));
+        $by = \Illuminate\Support\Facades\DB::table('users')->whereIn('id', $page->getCollection()->pluck('deleted_by')->filter()->unique())->pluck('name', 'id');
         $page->getCollection()->transform(fn ($l) => [
             'id' => $l->id, 'name' => $l->contact?->name, 'phone' => $l->contact?->phone, 'category' => $l->category, 'stage' => $l->stage, 'source' => $l->source,
             'staff' => $l->assignedTo?->name, 'created_at' => $l->created_at, 'deleted_at' => $l->deleted_at,
+            'delete_reason' => $l->delete_reason, 'deleted_by' => $l->deleted_by ? ($by[$l->deleted_by] ?? null) : null,
         ]);
 
         return response()->json($page);
+    }
+
+    /** GET /leads/deleted/{id} — one deleted lead in full (for the View drawer): contact, owner, why it was deleted, and its history. */
+    public function deletedShow(int $id): JsonResponse
+    {
+        $l = \App\Models\Lead::onlyTrashed()->with(['contact:id,name,phone,email', 'assignedTo:id,name'])->where('company_id', auth()->user()->company_id)->findOrFail($id);
+        $events = \App\Models\LeadEvent::where('lead_id', $l->id)->with('user:id,name')->latest()->limit(40)->get()
+            ->map(fn ($e) => ['id' => $e->id, 'event' => $e->event, 'payload' => $e->payload, 'by' => $e->user?->name, 'at' => $e->created_at?->toIso8601String()]);
+
+        return response()->json(['data' => [
+            'id' => $l->id, 'name' => $l->contact?->name, 'phone' => $l->contact?->phone, 'email' => $l->contact?->email, 'category' => $l->category, 'stage' => $l->stage,
+            'priority' => $l->priority, 'source' => $l->source, 'staff' => $l->assignedTo?->name, 'notes' => $l->notes, 'sale_value' => $l->sale_value,
+            'created_at' => $l->created_at?->toIso8601String(), 'deleted_at' => $l->deleted_at?->toIso8601String(),
+            'delete_reason' => $l->delete_reason, 'deleted_by' => $l->deleted_by ? \Illuminate\Support\Facades\DB::table('users')->where('id', $l->deleted_by)->value('name') : null,
+            'events' => $events,
+        ]]);
     }
 
     /** POST /leads/deleted/restore {ids:[…]} */
@@ -428,6 +454,8 @@ class LeadController extends Controller
         $n = 0;
         foreach (\App\Models\Lead::onlyTrashed()->where('company_id', auth()->user()->company_id)->whereIn('id', $ids)->get() as $lead) {
             $lead->restore();
+            $lead->update(['delete_reason' => null, 'deleted_by' => null]);
+            \App\Models\LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => auth()->id(), 'event' => 'lead_restored', 'payload' => []]);
             $n++;
         }
 

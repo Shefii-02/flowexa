@@ -239,10 +239,11 @@ export default function StaffLeadsPage() {
 
       {insight && (
         <div className="grid lg:grid-cols-2 gap-4">
-          <div className="card p-4">
+          <div className="card p-4 min-w-0">   {/* min-w-0: a grid cell never shrinks below its content, so without it a wide table pushed the card past the screen */}
             <p className="font-medium text-gray-800 mb-2">Recent assignments</p>
             {(insight.recent_assignments ?? []).length === 0 ? <p className="text-sm text-gray-400">None yet.</p> : (
-              <table className="table"><thead><tr><th>When</th><th>Lead</th><th>Source</th><th>Category</th><th>Method</th><th>Status</th></tr></thead>
+              <div className="overflow-x-auto -mx-4 px-4">
+              <table className="table min-w-[520px]"><thead><tr><th>When</th><th>Lead</th><th>Source</th><th>Category</th><th>Method</th><th>Status</th></tr></thead>
                 <tbody>{insight.recent_assignments!.map((a) => (
                   <tr key={a.id}>
                     <td className="text-xs text-gray-500 whitespace-nowrap">{when(a.created_at)}</td>
@@ -251,9 +252,10 @@ export default function StaffLeadsPage() {
                     <td className="text-xs">{a.method ? (METHOD_LABEL[a.method] ?? a.method) : '—'}</td>
                     <td className="text-xs">{a.status}</td>
                   </tr>))}</tbody></table>
+              </div>
             )}
           </div>
-          <div className="card p-4">
+          <div className="card p-4 min-w-0">
             <p className="font-medium text-gray-800 mb-2">Recent activity</p>
             {(insight.recent_activity ?? []).length === 0 ? <p className="text-sm text-gray-400">None yet.</p> : (
               <ul className="divide-y divide-gray-100">{insight.recent_activity!.map((e) => (

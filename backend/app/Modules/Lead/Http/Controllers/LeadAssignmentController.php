@@ -434,7 +434,7 @@ class LeadAssignmentController extends Controller
     /** The rule plus when its auto-assign cron last ran / runs next. */
     private function ruleWithSchedule(LeadAssignmentRule $rule): array
     {
-        return $rule->toArray() + ['hr_available' => app(\App\Services\LeadAssignment\StaffPoolResolver::class)->attendanceAvailable($rule->company_id), 'next_run_at' => app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->nextRunAt($rule)?->toIso8601String()];
+        return $rule->toArray() + ['hr_available' => app(\App\Services\LeadAssignment\StaffPoolResolver::class)->attendanceAvailable($rule->company_id), 'unassigned_today' => \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->where('created_at', '>=', now()->startOfDay())->count(), 'next_run_at' => app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->nextRunAt($rule)?->toIso8601String()];
     }
 
     // POST /api/v1/lead-assignment-rules/run-now — run the auto-assign cron for this company right now

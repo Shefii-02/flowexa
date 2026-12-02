@@ -30,9 +30,9 @@ export function FunnelTab({ data }: { data: any }) {
       <div className="text-sm text-gray-500">{data.total} lead{data.total === 1 ? '' : 's'} created in this period</div>
       {rows.map(r => (
         <div key={r.stage}>
-          <div className="flex justify-between text-sm"><span className="capitalize font-medium">{stageName(r.stage)}</span>
+          <div className="flex justify-between text-sm"><span className="font-medium">{r.label ?? stageName(r.stage)}</span>
             <span>{r.reached} <span className="text-gray-400">({r.pct_of_total}%)</span></span></div>
-          <div className="h-3 rounded bg-gray-100 mt-1"><div className={`h-full rounded ${r.stage === 'lost' ? 'bg-red-400' : r.stage === 'enrolled' ? 'bg-green-500' : 'bg-brand-500'}`} style={{ width: `${r.reached / max * 100}%` }} /></div>
+          <div className="h-3 rounded bg-gray-100 mt-1"><div className={`h-full rounded ${r.type === 'lost' || r.stage === 'lost' ? 'bg-red-400' : r.type === 'won' || r.stage === 'enrolled' ? 'bg-green-500' : 'bg-brand-500'}`} style={{ width: `${r.reached / max * 100}%` }} /></div>
           <div className="text-xs text-gray-500 mt-1">Avg time in stage: {hrs(r.avg_hours_in_stage)}{r.dropped_from_previous ? ` · ${r.dropped_from_previous} fewer than the previous stage` : ''}</div>
         </div>
       ))}
@@ -64,20 +64,20 @@ export function DisciplineTab({ data }: { data: any }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[['New leads', t.new_leads], ['Contacted', t.contacted], ['Overdue follow-ups', t.overdue_followups], [`Stale leads (${data.stale_days}d+)`, t.stale_leads]].map(([l, v]) => (
+        {[['New leads', t.new_leads], ['Contacted', t.contacted], ['Missed follow-ups (open)', t.overdue_followups], [`Stale leads (${data.stale_days}d+)`, t.stale_leads]].map(([l, v]) => (
           <div key={String(l)} className="card p-4"><div className="text-xs text-gray-500">{l}</div><div className="text-2xl font-bold mt-1">{v ?? 0}</div></div>
         ))}
       </div>
       <div className="card overflow-x-auto"><table className="table">
-        <thead><tr><th>Staff</th><th>New leads</th><th>Contacted</th><th>Avg first contact</th><th>Follow-ups due</th><th>Done</th><th>Follow-up rate</th><th>Overdue now</th><th>Stale leads</th></tr></thead>
+        <thead><tr><th>Staff</th><th>New leads</th><th>Contacted</th><th>Avg first contact</th><th>Follow-ups due</th><th>Done</th><th>Follow-up rate</th><th title="The follow-up's day passed and the lead was not called on it or within 2 days after">Missed (open)</th><th>Missed, done late</th><th>Stale leads</th></tr></thead>
         <tbody>{rows.map(r => (
           <tr key={r.id}><td><div className="font-medium text-gray-900">{r.name}</div><div className="text-xs text-gray-400">{r.designation}</div></td>
             <td>{r.new_leads}</td><td>{r.contacted}</td><td>{mins(r.avg_first_contact_minutes)}</td><td>{r.followups_due}</td><td>{r.followups_done}</td>
             <td>{r.followup_rate == null ? '—' : `${r.followup_rate}%`}</td>
-            <td className={r.overdue_followups ? 'text-red-600 font-medium' : ''}>{r.overdue_followups}</td>
+            <td className={r.overdue_followups ? 'text-red-600 font-medium' : ''}>{r.overdue_followups}</td><td>{r.missed_completed_late ?? 0}</td>
             <td className={r.stale_leads ? 'text-amber-600 font-medium' : ''}>{r.stale_leads}</td></tr>
         ))}</tbody></table></div>
-      <p className="text-[11px] text-gray-400">Overdue and stale are measured as of now; the other columns follow the date range. Stale = open lead with no logged activity for {data.stale_days} days.</p>
+      <p className="text-[11px] text-gray-400">Missed = the follow-up's day passed and the lead was not called on that day or within 2 days after (a call in that window counts as followed up); cancelled follow-ups are ignored. Missed and stale are measured as of now; the other columns follow the date range. Stale = open lead with no logged activity for {data.stale_days} days.</p>
     </div>
   )
 }
@@ -201,6 +201,59 @@ export function ChannelsTab({ data }: { data: any }) {
             <tr key={g.category}><td className="font-medium text-gray-900">{g.category}</td><td>{g.total}</td>{cols.map(c => <td key={c.source} className={g.by_source[c.source] ? '' : 'text-gray-300'}>{g.by_source[c.source] ?? 0}</td>)}</tr>
           ))}</tbody></table></div>
       </div>
+    </div>
+  )
+}
+
+export function VerificationTab({ data }: { data: any }) {
+  const rows: any[] = data.rows ?? []
+  const t = data.totals ?? {}
+  if (!rows.length && !(data.reviewers ?? []).length) return <EmptyState icon="🛡️" title="Nothing closed in this period" desc="Converted and lost leads show here with how their check went." />
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {[['Closed in period', t.closed], ['Verified', t.verified], ['Waiting now', t.pending_now], ['Sent back (rejected)', t.sent_back], ['Back with staff, not closed again', t.awaiting_again]].map(([l, v]) => (
+          <div key={String(l)} className="card p-4"><div className="text-xs text-gray-500">{l}</div><div className="text-2xl font-bold mt-1">{v ?? 0}</div></div>
+        ))}
+      </div>
+      <div className="card overflow-x-auto"><table className="table">
+        <thead><tr><th>Staff</th><th>Converted</th><th>Closed (lost)</th><th>Verified</th><th>Waiting</th><th>Sent back</th></tr></thead>
+        <tbody>{rows.map(r => (
+          <tr key={r.id ?? r.name}><td className="font-medium text-gray-900">{r.name}</td><td className="text-green-700">{r.converted}</td><td className="text-red-600">{r.closed}</td><td>{r.verified}</td>
+            <td className={r.waiting ? 'text-amber-600 font-medium' : ''}>{r.waiting}</td><td className={r.sent_back ? 'text-red-600 font-medium' : ''}>{r.sent_back}</td></tr>
+        ))}</tbody></table></div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="card p-4"><h3 className="text-sm font-semibold mb-3">Reviewers</h3>
+          {!(data.reviewers ?? []).length ? <p className="text-xs text-gray-400">No approvals or rejections in this period.</p> : (
+            <table className="table"><thead><tr><th>Reviewer</th><th>Approved</th><th>Rejected</th></tr></thead>
+              <tbody>{data.reviewers.map((r: any) => <tr key={r.name}><td>{r.name}</td><td className="text-green-700">{r.approved}</td><td className="text-red-600">{r.rejected}</td></tr>)}</tbody></table>
+          )}
+        </div>
+        <Bars title="Why leads were sent back" list={data.reasons} />
+      </div>
+    </div>
+  )
+}
+
+export function DeletedTab({ data }: { data: any }) {
+  if (!data.total) return <EmptyState icon="🗑️" title="No leads deleted in this period" />
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[['Deleted', data.total], ['Rolled back', data.restored], ['Deleted without a reason', data.no_reason]].map(([l, v]) => (
+          <div key={String(l)} className="card p-4"><div className="text-xs text-gray-500">{l}</div><div className="text-2xl font-bold mt-1">{v ?? 0}</div></div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <Bars title="By reason" list={data.by_reason} /><Bars title="Deleted by" list={data.by_deleter} /><Bars title="Lead owner" list={data.by_staff} />
+      </div>
+      <div className="card overflow-x-auto"><table className="table">
+        <thead><tr><th>Lead</th><th>Stage</th><th>Owner</th><th>Deleted by</th><th>Reason</th><th>Deleted on</th></tr></thead>
+        <tbody>{(data.rows ?? []).map((r: any) => (
+          <tr key={r.id}><td><div className="font-medium text-gray-900">{r.name || '—'}</div><div className="text-xs text-gray-400">{r.phone}</div></td><td className="capitalize">{String(r.stage).replace('_', ' ')}</td>
+            <td>{r.staff ?? '—'}</td><td>{r.deleted_by ?? '—'}</td><td className="max-w-[260px] truncate text-xs text-gray-600" title={r.reason ?? ''}>{r.reason || <span className="text-gray-300">—</span>}</td>
+            <td className="whitespace-nowrap text-xs text-gray-500">{r.deleted_at ? new Date(r.deleted_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td></tr>
+        ))}</tbody></table></div>
     </div>
   )
 }

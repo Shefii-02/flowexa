@@ -8,6 +8,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use App\Modules\Lead\Services\LeadFollowUpService;
+use App\Modules\Lead\Services\LeadStageService;
 
 /**
  * The lead report pack (GET /leads/reports/…): scheduled follow-ups calendar, staff performance, rejected leads, detailed summary and
@@ -46,7 +48,8 @@ class LeadReportsController extends Controller
             ->when(! $this->team(), fn ($w) => $w->whereIn('t.assigned_to', $u->leadOwnerIds()))
             ->when($r->filled('staff_id'), fn ($w) => $w->where('t.assigned_to', $r->integer('staff_id')));
         if ($r->filled('category') || $r->filled('source')) {
-            $q->join('leads as l', fn ($j) => $j->on('l.contact_id', '=', 't.contact_id')->whereNull('l.deleted_at'))
+            $q->join('leads as l', fn ($j) => $j->on('l.id', '=', 't.lead_id')->whereNull('l.deleted_at'))   // the follow-up's own lead (not every lead of the contact)
+               
                 ->when($r->filled('category'), fn ($w) => $w->where('l.category', $r->query('category')))
                 ->when($r->filled('source'), fn ($w) => $w->where('l.source', $r->query('source')));
         }
@@ -81,13 +84,17 @@ class LeadReportsController extends Controller
             ->selectRaw("user_id u, COUNT(*) calls, SUM(outcome = 'connected') connected, COALESCE(SUM(duration_seconds),0) secs")->groupBy('u')->get()->keyBy('u');
         $follow = DB::table('crm_tasks')->where('company_id', $this->cid())->where('type', 'followup')->where('status', 'done')->whereBetween('completed_at', [$f, $t])
             ->selectRaw('assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
+        $contacted = DB::table('lead_activities')->where('company_id', $this->cid())->whereBetween('happened_at', [$f, $t])->selectRaw('user_id u, COUNT(DISTINCT lead_id) n')->groupBy('u')->pluck('n', 'u');
+        // missed = the follow-up's day passed and the lead was not called on it or within 2 days after (see LeadFollowUpService)
+        $missedP = LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $this->cid())->whereBetween('t.due_at', [$f, $t]), 'missed_pending')
+            ->selectRaw('t.assigned_to u, COUNT(DISTINCT t.lead_id) n')->groupBy('u')->pluck('n', 'u');
 
-        $rows = $people->map(function ($p) use ($assigned, $created, $closed, $rejected, $acts, $follow) {
+        $rows = $people->map(function ($p) use ($assigned, $created, $closed, $rejected, $acts, $follow, $contacted, $missedP) {
             $a = $acts[$p->id] ?? null;
             $as = (int) ($assigned[$p->id] ?? 0);
 
             return ['id' => $p->id, 'name' => $p->name, 'designation' => $p->designation, 'assigned' => $as, 'new' => (int) ($created[$p->id] ?? 0),
-                'calls' => (int) ($a->calls ?? 0), 'connected' => (int) ($a->connected ?? 0), 'call_seconds' => (int) ($a->secs ?? 0), 'followups_done' => (int) ($follow[$p->id] ?? 0),
+                'calls' => (int) ($a->calls ?? 0), 'connected' => (int) ($a->connected ?? 0), 'call_seconds' => (int) ($a->secs ?? 0), 'followups_done' => (int) ($follow[$p->id] ?? 0), 'contacted' => (int) ($contacted[$p->id] ?? 0), 'missed' => (int) ($missedP[$p->id] ?? 0),
                 'closed' => (int) ($closed[$p->id] ?? 0), 'rejected' => (int) ($rejected[$p->id] ?? 0), 'conversion' => $as > 0 ? round(($closed[$p->id] ?? 0) / $as * 100, 1) : 0];
         })->values();
 
@@ -132,12 +139,14 @@ class LeadReportsController extends Controller
     {
         [$from, $to] = $this->range($r);
         $cid = $this->cid();
+        $closedKeys = array_merge(LeadStageService::keysOfType($cid, 'won'), LeadStageService::keysOfType($cid, 'lost'));
+        $notIn = implode(',', array_map(fn ($k) => DB::getPdo()->quote($k), $closedKeys ?: ['_']));
         $rows = DB::table('meta_leads as m')->leftJoin('leads as l', fn ($j) => $j->on('l.id', '=', 'm.lead_id')->whereNull('l.deleted_at'))
             ->leftJoin('meta_campaigns as c', 'c.id', '=', 'm.meta_campaign_id')->leftJoin('meta_lead_forms as f', 'f.id', '=', 'm.meta_lead_form_id')
             ->where('m.company_id', $cid)->whereBetween('m.created_at', [$from->toDateTimeString(), $to->toDateTimeString()])
             ->when(! $this->team(), fn ($q) => $q->whereIn('l.assigned_to', auth()->user()->leadOwnerIds()))
             ->selectRaw("COALESCE(c.name, f.name, 'Unknown campaign') name, COUNT(*) total, SUM(l.stage = 'lost') rejected,
-                         SUM(l.stage IN ('new','contacted','follow_up')) followup, SUM(l.stage = 'enrolled') confirmed")
+                         SUM(l.stage NOT IN ($notIn)) followup, SUM(l.stage = 'enrolled') confirmed")
             ->groupBy('name')->orderByDesc('total')->get()
             ->map(fn ($x) => ['name' => $x->name, 'total' => (int) $x->total, 'rejected' => (int) $x->rejected, 'in_followup' => (int) $x->followup, 'confirmed' => (int) $x->confirmed,
                 'conversion' => $x->total > 0 ? round($x->confirmed / $x->total * 100, 1) : 0]);
@@ -179,13 +188,15 @@ class LeadReportsController extends Controller
         return response()->json(['rows' => $out, 'totals' => ['total' => $out->sum('total'), 'converted' => $out->sum('converted'), 'awaiting_review' => $out->sum('awaiting_review'), 'verified' => $out->sum('verified')]]);
     }
 
-    private const STAGES = ['new', 'contacted', 'follow_up', 'enrolled', 'lost'];
-
     // GET /leads/reports/funnel?from&to — how many leads of the period reached each stage, drop-off, and average time spent in each stage
     public function funnel(Request $r): JsonResponse
     {
         [$from, $to] = $this->range($r);
         $f = $from->toDateTimeString(); $t = $to->toDateTimeString();
+        $stageRows = LeadStageService::all($this->cid());
+        $STAGES = $stageRows->sortBy(fn ($s) => [$s->type === 'open' ? 0 : ($s->type === 'won' ? 1 : 2), $s->sort])->pluck('key')->values()->all();   // open steps in order, then won, then lost
+        $types = $stageRows->pluck('type', 'key')->all(); $labels = $stageRows->pluck('label', 'key')->all();
+        $first = $STAGES[0] ?? 'new';
         $leads = $this->leads()->whereBetween('leads.created_at', [$f, $t])->get(['leads.id', 'leads.stage', 'leads.created_at']);
         $ids = $leads->pluck('id');
         $byLead = [];
@@ -194,13 +205,13 @@ class LeadReportsController extends Controller
                 ->get(['lead_id', 'payload', 'created_at'])->each(function ($e) use (&$byLead) { $byLead[$e->lead_id][] = $e; });
         }
 
-        $reached = array_fill_keys(self::STAGES, 0);
-        $secs = array_fill_keys(self::STAGES, 0);
-        $samples = array_fill_keys(self::STAGES, 0);
+        $reached = array_fill_keys($STAGES, 0);
+        $secs = array_fill_keys($STAGES, 0);
+        $samples = array_fill_keys($STAGES, 0);
         foreach ($leads as $l) {
-            $seen = ['new' => true];
+            $seen = [$first => true];
             $cursor = Carbon::parse($l->created_at);
-            $cur = 'new';
+            $cur = $first;
             foreach ($byLead[$l->id] ?? [] as $e) {
                 $p = is_string($e->payload) ? json_decode($e->payload, true) : (array) $e->payload;
                 $at = Carbon::parse($e->created_at);
@@ -215,12 +226,12 @@ class LeadReportsController extends Controller
 
         $total = $leads->count();
         $prev = null;
-        $rows = collect(self::STAGES)->map(function ($st) use ($reached, $secs, $samples, $total, &$prev) {
+        $rows = collect($STAGES)->map(function ($st) use ($reached, $secs, $samples, $total, &$prev, $types, $labels) {
             $n = $reached[$st];
-            $row = ['stage' => $st, 'reached' => $n, 'pct_of_total' => $total ? round($n / $total * 100, 1) : 0,
+            $row = ['stage' => $st, 'label' => $labels[$st] ?? $st, 'type' => $types[$st] ?? 'open', 'reached' => $n, 'pct_of_total' => $total ? round($n / $total * 100, 1) : 0,
                 'avg_hours_in_stage' => $samples[$st] ? round($secs[$st] / $samples[$st] / 3600, 1) : null,
-                'dropped_from_previous' => in_array($st, ['new', 'contacted', 'follow_up'], true) && $prev !== null ? max(0, $prev - $n) : null];
-            if (in_array($st, ['new', 'contacted', 'follow_up'], true)) $prev = $n;
+                'dropped_from_previous' => ($types[$st] ?? 'open') === 'open' && $prev !== null ? max(0, $prev - $n) : null];
+            if (($types[$st] ?? 'open') === 'open') $prev = $n;
 
             return $row;
         })->values();
@@ -261,21 +272,25 @@ class LeadReportsController extends Controller
             ->selectRaw('leads.assigned_to u, COUNT(*) n, AVG(GREATEST(0, TIMESTAMPDIFF(MINUTE, leads.created_at, a.happened_at))) mins')->groupBy('u')->get()->keyBy('u');
         $newLeads = DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->whereBetween('created_at', [$f, $t])->whereNotNull('assigned_to')
             ->selectRaw('assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
-        $overdue = DB::table('crm_tasks')->where('company_id', $cid)->where('type', 'followup')->where('status', 'open')->where('due_at', '<', now())
-            ->selectRaw('assigned_to u, COUNT(*) n, MIN(due_at) oldest')->groupBy('u')->get()->keyBy('u');
-        $missed = DB::table('crm_tasks')->where('company_id', $cid)->where('type', 'followup')->whereBetween('due_at', [$f, $t])
+        // overdue = missed and still open: past its day, and the lead was not called on it or within 2 days after
+        $overdue = LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending')
+            ->selectRaw('t.assigned_to u, COUNT(DISTINCT t.lead_id) n, MIN(t.due_at) oldest')->groupBy('u')->get()->keyBy('u');
+        $lateDone = LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_done')
+            ->selectRaw('t.assigned_to u, COUNT(DISTINCT t.lead_id) n')->groupBy('u')->pluck('n', 'u');
+        // due in the period — cancelled ones (replaced by a newer follow-up) never count against anyone
+        $missed = DB::table('crm_tasks')->where('company_id', $cid)->where('type', 'followup')->whereIn('status', ['open', 'done'])->whereBetween('due_at', [$f, $t])
             ->selectRaw("assigned_to u, COUNT(*) due, SUM(status = 'done') done")->groupBy('u')->get()->keyBy('u');
         $staleRows = DB::table('leads')->where('leads.company_id', $cid)->whereNull('leads.deleted_at')->whereNotIn('leads.stage', ['enrolled', 'lost'])->whereNotNull('leads.assigned_to')
             ->whereRaw('COALESCE((SELECT MAX(a.happened_at) FROM lead_activities a WHERE a.lead_id = leads.id), leads.created_at) < ?', [now()->subDays($stale)])
             ->selectRaw('leads.assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
 
-        $rows = $people->map(function ($p) use ($first, $newLeads, $overdue, $missed, $staleRows) {
+        $rows = $people->map(function ($p) use ($first, $newLeads, $overdue, $missed, $staleRows, $lateDone) {
             $m = $missed[$p->id] ?? null; $due = (int) ($m->due ?? 0); $done = (int) ($m->done ?? 0);
 
             return ['id' => $p->id, 'name' => $p->name, 'designation' => $p->designation,
                 'new_leads' => (int) ($newLeads[$p->id] ?? 0), 'contacted' => (int) ($first[$p->id]->n ?? 0),
                 'avg_first_contact_minutes' => isset($first[$p->id]) ? (int) round($first[$p->id]->mins) : null,
-                'overdue_followups' => (int) ($overdue[$p->id]->n ?? 0), 'oldest_overdue' => $overdue[$p->id]->oldest ?? null,
+                'overdue_followups' => (int) ($overdue[$p->id]->n ?? 0), 'oldest_overdue' => $overdue[$p->id]->oldest ?? null, 'missed_completed_late' => (int) ($lateDone[$p->id] ?? 0),
                 'followups_due' => $due, 'followups_done' => $done, 'followup_rate' => $due ? round($done / $due * 100, 1) : null,
                 'stale_leads' => (int) ($staleRows[$p->id] ?? 0)];
         })->values();
@@ -420,5 +435,66 @@ class LeadReportsController extends Controller
 
         return response()->json(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'rows' => $rows, 'category_grid' => $grid,
             'totals' => ['total' => $rows->sum('total'), 'enrolled' => $rows->sum('enrolled'), 'lost' => $rows->sum('lost'), 'revenue' => round($rows->sum('revenue'), 2)]]);
+    }
+
+    // GET /leads/reports/verification?from&to — converted / closed leads of the period and how the check went, per staff member and per reviewer
+    public function verification(Request $r): JsonResponse
+    {
+        [$from, $to] = $this->range($r);
+        $f = $from->toDateTimeString(); $t = $to->toDateTimeString(); $cid = $this->cid();
+        $won = LeadStageService::keysOfType($cid, 'won'); $lost = LeadStageService::keysOfType($cid, 'lost');
+        $closed = array_merge($won, $lost);
+        $in = fn () => $this->leads()->whereIn('leads.stage', $closed)->whereRaw('COALESCE(leads.enrolled_at, leads.lost_at) BETWEEN ? AND ?', [$f, $t]);
+
+        // sent back = the reviewer rejected it (history) — counted from the log, because the lead has moved on to an earlier stage by now
+        $events = fn (string $ev) => DB::table('lead_events as e')->join('leads', 'leads.id', '=', 'e.lead_id')->where('e.company_id', $cid)->where('e.event', $ev)->whereBetween('e.created_at', [$f, $t])
+            ->when(! $this->team(), fn ($q) => $q->whereIn('leads.assigned_to', auth()->user()->leadOwnerIds()));
+        $sentBack = $events('verification_rejected')->selectRaw('leads.assigned_to u, COUNT(DISTINCT e.lead_id) n')->groupBy('u')->pluck('n', 'u');
+
+        $byStaff = $in()->selectRaw("leads.assigned_to u, SUM(leads.stage IN (" . implode(',', array_map(fn ($k) => DB::getPdo()->quote($k), $won ?: ['_'])) . ")) converted, SUM(leads.stage IN (" . implode(',', array_map(fn ($k) => DB::getPdo()->quote($k), $lost ?: ['_'])) . ")) closed_lost,
+                SUM(leads.verified_at IS NOT NULL) verified, SUM(leads.verified_at IS NULL) waiting")->groupBy('u')->get()->keyBy('u');
+        $names = DB::table('users')->where('company_id', $cid)->pluck('name', 'id');
+        $ids = $byStaff->keys()->merge($sentBack->keys())->unique();
+        $rows = $ids->map(fn ($id) => ['id' => $id, 'name' => $id ? ($names[$id] ?? 'Unassigned') : 'Unassigned', 'converted' => (int) ($byStaff[$id]->converted ?? 0), 'closed' => (int) ($byStaff[$id]->closed_lost ?? 0),
+            'verified' => (int) ($byStaff[$id]->verified ?? 0), 'waiting' => (int) ($byStaff[$id]->waiting ?? 0), 'sent_back' => (int) ($sentBack[$id] ?? 0)])->sortByDesc(fn ($x) => $x['converted'] + $x['closed'])->values();
+
+        // who did the checking
+        $rev = fn (string $ev) => DB::table('lead_events as e')->join('leads', 'leads.id', '=', 'e.lead_id')->where('e.company_id', $cid)->where('e.event', $ev)->whereBetween('e.created_at', [$f, $t])
+            ->selectRaw('e.user_id u, COUNT(DISTINCT e.lead_id) n')->groupBy('u')->pluck('n', 'u');
+        $approved = $rev('lead_verified'); $rejectedBy = $rev('verification_rejected');
+        $reviewers = $approved->keys()->merge($rejectedBy->keys())->unique()->map(fn ($id) => ['name' => $names[$id] ?? 'Unknown', 'approved' => (int) ($approved[$id] ?? 0), 'rejected' => (int) ($rejectedBy[$id] ?? 0)])
+            ->sortByDesc(fn ($x) => $x['approved'] + $x['rejected'])->values();
+
+        $reasons = $events('verification_rejected')->get(['e.payload'])->map(fn ($e) => trim((string) (is_string($e->payload) ? (json_decode($e->payload, true)['reason'] ?? '') : ($e->payload['reason'] ?? ''))))
+            ->map(fn ($x) => $x !== '' ? $x : 'Not specified')->countBy()->sortDesc()->take(12)->map(fn ($n, $label) => ['label' => (string) $label, 'count' => (int) $n])->values();
+
+        return response()->json(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'rows' => $rows, 'reviewers' => $reviewers, 'reasons' => $reasons,
+            'totals' => ['closed' => $rows->sum('converted') + $rows->sum('closed'), 'verified' => $rows->sum('verified'), 'waiting' => $rows->sum('waiting'), 'sent_back' => $rows->sum('sent_back'),
+                'pending_now' => $this->leads()->whereIn('leads.stage', $closed)->whereNull('leads.verified_at')->count(),
+                'awaiting_again' => $this->leads()->whereNotNull('leads.verification_rejected_at')->whereNotIn('leads.stage', $closed)->count()]]);
+    }
+
+    // GET /leads/reports/deleted?from&to — leads deleted in the period: who deleted them, why, whose they were, and how many were rolled back
+    public function deleted(Request $r): JsonResponse
+    {
+        [$from, $to] = $this->range($r);
+        $f = $from->toDateTimeString(); $t = $to->toDateTimeString(); $cid = $this->cid();
+        $q = fn () => DB::table('leads')->where('leads.company_id', $cid)->whereNotNull('leads.deleted_at')->whereBetween('leads.deleted_at', [$f, $t])
+            ->when(! $this->team(), fn ($w) => $w->whereIn('leads.assigned_to', auth()->user()->leadOwnerIds()));
+        $names = DB::table('users')->where('company_id', $cid)->pluck('name', 'id');
+        $group = fn ($col, callable $label) => $q()->selectRaw("$col k, COUNT(*) n")->groupBy('k')->orderByDesc('n')->limit(15)->get()->map(fn ($x) => ['label' => $label($x->k), 'count' => (int) $x->n])->all();
+
+        $restored = DB::table('lead_events')->where('company_id', $cid)->where('event', 'lead_restored')->whereBetween('created_at', [$f, $t])->count();
+        $rows = $q()->leftJoin('contacts as c', 'c.id', '=', 'leads.contact_id')->orderByDesc('leads.deleted_at')->limit(200)
+            ->get(['leads.id', 'c.name', 'c.phone', 'leads.stage', 'leads.assigned_to', 'leads.deleted_by', 'leads.delete_reason', 'leads.deleted_at'])
+            ->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'phone' => $x->phone, 'stage' => $x->stage, 'staff' => $names[$x->assigned_to] ?? null, 'deleted_by' => $names[$x->deleted_by] ?? null,
+                'reason' => $x->delete_reason, 'deleted_at' => $x->deleted_at]);
+
+        return response()->json(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'total' => $q()->count(), 'restored' => $restored,
+            'no_reason' => $q()->where(fn ($w) => $w->whereNull('leads.delete_reason')->orWhere('leads.delete_reason', ''))->count(),
+            'by_reason' => $group('COALESCE(NULLIF(TRIM(leads.delete_reason), \'\'), \'Not specified\')', fn ($k) => (string) $k),
+            'by_deleter' => $group('leads.deleted_by', fn ($k) => $k ? ($names[$k] ?? 'Unknown') : 'Unknown'),
+            'by_staff' => $group('leads.assigned_to', fn ($k) => $k ? ($names[$k] ?? 'Unknown') : 'Unassigned'),
+            'rows' => $rows]);
     }
 }

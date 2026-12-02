@@ -111,6 +111,16 @@ use Illuminate\Support\Facades\Log;
 // instead of being swallowed by /staff/{staff} (which has an int-typed controller argument).
 Route::pattern('staff', '[0-9]+');
 
+Route::prefix('v1/public/leads')->group(function () {   // the Lead API — authenticated by the token, not by a login
+    $c = \App\Modules\Lead\Http\Controllers\LeadPublicApiController::class;
+    Route::get('meta',           [$c, 'meta'])->middleware('lead.api:read');
+    Route::get('/',              [$c, 'index'])->middleware('lead.api:read');
+    Route::get('{id}',           [$c, 'show'])->middleware('lead.api:read')->whereNumber('id');
+    Route::post('/',             [$c, 'store'])->middleware('lead.api:write');
+    Route::patch('{id}',         [$c, 'update'])->middleware('lead.api:write')->whereNumber('id');
+    Route::post('{id}/notes',    [$c, 'addNote'])->middleware('lead.api:write')->whereNumber('id');
+});
+
 Route::prefix('v1')->group(function () {
 
     // ── Public ──────────────────────────────────────────────────────────────
@@ -326,6 +336,16 @@ Route::prefix('v1')->group(function () {
         });
 
 
+
+        // Data cleanup — back up, clear and restore parts of the company's data (owner / company admin only; every change re-asks the password)
+        Route::prefix('data-management')->name('data-management.')->group(function () {
+            $c = \App\Modules\Settings\Http\Controllers\DataManagementController::class;
+            Route::get('sections',         [$c, 'index']);
+            Route::post('export',          [$c, 'export']);
+            Route::post('clear',           [$c, 'clear']);
+            Route::post('import/validate', [$c, 'validateImport']);
+            Route::post('import',          [$c, 'import']);
+        });
 
         // Company profile (owner/admin)
         Route::prefix('company')->name('company.')->middleware('permission:settings.manage')->group(function () {
@@ -855,6 +875,13 @@ Route::prefix('v1')->group(function () {
             Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');
             // company-managed lead stages — fixed paths, registered before any /{lead} route
+            // API integration: bearer tokens other systems use to push / read leads (see /api/v1/public/leads)
+            Route::get('/api-tokens',               [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'index'])->middleware('permission:leads.manage');
+            Route::post('/api-tokens',              [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'store'])->middleware('permission:leads.manage');
+            Route::patch('/api-tokens/{id}',        [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'update'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::post('/api-tokens/{id}/regenerate', [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'regenerate'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::delete('/api-tokens/{id}',       [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'destroy'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::get('/api-tokens/{id}/logs',     [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'logs'])->middleware('permission:leads.manage')->whereNumber('id');
             Route::get('/priorities',         [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'index'])->middleware('permission:leads.view');
             Route::post('/priorities',        [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'store'])->middleware('permission:leads.manage');
             Route::put('/priorities/order',   [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'reorder'])->middleware('permission:leads.manage');
@@ -874,6 +901,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/held/discard', [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'discard'])->middleware('permission:leads.manage')->name('held.discard');
             Route::get('/verification',          [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'index'])->middleware('permission:leads.verify')->name('verification.index');
             Route::post('/verification/approve', [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'approve'])->middleware('permission:leads.verify')->name('verification.approve');
+            Route::post('/verification/reject',  [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'reject'])->middleware('permission:leads.verify')->name('verification.reject');
             Route::post('/verification/revoke',  [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'revoke'])->middleware('permission:leads.verify')->name('verification.revoke');
             Route::get('/staff-overview',         [LeadController::class, 'staffOverview'])->middleware('permission:leads.view_all')->name('staff-overview');
             Route::get('/staff-overview/summary', [\App\Modules\Lead\Http\Controllers\StaffWorkController::class, 'summary'])->middleware('permission:leads.view_all')->name('staff-summary');
@@ -901,10 +929,13 @@ Route::prefix('v1')->group(function () {
             Route::get('/reports/lost-reasons', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'lostReasons'])->middleware('permission:leads.view');
             Route::get('/reports/discipline', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'discipline'])->middleware('permission:leads.view');
             Route::get('/reports/source-revenue', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'sourceRevenue'])->middleware('permission:leads.view');
+            Route::get('/reports/verification', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'verification'])->middleware('permission:leads.view');
+            Route::get('/reports/deleted', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'deleted'])->middleware('permission:leads.view');
             Route::get('/reports/channels', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'channels'])->middleware('permission:leads.view');
             Route::get('/reports/trends', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'trends'])->middleware('permission:leads.view');
             // Deleted leads — list, restore, purge (before the /{lead} routes)
             Route::get('/deleted',            [LeadController::class, 'deleted'])->middleware('permission:leads.manage');
+            Route::get('/deleted/{id}',       [LeadController::class, 'deletedShow'])->middleware('permission:leads.manage')->whereNumber('id');
             Route::post('/deleted/restore',   [LeadController::class, 'restoreDeleted'])->middleware('permission:leads.manage');
             Route::post('/deleted/purge',     [LeadController::class, 'purgeDeleted'])->middleware('permission:leads.manage');
             Route::get('/export',  [LeadController::class, 'export'])->middleware('permission:leads.view_all');

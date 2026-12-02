@@ -4,7 +4,7 @@ import { store } from '@/store'
 import { getDeviceId, getDeviceName } from '@/lib/deviceId'
 import { setToken, setForbidden, setSessionExpired, setConnectionError } from '@/store/slices'
 
-const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1'
+export const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1'
 
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,

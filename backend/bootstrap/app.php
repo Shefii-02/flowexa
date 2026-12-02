@@ -83,6 +83,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'advanced'        => \App\Http\Middleware\AdvancedAccess::class,    // team-head / manage-only endpoints
             'wa_chat.valid'   => \App\Modules\WaChat\Http\Middleware\EnsureWaChatTokenValid::class,
 
+            // Public Lead API — bearer token (lead.api:read | lead.api:write)
+            'lead.api'       => \App\Http\Middleware\LeadApiAuth::class,
+
             // OTP external API key auth
             'otp.auth'       => \App\Modules\Otp\Http\Middleware\OtpApiAuth::class,
 

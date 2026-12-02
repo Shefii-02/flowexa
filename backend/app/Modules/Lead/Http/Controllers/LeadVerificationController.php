@@ -8,6 +8,9 @@ use App\Models\LeadEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use App\Modules\Lead\DTOs\UpdateLeadDTO;
+use App\Modules\Lead\Repositories\LeadRepository;
+use App\Modules\Lead\Services\LeadStageService;
 
 /**
  * Verify (approve) converted and closed leads — a checking step for whoever holds `leads.verify`.
@@ -22,7 +25,7 @@ class LeadVerificationController extends Controller
     {
         return $request->validate([
             'outcome'    => ['nullable', 'in:all,converted,closed'],
-            'status'     => ['nullable', 'in:all,pending,verified'],
+            'status'     => ['nullable', 'in:all,pending,verified,rejected'],
             'staff_id'   => ['nullable', 'integer'],
             'from'       => ['nullable', 'date_format:Y-m-d'],
             'to'         => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
@@ -65,12 +68,22 @@ class LeadVerificationController extends Controller
             'closed'    => (clone $base)->where('leads.stage', 'lost')->count(),
         ];
 
-        $page = $this->withStatus($base, $f['status'] ?? 'pending')
-            ->with(['contact:id,name,phone', 'assignedTo:id,name', 'verifiedBy:id,name'])
-            ->orderByRaw(self::CLOSED_AT . ' DESC')->orderByDesc('leads.id')
-            ->paginate((int) ($f['per_page'] ?? 25));
+        $closed = array_merge(LeadStageService::keysOfType((int) auth()->user()->company_id, 'won'), LeadStageService::keysOfType((int) auth()->user()->company_id, 'lost'));
+        $rejectedQ = fn () => Lead::where('leads.company_id', auth()->user()->company_id)->whereNotNull('leads.verification_rejected_at')->whereNotIn('leads.stage', $closed)
+            ->when($f['staff_id'] ?? null, fn ($q, $s) => $q->where('leads.assigned_to', $s))
+            ->when($f['search'] ?? null, fn ($q, $s) => $q->whereHas('contact', fn ($c) => $c->where('name', 'like', "%{$s}%")->orWhere('phone', 'like', "%{$s}%")));
+        $summary['rejected'] = $rejectedQ()->count();   // sent back to their stage and not closed again yet
+
+        $listQ = ($f['status'] ?? 'pending') === 'rejected'
+            ? $rejectedQ()->orderByDesc('leads.verification_rejected_at')
+            : $this->withStatus($base, $f['status'] ?? 'pending')->orderByRaw(self::CLOSED_AT . ' DESC')->orderByDesc('leads.id');
+        $page = $listQ->with(['contact:id,name,phone', 'assignedTo:id,name', 'verifiedBy:id,name'])->paginate((int) ($f['per_page'] ?? 25));
+        $labels = LeadStageService::all((int) auth()->user()->company_id)->pluck('label', 'key');
 
         $page->getCollection()->transform(fn (Lead $l) => [
+            // where a "Reject" would send it: the stage it was in before it was closed
+            'rollback_to' => in_array($l->stage, ['enrolled', 'lost'], true) || in_array($l->stage, $closed, true) ? ($labels[$this->previousStage($l, $closed)] ?? null) : null,
+            'rejected_at' => $l->verification_rejected_at?->toIso8601String(), 'reject_reason' => $l->verification_reject_reason,
             'id' => $l->id, 'contact' => $l->contact?->name ?: $l->contact?->phone, 'phone' => $l->contact?->phone,
             'outcome' => $l->stage === 'enrolled' ? 'converted' : 'closed', 'stage' => $l->stage,
             'closed_at' => ($l->stage === 'enrolled' ? $l->enrolled_at : $l->lost_at)?->toIso8601String(),
@@ -80,6 +93,48 @@ class LeadVerificationController extends Controller
         ]);
 
         return response()->json($page->toArray() + ['summary' => $summary]);
+    }
+
+    /** The stage a closed lead was in before it was closed (from its history); 'contacted' when that cannot be told. */
+    private function previousStage(Lead $l, array $closed): string
+    {
+        $keys = LeadStageService::keys((int) $l->company_id);
+        $from = LeadEvent::where('lead_id', $l->id)->where('event', 'stage_changed')->orderByDesc('id')->get(['payload'])
+            ->map(fn ($e) => $e->payload)->first(fn ($p) => ($p['to'] ?? null) === $l->stage && !empty($p['from']))['from'] ?? null;
+
+        return $from && in_array($from, $keys, true) && !in_array($from, $closed, true) ? $from : (in_array('contacted', $keys, true) ? 'contacted' : ($keys[0] ?? 'new'));
+    }
+
+    /**
+     * POST /leads/verification/reject  { lead_ids: [], reason }
+     * Sends each (waiting) lead back to the stage it was in before it was closed, remembers why, and tells its owner.
+     * What closing created — a recorded sale, its incentive, an installment plan — is NOT undone here.
+     */
+    public function reject(Request $request, LeadRepository $repo): JsonResponse
+    {
+        $d = $request->validate(['lead_ids' => ['required', 'array', 'min:1', 'max:500'], 'lead_ids.*' => ['integer'], 'reason' => ['required', 'string', 'max:255']]);
+        $cid = (int) auth()->user()->company_id;
+        $closed = array_merge(LeadStageService::keysOfType($cid, 'won'), LeadStageService::keysOfType($cid, 'lost'));
+        $leads = Lead::with('contact:id,name,phone')->where('company_id', $cid)->whereIn('stage', $closed)->whereNull('verified_at')->whereIn('id', $d['lead_ids'])->get();
+        $labels = LeadStageService::all($cid)->pluck('label', 'key');
+        $me = auth()->user();
+
+        $moved = 0;
+        foreach ($leads as $l) {
+            $from = $l->stage; $to = $this->previousStage($l, $closed);
+            $repo->update($l, new UpdateLeadDTO(stage: $to, reason: 'Verification rejected: ' . $d['reason']));
+            $l->update(['verification_rejected_at' => now(), 'verification_rejected_by' => $me->id, 'verification_reject_reason' => $d['reason']]);
+            $repo->logEvent($l, 'verification_rejected', ['from' => $from, 'to' => $to, 'reason' => $d['reason'], 'by' => $me->id]);
+            if ($l->assigned_to && (int) $l->assigned_to !== (int) $me->id) {
+                try {   // the owner hears about it straight away
+                    app(\App\Services\FirebasePushService::class)->sendToUser((int) $l->assigned_to, 'lead_verification_rejected', 'Lead sent back',
+                        ($l->contact?->name ?: $l->contact?->phone ?: 'A lead') . ' was not verified and is back in ' . ($labels[$to] ?? $to) . ': ' . $d['reason'], ['lead_id' => $l->id]);
+                } catch (\Throwable) { /* a failed push must not undo the rejection */ }
+            }
+            $moved++;
+        }
+
+        return response()->json(['count' => $moved, 'message' => "{$moved} lead(s) sent back to their earlier stage."]);
     }
 
     /** POST /leads/verification/approve  { lead_ids: [] }  or  { all_matching: true, ...the same filters } */
@@ -113,7 +168,7 @@ class LeadVerificationController extends Controller
         $me = auth()->id();
         $ids = $q->limit(5000)->pluck('leads.id')->all();
         foreach (array_chunk($ids, 500) as $chunk) {
-            Lead::whereIn('id', $chunk)->update($approve ? ['verified_at' => now(), 'verified_by' => $me] : ['verified_at' => null, 'verified_by' => null]);
+            Lead::whereIn('id', $chunk)->update($approve ? ['verified_at' => now(), 'verified_by' => $me, 'verification_rejected_at' => null, 'verification_rejected_by' => null, 'verification_reject_reason' => null] : ['verified_at' => null, 'verified_by' => null]);
             LeadEvent::insert(array_map(fn ($id) => [
                 'lead_id' => $id, 'company_id' => auth()->user()->company_id, 'user_id' => $me,
                 'event' => $approve ? 'lead_verified' : 'lead_verification_revoked', 'payload' => json_encode(['by' => $me]),

@@ -295,6 +295,7 @@ export const leadVerificationApi = {
   list: (p?: Record<string, unknown>) => api.get('/leads/verification', { params: p }),
   approve: (d: Record<string, unknown>) => api.post('/leads/verification/approve', d),
   revoke: (d: Record<string, unknown>) => api.post('/leads/verification/revoke', d),
+  reject: (d: { lead_ids: number[]; reason: string }) => api.post('/leads/verification/reject', d),
 }
 
 // ── Sales activity (calls / follow-ups / conversions vs targets) ─
@@ -354,7 +355,7 @@ export const leadApi = {
   waChatSend: (id: number, body: { text: string; chat_id: string; session_id: number }) => api.post(`/leads/${id}/wa-chat/send`, body),
   setCategories: (id: number, categories: string[]) => api.put(`/leads/${id}/categories`, { categories }),
   bulkStatus: (leadIds: number[], d: { stage?: string; reason?: string; priority?: string; category?: string; clear_category?: boolean; categories?: string[]; category_mode?: 'add' | 'replace' | 'remove' }) => api.post('/leads/bulk-status', { lead_ids: leadIds, ...d }),
-  delete: (id: number) => api.delete(`/leads/${id}`),
+  delete: (id: number, reason?: string) => api.delete(`/leads/${id}`, reason ? { data: { reason } } : undefined),
   crmSync: (id: number) => api.post(`/leads/${id}/crm-sync`),
   analytics: (staffId?: string | number) => api.get('/leads/analytics', { params: staffId ? { staff_id: staffId } : undefined }),
   logs: (p?: Record<string, unknown>) => api.get('/leads/logs', { params: p }),
@@ -1039,6 +1040,7 @@ export type ExpiryRow = {
 // ── Deleted leads, lead reports, staff extras, package panel ──────────────
 export const leadDeletedApi = {
   list: (p?: Record<string, unknown>) => api.get('/leads/deleted', { params: p }),
+  show: (id: number) => api.get(`/leads/deleted/${id}`),
   restore: (ids: number[]) => api.post('/leads/deleted/restore', { ids }),
   purge: (ids: number[]) => api.post('/leads/deleted/purge', { ids }),
 }
@@ -1055,6 +1057,8 @@ export const leadReportApi = {
   sourceRevenue: (p?: Record<string, unknown>) => api.get('/leads/reports/source-revenue', { params: p }),
   trends: (p?: Record<string, unknown>) => api.get('/leads/reports/trends', { params: p }),
   channels: (p?: Record<string, unknown>) => api.get('/leads/reports/channels', { params: p }),
+  verification: (p?: Record<string, unknown>) => api.get('/leads/reports/verification', { params: p }),
+  deleted: (p?: Record<string, unknown>) => api.get('/leads/reports/deleted', { params: p }),
 }
 export const staffExtrasApi = {
   designations: () => api.get('/staff/extras/designations'),
@@ -1100,4 +1104,23 @@ export const channelLeadsApi = {
 export const widgetLeadsApi = {
   list: (p: { tab: string; search?: string; page?: number }) => api.get('/widgets/live/leads', { params: p }),
   move: (id: number, d: { name?: string; phone?: string }) => api.post(`/widgets/live/leads/${id}/move`, d),
+}
+
+// ── Settings → Data cleanup: back up, clear and restore parts of the company's data ──
+export const dataManagementApi = {
+  sections: () => api.get('/data-management/sections'),
+  exportBackup: (sections: string[], password: string) => api.post('/data-management/export', { sections, password }, { responseType: 'blob' }),
+  clear: (sections: string[], password: string, confirm: string) => api.post('/data-management/clear', { sections, password, confirm }),
+  validateImport: (file: File) => { const fd = new FormData(); fd.append('file', file); return api.post('/data-management/import/validate', fd, { headers: { 'Content-Type': 'multipart/form-data' } }) },
+  importBackup: (file: File, password: string) => { const fd = new FormData(); fd.append('file', file); fd.append('password', password); return api.post('/data-management/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } }) },
+}
+
+// ── Leads → API Integration: bearer tokens other systems use to push / read leads ──
+export const leadApiTokenApi = {
+  list: () => api.get('/leads/api-tokens'),
+  create: (d: Record<string, unknown>) => api.post('/leads/api-tokens', d),
+  update: (id: number, d: Record<string, unknown>) => api.patch(`/leads/api-tokens/${id}`, d),
+  regenerate: (id: number) => api.post(`/leads/api-tokens/${id}/regenerate`),
+  remove: (id: number) => api.delete(`/leads/api-tokens/${id}`),
+  logs: (id: number) => api.get(`/leads/api-tokens/${id}/logs`),
 }

@@ -1,7 +1,7 @@
 // src/pages/leads/LeadsPage.tsx
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, useDraggable, useDroppable, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { useAppDispatch, useAppSelector, usePermission } from '@/store'
@@ -49,13 +49,20 @@ export default function LeadsPage() {
   const [stage,   setStage]   = useState(urlStage)
   const [sourceFilter, setSourceFilter] = useState(new URLSearchParams(window.location.search).get('source') ?? '')   // arrives from the Lead Sources page
   const [sources, setSources] = useState<Record<string, { label: string; icon: string }>>({})
-  const [assignedFilter, setAssignedFilter] = useState((urlMine || onlyMine) && me ? String(me.id) : '')
-  useEffect(() => { setStage(urlStage); setAssignedFilter((urlMine || onlyMine) && me ? String(me.id) : ''); setPage(1) }, [urlStage, urlMine, urlTransferred, onlyMine, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const urlStaff = urlParams.get('assigned_to') ?? ''   // a Leads-dashboard card opened for one staff member
+  const [assignedFilter, setAssignedFilter] = useState((urlMine || onlyMine) && me ? String(me.id) : urlStaff)
+  useEffect(() => { setStage(urlStage); setAssignedFilter((urlMine || onlyMine) && me ? String(me.id) : urlStaff); setPage(1) }, [urlStage, urlMine, urlTransferred, urlStaff, onlyMine, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [search,  setSearch]  = useState('')
-  const [createdFrom, setCreatedFrom] = useState('')
-  const [createdTo,   setCreatedTo]   = useState('')
-  const [closedFrom,  setClosedFrom]  = useState('')
-  const [closedTo,    setClosedTo]    = useState('')
+  // the Leads-dashboard cards open this list with their dates (and a few extra filters) in the address
+  const [createdFrom, setCreatedFrom] = useState(urlParams.get('created_from') ?? '')
+  const [createdTo,   setCreatedTo]   = useState(urlParams.get('created_to') ?? '')
+  const [closedFrom,  setClosedFrom]  = useState(urlParams.get('closed_from') ?? '')
+  const [closedTo,    setClosedTo]    = useState(urlParams.get('closed_to') ?? '')
+  const urlExtra = useMemo(() => {
+    const o: Record<string, string | number> = {}
+    for (const k of ['unassigned', 'open', 'contacted', 'contact_from', 'contact_to', 'due_from', 'due_to']) { const v = urlParams.get(k); if (v !== null && v !== '') o[k] = v }
+    return o
+  }, [urlParams])
   const [showAssign,setShowAssign] = useState<Lead | null>(null)
   const [assignUserId, setAssignUserId] = useState('')
   const [counsellors,  setCounsellors]  = useState<any[]>([])
@@ -71,6 +78,7 @@ export default function LeadsPage() {
   const [csvFile, setCsvFile] = useState<File | null>(null)
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const canExport = usePermission('leads.view_all')   // the export covers every lead, so it is for people who may see them all
 
   // Manual create
   const [showCreate, setShowCreate] = useState(false)
@@ -183,13 +191,14 @@ export default function LeadsPage() {
     closed_to: closedTo || undefined,
     transferred: urlTransferred ? 1 : undefined,
     starred: onlyStarred ? 1 : undefined,
+    ...urlExtra,
     ...viewFilters,   // a card narrows the list further; a staff pick in the filter row works with it (the server ignores Unassigned / Assigned once a staff member is picked)
   }
 
   const load = useCallback(() => {
     dispatch(fetchLeadsThunk({ page, per_page: perPage, ...filters }))
     dispatch(fetchLeadAnalyticsThunk(assignedFilter || undefined))   // the cards follow every assignment, delete or import — and the staff member picked in the filter
-  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, card, urlExtra]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Kanban: every column loads its own leads (own count, own "load more") instead of slicing the table's single page
   type Col = { items: Lead[]; total: number; page: number; loading: boolean }
@@ -206,7 +215,7 @@ export default function LeadsPage() {
         items: pg === 1 ? data.data : [...c[st].items, ...data.data.filter((n: Lead) => !c[st].items.some((o) => o.id === n.id))],
         total: data.total, page: data.current_page, loading: false } }))
     } catch (e) { toast.error(getError(e)); setCols((c) => ({ ...c, [st]: { ...c[st], loading: false } })) }
-  }, [stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, card, urlExtra]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadKanban = useCallback(() => { kanbanStages.forEach((st) => void fetchColumn(st, 1)) }, [fetchColumn, stage]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (view === 'kanban') loadKanban() }, [view, loadKanban])
@@ -245,11 +254,11 @@ export default function LeadsPage() {
     finally     { setAssigning(false) }
   }
 
-  const handleExport = async () => {
+  const handleExport = async (onlySelected = false) => {
     setExporting(true)
     try {
-      const { data } = await leadImportExportApi.export(filters)
-      downloadBlob(new Blob([data]), 'leads.csv')
+      const { data } = await leadImportExportApi.export(onlySelected ? { ids: [...selectedIds] } : filters)
+      downloadBlob(new Blob([data]), `leads-${new Date().toISOString().slice(0, 10)}.csv`)
       toast.success('Export downloaded.')
     } catch (e) { toast.error(getError(e)) }
     finally { setExporting(false) }
@@ -520,7 +529,17 @@ export default function LeadsPage() {
             <button onClick={() => setView('table')} className={`px-3 py-1.5 text-xs ${view==='table'?'bg-gray-100 font-medium':''}`}>Table</button>
             <button onClick={() => setView('kanban')} className={`px-3 py-1.5 text-xs ${view==='kanban'?'bg-gray-100 font-medium':''}`}>Kanban</button>
           </div>
-          <Button variant="secondary" loading={exporting} onClick={handleExport}>↓ Export</Button>
+          {canExport && (
+            <details className="relative" data-testid="lead-export-menu">
+              <summary className="btn btn-secondary list-none cursor-pointer select-none">{exporting ? 'Exporting…' : '↓ Export ▾'}</summary>
+              <div className="absolute right-0 z-30 mt-1 w-64 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg">
+                <button className="block w-full px-3 py-2 text-left hover:bg-gray-50" onClick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement).open = false; void handleExport(false) }}>
+                  All leads matching the filters <span className="text-gray-400">({fmt.number(total)})</span><span className="block text-[11px] text-gray-400">CSV · opens in Excel</span></button>
+                <button disabled={selectedIds.size === 0} className="block w-full px-3 py-2 text-left hover:bg-gray-50 disabled:opacity-40" onClick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement).open = false; void handleExport(true) }}>
+                  Only the ticked leads <span className="text-gray-400">({selectedIds.size})</span><span className="block text-[11px] text-gray-400">Tick rows in the table first</span></button>
+              </div>
+            </details>
+          )}
           <LimitBadge resource="leads" />
           <Button variant="secondary" onClick={() => planLim.guard() && setShowImport(true)}>↑ Import CSV</Button>
           {canAssignAll && <Button variant="secondary" onClick={() => {
@@ -550,7 +569,7 @@ export default function LeadsPage() {
           { title: "Today's follow-ups", icon: '🔁', head: { key: 'fu_today', label: 'Total', value: ft.total }, parts: [{ key: 'fu_today_pending', label: 'Pending', value: ft.pending, tone: 'amber' }, { key: 'fu_today_done', label: 'Completed', value: ft.completed, tone: 'green' }] },
           { title: 'Missed follow-ups', icon: '⏰', head: { key: 'fu_missed', label: 'Total', value: fm.total }, parts: [{ key: 'fu_missed_pending', label: 'Pending', value: fm.pending, tone: 'red' }, { key: 'fu_missed_done', label: 'Completed late', value: fm.completed, tone: 'green' }] },   // missed = not called on its day or within 2 days after
         ]
-        const pick = (k: string) => { setCard((v) => (v === k && k !== 'all' ? '' : k === 'all' ? '' : k)); if (k !== 'all') setAssignedFilter(''); setPage(1) }
+        const pick = (k: string) => { setCard((v) => (v === k && k !== 'all' ? '' : k === 'all' ? '' : k)); setStage(''); if (k !== 'all') setAssignedFilter(''); setPage(1) }   // one card at a time — it replaces the stage card
         const TONE: Record<string, string> = { amber: 'text-amber-600', green: 'text-green-600', red: 'text-red-600' }
         return (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3" data-testid="lead-summary-cards">
@@ -615,12 +634,19 @@ export default function LeadsPage() {
       {analytics && (
         <div className="grid grid-cols-3 lg:grid-cols-5 gap-3">
           {STAGES.map((s) => (
-            <button key={s} type="button" onClick={() => { setStage(stage === s ? '' : s); setPage(1) }} aria-pressed={stage === s}
+            <button key={s} type="button" onClick={() => { setStage(stage === s ? '' : s); setCard(''); setPage(1) }} aria-pressed={stage === s}
               className={`text-left rounded-xl border p-3 transition-colors ${stage === s ? 'border-brand-500 ring-1 ring-brand-500 bg-brand-50/40' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
               <span className="block text-[11px] font-medium uppercase tracking-wide text-gray-500">{stageConfig[s].label}</span>
               <span className="text-2xl font-bold text-gray-900">{fmt.number((analytics.by_stage as any)?.[s] ?? 0)}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {Object.keys(urlExtra).length > 0 && (
+        <div className="flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-800" data-testid="dashboard-filter-chip">
+          <span>🎯 Showing the leads behind a dashboard card</span>
+          <button className="ml-auto font-medium hover:underline" onClick={() => navigate('/crm/leads')}>Clear ✕</button>
         </div>
       )}
 

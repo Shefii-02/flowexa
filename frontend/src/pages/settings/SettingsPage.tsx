@@ -5,6 +5,7 @@ import { settingsApi, roleApi, staffApi, deviceApi, stickyApi, type StickySettin
 import { Button, Input } from '@/components/ui'
 import { getError } from '@/utils'
 import { useCurrentUser, usePermission, useIsSuperAdmin } from '@/store'
+import DataCleanupTab from './DataCleanupTab'
 import { SIDEBAR_SECTIONS } from '@/components/layout/sidebarPrefs'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
 import LinkedDevicesModal, { LinkedDevicesPanel, type DeviceService } from '@/components/devices/LinkedDevicesModal'
@@ -31,6 +32,7 @@ const TABS = [
   { id: 'permissions', icon: '🛡️', label: 'Permissions',    desc: 'Roles and what each can do' },
   { id: 'push',        icon: '🔔', label: 'Push',           desc: 'Notification preferences' },
   { id: 'mobile',      icon: '📱', label: 'Mobile App',     desc: 'Tabs, profile menu and Explore tiles' },
+  { id: 'data',        icon: '🧹', label: 'Data cleanup',   desc: 'Back up, clear and restore your data' },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
@@ -701,14 +703,17 @@ export default function SettingsPage() {
   // Superadmins have no company (so no company details or working hours): profile, display, staff, devices, permissions and push only.
   // A tab shows only for people who can use it: company details, working hours and the mobile layout need settings.view, Staff needs
   // staff.view, Permissions needs roles.view. My Profile, Display, Linked Devices and Push are about the person themselves — always there.
+  const me = useCurrentUser()
+  const canManageData = !isSuper && (me?.role?.name === 'owner' || !!me?.access_sections?.includes('company_admin'))
   const canSettings = usePermission('settings.view')
   const canStaff = usePermission('staff.view')
   const canRoles = usePermission('roles.view')
   const tabs = useMemo(() => {
     const base = isSuper ? TABS.filter(t => t.id !== 'company' && t.id !== 'hours' && t.id !== 'mobile') : TABS
-    const need: Record<string, boolean> = { company: canSettings, hours: canSettings, mobile: canSettings, staff: canStaff, permissions: canRoles }
+    // Data cleanup (delete / back up / restore) is for the company owner and company admins only
+    const need: Record<string, boolean> = { company: canSettings, hours: canSettings, mobile: canSettings, staff: canStaff, permissions: canRoles, data: canManageData }
     return base.filter(t => need[t.id] ?? true)
-  }, [isSuper, canSettings, canStaff, canRoles])
+  }, [isSuper, canSettings, canStaff, canRoles, canManageData])
 
   // The open section lives in the URL (?tab=staff) so refresh, links and the browser back button all work.
   const [params, setParams] = useSearchParams()
@@ -732,6 +737,7 @@ export default function SettingsPage() {
       {tab === 'hours'        && <WorkingHoursPanel />}
       {tab === 'push'         && <PushTab />}
       {tab === 'mobile'       && <MobileAppTab />}
+      {tab === 'data'         && <DataCleanupTab />}
     </>
   )
 
