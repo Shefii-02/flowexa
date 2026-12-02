@@ -25,6 +25,10 @@ readonly class LeadFilterDTO
         public bool    $starred     = false,
         // Only leads with no owner yet
         public bool    $unassigned  = false,
+        public bool    $assigned    = false,
+        public ?bool   $contacted   = null,
+        // follow-up bucket: today_all|today_pending|today_done|missed_all|missed_pending|missed_done
+        public ?string $followup    = null,
         public int     $perPage    = 20,
         public int     $page       = 1,
     ) {}
@@ -45,6 +49,9 @@ readonly class LeadFilterDTO
             transferred: (bool) ($data['transferred'] ?? false),
             starred:     (bool) ($data['starred'] ?? false),
             unassigned:  (bool) ($data['unassigned'] ?? false),
+            assigned:    (bool) ($data['assigned'] ?? false),
+            contacted:   array_key_exists('contacted', $data) && $data['contacted'] !== null ? (bool) $data['contacted'] : null,
+            followup:    $data['followup'] ?? null,
             perPage:     (int) ($data['per_page'] ?? 20),
             page:        (int) ($data['page']     ?? 1),
         );

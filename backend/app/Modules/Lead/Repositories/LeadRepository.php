@@ -81,6 +81,11 @@ class LeadRepository implements LeadRepositoryInterface
             ->when($filter->category,   fn($q) => $q->where(fn ($w) => $w->where('leads.category', $filter->category)->orWhere(fn ($x) => $x->inCategory($filter->category))))   // any of its categories, not just the primary
             ->when($filter->assignedTo, fn($q) => $q->where('assigned_to', $filter->assignedTo))
             ->when($filter->unassigned && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to'))
+            ->when($filter->assigned && !$filter->assignedTo && !$filter->unassigned, fn($q) => $q->whereNotNull('assigned_to'))
+            // contacted = something was logged on it, or it has moved past New
+            ->when($filter->contacted === true, fn($q) => $q->where(fn ($w) => $w->where('stage', '!=', 'new')->orWhereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))))
+            ->when($filter->contacted === false, fn($q) => $q->where('stage', 'new')->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id')))
+            ->when($filter->followup, fn($q) => $q->whereExists(fn ($e) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks($e->selectRaw('1')->from('crm_tasks as t')->whereColumn('t.lead_id', 'leads.id'), $filter->followup)))
             ->when($filter->source,     fn($q) => $q->where('source', $filter->source))
             ->when($filter->transferred, fn($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('lead_events')
                 ->whereColumn('lead_events.lead_id', 'leads.id')->where('lead_events.event', 'assigned')
@@ -347,9 +352,21 @@ class LeadRepository implements LeadRepositoryInterface
         }));
         $total = (clone $leads)->count();
 
+        // ── today's work board ──
+        $ids = (clone $leads)->select('leads.id');
+        $newToday = fn () => (clone $leads)->whereDate('created_at', today());
+        $contacted = fn ($q) => $q->where(fn ($w) => $w->where('stage', '!=', 'new')->orWhereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id')));
+        $tasks = fn (string $bucket) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereIn('t.lead_id', $ids), $bucket)->distinct()->count('t.lead_id');
+        $newTotal = $newToday()->count();
+        $newContacted = $contacted($newToday())->count();
+
         return [
             'total'           => $total,
             'unassigned'      => (clone $leads)->whereNull('assigned_to')->count(),
+            'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->count()],
+            'contacts_today'  => ['total' => $newTotal, 'completed' => $newContacted, 'pending' => $newTotal - $newContacted],   // today's new leads: contacted vs still waiting
+            'followups_today' => ['total' => $tasks('today_all'), 'pending' => $tasks('today_pending'), 'completed' => $tasks('today_done')],
+            'followups_missed' => ['total' => $tasks('missed_all'), 'pending' => $tasks('missed_pending'), 'completed' => $tasks('missed_done')],
             'by_stage'        => (clone $leads)->selectRaw('stage, count(*) as total')->groupBy('stage')->pluck('total', 'stage'),
             'by_category'     => (clone $leads)->selectRaw('category, count(*) as total')->groupBy('category')->pluck('total', 'category'),
             'by_source'       => (clone $leads)->selectRaw('source, count(*) as total')->groupBy('source')->pluck('total', 'source'),

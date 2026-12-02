@@ -13,6 +13,35 @@ use Illuminate\Support\Carbon;
  */
 class LeadFollowUpService
 {
+    public const BUCKETS = ['today_all', 'today_pending', 'today_done', 'missed_all', 'missed_pending', 'missed_done'];
+
+    /**
+     * Narrows a query on `crm_tasks as t` to one follow-up bucket:
+     *  today_*  — follow-ups due today (pending = still open, done = completed; cancelled ones never count)
+     *  missed_* — follow-ups whose day has passed without being done on time: pending = still open, done = completed late (last 30 days)
+     */
+    public static function scopeTasks($q, string $bucket)
+    {
+        $start = now()->startOfDay(); $end = now()->endOfDay();
+        $q->where('t.type', 'followup')->whereNotNull('t.lead_id');
+        [$when, $kind] = explode('_', $bucket) + [1 => 'all'];
+        if ($when === 'today') {
+            $q->whereBetween('t.due_at', [$start, $end])
+              ->when($kind === 'pending', fn ($x) => $x->where('t.status', 'open'))
+              ->when($kind === 'done', fn ($x) => $x->where('t.status', 'done'))
+              ->when($kind === 'all', fn ($x) => $x->whereIn('t.status', ['open', 'done']));
+        } else {
+            $late = fn ($x) => $x->where('t.status', 'done')->whereRaw('DATE(t.completed_at) > DATE(t.due_at)')->where('t.completed_at', '>=', now()->subDays(30));
+            $q->where('t.due_at', '<', $start)->where(function ($x) use ($kind, $late) {
+                if ($kind === 'pending') { $x->where('t.status', 'open'); }
+                elseif ($kind === 'done') { $late($x); }
+                else { $x->where('t.status', 'open')->orWhere(fn ($y) => $late($y)); }
+            });
+        }
+
+        return $q;
+    }
+
     /** Cancels every other open follow-up of the new task's lead. @return list<array{id:int,title:string,note:?string,due_at:?string}> */
     public static function cancelOthers(CrmTask $new): array
     {

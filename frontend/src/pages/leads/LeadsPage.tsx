@@ -143,7 +143,30 @@ export default function LeadsPage() {
   const [bulkDeleting, setBulkDeleting] = useState(false)
 
   const [onlyStarred, setOnlyStarred] = useState(false)   // show only the leads I starred
-  const [onlyUnassigned, setOnlyUnassigned] = useState(false)   // the "Unassigned" card: only leads nobody owns yet
+  // The summary cards: tapping a number lists exactly those leads ('' = no card picked).
+  //   all · unassigned · new[_assigned|_unassigned] · contacts[_pending|_done] (today's new leads) · fu_today[_pending|_done] · fu_missed[_pending|_done]
+  const [card, setCard] = useState('')
+  const day = new Date(); const todayStr = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+  const viewFilters: Record<string, unknown> = (() => {
+    const t = { created_from: todayStr, created_to: todayStr }
+    switch (card) {
+      case 'unassigned': return { unassigned: 1 }
+      case 'assigned': return { assigned: 1 }
+      case 'new': return t
+      case 'new_assigned': return { ...t, assigned: 1 }
+      case 'new_unassigned': return { ...t, unassigned: 1 }
+      case 'contacts': return t
+      case 'contacts_pending': return { ...t, contacted: 0 }
+      case 'contacts_done': return { ...t, contacted: 1 }
+      case 'fu_today': return { followup: 'today_all' }
+      case 'fu_today_pending': return { followup: 'today_pending' }
+      case 'fu_today_done': return { followup: 'today_done' }
+      case 'fu_missed': return { followup: 'missed_all' }
+      case 'fu_missed_pending': return { followup: 'missed_pending' }
+      case 'fu_missed_done': return { followup: 'missed_done' }
+      default: return {}
+    }
+  })()
   const filters = {
     stage: stage || undefined,
     source: sourceFilter || undefined,
@@ -155,13 +178,13 @@ export default function LeadsPage() {
     closed_to: closedTo || undefined,
     transferred: urlTransferred ? 1 : undefined,
     starred: onlyStarred ? 1 : undefined,
-    unassigned: onlyUnassigned && !assignedFilter ? 1 : undefined,
+    ...(assignedFilter ? {} : viewFilters),   // a staff pick in the filter row wins over a card
   }
 
   const load = useCallback(() => {
     dispatch(fetchLeadsThunk({ page, per_page: perPage, ...filters }))
     dispatch(fetchLeadAnalyticsThunk())   // the Total / Unassigned cards follow every assignment, delete or import
-  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, onlyUnassigned]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Kanban: every column loads its own leads (own count, own "load more") instead of slicing the table's single page
   type Col = { items: Lead[]; total: number; page: number; loading: boolean }
@@ -178,7 +201,7 @@ export default function LeadsPage() {
         items: pg === 1 ? data.data : [...c[st].items, ...data.data.filter((n: Lead) => !c[st].items.some((o) => o.id === n.id))],
         total: data.total, page: data.current_page, loading: false } }))
     } catch (e) { toast.error(getError(e)); setCols((c) => ({ ...c, [st]: { ...c[st], loading: false } })) }
-  }, [stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, onlyUnassigned]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stage, sourceFilter, assignedFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, card]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadKanban = useCallback(() => { kanbanStages.forEach((st) => void fetchColumn(st, 1)) }, [fetchColumn, stage]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (view === 'kanban') loadKanban() }, [view, loadKanban])
@@ -506,30 +529,59 @@ export default function LeadsPage() {
         </div>
       </div>
 
-      {/* Total / Unassigned — tap a card to list just those */}
-      {analytics && (
-        <div className="grid grid-cols-2 gap-3 max-w-xl" role="tablist" aria-label="Lead scope" data-testid="lead-scope-cards">
-          {([
-            { id: 'all', label: 'Total leads', value: (analytics as any).total ?? total, icon: '🎯', on: !(onlyUnassigned && !assignedFilter) },
-            ...(!onlyMine ? [{ id: 'unassigned', label: 'Unassigned leads', value: (analytics as any).unassigned ?? 0, icon: '🧍', on: onlyUnassigned && !assignedFilter }] : []),
-          ]).map((c) => (
-            <button key={c.id} role="tab" aria-selected={c.on} type="button"
-              onClick={() => { setOnlyUnassigned(c.id === 'unassigned'); if (c.id === 'unassigned') setAssignedFilter(''); setPage(1) }}
-              className={`text-left rounded-xl border p-4 transition-colors ${c.on ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
-              <div className="flex items-center justify-between"><span className="text-xs font-medium uppercase tracking-wide text-gray-500">{c.label}</span><span className="text-xl">{c.icon}</span></div>
-              <p className={`mt-1 text-2xl font-bold ${c.id === 'unassigned' && Number(c.value) > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{fmt.number(Number(c.value))}</p>
-              <p className="text-[11px] text-gray-400">{c.on ? 'Showing below' : 'Tap to show'}</p>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Summary cards — each has a headline number and the two parts it splits into; tap any number to list exactly those leads */}
+      {analytics && (() => {
+        const A = analytics as any
+        const un = A.unassigned ?? 0, tot = A.total ?? total
+        const nt = A.new_today ?? { total: 0, assigned: 0, unassigned: 0 }
+        const ct = A.contacts_today ?? { total: 0, pending: 0, completed: 0 }
+        const ft = A.followups_today ?? { total: 0, pending: 0, completed: 0 }
+        const fm = A.followups_missed ?? { total: 0, pending: 0, completed: 0 }
+        type Part = { key: string; label: string; value: number; tone?: string }
+        const cards: { title: string; icon: string; head: Part; parts: Part[]; hidden?: boolean }[] = [
+          { title: 'All leads', icon: '🎯', head: { key: 'all', label: 'Total', value: tot }, parts: [{ key: 'unassigned', label: 'Unassigned', value: un, tone: 'amber' }, { key: 'assigned', label: 'Assigned', value: Math.max(0, tot - un) }], hidden: onlyMine },
+          { title: 'New today', icon: '🆕', head: { key: 'new', label: 'Total', value: nt.total }, parts: [{ key: 'new_assigned', label: 'Assigned', value: nt.assigned }, { key: 'new_unassigned', label: 'Unassigned', value: nt.unassigned, tone: 'amber' }] },
+          { title: "Today's contacts", icon: '📞', head: { key: 'contacts', label: 'Total', value: ct.total }, parts: [{ key: 'contacts_pending', label: 'Pending', value: ct.pending, tone: 'amber' }, { key: 'contacts_done', label: 'Completed', value: ct.completed, tone: 'green' }] },
+          { title: "Today's follow-ups", icon: '🔁', head: { key: 'fu_today', label: 'Total', value: ft.total }, parts: [{ key: 'fu_today_pending', label: 'Pending', value: ft.pending, tone: 'amber' }, { key: 'fu_today_done', label: 'Completed', value: ft.completed, tone: 'green' }] },
+          { title: 'Missed follow-ups', icon: '⏰', head: { key: 'fu_missed', label: 'Total', value: fm.total }, parts: [{ key: 'fu_missed_pending', label: 'Pending', value: fm.pending, tone: 'red' }, { key: 'fu_missed_done', label: 'Completed late', value: fm.completed, tone: 'green' }] },
+        ]
+        const pick = (k: string) => { setCard((v) => (v === k && k !== 'all' ? '' : k === 'all' ? '' : k)); if (k !== 'all') setAssignedFilter(''); setPage(1) }
+        const TONE: Record<string, string> = { amber: 'text-amber-600', green: 'text-green-600', red: 'text-red-600' }
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3" data-testid="lead-summary-cards">
+            {cards.filter((c) => !c.hidden).map((c) => {
+              const mine = [c.head, ...c.parts].some((x) => x.key === card) || (c.head.key === 'all' && card === '')
+              return (
+                <div key={c.title} className={`rounded-xl border p-3 ${mine ? 'border-brand-500 ring-1 ring-brand-500 bg-brand-50/40' : 'border-gray-200 bg-white'}`}>
+                  <button type="button" onClick={() => pick(c.head.key)} className="w-full text-left">
+                    <div className="flex items-center justify-between"><span className="text-[11px] font-medium uppercase tracking-wide text-gray-500">{c.title}</span><span>{c.icon}</span></div>
+                    <p className="mt-0.5 text-2xl font-bold text-gray-900">{fmt.number(c.head.value)}</p>
+                  </button>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    {c.parts.map((x) => (
+                      <button key={x.key} type="button" onClick={() => pick(x.key)} aria-pressed={card === x.key}
+                        className={`rounded-lg border px-2 py-1 text-left text-[11px] transition-colors ${card === x.key ? 'border-brand-500 bg-white' : 'border-gray-100 bg-gray-50 hover:bg-gray-100'}`}>
+                        <span className="block text-gray-500">{x.label}</span>
+                        <span className={`text-sm font-semibold ${x.tone ? TONE[x.tone] : 'text-gray-900'}`}>{fmt.number(x.value)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )
+      })()}
 
-      {/* Analytics mini */}
+      {/* Stages — tap one to list its leads */}
       {analytics && (
         <div className="grid grid-cols-3 lg:grid-cols-5 gap-3">
           {STAGES.map((s) => (
-            <StatCard key={s} label={stageConfig[s].label}
-              value={fmt.number((analytics.by_stage as any)?.[s] ?? 0)} icon="" />
+            <button key={s} type="button" onClick={() => { setStage(stage === s ? '' : s); setPage(1) }} aria-pressed={stage === s}
+              className={`text-left rounded-xl border p-3 transition-colors ${stage === s ? 'border-brand-500 ring-1 ring-brand-500 bg-brand-50/40' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
+              <span className="block text-[11px] font-medium uppercase tracking-wide text-gray-500">{stageConfig[s].label}</span>
+              <span className="text-2xl font-bold text-gray-900">{fmt.number((analytics.by_stage as any)?.[s] ?? 0)}</span>
+            </button>
           ))}
         </div>
       )}

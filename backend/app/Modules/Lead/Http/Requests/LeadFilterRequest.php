@@ -22,7 +22,10 @@ class LeadFilterRequest extends FormRequest
             'created_from'=> ['nullable', 'date'],
             'transferred' => ['nullable', 'boolean'],
             'starred'     => ['nullable', 'boolean'],
-            'unassigned'  => ['nullable', 'boolean'],   // only leads nobody owns yet
+            'unassigned'  => ['nullable', 'boolean'],
+            'assigned'    => ['nullable', 'boolean'],   // only leads that have an owner
+            'contacted'   => ['nullable', 'boolean'],   // 1 = already contacted (a call / message logged, or past New) · 0 = not yet
+            'followup'    => ['nullable', 'in:' . implode(',', \App\Modules\Lead\Services\LeadFollowUpService::BUCKETS)],   // only leads nobody owns yet
             'created_to'  => ['nullable', 'date'],
             'closed_from' => ['nullable', 'date'],
             'closed_to'   => ['nullable', 'date'],
