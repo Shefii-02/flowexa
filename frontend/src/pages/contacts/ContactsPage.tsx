@@ -465,10 +465,13 @@ export default function ContactsPage() {
   const { list: labels }         = useAppSelector(s => s.labels)
 
   const [page,        setPage]        = useState(1)
+  const [perPage,     setPerPage]     = useState(25)
   const [search,      setSearch]      = useState('')
   const [labelFilter, setLabelFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')   // '' | 'in' | 'out'
   const [nameFilter,   setNameFilter]   = useState('')   // '' | 'named' | 'unnamed'
+  const [sourceFilter, setSourceFilter] = useState('')   // '' | a lead source key | 'none'
+  const [sourceMeta,   setSourceMeta]   = useState<Record<string, { label: string; icon?: string }>>({})
   const [createdFrom,  setCreatedFrom]  = useState('')
   const [createdTo,    setCreatedTo]    = useState('')
   const [selected,     setSelected]     = useState<Set<number>>(new Set())
@@ -525,23 +528,25 @@ export default function ContactsPage() {
     search: search || undefined,
     label_id: labelFilter && labelFilter !== 'none' ? labelFilter : undefined,
     unlabeled: labelFilter === 'none' ? 1 : undefined,
+    source: sourceFilter || undefined,
     opted_in: statusFilter ? (statusFilter === 'in' ? 1 : 0) : undefined,
     named: nameFilter === 'named' ? 1 : undefined,
     unnamed: nameFilter === 'unnamed' ? 1 : undefined,
     created_from: createdFrom || undefined,
     created_to: createdTo || undefined,
-  }), [search, labelFilter, statusFilter, nameFilter, createdFrom, createdTo])
-  const filtersActive = !!(labelFilter || statusFilter || nameFilter || createdFrom || createdTo)
-  const clearFilters = () => { setLabelFilter(''); setStatusFilter(''); setNameFilter(''); setCreatedFrom(''); setCreatedTo(''); setPage(1) }
+  }), [search, labelFilter, sourceFilter, statusFilter, nameFilter, createdFrom, createdTo])
+  const filtersActive = !!(labelFilter || sourceFilter || statusFilter || nameFilter || createdFrom || createdTo)
+  const clearFilters = () => { setLabelFilter(''); setSourceFilter(''); setStatusFilter(''); setNameFilter(''); setCreatedFrom(''); setCreatedTo(''); setPage(1) }
 
   const loadContacts  = useCallback(() => {
-    dispatch(fetchContactsThunk({ page, per_page: 20, ...listFilters() }))
-  }, [dispatch, page, listFilters])
+    dispatch(fetchContactsThunk({ page, per_page: perPage, ...listFilters() }))
+  }, [dispatch, page, perPage, listFilters])
 
   // a different page / filter is a different set of rows: drop the selection
-  useEffect(() => { setSelected(new Set()); setAllMatching(false) }, [page, listFilters])
+  useEffect(() => { setSelected(new Set()); setAllMatching(false) }, [page, perPage, listFilters])
 
   useEffect(() => { loadLabels() }, [loadLabels])
+  useEffect(() => { leadApi.sources().then(r => setSourceMeta(r.data.sources ?? {})).catch(() => undefined) }, [])
   useEffect(() => { loadContacts() }, [loadContacts])
 
   const openCreate = () => { resetContactForm(); setShowCreate(true) }
@@ -723,6 +728,11 @@ export default function ContactsPage() {
               <option key={l.id} value={l.id}>{l.name}</option>
             ))}
           </select>
+          <select className="select max-w-[190px]" value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setPage(1) }}>
+            <option value="">All lead sources</option>
+            <option value="none">No source</option>
+            {Object.entries(sourceMeta).map(([k, m]) => <option key={k} value={k}>{m.icon ? `${m.icon} ` : ''}{m.label}</option>)}
+          </select>
           <select className="select max-w-[150px]" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }}>
             <option value="">Any status</option>
             <option value="in">Opted in</option>
@@ -773,6 +783,7 @@ export default function ContactsPage() {
                   <th>Contact</th>
                   <th>Phone</th>
                   <th>Labels</th>
+                  <th>Source</th>
                   <th>Status</th>
                   <th>Last message</th>
                   <th>Leads</th>
@@ -813,6 +824,7 @@ export default function ContactsPage() {
                         )}
                       </div>
                     </td>
+                    <td className="text-xs text-gray-600">{c.source ? `${sourceMeta[c.source]?.icon ? sourceMeta[c.source].icon + ' ' : ''}${sourceMeta[c.source]?.label ?? c.source.replace(/_/g, ' ')}` : '—'}</td>
                     <td>
                       <Badge variant={c.opted_in ? 'green' : 'red'}>
                         {c.opted_in ? 'Opted in' : 'Opted out'}
@@ -837,13 +849,21 @@ export default function ContactsPage() {
                 ))}
               </tbody>
             </table>
-            <Pagination
-              page={page}
-              lastPage={Math.ceil(total / 20)}
-              total={total}
-              perPage={20}
-              onChange={setPage}
-            />
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <Pagination
+                page={page}
+                lastPage={Math.ceil(total / perPage)}
+                total={total}
+                perPage={perPage}
+                onChange={setPage}
+              />
+              <label className="flex items-center gap-2 text-xs text-gray-500 px-4 pb-3">
+                Rows per page
+                <select className="select !w-auto !py-1" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1) }}>
+                  {[25, 50, 100, 500].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
         )}
       </div>

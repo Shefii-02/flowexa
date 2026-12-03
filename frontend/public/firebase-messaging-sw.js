@@ -17,5 +17,11 @@ firebase.messaging()
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  event.waitUntil(clients.openWindow('/'))
+  // the push's data (action, lead_id …) says where to go — the app's /go page turns it into the right address
+  const d = (event.notification.data && (event.notification.data.FCM_MSG ? event.notification.data.FCM_MSG.data : event.notification.data)) || {}
+  const url = d.action ? '/go?' + new URLSearchParams(d).toString() : '/'
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus() } }
+    return clients.openWindow(url)
+  }))
 })

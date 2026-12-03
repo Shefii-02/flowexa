@@ -8,6 +8,9 @@ use App\Models\Company;
 use App\Models\Contact;
 use App\Models\CrmTask;
 use App\Models\Lead;
+use App\Models\LeadAssignmentRule;
+use App\Models\LeadEvent;
+use App\Models\ContactLabel;
 use App\Modules\WaChat\Models\AgentPlaybook;
 use App\Modules\WaChat\Models\AiAgentSession;
 use App\Modules\WaChat\Models\AutomationLog;
@@ -141,7 +144,10 @@ class ConversationalAgentService
             $returning  = $this->isReturning($in, $session->id);
             $greeting   = $returning
                 ? ($playbook->greeting_returning ?: $playbook->greeting_new)
-                : ($playbook->greeting_new ?: "Hi! 👋 How can I help you today?");
+                : ($playbook->greeting_new ?: "Hi {name}! 👋 How can I help you today?");
+            // {name} → the saved name when the customer is known, else the company's default ("there")
+            $company  = Company::find($in->companyId);
+            $greeting = $company ? ConversationFlow::personalize((string) $greeting, $company, $contact ?? Contact::where('company_id', $in->companyId)->where('phone', $in->phone)->first(), $in->phone) : (string) $greeting;
 
             $this->sendAndRecord($gateway, $in, $session, $greeting, 'assistant');
             $this->log($in, $playbook, 'greeting_sent', ['returning' => $returning]);
@@ -163,6 +169,8 @@ class ConversationalAgentService
 
         // ── One LLM call: reply + slot extraction + flags ────────────────────
         $slots = $session->collected_slots ?? [];
+        $customerType = $this->customerType($in);
+        $intent = $session->ai_config['intent'] ?? null;
         $plan  = $this->planner->plan(
             company:        $session->company,
             playbook:       $playbook,
@@ -170,6 +178,8 @@ class ConversationalAgentService
             history:        $session->conversation_history ?? [],
             userMessage:    $in->text,
             kbContext:      $kbContext,
+            customerType:   $customerType,
+            intent:         $intent,
         );
 
         if (!$plan) {
@@ -193,6 +203,13 @@ class ConversationalAgentService
             }
         }
 
+        // the enquiry type (admission, technical support …) the AI worked out — only a type the agent's questions know
+        if (!$intent && !empty($plan['intent']) && in_array($plan['intent'], $playbook->intents(), true)) {
+            $intent = $plan['intent'];
+            $session->ai_config = array_merge($session->ai_config ?? [], ['intent' => $intent]);
+            $this->log($in, $playbook, 'intent_detected', ['intent' => $intent, 'customer' => $customerType]);
+        }
+
         $session->fill([
             'collected_slots'  => $slots,
             'detected_language'=> $plan['language'] ?: $session->detected_language,
@@ -208,11 +225,11 @@ class ConversationalAgentService
             $this->scheduleRequestedFollowup($in, $plan['followup']);
         }
 
-        if ($plan['wants_human']) {
-            return $this->escalate($gateway, $in, $session, $playbook, 'requested', sendMessage: false);
+        if ($plan['wants_human'] || ($plan['unsatisfied'] ?? false)) {
+            return $this->escalate($gateway, $in, $session, $playbook, ($plan['unsatisfied'] ?? false) ? 'unsatisfied' : 'requested', sendMessage: ($plan['unsatisfied'] ?? false));
         }
 
-        $missing = $playbook->missingRequiredSlots($slots);
+        $missing = $playbook->missingRequiredSlots($slots, $customerType, $intent);
         if (!$playbook->can('qualify')) {
             return true;   // this agent only answers — no qualification flow, no lead hand-off
         }
@@ -256,7 +273,12 @@ class ConversationalAgentService
             ->first();
 
         if ($session) {
-            return [$session, false];
+            $company = Company::find($in->companyId);
+            $quiet   = $company && $session->last_message_at && $session->last_message_at->lt(now()->subHours(ConversationFlow::windowHours($company)));
+            if (!$quiet) {
+                return [$session, false];
+            }
+            $session->update(['status' => 'closed']);   // nothing said for the whole window — this message opens a new conversation
         }
 
         $session = AiAgentSession::create([
@@ -273,6 +295,16 @@ class ConversationalAgentService
         ]);
 
         return [$session, true];
+    }
+
+    /** 'existing' when this contact has a won / enrolled lead (a customer already), else 'new'. */
+    private function customerType(AgentInbound $in): string
+    {
+        $contact = Contact::where('company_id', $in->companyId)->where('phone', $in->phone)->first();
+        if (!$contact) { return 'new'; }
+        $won = \App\Modules\Lead\Services\LeadStageService::keysOfType($in->companyId, 'won') ?: ['enrolled'];
+
+        return Lead::where('company_id', $in->companyId)->where('contact_id', $contact->id)->whereIn('stage', $won)->exists() ? 'existing' : 'new';
     }
 
     private function isReturning(AgentInbound $in, int $currentSessionId): bool
@@ -339,7 +371,7 @@ class ConversationalAgentService
             ->exists();
 
         if (!$hasOpenLead && !\App\Services\LeadSourceGate::intercept($in->companyId, $contact->id, $source, ['origin_type' => $originType, 'origin_id' => $originId, 'origin_label' => $originLabel, 'notes' => 'Auto-created by AI Agent on first WhatsApp message.'])) {
-            Lead::create([
+            $newLead = Lead::create([
                 'company_id'   => $in->companyId,
                 'contact_id'   => $contact->id,
                 'stage'        => 'new',
@@ -349,6 +381,7 @@ class ConversationalAgentService
                 'origin_label' => $originLabel,
                 'notes'        => 'Auto-created by AI Agent on first WhatsApp message.',
             ]);
+            $this->tagAiLead($newLead, $contact, $in);
         }
 
         return $contact;
@@ -453,11 +486,54 @@ class ConversationalAgentService
         return false;
     }
 
+    /**
+     * The customer wants a person (or is not satisfied with the AI): office hours decide what happens.
+     *  - inside office hours: the lead is assigned to a staff member right away and they are notified;
+     *  - outside office hours: the lead is created and marked important (high priority + a note), a task waits for the team,
+     *    and the customer is told the team is not available and will get back to them (message editable in Conversation flow).
+     */
     private function escalate($gateway, AgentInbound $in, AiAgentSession $session, AgentPlaybook $playbook, string $reason, bool $sendMessage = true): bool
     {
-        if ($sendMessage) {
-            $msg = $playbook->escalation['on_escalate_message']
-                ?? "One moment — I'm connecting you with our team now.";
+        $company = Company::find($in->companyId);
+        $inHours = true;
+        $handled = false;
+
+        if ($company) {
+            try {
+                $rule    = LeadAssignmentRule::where('company_id', $company->id)->first() ?? LeadAssignmentRule::create(LeadAssignmentRule::defaultForCompany($company->id));
+                $inHours = $this->assignmentEngine->withinWorkingHours($company, $rule);
+                $contact = $this->ensureContactAndLead($in);
+                $lead    = Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])->latest('id')->first();
+                $why     = match ($reason) { 'unsatisfied' => 'Customer was not satisfied with the AI answers', 'keyword' => 'Customer used an escalation keyword', default => 'Customer asked for a person' };
+
+                if ($inHours) {
+                    $this->assignmentEngine->assign($company, $contact, $in->channel === 'open_wa' ? 'wa_chat' : 'whatsapp_cloud', null, null, 'auto', $lead);
+                    $this->leadNote($lead, "🤝 {$why} — handed to the team during office hours.");
+                } else {
+                    $lead?->update(['priority' => 'high']);
+                    $this->leadNote($lead, "⭐ Important — {$why} outside office hours. The customer was told the team will get back to them; please follow up first thing.");
+                    $staff = $this->assignmentEngine->roundRobinPick($company, [], [], true);
+                    $task  = CrmTask::create([
+                        'company_id' => $company->id, 'contact_id' => $contact->id, 'assigned_to' => $staff?->id,
+                        'title' => '⭐ Customer waiting — outside office hours', 'description' => "Phone: {$in->phone}. {$why}. Last message: \"{$in->text}\"",
+                        'type' => 'whatsapp', 'priority' => 'high', 'status' => 'open', 'due_at' => now(),
+                    ]);
+                    if ($staff) { dispatch(new NotifyStaffAiHandoff($task->id, $staff->id)); }
+                }
+                $handled = true;
+            } catch (\Throwable $e) {
+                Log::error('AI hand-off failed: ' . $e->getMessage());
+            }
+        }
+
+        if ($sendMessage || !$inHours) {
+            if ($inHours) {
+                $tpl = ($company ? ConversationFlow::setting($company, 'ai_handoff_in_hours_message') : null)
+                    ?: ($playbook->escalation['on_escalate_message'] ?? ConversationFlow::DEFAULT_IN_HOURS_MESSAGE);
+            } else {
+                $tpl = ($company ? ConversationFlow::setting($company, 'ai_handoff_after_hours_message') : null) ?: ConversationFlow::DEFAULT_AFTER_HOURS_MESSAGE;
+            }
+            $msg = $company ? str_replace('{office_hours}', ConversationFlow::officeHoursText($company), ConversationFlow::personalize((string) $tpl, $company, Contact::where('company_id', $in->companyId)->where('phone', $in->phone)->first(), $in->phone)) : (string) $tpl;
             $this->sendAndRecord($gateway, $in, $session, $msg, 'assistant', $in->text);
         }
 
@@ -466,9 +542,44 @@ class ConversationalAgentService
             'qualification_status' => 'escalated',
         ]);
 
-        $this->log($in, $playbook, 'escalated', ['reason' => $reason]);
+        $this->log($in, $playbook, 'escalated', ['reason' => $reason, 'in_office_hours' => $inHours, 'handled' => $handled]);
 
         return true;
+    }
+
+    /** A note on the lead's activity timeline (shows in the lead's notes / logs). */
+    private function leadNote(?Lead $lead, string $content): void
+    {
+        if (!$lead) { return; }
+        try {
+            LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => null, 'event' => 'note_added', 'payload' => ['content' => $content]]);
+        } catch (\Throwable $e) {
+            Log::warning('AI lead note failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * A lead the AI opened: set its category, put the "AI Lead" label on the contact and write a note with the exact time —
+     * so staff see at a glance that (and when) the AI created it.
+     */
+    private function tagAiLead(Lead $lead, Contact $contact, AgentInbound $in): void
+    {
+        try {
+            $company = Company::find($in->companyId);
+            if (!$company) { return; }
+            $playbook = AgentPlaybook::resolveFor($in->companyId, $in->sessionRef, $in->channel === 'meta_cloud' ? 'wa_cloud' : 'wa_chat');
+            $category = ConversationFlow::setting($company, 'ai_lead_category') ?: ($playbook?->handoff['lead_category'] ?? null);
+            if ($category && !$lead->category) { $lead->update(['category' => $category]); }
+
+            $label = ContactLabel::firstOrCreate(['company_id' => $company->id, 'name' => (string) ConversationFlow::setting($company, 'ai_lead_label', 'AI Lead')], ['color' => '#7C3AED']);
+            $contact->labels()->syncWithoutDetaching([$label->id]);
+
+            $tz = (string) ConversationFlow::setting($company, 'timezone', config('app.timezone'));
+            $at = now()->setTimezone($tz)->format('d M Y, h:i A');
+            $this->leadNote($lead, "🤖 Lead created by the AI agent on {$at}" . ($lead->category ? " · category: {$lead->category}" : '') . " · label “{$label->name}” added to the contact.");
+        } catch (\Throwable $e) {
+            Log::warning('AI lead tagging failed: ' . $e->getMessage());
+        }
     }
 
     // ── Logs (visible in WA Agent → Logs) ──────────────────────────────────

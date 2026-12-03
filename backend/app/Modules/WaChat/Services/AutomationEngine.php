@@ -6,6 +6,7 @@ use App\Jobs\AnalyzeConversation;
 use App\Models\Contact;
 use App\Models\MetaAiConfig;
 use App\Modules\WaChat\Models\AiAgentSession;
+use App\Modules\WaChat\Services\Agent\ConversationFlow;
 use App\Modules\WaChat\Models\AutomationRule;
 use App\Modules\WaChat\Models\AutomationLog;
 use App\Modules\WaChat\Models\FollowUpQueue;
@@ -105,23 +106,28 @@ class AutomationEngine
         }
     }
 
+    /**
+     * The welcome message is due when this message STARTS a conversation: nothing was said with this customer for the
+     * company's window (default 72 h, Conversation flow settings) or their latest conversation was closed / handed over.
+     * It is sent once per conversation, and never when the AI agent has just greeted them itself.
+     */
     private function evalWelcome(AutomationRule $rule, string $phone, int $companyId): bool
     {
-        // Anchored to the contact's current AI agent session (AiAgentSession), not the
-        // contact's lifetime: once that session ends (closed/transferred) and the contact
-        // messages again — opening a new AiAgentSession — the welcome is due again, since
-        // it's effectively a fresh conversation. A company not running the AI agent at all
-        // has no AiAgentSession rows, so this falls back to the original once-ever behavior.
-        $latestSession = AiAgentSession::where('company_id', $companyId)
-            ->where('contact_phone', $phone)
-            ->latest()
-            ->first();
+        $company = \App\Models\Company::find($companyId);
+        if (!$company) { return false; }
 
-        return !AutomationLog::where('rule_id', $rule->id)
-            ->where('contact_phone', $phone)
-            ->where('status', 'success')
-            ->when($latestSession, fn ($q) => $q->where('created_at', '>=', $latestSession->created_at))
-            ->exists();
+        // the AI agent's own greeting (it runs just before the rules) already welcomed them — never double up
+        if (AutomationLog::where('company_id', $companyId)->where('contact_phone', $phone)->where('rule_type', 'ai_agent')
+            ->where('action_taken', 'greeting_sent')->where('created_at', '>=', now()->subMinute())->exists()) {
+            return false;
+        }
+        if (!ConversationFlow::isFresh($company, $phone, 'wa_chat')) {
+            return false;
+        }
+
+        // already welcomed within this window (a second message of the same opening burst)
+        return !AutomationLog::where('rule_id', $rule->id)->where('contact_phone', $phone)->where('status', 'success')
+            ->where('created_at', '>=', now()->subHours(ConversationFlow::windowHours($company)))->exists();
     }
 
     private function evalOutOfOffice(AutomationRule $rule): bool
@@ -189,11 +195,15 @@ class AutomationEngine
             $type = $action['type'] ?? 'send_message';
 
             if ($type === 'send_message' && !empty($action['message'])) {
+                // {name} → the customer's saved name, or a neutral default ("there") when only the number is known
+                $company = \App\Models\Company::find($companyId);
+                $contact = Contact::where('company_id', $companyId)->where('phone', $phone)->first();
+                $message = $company ? ConversationFlow::personalize((string) $action['message'], $company, $contact, $phone) : (string) $action['message'];
                 dispatch(new SendAutomationMessage(
                     companyId:  $companyId,
                     sessionId:  $sessionId,
                     chatId:     $chatId,
-                    message:    $action['message'],
+                    message:    $message,
                     ruleId:     $rule->id,
                     ruleType:   $rule->rule_type,
                     phone:      $phone,

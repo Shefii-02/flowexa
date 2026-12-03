@@ -19,6 +19,7 @@ readonly class ContactFilterDTO
         public ?string $letter    = null,    // A–Z, or # for names that do not start with a letter
         public ?string $createdFrom = null,
         public ?string $createdTo   = null,
+        public ?string $source      = null,    // lead source key, or 'none' for contacts with no source
         public bool    $unlabeled   = false,   // contacts with no label at all
     ) {}
 
@@ -37,6 +38,7 @@ readonly class ContactFilterDTO
             letter:  $data['letter'] ?? null,
             createdFrom: $data['created_from'] ?? null,
             createdTo:   $data['created_to'] ?? null,
+            source:      $data['source'] ?? null,
             unlabeled:   (bool) ($data['unlabeled'] ?? false),
         );
     }

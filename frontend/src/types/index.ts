@@ -107,6 +107,7 @@ export interface ContactLabel {
 export interface Contact {
   id: number
   phone: string
+  source?: string | null   // the lead source it first came in through
   name: string | null
   email: string | null
   custom_fields: Record<string, string> | null
@@ -241,6 +242,7 @@ export interface Lead {
     phone: string
     email: string | null
     wa_id?: string | null
+    source?: string | null
     phone_is_real?: boolean   // false = an @lid WhatsApp id, not a dialable number
     labels: ContactLabel[]
   }

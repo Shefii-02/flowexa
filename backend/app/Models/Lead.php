@@ -91,6 +91,13 @@ class Lead extends Model
      */
     protected static function booted(): void
     {
+        // a contact remembers the channel it first came in through: the first lead's source fills it in, once
+        static::created(function (Lead $lead) {
+            if ($lead->source && $lead->contact_id && Contact::sourceAvailable()) {
+                Contact::where('id', $lead->contact_id)->whereNull('source')->update(['source' => $lead->source]);
+            }
+        });
+
         static::saved(function (Lead $lead) {
             $created = $lead->wasRecentlyCreated;
             if (!self::linksAvailable() || (!$created && !$lead->wasChanged('category'))) {

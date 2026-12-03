@@ -11,7 +11,43 @@ type Question = {
   type?: 'text' | 'choice' | 'number'
   options?: string[]
   required?: boolean
+  for?: 'all' | 'new' | 'existing'   // which customers it is asked to
+  intent?: string                     // 'all' or an enquiry type, e.g. admission / technical_support
 }
+
+const q = (key: string, question: string, intent: string, forWho: 'all' | 'new' | 'existing', extra: Partial<Question> = {}): Question => ({ key, question, intent, for: forWho, type: 'text', required: true, ...extra })
+
+/** Ready-made question sets — added with one click, then edited like any other question. */
+const SUGGESTED: { label: string; items: Question[] }[] = [
+  { label: 'Admission enquiry — new customer', items: [
+    q('full_name', 'May I know your full name?', 'admission', 'new'),
+    q('course_interest', 'Which course are you interested in?', 'admission', 'new'),
+    q('qualification', 'What is your highest qualification, and the year you completed it?', 'admission', 'new'),
+    q('preferred_mode', 'Do you prefer online or offline classes?', 'admission', 'new', { type: 'choice', options: ['Online', 'Offline'] }),
+    q('start_when', 'When would you like to start?', 'admission', 'new', { required: false }),
+    q('preferred_call_time', 'What is a good time for our counsellor to call you?', 'admission', 'new', { required: false }),
+  ] },
+  { label: 'Admission enquiry — existing customer', items: [
+    q('student_id', 'Please share your student / enrolment number or registered phone number.', 'admission', 'existing'),
+    q('new_course_interest', 'Which new course or batch would you like to join?', 'admission', 'existing'),
+    q('fee_or_batch_query', 'Is your question about the fee, the batch timing or the syllabus?', 'admission', 'existing', { type: 'choice', options: ['Fee', 'Batch timing', 'Syllabus', 'Other'] }),
+    q('preferred_call_time', 'What is a good time for our counsellor to call you?', 'admission', 'existing', { required: false }),
+  ] },
+  { label: 'Technical support — new customer', items: [
+    q('full_name', 'May I know your name?', 'technical_support', 'new'),
+    q('issue_summary', 'Please tell me briefly what problem you are facing.', 'technical_support', 'new'),
+    q('issue_since', 'Since when is this happening?', 'technical_support', 'new', { required: false }),
+    q('device_or_app', 'Which device / app / browser are you using?', 'technical_support', 'new'),
+    q('error_message', 'Is any error message shown? If yes, please type it or send a screenshot.', 'technical_support', 'new', { required: false }),
+  ] },
+  { label: 'Technical support — existing customer', items: [
+    q('account_id', 'Please share your registered phone number / student ID so I can find your account.', 'technical_support', 'existing'),
+    q('issue_summary', 'Please tell me what problem you are facing.', 'technical_support', 'existing'),
+    q('issue_since', 'Since when is this happening?', 'technical_support', 'existing', { required: false }),
+    q('device_or_app', 'Which device / app / browser are you using?', 'technical_support', 'existing'),
+    q('tried_steps', 'Have you already tried anything (restart, re-login, reinstall)?', 'technical_support', 'existing', { required: false }),
+  ] },
+]
 
 type Handoff = {
   on_complete?: string
@@ -173,6 +209,7 @@ function PlaybookEditor({ playbook, onSaved, onReset }: {
   const setQ = (i: number, patch: Partial<Question>) =>
     set('qualification_questions', questions.map((q, idx) => idx === i ? { ...q, ...patch } : q))
   const addQ = () => set('qualification_questions', [...questions, { key: '', question: '', type: 'text', required: true }])
+  const addSuggested = (items: Question[]) => set('qualification_questions', [...questions, ...items.filter(n => !questions.some(x => x.key === n.key && (x.intent ?? 'all') === n.intent && (x.for ?? 'all') === n.for))])
   const delQ = (i: number) => set('qualification_questions', questions.filter((_, idx) => idx !== i))
 
   const save = async () => {
@@ -282,7 +319,13 @@ function PlaybookEditor({ playbook, onSaved, onReset }: {
             <Plus size={12} /> Add
           </button>
         </div>
-        <p className="text-[11px] text-gray-400">The agent asks these one at a time, in the customer's language. Free-text answers can fill several at once.</p>
+        <p className="text-[11px] text-gray-400">The agent asks these one at a time, in the customer's language. Free-text answers can fill several at once. Each question can be for <b>all / new / existing</b> customers and for one <b>enquiry type</b> (e.g. admission, technical_support) — the agent first finds out the enquiry type, then asks only the matching questions. Answers are checked before they are accepted.</p>
+        <div className="flex flex-wrap gap-1.5">
+          <span className="text-[11px] text-gray-500 self-center">Add suggested:</span>
+          {SUGGESTED.map(s => (
+            <button key={s.label} onClick={() => addSuggested(s.items)} className="text-[11px] px-2 py-1 rounded-full border border-indigo-200 text-indigo-700 hover:bg-indigo-50">+ {s.label}</button>
+          ))}
+        </div>
         <div className="space-y-3">
           {questions.map((q, i) => (
             <div key={i} className="border border-gray-200 rounded-xl p-3 grid gap-2 sm:grid-cols-[130px_1fr_110px_80px_32px] sm:items-center">
@@ -297,6 +340,15 @@ function PlaybookEditor({ playbook, onSaved, onReset }: {
                 <input type="checkbox" checked={q.required ?? true} onChange={e => setQ(i, { required: e.target.checked })} /> req
               </label>
               <button onClick={() => delQ(i)} className="text-gray-300 hover:text-red-500"><Trash2 size={14} /></button>
+              <div className="sm:col-span-5 flex flex-wrap gap-2 items-center text-xs text-gray-500">
+                Ask to
+                <select className={`${inputCls} !w-auto`} value={q.for ?? 'all'} onChange={e => setQ(i, { for: e.target.value as Question['for'] })}>
+                  <option value="all">all customers</option><option value="new">new customers</option><option value="existing">existing customers</option>
+                </select>
+                enquiry type
+                <input className={`${inputCls} !w-40`} placeholder="all  (or admission …)" value={q.intent && q.intent !== 'all' ? q.intent : ''}
+                  onChange={e => setQ(i, { intent: e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_') || 'all' })} />
+              </div>
               {q.type === 'choice' && (
                 <input
                   className={`${inputCls} sm:col-span-5`}

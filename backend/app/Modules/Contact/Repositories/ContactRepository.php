@@ -56,6 +56,7 @@ class ContactRepository implements ContactRepositoryInterface
                     $l->where('contact_labels.id', $filter->labelId)
                 )
             )
+            ->when($filter->source && Contact::sourceAvailable(), fn($q) => $filter->source === 'none' ? $q->whereNull('source') : $q->where('source', $filter->source))
             ->when($filter->unlabeled, fn($q) => $q->whereDoesntHave('labels'))
             // unsaved numbers: no name, or the "name" is just the number itself
             ->when($filter->unnamed, fn($q) => $q->where(fn($w) => $w->whereNull('name')->orWhere('name', '')->orWhereColumn('name', 'phone')))
@@ -112,7 +113,7 @@ class ContactRepository implements ContactRepositoryInterface
             'wa_id'         => $dto->waId,
             'custom_fields' => $dto->customFields,
             'opted_in'      => $dto->optedIn,
-        ]);
+        ] + (Contact::sourceAvailable() ? ['source' => 'manual'] : []));
 
         if ($dto->labelIds) {
             $contact->labels()->sync($dto->labelIds);
@@ -375,7 +376,7 @@ class ContactRepository implements ContactRepositoryInterface
             }
 
             try {
-                $contact = Contact::create($row);
+                $contact = Contact::create($row + (Contact::sourceAvailable() ? ['source' => 'import'] : []));
                 if ($this->importRoom !== null) { $this->importRoom--; }
                 if ($labelIds) {
                     $contact->labels()->sync($labelIds);

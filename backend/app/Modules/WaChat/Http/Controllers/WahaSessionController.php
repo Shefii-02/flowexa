@@ -752,7 +752,8 @@ class WahaSessionController extends Controller
                     // have an open lead.
                     try {
                         $company = Company::find($session->company_id);
-                        if ($company && $company->crmAutoSaveEnabled('wa_chat') && $phone !== '') {
+                        // only a real, dialable number is saved — a WhatsApp privacy id (@lid) or other non-number never becomes a CRM contact here
+                        if ($company && $company->crmAutoSaveEnabled('wa_chat') && Contact::isRealPhone($phone, (string) $from)) {
                             Contact::forPhone($session->company_id, $phone, ['name' => $phone, 'source' => 'wa_chat'], (string) $from)->update(['last_message_at' => now()]);
                         }
                     } catch (\Throwable $e) {

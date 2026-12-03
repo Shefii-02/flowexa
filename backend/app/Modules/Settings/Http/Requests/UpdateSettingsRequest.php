@@ -24,6 +24,14 @@ class UpdateSettingsRequest extends FormRequest
             'settings.crm_auto_save_wa_chat'  => ['sometimes','boolean'],
             'settings.crm_auto_save_wa_cloud' => ['sometimes','boolean'],
 
+            // Conversation flow (WA Chat → Automations): when a message starts a conversation, greeting + AI hand-off wording, AI lead tagging
+            'settings.welcome_after_hours'            => ['sometimes','integer','min:1','max:720'],
+            'settings.greeting_default_name'          => ['sometimes','nullable','string','max:40'],
+            'settings.ai_handoff_in_hours_message'    => ['sometimes','nullable','string','max:600'],
+            'settings.ai_handoff_after_hours_message' => ['sometimes','nullable','string','max:600'],
+            'settings.ai_lead_label'                  => ['sometimes','nullable','string','max:60'],
+            'settings.ai_lead_category'               => ['sometimes','nullable','string','max:100'],
+
             'settings.response_mode_wa_chat'  => ['sometimes','in:manual,ai_agent'],
             'settings.response_mode_wa_cloud' => ['sometimes','in:manual,ai_agent,chat_bot'],
 

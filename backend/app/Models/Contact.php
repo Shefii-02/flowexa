@@ -17,6 +17,13 @@ class Contact extends Model
     use SoftDeletes;
 
     private static ?bool $aliasColumn = null;
+    private static ?bool $sourceColumn = null;
+
+    /** The source column exists (false between deploying this code and running the migration). */
+    public static function sourceAvailable(): bool
+    {
+        return self::$sourceColumn ??= \Illuminate\Support\Facades\Schema::hasColumn('contacts', 'source');
+    }
 
     /** The aliases column exists (false in the moment between deploying this code and running the migration). */
     public static function aliasesAvailable(): bool
@@ -56,20 +63,25 @@ class Contact extends Model
      */
     public function phoneLooksReal(): bool
     {
-        $phone = (string) $this->phone;
+        return self::isRealPhone((string) $this->phone, $this->wa_id);
+    }
+
+    /** Is this a dialable number (not a WhatsApp privacy id, a group or junk)? `waId` is the chat id the message came from, when known. */
+    public static function isRealPhone(string $phone, ?string $waId = null): bool
+    {
         if (str_contains($phone, '@')) {
             return false;
         }
         $digits = preg_replace('/\D+/', '', $phone);
         // the phone IS a privacy id's digits (a contact that has since been given its real number keeps the @lid chat id as wa_id)
-        if (str_ends_with((string) $this->wa_id, '@lid') && preg_replace('/\D+/', '', (string) $this->wa_id) === $digits) {
+        if (str_ends_with((string) $waId, '@lid') && preg_replace('/\D+/', '', (string) $waId) === $digits) {
             return false;
         }
         return strlen($digits) >= 7 && strlen($digits) <= 14;
     }
 
     protected $fillable = [
-        'company_id', 'phone', 'phone_aliases', 'name', 'email', 'wa_id',
+        'company_id', 'phone', 'phone_aliases', 'name', 'email', 'wa_id', 'source',
         'custom_fields', 'opted_in', 'opted_out_at',
         'last_message_at', 'crm_id',
         // AI / lead intelligence fields

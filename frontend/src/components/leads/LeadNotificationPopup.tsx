@@ -5,11 +5,13 @@ import { removeNotification } from '@/store/slices'
 import { leadAssignmentApi } from '@/api'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { useNavigate } from 'react-router-dom'
 import type { LeadNotification } from '@/types'
 
 function NotificationCard({ notification, onDone }: { notification: LeadNotification; onDone: () => void }) {
   const [timeLeft, setTimeLeft] = useState(notification.timeout_seconds)
   const [responding, setResponding] = useState(false)
+  const navigate = useNavigate()
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
@@ -69,8 +71,9 @@ function NotificationCard({ notification, onDone }: { notification: LeadNotifica
       </div>
 
       <div className="p-4 space-y-3">
-        {/* Contact info */}
-        <div>
+        {/* Contact info — tap the card to open the leads page */}
+        <div className="cursor-pointer" role="link" tabIndex={0} title="Open leads"
+          onClick={() => { navigate('/crm/leads?mine=1'); onDone() }} onKeyDown={e => { if (e.key === 'Enter') { navigate('/crm/leads?mine=1'); onDone() } }}>
           <p className="font-semibold text-gray-900 text-base">👤 {notification.contact_name}</p>
           <p className="text-gray-500 text-sm font-mono">📱 {notification.contact_phone}</p>
           <p className="text-gray-400 text-xs mt-1">

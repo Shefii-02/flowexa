@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { notificationTarget } from '@/lib/notificationTarget'
 import toast from 'react-hot-toast'
 import { notificationApi } from '@/api'
 import { subscribeStaffEvent } from '@/socket/staffSocket'
@@ -12,19 +13,7 @@ type Item = { id: number; type: string; category: string; title: string; message
 type Tab = 'all' | 'lead' | 'other'
 const ICON: Record<string, string> = { lead: '🎯', team: '💬', hr: '🕒', campaign: '📢', billing: '💳', system: '⚙️', other: '🔔' }
 
-/** Where a notification leads when clicked (the app uses the same `action` values). */
-function targetFor(n: Item): string | null {
-  const d = n.data ?? {}
-  switch (d.action) {
-    case 'open_lead': return d.lead_id ? `/crm/leads/${pid(d.lead_id)}` : '/crm/leads?mine=1'
-    case 'open_leads': case 'lead_offer': case 'ai_handoff_offer': return '/crm/leads?mine=1'
-    case 'open_widget_chat': return d.widget_conversation_id ? `/website-widget/chats?c=${pid(d.widget_conversation_id)}` : '/website-widget/chats'
-    case 'open_team_chat': return '/team-chat'
-    case 'open_wallet': return '/plan-purchase?section=wallet'
-    case 'open_campaign': return '/wa-cloud/campaigns'
-    default: return null
-  }
-}
+const targetFor = (n: Item): string | null => notificationTarget(n.data)
 
 /** Top-bar bell: this person's own notifications (leads first), with the team-chat unread count folded into the badge. */
 export default function NotificationBell() {

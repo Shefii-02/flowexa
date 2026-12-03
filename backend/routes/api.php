@@ -2160,6 +2160,7 @@ Route::prefix('v1')->middleware(['jwt.auth', 'module.gate', 'screen.gate'])->gro
     Route::prefix('wa-agent/automations')->middleware('permission:wa_agent.automations.view')->group(function () {
         Route::get('/',                  [AutomationController::class, 'index']);
         Route::get('/logs',              [AutomationController::class, 'logs']);
+        Route::get('/ai-status',         [AutomationController::class, 'aiStatus']);
         Route::get('/{id}',              [AutomationController::class, 'show']);
 
         Route::middleware('permission:wa_agent.automations.manage')->group(function () {

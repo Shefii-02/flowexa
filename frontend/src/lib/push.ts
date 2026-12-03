@@ -1,7 +1,9 @@
 import { initializeApp } from 'firebase/app'
 import { getMessaging, getToken, isSupported, onMessage } from 'firebase/messaging'
+import { createElement } from 'react'
 import toast from 'react-hot-toast'
 import api from '@/api/client'
+import { goTo, notificationTarget } from './notificationTarget'
 import { browserId, getPushToken, markSynced, setPushToken, syncedWithin } from './pushToken'
 
 const config = {
@@ -47,7 +49,16 @@ export async function registerWebPush(): Promise<WebPushResult> {
 
     // Foreground messages aren't shown by the browser — surface them as a toast.
     onMessage(messaging, (m) => {
-      if (m.notification) toast(`${m.notification.title ?? ''}${m.notification.body ? ' — ' + m.notification.body : ''}`, { icon: '🔔' })
+      if (!m.notification) return
+      const to = notificationTarget(m.data)
+      const text = `${m.notification.title ?? ''}${m.notification.body ? ' — ' + m.notification.body : ''}`
+      if (!to) { toast(text, { icon: '🔔' }); return }
+      toast.custom((t) => createElement('button', {
+        onClick: () => { toast.dismiss(t.id); goTo(to) },
+        className: 'max-w-sm text-left rounded-xl bg-white border border-gray-200 shadow-xl px-4 py-3 cursor-pointer hover:bg-gray-50',
+      }, createElement('span', { className: 'block text-sm font-semibold text-gray-900' }, `🔔 ${m.notification!.title ?? ''}`),
+        m.notification!.body ? createElement('span', { className: 'block text-xs text-gray-600 mt-0.5' }, m.notification!.body) : null,
+        createElement('span', { className: 'block text-xs font-medium text-brand-600 mt-1' }, 'Tap to open →')), { duration: 8000 })
     })
     return { ok: true }
   } catch (e: any) {

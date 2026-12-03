@@ -34,9 +34,11 @@ class AgentTurnPlanner
         array $collectedSlots,
         array $history,
         string $userMessage,
-        string $kbContext
+        string $kbContext,
+        ?string $customerType = null,
+        ?string $intent = null
     ): ?array {
-        $system   = $this->systemPrompt($playbook, $collectedSlots, $kbContext);
+        $system   = $this->systemPrompt($playbook, $collectedSlots, $kbContext, $customerType, $intent);
         $messages = $this->messages($history, $userMessage);
 
         $raw = $this->llm->chat($company, $system, $messages, 700);
@@ -53,6 +55,8 @@ class AgentTurnPlanner
                 'style'              => null,
                 'extracted_slots'    => [],
                 'wants_human'        => false,
+                'unsatisfied'        => false,
+                'intent'             => null,
                 'qualification_done' => false,
                 'followup'           => ['requested' => false, 'day' => null, 'note' => null],
             ];
@@ -66,6 +70,8 @@ class AgentTurnPlanner
             'style'              => $parsed['style'] ?? null,
             'extracted_slots'    => is_array($parsed['extracted_slots'] ?? null) ? $parsed['extracted_slots'] : [],
             'wants_human'        => (bool) ($parsed['wants_human'] ?? false),
+            'unsatisfied'        => (bool) ($parsed['unsatisfied'] ?? false),
+            'intent'             => is_string($parsed['intent'] ?? null) && $parsed['intent'] !== '' ? $parsed['intent'] : null,
             'qualification_done' => (bool) ($parsed['qualification_done'] ?? false),
             'followup'           => [
                 'requested' => (bool) ($followup['requested'] ?? false),
@@ -75,10 +81,17 @@ class AgentTurnPlanner
         ];
     }
 
-    private function systemPrompt(AgentPlaybook $playbook, array $slots, string $kbContext): string
+    private function systemPrompt(AgentPlaybook $playbook, array $slots, string $kbContext, ?string $customerType = null, ?string $intent = null): string
     {
-        $questions = $playbook->can('qualify') ? ($playbook->qualification_questions ?? []) : [];
-        $missing   = $playbook->missingRequiredSlots($slots);
+        $questions = $playbook->can('qualify') ? $playbook->questionsFor($customerType, $intent) : [];
+        $missing   = $playbook->missingRequiredSlots($slots, $customerType, $intent);
+        $intents   = $playbook->can('qualify') ? $playbook->intents() : [];
+        $who       = $customerType === 'existing' ? 'an EXISTING customer (already enrolled / bought before)' : 'a NEW customer (no earlier purchase / enrolment)';
+        $intentRule = $intents
+            ? ($intent
+                ? "ENQUIRY TYPE (already known): {$intent}."
+                : "ENQUIRY TYPE (not known yet): first find out what the customer needs — one of: " . implode(', ', $intents) . ". As soon as it is clear, set \"intent\" to that exact value; otherwise leave it null.")
+            : '';
 
         $qLines = [];
         foreach ($questions as $q) {
@@ -104,6 +117,9 @@ fields below by asking ONE question at a time, in a natural order. Never ask for
 a field that is already collected. If the customer's message answers several
 fields at once, capture them all.
 
+This customer is {$who}. Ask only the fields listed — they are the right ones for this customer and enquiry.
+{$intentRule}
+
 FIELDS TO COLLECT:
 {$this->join($qLines)}
 
@@ -121,6 +137,18 @@ RULES
   "reply" a short closing/confirmation message.
 - If the customer clearly asks for a human / phone call / to speak to an agent,
   set "wants_human": true.
+- VALIDATE every answer before you accept it. Only put a value in "extracted_slots"
+  when it is plausible for that field: a phone number needs 10+ digits, an email
+  needs a valid format, a name must look like a real name, a number/date/amount
+  must be a number/date/amount. If it is not valid, do NOT extract it — politely
+  say what is wrong and ask for that same field again (never move on with a bad value).
+- Understand voice-note transcripts and messages in English, Malayalam, Manglish,
+  Hindi/Hinglish or any mix — including spelling mistakes. If you really cannot
+  understand, ask them once, kindly, to repeat in simpler words.
+- If the customer is clearly NOT satisfied (angry, repeating the same question, says
+  your answers are wrong or useless, complains, or you cannot answer after trying),
+  set "unsatisfied": true and keep "reply" short, polite and apologetic — the team
+  takes over from there.
 - If the customer asks to be contacted/called/followed up LATER instead of now
   ("call me next week", "remind me Monday", "let me think and get back to you",
   "I'm busy, try me tomorrow"), set followup.requested=true, followup.day to the
@@ -143,6 +171,8 @@ RESPOND WITH ONLY THIS JSON (no markdown fences, no extra text):
   "style": "native | romanised | mixed | english",
   "extracted_slots": { "field_key": "value" },
   "wants_human": false,
+  "unsatisfied": false,
+  "intent": null,
   "qualification_done": false,
   "followup": { "requested": false, "day": null, "note": null }
 }

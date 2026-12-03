@@ -8,10 +8,11 @@ import {
 import { api } from '@/api/client'
 import { toast } from 'react-hot-toast'
 import { AiScheduleSection } from '@/components/ai/AiScheduleSection'
+import ConversationFlowTab from './ConversationFlowTab'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-type AutoTab = 'welcome' | 'ooo' | 'lead' | 'agent' | 'schedule' | 'sources' | 'flows'
+type AutoTab = 'convo' | 'welcome' | 'ooo' | 'lead' | 'agent' | 'schedule' | 'sources' | 'flows'
 
 type AutoRule = {
   id?: number
@@ -1139,6 +1140,7 @@ function FlowsTab() {
 // ── Main Page ──────────────────────────────────────────────────────────────────
 
 const TABS: { id: AutoTab; label: string; icon: React.ReactNode }[] = [
+  { id: 'convo',   label: 'Conversation Flow', icon: <Bot size={14} /> },
   { id: 'welcome', label: 'Welcome',       icon: <MessageSquare size={14} /> },
   { id: 'ooo',     label: 'Out of Office', icon: <Clock size={14} /> },
   { id: 'lead',    label: 'Lead Qualifier',icon: <Zap size={14} /> },
@@ -1149,7 +1151,7 @@ const TABS: { id: AutoTab; label: string; icon: React.ReactNode }[] = [
 ]
 
 export default function WaAutomationPage() {
-  const [tab, setTab] = useState<AutoTab>('welcome')
+  const [tab, setTab] = useState<AutoTab>('convo')
   const [rules, setRules] = useState<AutoRule[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -1191,6 +1193,7 @@ export default function WaAutomationPage() {
         <div className="flex justify-center py-16"><Loader2 size={24} className="animate-spin text-gray-400" /></div>
       ) : (
         <>
+          {tab === 'convo'   && <ConversationFlowTab />}
           {tab === 'welcome' && <WelcomeTab rules={rules} saving={saving} onSave={saveRule} />}
           {tab === 'ooo'     && <OooTab     rules={rules} saving={saving} onSave={saveRule} />}
           {tab === 'lead'    && <LeadTab    rules={rules} saving={saving} onSave={saveRule} />}

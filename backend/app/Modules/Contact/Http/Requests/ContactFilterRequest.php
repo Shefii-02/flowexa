@@ -20,13 +20,14 @@ class ContactFilterRequest extends FormRequest
             'opted_in' => ['nullable', 'boolean'],
             'sort_by'  => ['nullable', 'in:name,phone,created_at,last_message_at'],
             'sort_dir' => ['nullable', 'in:asc,desc'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:500'],
             'page'     => ['nullable', 'integer', 'min:1'],
             'unnamed'  => ['nullable', 'boolean'],
             'named'    => ['nullable', 'boolean'],
             'letter'   => ['nullable', 'string', 'max:1'],
             'created_from' => ['nullable', 'date'],
             'created_to'   => ['nullable', 'date'],
+            'source'       => ['nullable', 'string', 'max:30'],
             'unlabeled'    => ['nullable', 'boolean'],
         ];
     }

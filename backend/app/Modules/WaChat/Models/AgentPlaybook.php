@@ -126,13 +126,34 @@ class AgentPlaybook extends Model
             ->first();
     }
 
-    /** Required question keys not yet present in the collected slots. */
-    public function missingRequiredSlots(array $slots): array
+    /** The enquiry types the questions are written for (e.g. admission, technical_support) — questions with intent "all" belong to every type. */
+    public function intents(): array
+    {
+        return array_values(array_unique(array_filter(array_map(
+            fn ($q) => ($q['intent'] ?? 'all') !== 'all' ? (string) $q['intent'] : null, $this->qualification_questions ?? []))));
+    }
+
+    /**
+     * The questions that apply to this customer: `for` = all | new | existing customer, `intent` = all | a type from intents().
+     * With no intent known yet only the "all" ones apply (the agent first finds out what the customer needs).
+     */
+    public function questionsFor(?string $customerType = null, ?string $intent = null): array
+    {
+        return array_values(array_filter($this->qualification_questions ?? [], function ($q) use ($customerType, $intent) {
+            $for = $q['for'] ?? 'all';
+            $int = $q['intent'] ?? 'all';
+
+            return ($for === 'all' || $customerType === null || $for === $customerType) && ($int === 'all' || ($intent !== null && $int === $intent));
+        }));
+    }
+
+    /** Required question keys not yet present in the collected slots (only the questions that apply to this customer type / enquiry). */
+    public function missingRequiredSlots(array $slots, ?string $customerType = null, ?string $intent = null): array
     {
         $missing = [];
         if (!$this->can('qualify')) { return $missing; }
 
-        foreach ($this->qualification_questions ?? [] as $q) {
+        foreach ($this->questionsFor($customerType, $intent) as $q) {
             $key = $q['key'] ?? null;
             if (!$key) {
                 continue;
