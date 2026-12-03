@@ -152,11 +152,14 @@ class ConversationalAgentService
             // Only an agent whose job includes leads opens one; a support/HR agent just talks.
             $contact   = $playbook->can('leads') ? $this->ensureContactAndLead($in) : null;
             $returning  = $this->isReturning($in, $session->id);
+            $company    = Company::find($in->companyId);
+            $ownNew     = $company ? (string) ConversationFlow::setting($company, 'welcome_message', '') : '';
+            $ownBack    = $company ? (string) ConversationFlow::setting($company, 'welcome_message_returning', '') : '';
             $greeting   = $returning
-                ? ($playbook->greeting_returning ?: $playbook->greeting_new)
-                : ($playbook->greeting_new ?: "Hi {name}! 👋 How can I help you today?");
+                ? ($playbook->greeting_returning ?: $playbook->greeting_new ?: $ownBack ?: $ownNew)
+                : ($playbook->greeting_new ?: $ownNew);
+            $greeting   = $greeting ?: "Hi {name}! 👋 How can I help you today?";
             // {name} → the saved name when the customer is known, else the company's default ("there")
-            $company  = Company::find($in->companyId);
             $greeting = $company ? ConversationFlow::personalize((string) $greeting, $company, $contact ?? Contact::where('company_id', $in->companyId)->where('phone', $in->phone)->first(), $in->phone) : (string) $greeting;
 
             $this->sendAndRecord($gateway, $in, $session, $greeting, 'assistant');

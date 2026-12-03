@@ -42,6 +42,12 @@ class UpdateSettingsRequest extends FormRequest
             'settings.response_schedule_wa_chat.start'     => ['sometimes','nullable','string','max:8'],
             'settings.response_schedule_wa_chat.end'       => ['sometimes','nullable','string','max:8'],
             'settings.response_schedule_wa_chat.timezone'  => ['sometimes','nullable','string','max:64'],
+            'settings.response_schedule_wa_chat.hours'         => ['sometimes','nullable','array'],   // per-day: { "0": {start,end} … } — a day left out = AI off that day
+            'settings.response_schedule_wa_chat.hours.*'       => ['array'],
+            'settings.response_schedule_wa_chat.hours.*.start' => ['required_with:settings.response_schedule_wa_chat.hours.*','string','max:8'],
+            'settings.response_schedule_wa_chat.hours.*.end'   => ['required_with:settings.response_schedule_wa_chat.hours.*','string','max:8'],
+            'settings.welcome_message'                => ['sometimes','nullable','string','max:1000'],
+            'settings.welcome_message_returning'      => ['sometimes','nullable','string','max:1000'],
 
             'settings.response_schedule_wa_cloud'          => ['sometimes','array'],
             'settings.response_schedule_wa_cloud.mode'     => ['sometimes','in:always,scheduled'],

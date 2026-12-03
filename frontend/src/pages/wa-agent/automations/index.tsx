@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
 import { api } from '@/api/client'
-import { AiScheduleSection } from '@/components/ai/AiScheduleSection'
 import ConversationFlowTab from '@/pages/wa-chat/pages/ConversationFlowTab'
 import LeadQuestionsTab from '@/pages/wa-chat/pages/LeadQuestionsTab'
 import ActivityTab from '@/pages/wa-chat/pages/ActivityTab'
@@ -8,8 +7,8 @@ import ActivityTab from '@/pages/wa-chat/pages/ActivityTab'
 // The "Automation Rules" list (auto-reply / trigger rules) is hidden for now — set to true to bring it back; nothing else changes.
 const SHOW_RULES = false
 
-type PageTab = 'flow' | 'schedule' | 'questions' | 'activity'
-const PAGE_TABS: [PageTab, string][] = [['flow', '🧭 Conversation Flow'], ['schedule', '⏰ AI Schedule'], ['questions', '❓ Lead Questions'], ['activity', '📜 Activity']]
+type PageTab = 'flow' | 'questions' | 'activity'
+const PAGE_TABS: [PageTab, string][] = [['flow', '🧭 Conversation Flow'], ['questions', '❓ Lead Questions'], ['activity', '📜 Activity']]
 
 const RULE_TYPES = [
   { value: 'welcome_message',    label: 'Welcome Message' },
@@ -199,16 +198,6 @@ export default function AutomationsPage() {
 
       <div className="mb-6">
         {pageTab === 'flow' && <ConversationFlowTab />}
-        {pageTab === 'schedule' && (
-          <div className="bg-white border border-gray-200 rounded-xl p-5">
-            <h2 className="font-semibold text-gray-900 mb-1">AI Schedule</h2>
-            <p className="text-sm text-gray-500 mb-4">
-              Choose whether the AI agent replies around the clock or only during set hours, per WhatsApp
-              session. Outside scheduled hours a task goes to a staff member instead.
-            </p>
-            <AiScheduleSection channel="wa_chat" emptyText="No WhatsApp Chat sessions connected yet." />
-          </div>
-        )}
         {pageTab === 'questions' && <LeadQuestionsTab />}
         {pageTab === 'activity' && <ActivityTab />}
       </div>

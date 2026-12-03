@@ -66,6 +66,35 @@ class AutomationEngine
         foreach ($rules as $rule) {
             $this->evaluateRule($rule, $companyId, $sessionId, $phone, $text, $event);
         }
+
+        $this->sendCompanyWelcome($rules, $companyId, $sessionId, $phone);
+    }
+
+    /**
+     * The welcome message set in WA Chat → Automations → Conversation Flow. It goes out when this message starts a new conversation and
+     * nobody else is greeting: no "welcome message" rule exists, and the AI agent is not the one answering (manual mode, or the AI is off for now).
+     * A different text can be set for a customer who is coming back after a long silence.
+     */
+    private function sendCompanyWelcome($rules, int $companyId, string $sessionId, string $phone): void
+    {
+        $company = \App\Models\Company::find($companyId);
+        if (!$company || $rules->contains(fn ($r) => $r->rule_type === 'welcome_message')) { return; }
+        $new = trim((string) ConversationFlow::setting($company, 'welcome_message', ''));
+        if ($new === '' || $company->responseModeAllows('wa_chat', 'ai_agent')) { return; }
+        if (!ConversationFlow::isFresh($company, $phone, 'wa_chat')) { return; }
+        $hours = ConversationFlow::windowHours($company);
+        if (AutomationLog::where('company_id', $companyId)->where('contact_phone', $phone)->where('rule_type', 'welcome_message')->where('status', 'success')
+            ->where('created_at', '>=', now()->subHours($hours))->exists()) { return; }
+
+        $returning = trim((string) ConversationFlow::setting($company, 'welcome_message_returning', ''));
+        $comingBack = \App\Models\MessageLog::where('company_id', $companyId)->where('channel', 'wa_chat')->where('phone', $phone)->where('created_at', '<', now()->subHours($hours))->exists();
+        $contact = Contact::where('company_id', $companyId)->where('phone', $phone)->first();
+
+        dispatch(new SendAutomationMessage(
+            companyId: $companyId, sessionId: $sessionId, chatId: $phone . '@c.us',
+            message: ConversationFlow::personalize($comingBack && $returning !== '' ? $returning : $new, $company, $contact, $phone),
+            ruleId: null, ruleType: 'welcome_message', phone: $phone,
+        ));
     }
 
     private function evaluateRule(

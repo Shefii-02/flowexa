@@ -149,7 +149,7 @@ class AutomationController extends Controller
                 'qualified' => (int) ($ai24['qualification_complete'] ?? 0), 'ai_unavailable' => (int) ($ai24['llm_unavailable'] ?? 0)],
             'recent'        => $recent,
             'settings'      => [
-                'welcome_after_hours' => (int) ($company->settings['welcome_after_hours'] ?? 72), 'greeting_default_name' => $company->settings['greeting_default_name'] ?? '',
+                'welcome_after_hours' => (int) ($company->settings['welcome_after_hours'] ?? 72), 'welcome_message' => $company->settings['welcome_message'] ?? '', 'welcome_message_returning' => $company->settings['welcome_message_returning'] ?? '', 'greeting_default_name' => $company->settings['greeting_default_name'] ?? '',
                 'ai_handoff_in_hours_message' => $company->settings['ai_handoff_in_hours_message'] ?? '', 'ai_handoff_after_hours_message' => $company->settings['ai_handoff_after_hours_message'] ?? '',
                 'ai_lead_label' => $company->settings['ai_lead_label'] ?? 'AI Lead', 'ai_lead_category' => $company->settings['ai_lead_category'] ?? '',
             ],
