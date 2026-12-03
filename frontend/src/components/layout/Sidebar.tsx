@@ -872,11 +872,11 @@ const SidebarInner = () => {
             </>)}
             {show('workspace') && (<>
               <SectionHeader label="My workspace" />
-            
+              <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" />
               <FlatLink to="/team-chat" icon="💬" label="Team chat" section="team-chat" badge={notifCounts.team_chat_unread} />
               <FlatLink to="/sticky-notes" icon="📝" label="Sticky notes" section="sticky-notes" />
-              <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" />
-                {/* Personal tools — the same things as the floating buttons, as full pages */}
+
+              {/* Personal tools — the same things as the floating buttons, as full pages */}
               <FlatLink to="/ask" icon="✨" label="Ask in portal" section="ask" />
               {/* ── STAFF ── */}
             </>)}
