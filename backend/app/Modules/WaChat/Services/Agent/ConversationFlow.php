@@ -17,6 +17,9 @@ final class ConversationFlow
 {
     public const DEFAULT_WINDOW_HOURS = 72;
 
+    public const DEFAULT_WELCOME_NEW  = 'Hi {name}! 👋 Welcome. How can we help you today?';
+    public const DEFAULT_WELCOME_BACK = 'Welcome back {name}! 😊 How can we help you today?';
+
     public const DEFAULT_IN_HOURS_MESSAGE = "I'm connecting you with our team now — someone will reply to you shortly.";
     public const DEFAULT_AFTER_HOURS_MESSAGE = "Thanks for your patience! Our team is currently not available — we have noted your request and will get back to you soon (our office hours: {office_hours}).";
 

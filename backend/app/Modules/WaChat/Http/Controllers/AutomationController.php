@@ -155,7 +155,7 @@ class AutomationController extends Controller
                 'ai_handoff_in_hours_message' => $company->settings['ai_handoff_in_hours_message'] ?? '', 'ai_handoff_after_hours_message' => $company->settings['ai_handoff_after_hours_message'] ?? '',
                 'ai_lead_label' => $company->settings['ai_lead_label'] ?? 'AI Lead', 'ai_lead_category' => $company->settings['ai_lead_category'] ?? '',
             ],
-            'defaults'      => ['in_hours' => \App\Modules\WaChat\Services\Agent\ConversationFlow::DEFAULT_IN_HOURS_MESSAGE, 'after_hours' => \App\Modules\WaChat\Services\Agent\ConversationFlow::DEFAULT_AFTER_HOURS_MESSAGE],
+            'defaults'      => ['welcome_new' => \App\Modules\WaChat\Services\Agent\ConversationFlow::DEFAULT_WELCOME_NEW, 'welcome_back' => \App\Modules\WaChat\Services\Agent\ConversationFlow::DEFAULT_WELCOME_BACK, 'in_hours' => \App\Modules\WaChat\Services\Agent\ConversationFlow::DEFAULT_IN_HOURS_MESSAGE, 'after_hours' => \App\Modules\WaChat\Services\Agent\ConversationFlow::DEFAULT_AFTER_HOURS_MESSAGE],
         ]]);
     }
 

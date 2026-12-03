@@ -154,12 +154,12 @@ class ConversationalAgentService
             $contact   = $playbook->can('leads') ? $this->ensureContactAndLead($in) : null;
             $returning  = $this->isReturning($in, $session->id);
             $company    = Company::find($in->companyId);
-            $ownNew     = $company ? (string) ConversationFlow::setting($company, 'welcome_message', '') : '';
-            $ownBack    = $company ? (string) ConversationFlow::setting($company, 'welcome_message_returning', '') : '';
+            $ownNew     = $company ? (string) ConversationFlow::setting($company, 'welcome_message', ConversationFlow::DEFAULT_WELCOME_NEW) : ConversationFlow::DEFAULT_WELCOME_NEW;
+            $ownBack    = $company ? (string) ConversationFlow::setting($company, 'welcome_message_returning', ConversationFlow::DEFAULT_WELCOME_BACK) : ConversationFlow::DEFAULT_WELCOME_BACK;
             $greeting   = $returning
                 ? ($playbook->greeting_returning ?: $playbook->greeting_new ?: $ownBack ?: $ownNew)
                 : ($playbook->greeting_new ?: $ownNew);
-            $greeting   = $greeting ?: "Hi {name}! 👋 How can I help you today?";
+            $greeting   = $greeting ?: ConversationFlow::DEFAULT_WELCOME_NEW;
             // {name} → the saved name when the customer is known, else the company's default ("there")
             $greeting = $company ? ConversationFlow::personalize((string) $greeting, $company, $contact ?? Contact::where('company_id', $in->companyId)->where('phone', $in->phone)->first(), $in->phone) : (string) $greeting;
 

@@ -83,20 +83,21 @@ class AutomationEngine
     {
         $company = \App\Models\Company::find($companyId);
         if (!$company || $rules->contains(fn ($r) => $r->rule_type === 'welcome_message')) { return; }
-        $new = trim((string) ConversationFlow::setting($company, 'welcome_message', ''));
-        if ($new === '' || $company->responseModeAllows('wa_chat', 'ai_agent')) { return; }
+        // nothing typed in Conversation Flow → the built-in default welcome is used
+        $new = trim((string) ConversationFlow::setting($company, 'welcome_message', '')) ?: ConversationFlow::DEFAULT_WELCOME_NEW;
+        if ($company->responseModeAllows('wa_chat', 'ai_agent')) { return; }
         if (!ConversationFlow::isFresh($company, $phone, 'wa_chat')) { return; }
         $hours = ConversationFlow::windowHours($company);
         if (AutomationLog::where('company_id', $companyId)->where('contact_phone', $phone)->where('rule_type', 'welcome_message')->where('status', 'success')
             ->where('created_at', '>=', now()->subHours($hours))->exists()) { return; }
 
-        $returning = trim((string) ConversationFlow::setting($company, 'welcome_message_returning', ''));
+        $returning = trim((string) ConversationFlow::setting($company, 'welcome_message_returning', '')) ?: ConversationFlow::DEFAULT_WELCOME_BACK;
         $comingBack = \App\Models\MessageLog::where('company_id', $companyId)->where('channel', 'wa_chat')->where('phone', $phone)->where('created_at', '<', now()->subHours($hours))->exists();
         $contact = Contact::where('company_id', $companyId)->where('phone', $phone)->first();
 
         dispatch(new SendAutomationMessage(
             companyId: $companyId, sessionId: $sessionId, chatId: $this->replyChatId ?: $phone . '@c.us',
-            message: ConversationFlow::personalize($comingBack && $returning !== '' ? $returning : $new, $company, $contact, $phone),
+            message: ConversationFlow::personalize($comingBack ? $returning : $new, $company, $contact, $phone),
             ruleId: null, ruleType: 'welcome_message', phone: $phone,
         ));
     }

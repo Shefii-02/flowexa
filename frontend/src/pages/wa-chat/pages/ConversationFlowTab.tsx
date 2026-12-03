@@ -17,7 +17,7 @@ type Status = {
   activity_24h: { greetings: number; handoffs: number; outside_hours: number; qualified: number; ai_unavailable: number }
   recent: { id: number; type: string; event: string; phone: string; status: string; at: string }[]
   settings: { welcome_message: string; welcome_message_returning: string; welcome_after_hours: number; greeting_default_name: string; ai_handoff_in_hours_message: string; ai_handoff_after_hours_message: string; ai_lead_label: string; ai_lead_category: string }
-  defaults: { in_hours: string; after_hours: string }
+  defaults: { welcome_new: string; welcome_back: string; in_hours: string; after_hours: string }
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -149,10 +149,10 @@ export default function ConversationFlowTab() {
         <h3 className="text-sm font-semibold text-gray-900">Welcome / greeting</h3>
         <p className="text-xs text-gray-500">A message counts as a <b>new conversation</b> when nothing was said for the hours below, or the last conversation was closed / handed over. Then the welcome message (manual mode) or the AI greeting goes out — use <code className="bg-gray-100 px-1 rounded">{'{name}'}</code> in the text to greet by name.</p>
         <label className="block text-xs text-gray-600">Welcome message — new conversation
-          <textarea rows={3} className={`${input} mt-1`} placeholder="Hi {name}! 👋 Welcome to our team. How can we help you today?" value={f.welcome_message} onChange={e => set('welcome_message', e.target.value)} /></label>
-        <label className="block text-xs text-gray-600">Welcome message — customer coming back after a long silence (optional)
-          <textarea rows={2} className={`${input} mt-1`} placeholder="Welcome back {name}! 😊 How can we help you today?" value={f.welcome_message_returning} onChange={e => set('welcome_message_returning', e.target.value)} /></label>
-        <p className="text-[11px] text-gray-400">Sent in manual mode (and whenever the AI is off). With the AI answering, its own agent greeting is used — and if the agent has none, this text. Variables: <code className="bg-gray-100 px-1 rounded">{'{name}'}</code> <code className="bg-gray-100 px-1 rounded">{'{phone}'}</code></p>
+          <textarea rows={3} className={`${input} mt-1`} placeholder={st.defaults.welcome_new} value={f.welcome_message} onChange={e => set('welcome_message', e.target.value)} /></label>
+        <label className="block text-xs text-gray-600">Welcome message — customer coming back after a long silence
+          <textarea rows={2} className={`${input} mt-1`} placeholder={st.defaults.welcome_back} value={f.welcome_message_returning} onChange={e => set('welcome_message_returning', e.target.value)} /></label>
+        <p className="text-[11px] text-gray-400">Leave a box empty to use the default shown in grey. Sent in manual mode (and whenever the AI is off). With the AI answering, its own agent greeting is used — and if the agent has none, this text. Variables: <code className="bg-gray-100 px-1 rounded">{'{name}'}</code> <code className="bg-gray-100 px-1 rounded">{'{phone}'}</code></p>
         <div className="grid grid-cols-2 gap-3">
           <label className="text-xs text-gray-600">Greet again after (hours of silence)<input type="number" min={1} max={720} className={`${input} mt-1`} value={f.welcome_after_hours} onChange={e => set('welcome_after_hours', Number(e.target.value))} /></label>
           <label className="text-xs text-gray-600">Name to use when unknown<input className={`${input} mt-1`} placeholder="there" value={f.greeting_default_name} onChange={e => set('greeting_default_name', e.target.value)} /></label>
@@ -162,7 +162,7 @@ export default function ConversationFlowTab() {
       {/* hand-off */}
       <div className={card}>
         <h3 className="text-sm font-semibold text-gray-900">When the customer is not satisfied (or asks for a person)</h3>
-        <p className="text-xs text-gray-500">Office hours (Leads → Assignment rules → working hours) decide: <b>inside</b> — the lead is assigned to a staff member at once; <b>outside</b> — the lead is created, marked important (high priority + note), a task waits for the team and the customer gets the message below. Use <code className="bg-gray-100 px-1 rounded">{'{name}'}</code> and <code className="bg-gray-100 px-1 rounded">{'{office_hours}'}</code>.</p>
+        <p className="text-xs text-gray-500">Office hours (Leads → Assignment rules → working hours) decide: <b>inside</b> — the lead is assigned to a staff member at once; <b>outside</b> — the lead is created, marked important (high priority + note), a task waits for the team and the customer gets the message below. Use <code className="bg-gray-100 px-1 rounded">{'{name}'}</code> and <code className="bg-gray-100 px-1 rounded">{'{office_hours}'}</code>. Leave a box empty to use the default shown in grey.</p>
         <label className="block text-xs text-gray-600">Inside office hours — message<textarea rows={2} className={`${input} mt-1`} placeholder={st.defaults.in_hours} value={f.ai_handoff_in_hours_message} onChange={e => set('ai_handoff_in_hours_message', e.target.value)} /></label>
         <label className="block text-xs text-gray-600">Outside office hours — message<textarea rows={3} className={`${input} mt-1`} placeholder={st.defaults.after_hours} value={f.ai_handoff_after_hours_message} onChange={e => set('ai_handoff_after_hours_message', e.target.value)} /></label>
       </div>
