@@ -303,6 +303,10 @@ class SectionDashboardController extends Controller
         $convCost = $costOf($conv());
         $deleted = DB::table('leads')->where('company_id', $cid)->whereBetween('deleted_at', [$F, $T])->when($owner, fn ($q) => $q->where('assigned_to', $owner))->count();
         $dueN = (clone $acts())->whereBetween('a.next_follow_up_at', [$F, $T])->whereNotIn('l.stage', $closed)->distinct()->count('a.lead_id');
+        // missed follow-ups: open follow-up tasks whose day has passed on a lead that is still open (same rule as the list the card links to)
+        $missedN = DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at')
+            ->where('t.type', 'followup')->where('t.status', 'open')->where('t.due_at', '<', Carbon::today()->toDateTimeString())->whereNotIn('l.stage', $closed)
+            ->when($owner, fn ($q) => $q->where('t.assigned_to', $owner))->distinct()->count('t.lead_id');
         $untouched = $leads()->where('stage', 'new')->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))->count();
         $received = $leads()->whereBetween('created_at', [$F, $T]);
 
@@ -321,6 +325,7 @@ class SectionDashboardController extends Controller
             ['label' => "Conversion cost · $label", 'perm' => 'leads.manage', 'value' => $convCost, 'format' => 'money', 'link' => $enrL, 'sub' => ['label' => 'Per conversion', 'link' => $enrL, 'value' => $convN > 0 ? round($convCost / $convN, 2) : 0, 'format' => 'money']],
             ['label' => "Lead spend · $label", 'perm' => 'leads.manage', 'value' => $costOf($received), 'format' => 'money', 'link' => $newL, 'sub' => ['label' => 'Per lead', 'link' => $newL, 'value' => $newN > 0 ? round($costOf($leads()->whereBetween('created_at', [$F, $T])) / $newN, 2) : 0, 'format' => 'money']],
             ['label' => "Follow-ups due · $label", 'value' => $dueN, 'tone' => 'amber', 'link' => $link(['due_from' => $Fd, 'due_to' => $Td]), 'sub' => ['label' => 'Never contacted', 'link' => $link(['stage' => 'new', 'contacted' => 0]), 'value' => $untouched]],
+            ['label' => 'Missed follow-ups', 'value' => $missedN, 'tone' => 'red', 'link' => $link(['due_to' => Carbon::yesterday()->toDateString(), 'open' => 1]), 'sub' => ['label' => 'Due today', 'link' => $link(['due_from' => Carbon::today()->toDateString(), 'due_to' => Carbon::today()->toDateString()]), 'value' => DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at')->where('t.type', 'followup')->where('t.status', 'open')->whereBetween('t.due_at', [Carbon::today()->toDateTimeString(), Carbon::today()->endOfDay()->toDateTimeString()])->whereNotIn('l.stage', $closed)->when($owner, fn ($q) => $q->where('t.assigned_to', $owner))->distinct()->count('t.lead_id')]],
             ['label' => "Sale value · $label", 'perm' => 'leads.manage', 'value' => round((float) $conv()->sum('sale_value'), 2), 'format' => 'money', 'tone' => 'green', 'link' => $enrL, 'sub' => ['label' => 'Per conversion', 'link' => $enrL, 'value' => $convN > 0 ? round((float) $conv()->sum('sale_value') / $convN, 2) : 0, 'format' => 'money']],
         ];
 

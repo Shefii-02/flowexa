@@ -2,7 +2,7 @@
 // timeout-and-reassign, transfer, and AI hand-off, across every lead, newest first.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { leadApi } from '@/api'
+import { leadApi, leadReportApi } from '@/api'
 import { Badge, EmptyState, Pagination, Spinner, StatCard } from '@/components/ui'
 import { fmt, formatPhone, getError, stageConfig } from '@/utils'
 import toast from 'react-hot-toast'
@@ -86,6 +86,12 @@ export default function LeadLogsPage() {
   const [to, setTo] = useState('')
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
+  const [sources, setSources] = useState<any[] | null>(null)
+
+  // one card per lead source — leads received in the chosen dates (this month when none are chosen)
+  useEffect(() => {
+    leadReportApi.sources({ from: from || undefined, to: to || undefined }).then((r) => setSources(r.data.rows ?? [])).catch(() => setSources([]))
+  }, [from, to])
 
   useEffect(() => {
     setLoading(true)
@@ -105,6 +111,28 @@ export default function LeadLogsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard label="Events" value={fmt.number(total)} icon="📜" />
       </div>
+
+      {sources && sources.length > 0 && (
+        <div>
+          <p className="text-xs text-gray-500 mb-2">Lead sources — leads received {from || to ? `${from || '…'} to ${to || '…'}` : 'this month'}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {sources.filter((s) => s.total > 0).map((s) => (
+              <div key={s.source} className="rounded-xl border border-gray-200 bg-white p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-gray-800">{s.icon ? `${s.icon} ` : ''}{s.label}</p>
+                  <p className="text-xl font-semibold text-gray-900">{fmt.number(s.total)}</p>
+                </div>
+                <div className="mt-3 grid grid-cols-5 gap-1 text-center">
+                  {([['Assigned', s.total - s.unassigned, 'text-gray-800'], ['Unassigned', s.unassigned, 'text-amber-600'], ['Follow-ups', s.in_followup, 'text-blue-600'],
+                    ['Converted', s.converted, 'text-green-600'], ['Lost', s.lost, 'text-red-500']] as [string, number, string][]).map(([l, v, c]) => (
+                    <div key={l}><p className={`text-base font-semibold ${c}`}>{fmt.number(v)}</p><p className="text-[10px] text-gray-400 leading-tight">{l}</p></div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-3">
         <select className="select max-w-[220px]" value={event} onChange={(e) => { setEvent(e.target.value); setPage(1) }}>

@@ -87,15 +87,22 @@ class LabelController extends Controller
         return \App\Models\Contact::where('company_id', auth()->user()->company_id)->whereIn('id', $d['contact_ids'])->pluck('id')->all();
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $label = ContactLabel::where('id', $id)
             ->where('company_id', auth()->user()->company_id)
             ->firstOrFail();
+        $deleted = 0;
+        if ($request->boolean('delete_contacts')) {
+            // opt-in: also delete the contacts that carry this label (soft delete, this company's only)
+            $label->contacts()->select('contacts.id')->chunkById(500, function ($chunk) use (&$deleted) {
+                $deleted += \App\Models\Contact::whereIn('id', $chunk->pluck('id'))->delete();
+            }, 'contacts.id', 'id');
+        }
         // detach from all contacts first
         $label->contacts()->detach();
         $label->delete();
-        return response()->json(['message' => 'Label deleted.']);
+        return response()->json(['message' => $deleted ? "Label and {$deleted} contact(s) deleted." : 'Label deleted.', 'deleted_contacts' => $deleted]);
     }
 }
 

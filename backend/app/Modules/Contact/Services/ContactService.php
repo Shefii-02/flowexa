@@ -176,6 +176,12 @@ class ContactService
         $this->contactRepository->delete($contact);
     }
 
+    // ─── Bulk delete ──────────────────────────────────────────────────────────
+    public function bulkDelete(int $companyId, ?array $ids, ?ContactFilterDTO $filter): int
+    {
+        return $this->contactRepository->bulkDelete($companyId, $ids, $filter);
+    }
+
     // ─── Import CSV ───────────────────────────────────────────────────────────
     public function import(int $companyId, ImportContactDTO $dto): ImportResultDTO
     {

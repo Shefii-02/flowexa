@@ -24,7 +24,15 @@ class ContactRepository implements ContactRepositoryInterface
         $sortBy  = in_array($filter->sortBy, self::ALLOWED_SORT) ? $filter->sortBy : 'created_at';
         $sortDir = $filter->sortDir === 'asc' ? 'asc' : 'desc';
 
-        return Contact::with(['labels', 'currentAssignment.staff'])
+        return $this->filtered(Contact::with(['labels', 'currentAssignment.staff']), $companyId, $filter)
+            ->orderBy($sortBy, $sortDir)
+            ->paginate($filter->perPage, ['*'], 'page', $filter->page);
+    }
+
+    /** The list filters, shared by the list and by "delete everything matching". */
+    private function filtered($query, int $companyId, ContactFilterDTO $filter)
+    {
+        return $query
             ->where('company_id', $companyId)
             ->when($filter->search, function ($q) use ($filter) {
                 $term    = $filter->search;
@@ -48,6 +56,7 @@ class ContactRepository implements ContactRepositoryInterface
                     $l->where('contact_labels.id', $filter->labelId)
                 )
             )
+            ->when($filter->unlabeled, fn($q) => $q->whereDoesntHave('labels'))
             // unsaved numbers: no name, or the "name" is just the number itself
             ->when($filter->unnamed, fn($q) => $q->where(fn($w) => $w->whereNull('name')->orWhere('name', '')->orWhereColumn('name', 'phone')))
             ->when($filter->named, fn($q) => $q->whereNotNull('name')->where('name', '!=', '')->whereColumn('name', '!=', 'phone'))
@@ -58,9 +67,21 @@ class ContactRepository implements ContactRepositoryInterface
             ->when($filter->createdTo, fn($q) => $q->where('created_at', '<=', \Illuminate\Support\Carbon::parse($filter->createdTo)->endOfDay()))
             ->when(!is_null($filter->optedIn), fn($q) =>
                 $q->where('opted_in', $filter->optedIn)
-            )
-            ->orderBy($sortBy, $sortDir)
-            ->paginate($filter->perPage, ['*'], 'page', $filter->page);
+            );
+    }
+
+    /** Soft-delete this company's contacts: the given ids, or (ids null) every contact matching the filter. Returns how many. */
+    public function bulkDelete(int $companyId, ?array $ids, ?ContactFilterDTO $filter): int
+    {
+        $q = $ids !== null
+            ? Contact::where('company_id', $companyId)->whereIn('id', $ids)
+            : $this->filtered(Contact::query(), $companyId, $filter ?? new ContactFilterDTO());
+
+        $n = 0;
+        $q->select('id')->chunkById(500, function ($chunk) use (&$n) {
+            $n += Contact::whereIn('id', $chunk->pluck('id'))->delete();
+        });
+        return $n;
     }
 
     // ─── Find by ID ───────────────────────────────────────────────────────────

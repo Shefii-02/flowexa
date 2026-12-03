@@ -276,41 +276,51 @@ function Accordion({
 
 // ── SuperAdmin menu: grouped, each group an accordion (one open at a time is not forced — admins jump between groups) ──
 const SUPERADMIN_NAV: { id: string; section: string; icon: string; label: string; items: { to: string; icon: string; label: string }[] }[] = [
-  { id: 'sales', section: 'Business', icon: '🎯', label: 'Sales & Companies', items: [
-    { to: '/superadmin/demo-requests', icon: '📅', label: 'Demo Requests (CRM)' },
-    { to: '/superadmin/companies', icon: '🏢', label: 'Companies' },
-    { to: '/superadmin/expiries', icon: '⏳', label: 'Plan expiry' },
-  ] },
-  { id: 'plans', section: 'Business', icon: '📦', label: 'Plans & Pricing', items: [
-    { to: '/superadmin/plans', icon: '📦', label: 'Plans' },
-    { to: '/superadmin/addons', icon: '🧩', label: 'Add-ons' },
-    { to: '/superadmin/coupons', icon: '🎟️', label: 'Coupons' },
-    { to: '/superadmin/topup', icon: '💬', label: 'Top-up Packages' },
-  ] },
-  { id: 'revenue', section: 'Business', icon: '💰', label: 'Revenue & Billing', items: [
-    { to: '/superadmin/revenue', icon: '📈', label: 'Revenue & Payments' },
-    { to: '/superadmin/billing', icon: '💰', label: 'Billing' },
-    { to: '/superadmin/reports', icon: '📊', label: 'Reports' },
-  ] },
-  { id: 'platform', section: 'Platform', icon: '🛠️', label: 'Platform', items: [
-    { to: '/superadmin/staff', icon: '👤', label: 'Platform Staff' },
-    { to: '/superadmin/permissions', icon: '🔑', label: 'Permissions' },
-    { to: '/superadmin/mobile-modules', icon: '📱', label: 'Mobile App Tiles' },
-    { to: '/superadmin/sender-limits', icon: '🚦', label: 'Sender Speed Limits' },
-    { to: '/superadmin/prebuilt-templates', icon: '🧩', label: 'Prebuilt Templates' },
-    { to: '/superadmin/industry-templates', icon: '🏭', label: 'Business Types / Industries' },
-    { to: '/superadmin/agent-playbook-templates', icon: '🗒️', label: 'Agent Playbook Templates' },
-  ] },
-  { id: 'ops', section: 'Monitoring', icon: '🩺', label: 'Support & Monitoring', items: [
-    { to: '/superadmin/support', icon: '🎧', label: 'Support Desk' },
-    { to: '/superadmin/usage', icon: '📊', label: 'Usage Analytics' },
-    { to: '/superadmin/api-logs', icon: '📈', label: 'API & Activity' },
-    { to: '/superadmin/errors', icon: '🐞', label: 'Error Logs' },
-    { to: '/superadmin/system-log', icon: '📜', label: 'System Log' },
-    { to: '/superadmin/cron-jobs', icon: '⏰', label: 'Cron Jobs' },
-    { to: '/superadmin/failed-jobs', icon: '🧯', label: 'Failed Jobs' },
-    { to: '/superadmin/ai-test', icon: '🤖', label: 'AI Response Testing' },
-  ] },
+  {
+    id: 'sales', section: 'Business', icon: '🎯', label: 'Sales & Companies', items: [
+      { to: '/superadmin/demo-requests', icon: '📅', label: 'Demo Requests (CRM)' },
+      { to: '/superadmin/companies', icon: '🏢', label: 'Companies' },
+      { to: '/superadmin/expiries', icon: '⏳', label: 'Plan expiry' },
+    ]
+  },
+  {
+    id: 'plans', section: 'Business', icon: '📦', label: 'Plans & Pricing', items: [
+      { to: '/superadmin/plans', icon: '📦', label: 'Plans' },
+      { to: '/superadmin/addons', icon: '🧩', label: 'Add-ons' },
+      { to: '/superadmin/coupons', icon: '🎟️', label: 'Coupons' },
+      { to: '/superadmin/topup', icon: '💬', label: 'Top-up Packages' },
+    ]
+  },
+  {
+    id: 'revenue', section: 'Business', icon: '💰', label: 'Revenue & Billing', items: [
+      { to: '/superadmin/revenue', icon: '📈', label: 'Revenue & Payments' },
+      { to: '/superadmin/billing', icon: '💰', label: 'Billing' },
+      { to: '/superadmin/reports', icon: '📊', label: 'Reports' },
+    ]
+  },
+  {
+    id: 'platform', section: 'Platform', icon: '🛠️', label: 'Platform', items: [
+      { to: '/superadmin/staff', icon: '👤', label: 'Platform Staff' },
+      { to: '/superadmin/permissions', icon: '🔑', label: 'Permissions' },
+      { to: '/superadmin/mobile-modules', icon: '📱', label: 'Mobile App Tiles' },
+      { to: '/superadmin/sender-limits', icon: '🚦', label: 'Sender Speed Limits' },
+      { to: '/superadmin/prebuilt-templates', icon: '🧩', label: 'Prebuilt Templates' },
+      { to: '/superadmin/industry-templates', icon: '🏭', label: 'Business Types / Industries' },
+      { to: '/superadmin/agent-playbook-templates', icon: '🗒️', label: 'Agent Playbook Templates' },
+    ]
+  },
+  {
+    id: 'ops', section: 'Monitoring', icon: '🩺', label: 'Support & Monitoring', items: [
+      { to: '/superadmin/support', icon: '🎧', label: 'Support Desk' },
+      { to: '/superadmin/usage', icon: '📊', label: 'Usage Analytics' },
+      { to: '/superadmin/api-logs', icon: '📈', label: 'API & Activity' },
+      { to: '/superadmin/errors', icon: '🐞', label: 'Error Logs' },
+      { to: '/superadmin/system-log', icon: '📜', label: 'System Log' },
+      { to: '/superadmin/cron-jobs', icon: '⏰', label: 'Cron Jobs' },
+      { to: '/superadmin/failed-jobs', icon: '🧯', label: 'Failed Jobs' },
+      { to: '/superadmin/ai-test', icon: '🤖', label: 'AI Response Testing' },
+    ]
+  },
 ]
 
 function SuperAdminGroup({ group }: { group: (typeof SUPERADMIN_NAV)[number] }) {
@@ -535,376 +545,377 @@ const SidebarInner = () => {
             <FlatLink to="/dashboard" icon="📊" label="Dashboard" end section="dashboard" />
 
             {show('channels') && (<>
-            <GroupHeader label="Channels" modules={['wa_chat', 'wa_cloud', 'ai_agent', 'social_dm', 'web_widgets']} />
-            {/* ── WA Chat accordion ── */}
-            {/* {canViewWaChat && ( */}
-            <Accordion
-              id="wa-chat"
-              icon="💬"
-              label="WA Chat"
-              basePaths={['/wa-chat']}
-              isOpen={openAccordion === 'wa-chat'}
-              onToggle={() => toggle('wa-chat')}
-              extra={<WaSessionSelector />}
-            >
-              <SubLink to="/wa-chat/dashboard" icon="📊" label="Dashboard" />
-              <SubLink to="/wa-chat/sessions" icon="📱" label="Sessions" />
-              {/* {canViewChats &&  */}
-              <SubLink to="/wa-chat/chats" icon="💬" label="Chats" />
-              {/* }
+              <GroupHeader label="Channels" modules={['wa_chat', 'wa_cloud', 'ai_agent', 'social_dm', 'web_widgets']} />
+              {/* ── WA Chat accordion ── */}
+              {/* {canViewWaChat && ( */}
+              <Accordion
+                id="wa-chat"
+                icon="💬"
+                label="WA Chat"
+                basePaths={['/wa-chat']}
+                isOpen={openAccordion === 'wa-chat'}
+                onToggle={() => toggle('wa-chat')}
+                extra={<WaSessionSelector />}
+              >
+                <SubLink to="/wa-chat/dashboard" icon="📊" label="Dashboard" />
+                <SubLink to="/wa-chat/sessions" icon="📱" label="Sessions" />
+                {/* {canViewChats &&  */}
+                <SubLink to="/wa-chat/chats" icon="💬" label="Chats" />
+                {/* }
                 {canViewMsgSend &&  */}
-              <SubLink to="/wa-chat/message-sender" icon="📨" label="Create Campaign" end />
-              <SubLink to="/wa-chat/message-sender/history" icon="🕐" label="Campaign History" />
-              {/* } */}
-              {/* <SubLink to="/wa-chat/plugins" icon="🔌" label="Plugin" /> */}
-              {/* <SubLink to="/wa-chat/webhooks" icon="🔗" label="Webhooks" /> */}
-              <SubLink to="/wa-chat/webhook-logs" icon="🧾" label="Webhook Logs" />
-              {/* {canViewTpls &&  */}
-              <SubLink to="/wa-chat/templates" icon="📋" label="Templates" />
-              {/* } */}
-              {/* the files and media WA Chat uses, in folders (the same shared library, opened on WA Chat's folders) */}
-              <SubLink to="/wa-chat/media-library" icon="🖼️" label="Media Library" />
-              {/* {canViewApiKeys &&  */}
-              <SubLink to="/wa-chat/api-services" icon="🔑" label="API Services" />
-              {/* } */}
-              <SubLink to="/wa-chat/export" icon="📤" label="Data Export" />
-              <SubLink to="/wa-chat/settings" icon="⚙️" label="Settings" />
-              <SubLink to="/wa-chat/automations" icon="⚙️" label="Agent Automations" />
-              {/* ── ANALYTICS ── */}
-              <SectionHeader label="Analytics" />
-              <FlatLink to="/wa-chat/analytics" icon="📈" label="Inbox Analytics" />
-              <FlatLink to="/wa-chat/logs" icon="🧾" label="Audit Log" />
+                <SubLink to="/wa-chat/message-sender" icon="📨" label="Create Campaign" end />
+                <SubLink to="/wa-chat/message-sender/history" icon="🕐" label="Campaign History" />
+                {/* } */}
+                {/* <SubLink to="/wa-chat/plugins" icon="🔌" label="Plugin" /> */}
+                {/* <SubLink to="/wa-chat/webhooks" icon="🔗" label="Webhooks" /> */}
+                <SubLink to="/wa-chat/webhook-logs" icon="🧾" label="Webhook Logs" />
+                {/* {canViewTpls &&  */}
+                <SubLink to="/wa-chat/templates" icon="📋" label="Templates" />
+                {/* } */}
+                {/* the files and media WA Chat uses, in folders (the same shared library, opened on WA Chat's folders) */}
+                <SubLink to="/wa-chat/media-library" icon="🖼️" label="Media Library" />
+                {/* {canViewApiKeys &&  */}
+                <SubLink to="/wa-chat/api-services" icon="🔑" label="API Services" />
+                {/* } */}
+                <SubLink to="/wa-chat/export" icon="📤" label="Data Export" />
+                <SubLink to="/wa-chat/settings" icon="⚙️" label="Settings" />
+                <SubLink to="/wa-chat/automations" icon="⚙️" label="Agent Automations" />
+                {/* ── ANALYTICS ── */}
+                <SectionHeader label="Analytics" />
+                <FlatLink to="/wa-chat/analytics" icon="📈" label="Inbox Analytics" />
+                <FlatLink to="/wa-chat/logs" icon="🧾" label="Audit Log" />
 
-              {/* Nested AI Agent inside WA Chat */}
-              {/* {canViewAuto && ( */}
-              {/* <NestedAccordion
+                {/* Nested AI Agent inside WA Chat */}
+                {/* {canViewAuto && ( */}
+                {/* <NestedAccordion
                 icon="🤖"
                 label="AI Agent"
                 basePaths={['/wa-chat/automations']}
               >
                 <SubLink to="/wa-chat/automations" icon="⚙️" label="Automations" />
               </NestedAccordion> */}
+                {/* )} */}
+              </Accordion>
               {/* )} */}
-            </Accordion>
-            {/* )} */}
 
-            {/* ── WA Cloud accordion ── */}
-            {/* {canViewWaCloud && ( */}
-            <Accordion
-              id="wa-cloud"
-              icon="☁️"
-              label="WA Cloud"
-              basePaths={['/wa-cloud', '/phone-numbers', '/flow']}
-              isOpen={openAccordion === 'wa-cloud'}
-              onToggle={() => toggle('wa-cloud')}
-            >
-              <SubLink to="/wa-cloud/dashboard" icon="📊" label="Dashboard" />
-              <SubLink to="/wa-cloud/templates" icon="📋" label="WA Templates" />
-              {/* {canViewCamps &&  */}
-              <SubLink to="/wa-cloud/campaigns" icon="📢" label="Campaign" />
-              {/* } */}
-              {/* {canViewSurveys &&  */}
-              <SubLink to="/wa-cloud/survey-forms" icon="📝" label="Survey Forms" />
-              {/* }
+              {/* ── WA Cloud accordion ── */}
+              {/* {canViewWaCloud && ( */}
+              <Accordion
+                id="wa-cloud"
+                icon="☁️"
+                label="WA Cloud"
+                basePaths={['/wa-cloud', '/phone-numbers', '/flow']}
+                isOpen={openAccordion === 'wa-cloud'}
+                onToggle={() => toggle('wa-cloud')}
+              >
+                <SubLink to="/wa-cloud/dashboard" icon="📊" label="Dashboard" />
+                <SubLink to="/wa-cloud/templates" icon="📋" label="WA Templates" />
+                {/* {canViewCamps &&  */}
+                <SubLink to="/wa-cloud/campaigns" icon="📢" label="Campaign" />
+                {/* } */}
+                {/* {canViewSurveys &&  */}
+                <SubLink to="/wa-cloud/survey-forms" icon="📝" label="Survey Forms" />
+                {/* }
                 {canViewOtp &&  */}
-              <SubLink to="/wa-cloud/api-service" icon="🔑" label="API Service" />
-              {/* } */}
-              <SubLink to="/wa-cloud/phone-numbers" icon="📱" label="Phone Numbers" />
-              <SubLink to="/wa-cloud/automations" icon="⚙️" label="Agent Automations" />
-              <SubLink to="/wa-cloud/inbox" icon="📥" label="Inbox" />
-              <SubLink to="/wa-cloud/settings" icon="⚙️" label="Settings" />
+                <SubLink to="/wa-cloud/api-service" icon="🔑" label="API Service" />
+                {/* } */}
+                <SubLink to="/wa-cloud/phone-numbers" icon="📱" label="Phone Numbers" />
+                <SubLink to="/wa-cloud/automations" icon="⚙️" label="Agent Automations" />
+                <SubLink to="/wa-cloud/inbox" icon="📥" label="Inbox" />
+                <SubLink to="/wa-cloud/settings" icon="⚙️" label="Settings" />
 
-              {/* ── ANALYTICS ── */}
-              <SectionHeader label="Analytics" />
-              {/* {canViewReports &&  */}
-              <FlatLink to="/wa-cloud/analytics" icon="📈" label="Inbox Analytics" />
-              {/* } */}
-              {/* {canViewMsgLogs &&  */}
-              <FlatLink to="/wa-cloud/message-logs" icon="📜" label="Message Logs" />
-              {/* } */}
-              <FlatLink to="/wa-cloud/audit-log" icon="🧾" label="Audit Log" />
+                {/* ── ANALYTICS ── */}
+                <SectionHeader label="Analytics" />
+                {/* {canViewReports &&  */}
+                <FlatLink to="/wa-cloud/analytics" icon="📈" label="Inbox Analytics" />
+                {/* } */}
+                {/* {canViewMsgLogs &&  */}
+                <FlatLink to="/wa-cloud/message-logs" icon="📜" label="Message Logs" />
+                {/* } */}
+                <FlatLink to="/wa-cloud/audit-log" icon="🧾" label="Audit Log" />
 
-              {/* Nested AI Agent inside WA Cloud */}
-              {/* {canViewAuto && ( */}
-              {/* <NestedAccordion
+                {/* Nested AI Agent inside WA Cloud */}
+                {/* {canViewAuto && ( */}
+                {/* <NestedAccordion
                 icon="🤖"
                 label="AI Agent"
                 basePaths={['/wa-cloud/automations']}
               > */}
-              {/* <SubLink to="/wa-cloud/automations" icon="⚙️" label="Automations" />
+                {/* <SubLink to="/wa-cloud/automations" icon="⚙️" label="Automations" />
               </NestedAccordion> */}
+                {/* )} */}
+              </Accordion>
               {/* )} */}
-            </Accordion>
-            {/* )} */}
 
-            {/* ── AI Agent accordion ── */}
-            {/* {canViewWaAgent && ( */}
-            <Accordion
-              id="wa-agent"
-              icon="🧠"
-              label="AI Agent"
-              basePaths={['/ai-agent']}
-              isOpen={openAccordion === 'wa-agent'}
-              onToggle={() => toggle('wa-agent')}
-            >
-              <SubLink to="/ai-agent/dashboard" icon="📊" label="Dashboard" />
-              {/* {canViewKb &&  */}
-              <SubLink to="/ai-agent/knowledge-base" icon="📚" label="Knowledge Base" />
-              <SubLink to="/ai-agent/catalog" icon="📦" label="Catalog" />
-              {/* } */}
+              {/* ── AI Agent accordion ── */}
+              {/* {canViewWaAgent && ( */}
+              <Accordion
+                id="wa-agent"
+                icon="🧠"
+                label="AI Agent"
+                basePaths={['/ai-agent']}
+                isOpen={openAccordion === 'wa-agent'}
+                onToggle={() => toggle('wa-agent')}
+              >
+                <SubLink to="/ai-agent/dashboard" icon="📊" label="Dashboard" />
+                {/* {canViewKb &&  */}
+                <SubLink to="/ai-agent/knowledge-base" icon="📚" label="Knowledge Base" />
+                <SubLink to="/ai-agent/catalog" icon="📦" label="Catalog" />
+                {/* } */}
 
-              {/* {canViewPipes &&  */}
-              <SubLink to="/ai-agent/pipelines" icon="🔄" label="Pipelines" />
-              {/* } */}
-              <SubLink to="/ai-agent/agent" icon="🤖" label="Agent & Chat Tester" />
-              <SubLink to="/ai-agent/playbook" icon="📖" label="Agents & Playbook" />
-              {/* {canViewAgLeads &&  */}
-              <SubLink to="/ai-agent/lead-intelligence" icon="🎯" label="Lead Intelligence" />
-              {/* } */}
-              <SubLink to="/ai-agent/logs" icon="📜" label="Logs" />
-              <SubLink to="/ai-agent/settings" icon="🔑" label="Settings & AI Config" />
-            </Accordion>
-            {/* )} */}
+                {/* {canViewPipes &&  */}
+                <SubLink to="/ai-agent/pipelines" icon="🔄" label="Pipelines" />
+                {/* } */}
+                <SubLink to="/ai-agent/agent" icon="🤖" label="Agent & Chat Tester" />
+                <SubLink to="/ai-agent/playbook" icon="📖" label="Agents & Playbook" />
+                {/* {canViewAgLeads &&  */}
+                <SubLink to="/ai-agent/lead-intelligence" icon="🎯" label="Lead Intelligence" />
+                {/* } */}
+                <SubLink to="/ai-agent/logs" icon="📜" label="Logs" />
+                <SubLink to="/ai-agent/settings" icon="🔑" label="Settings & AI Config" />
+              </Accordion>
+              {/* )} */}
 
-            {/* ── Instagram accordion ── */}
-            <Accordion
-              id="instagram"
-              icon="📸"
-              label="Instagram"
-              basePaths={['/instagram']}
-              isOpen={openAccordion === 'instagram'}
-              onToggle={() => toggle('instagram')}
-            >
-              <SubLink to="/instagram/dashboard" icon="📊" label="Dashboard" />
-              <SubLink to="/instagram/accounts" icon="🔗" label="Accounts" />
-              <SubLink to="/instagram/autodm" icon="🚀" label="AutoDM" />
-              <SubLink to="/instagram/flows" icon="🧩" label="Flows" />
-              <SubLink to="/instagram/automations" icon="⚡" label="Auto-DM Rules" />
-              <SubLink to="/instagram/inbox" icon="💬" label="DM Inbox" />
-              <SubLink to="/instagram/leads" icon="🎯" label="Leads" />
-              <SubLink to="/instagram/comments" icon="🗨️" label="Comments" />
-              <SubLink to="/instagram/insights" icon="📊" label="Insights" />
-            </Accordion>
-            {/* ── Facebook Messenger accordion ── */}
-            <Accordion
-              id="messenger"
-              icon="💬"
-              label="Messenger"
-              basePaths={['/messenger']}
-              isOpen={openAccordion === 'messenger'}
-              onToggle={() => toggle('messenger')}
-            >
-              <SubLink to="/messenger/dashboard" icon="📊" label="Dashboard" />
-              <SubLink to="/messenger/pages" icon="🔗" label="Pages" />
-              <SubLink to="/messenger/autodm" icon="🚀" label="AutoDM" />
-              <SubLink to="/messenger/flows" icon="🧩" label="Flows" />
-              <SubLink to="/messenger/inbox" icon="📥" label="Inbox" />
-              <SubLink to="/messenger/leads" icon="🎯" label="Leads" />
-            </Accordion>
+              {/* ── Instagram accordion ── */}
+              <Accordion
+                id="instagram"
+                icon="📸"
+                label="Instagram"
+                basePaths={['/instagram']}
+                isOpen={openAccordion === 'instagram'}
+                onToggle={() => toggle('instagram')}
+              >
+                <SubLink to="/instagram/dashboard" icon="📊" label="Dashboard" />
+                <SubLink to="/instagram/accounts" icon="🔗" label="Accounts" />
+                <SubLink to="/instagram/autodm" icon="🚀" label="AutoDM" />
+                <SubLink to="/instagram/flows" icon="🧩" label="Flows" />
+                <SubLink to="/instagram/automations" icon="⚡" label="Auto-DM Rules" />
+                <SubLink to="/instagram/inbox" icon="💬" label="DM Inbox" />
+                <SubLink to="/instagram/leads" icon="🎯" label="Leads" />
+                <SubLink to="/instagram/comments" icon="🗨️" label="Comments" />
+                <SubLink to="/instagram/insights" icon="📊" label="Insights" />
+              </Accordion>
+              {/* ── Facebook Messenger accordion ── */}
+              <Accordion
+                id="messenger"
+                icon="💬"
+                label="Messenger"
+                basePaths={['/messenger']}
+                isOpen={openAccordion === 'messenger'}
+                onToggle={() => toggle('messenger')}
+              >
+                <SubLink to="/messenger/dashboard" icon="📊" label="Dashboard" />
+                <SubLink to="/messenger/pages" icon="🔗" label="Pages" />
+                <SubLink to="/messenger/autodm" icon="🚀" label="AutoDM" />
+                <SubLink to="/messenger/flows" icon="🧩" label="Flows" />
+                <SubLink to="/messenger/inbox" icon="📥" label="Inbox" />
+                <SubLink to="/messenger/leads" icon="🎯" label="Leads" />
+              </Accordion>
 
-            {/* Catalog is a top-level item now (📦 Catalog under CRM) */}
-            {!sidebarPrefs.hidden.includes('website-widget') && (
-              <NestedAccordion id="website-widget" icon="🌐" label="Website Widget" basePaths={['/website-widget']}>
-                <SubLink to="/website-widget" icon="🧩" label="Widgets" end />
-                <SubLink to="/website-widget/chats" icon="💬" label="Chats" />
-                <SubLink to="/website-widget/leads" icon="🎯" label="Leads" />
-                <SubLink to="/website-widget/analytics" icon="📊" label="Chat analytics & review" />
-              </NestedAccordion>
-            )}
-            <FlatLink to="/flow-builders" icon="🌿" label="Flow Builders" section="flow-builders" />
+              {/* Catalog is a top-level item now (📦 Catalog under CRM) */}
+              {!sidebarPrefs.hidden.includes('website-widget') && (
+                <NestedAccordion id="website-widget" icon="🌐" label="Website Widget" basePaths={['/website-widget']}>
+                  <SubLink to="/website-widget" icon="🧩" label="Widgets" end />
+                  <SubLink to="/website-widget/chats" icon="💬" label="Chats" />
+                  <SubLink to="/website-widget/leads" icon="🎯" label="Leads" />
+                  <SubLink to="/website-widget/analytics" icon="📊" label="Chat analytics & review" />
+                </NestedAccordion>
+              )}
+              <FlatLink to="/flow-builders" icon="🌿" label="Flow Builders" section="flow-builders" />
             </>)}
             {show('marketing') && (<>
-            <GroupHeader label="Marketing" modules={['meta_ads', 'short_links', 'media_library']} />
-            {/* ── Meta Ads accordion ── */}
-            {/* {canViewMetaAds && ( */}
-            <Accordion
-              id="meta-ads"
-              icon="📣"
-              label="Meta Ads"
-              basePaths={['/meta-ads']}
-              isOpen={openAccordion === 'meta-ads'}
-              onToggle={() => toggle('meta-ads')}
-            >
-              <SubLink to="/meta-ads/dashboard" icon="📊" label="Dashboard" />
-              <SubLink to="/meta-ads/accounts" icon="🏦" label="Ad Accounts" />
-              <SubLink to="/meta-ads/campaigns" icon="📢" label="Campaigns" />
-              <SubLink to="/meta-ads/audiences" icon="🎯" label="Audience Sets" />
-              <SubLink to="/meta-ads/lead-ads" icon="📥" label="Lead Ads" />
-              <SubLink to="/meta-ads/creatives" icon="🎨" label="Creative Studio" />
-              <SubLink to="/meta-ads/media" icon="🖼️" label="Media Library" />
-              <SubLink to="/meta-ads/insights" icon="📊" label="Ads Insight" />
-            </Accordion>
-            {/* )} */}
+              <GroupHeader label="Marketing" modules={['meta_ads', 'short_links', 'media_library']} />
+              {/* ── Meta Ads accordion ── */}
+              {/* {canViewMetaAds && ( */}
+              <Accordion
+                id="meta-ads"
+                icon="📣"
+                label="Meta Ads"
+                basePaths={['/meta-ads']}
+                isOpen={openAccordion === 'meta-ads'}
+                onToggle={() => toggle('meta-ads')}
+              >
+                <SubLink to="/meta-ads/dashboard" icon="📊" label="Dashboard" />
+                <SubLink to="/meta-ads/accounts" icon="🏦" label="Ad Accounts" />
+                <SubLink to="/meta-ads/campaigns" icon="📢" label="Campaigns" />
+                <SubLink to="/meta-ads/audiences" icon="🎯" label="Audience Sets" />
+                <SubLink to="/meta-ads/lead-ads" icon="📥" label="Lead Ads" />
+                <SubLink to="/meta-ads/creatives" icon="🎨" label="Creative Studio" />
+                <SubLink to="/meta-ads/media" icon="🖼️" label="Media Library" />
+                <SubLink to="/meta-ads/insights" icon="📊" label="Ads Insight" />
+              </Accordion>
+              {/* )} */}
 
-            <FlatLink to="/media-library" icon="🖼️" label="Media Library" section="media-library" />
-            <FlatLink to="/short-links" icon="🔗" label="Short Links" section="short-links" />
+              <FlatLink to="/media-library" icon="🖼️" label="Media Library" section="media-library" />
+              <FlatLink to="/short-links" icon="🔗" label="Short Links" section="short-links" />
 
             </>)}
             {show('sales') && (<>
-            <GroupHeader label="Sales" modules={['crm', 'tasks', 'leads']} />
-            {/* ── CRM ── */}
-            <NestedAccordion
-              id="crm"
-              icon="🗂️"
-              label="CRM"
-              basePaths={['/crm/dashboard', '/crm/contacts', '/crm/labels', '/crm/blacklist', '/crm/deals', '/crm/segments']}
+              <GroupHeader label="Sales" modules={['crm', 'leads', 'tasks']} />
+              {/* ── CRM ── */}
+              <NestedAccordion
+                id="crm"
+                icon="🗂️"
+                label="CRM"
+                basePaths={['/crm/dashboard', '/crm/contacts', '/crm/labels', '/crm/blacklist', '/crm/deals', '/crm/segments']}
 
-            >
-              <SubLink to="/crm/dashboard" icon="📊" label="Dashboard" />
-              {/* <NestedAccordion icon="🟢" label="Basic CRM" basePaths={['/contacts', '/labels', '/blacklist']}>
+              >
+                <SubLink to="/crm/dashboard" icon="📊" label="Dashboard" />
+                {/* <NestedAccordion icon="🟢" label="Basic CRM" basePaths={['/contacts', '/labels', '/blacklist']}>
                 <SubLink to="/crm/contacts" icon="👥" label="Contacts" />
                 <SubLink to="/crm/labels" icon="🏷️" label="Labels" />
                 <SubLink to="/crm/blacklist" icon="🚫" label="Blacklist" />
               </NestedAccordion> */}
 
-              {/* <NestedAccordion icon="🔷" label="Advanced CRM" basePaths={['/crm', '/lead-categories']}> */}
-              <SubLink to="/crm/contacts" icon="👥" label="Contacts" />
-              <SubLink to="/crm/labels" icon="🏷️" label="Labels" />
-              <SubLink to="/crm/deals" icon="💼" label="Deals Pipeline" />
-              <SubLink to="/crm/segments" icon="🧩" label="Segments" />
-              <SubLink to="/crm/blacklist" icon="🚫" label="Blacklist" />
-              {/* </NestedAccordion> */}
-            </NestedAccordion>
+                {/* <NestedAccordion icon="🔷" label="Advanced CRM" basePaths={['/crm', '/lead-categories']}> */}
+                <SubLink to="/crm/contacts" icon="👥" label="Contacts" />
+                <SubLink to="/crm/labels" icon="🏷️" label="Labels" />
+                <SubLink to="/crm/deals" icon="💼" label="Deals Pipeline" />
+                <SubLink to="/crm/segments" icon="🧩" label="Segments" />
+                <SubLink to="/crm/blacklist" icon="🚫" label="Blacklist" />
+                {/* </NestedAccordion> */}
+              </NestedAccordion>
 
 
 
-            {/* ── TASKS ── */}
-            <NestedAccordion id="tasks" icon="📋" label="Tasks" basePaths={['/tasks']}>
-              <SubLink to="/tasks/dashboard" icon="📊" label="Dashboard" />
-              <SubLink to="/tasks" icon="📋" label="Tasks" />
-              <SubLink to="/tasks/followups" icon="🔁" label="Follow-ups" />
-              <SubLink to="/tasks/calendar" icon="📅" label="Calendar" />
-            </NestedAccordion>
 
-            {/* ── LEADS ── */}
-            <NestedAccordion
-              id="leads"
-              icon="🎯"
-              label="Leads"
-              basePaths={['/crm/leads']}
+              {/* ── LEADS ── */}
+              <NestedAccordion
+                id="leads"
+                icon="🎯"
+                label="Leads"
+                basePaths={['/crm/leads']}
 
-            >
-              <SubLink to="/crm/leads/dashboard" icon="📊" label="Dashboard" />
-              {/* Shared by both views — the lead list itself */}
-              <SubLink to="/crm/leads" icon="🎯" label="All Leads" end />
-              <SubLink to="/crm/leads/categories" icon="📂" label="Lead Categories" />
+              >
+                <SubLink to="/crm/leads/dashboard" icon="📊" label="Dashboard" />
+                {/* Shared by both views — the lead list itself */}
+                <SubLink to="/crm/leads" icon="🎯" label="All Leads" end />
+                <SubLink to="/crm/leads/categories" icon="📂" label="Lead Categories" />
 
-              <SubLink to="/crm/leads/by-staff" icon="👤" label="Leads by Staff" />
-              <SubLink to="/crm/installments" icon="💸" label="Installments" />
-              <SubLink to="/crm/leads/logs" icon="📜" label="Lead Logs" />
-              {canVerifyLeads && <SubLink to="/crm/leads/verification" icon="✅" label="Verify Leads" />}
-              {canManageLeads && <SubLink to="/crm/leads/held" icon="🛂" label="Lead Review (Held)" />}
-              {canManageLeads && <SubLink to="/crm/leads/deleted" icon="🗑️" label="Deleted Leads" />}
-              {canManageLeads && <SubLink to="/crm/leads/stages" icon="🧩" label="Lead Stages" />}
-              {canManageLeads && <SubLink to="/crm/leads/api" icon="🔌" label="API Integration" />}
-              {canManageLeads && <SubLink to="/crm/leads/priorities" icon="🚩" label="Lead Priorities" />}
-              {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
-              <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
-              <SubLink to="/crm/leads/sources" icon="🧭" label="Lead Sources" />
+                <SubLink to="/crm/leads/by-staff" icon="👤" label="Leads by Staff" />
+                <SubLink to="/crm/installments" icon="💸" label="Installments" />
+                <SubLink to="/crm/leads/logs" icon="📜" label="Lead Logs" />
+                {canVerifyLeads && <SubLink to="/crm/leads/verification" icon="✅" label="Verify Leads" />}
+                {canManageLeads && <SubLink to="/crm/leads/held" icon="🛂" label="Lead Review (Held)" />}
+                {canManageLeads && <SubLink to="/crm/leads/deleted" icon="🗑️" label="Deleted Leads" />}
+                {canManageLeads && <SubLink to="/crm/leads/stages" icon="🧩" label="Lead Stages" />}
+                {canManageLeads && <SubLink to="/crm/leads/api" icon="🔌" label="API Integration" />}
+                {canManageLeads && <SubLink to="/crm/leads/priorities" icon="🚩" label="Lead Priorities" />}
+                {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
+                <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
+                <SubLink to="/crm/leads/sources" icon="🧭" label="Lead Sources" />
 
-              {/* Basic — at-a-glance metrics */}
-              {/* <NestedAccordion icon="🟢" label="Basic" basePaths={['/leads/summary']}>
+                {/* Basic — at-a-glance metrics */}
+                {/* <NestedAccordion icon="🟢" label="Basic" basePaths={['/leads/summary']}>
     
               </NestedAccordion> */}
 
-              <SubLink to="/crm/leads/summary" icon="📈" label="Leads Summary" />
-              <SubLink to="/crm/leads/assignments" icon="🧭" label="Assignment Queues" />
-              <SubLink to="/crm/leads/assignment-rules" icon="📋" label="Assignment Rules" />
+                <SubLink to="/crm/leads/summary" icon="📈" label="Leads Summary" />
+                <SubLink to="/crm/leads/assignments" icon="🧭" label="Assignment Queues" />
+                <SubLink to="/crm/leads/assignment-rules" icon="📋" label="Assignment Rules" />
 
-              {/* Advanced — filtered reporting + assignment engine */}
-              {/* <NestedAccordion
+                {/* Advanced — filtered reporting + assignment engine */}
+                {/* <NestedAccordion
                 icon="🔷"
                 label="Advanced"
                 basePaths={['/leads/report', '/leads/assignments', '/leads/assignment-rules', '/leads/staff-availability']}
               >
                 
               </NestedAccordion> */}
-            </NestedAccordion>
+              </NestedAccordion>
+              {/* ── TASKS ── */}
+              <NestedAccordion id="tasks" icon="📋" label="Tasks" basePaths={['/tasks']}>
+                <SubLink to="/tasks/dashboard" icon="📊" label="Dashboard" />
+                <SubLink to="/tasks" icon="📋" label="Tasks" />
+                <SubLink to="/tasks/followups" icon="🔁" label="Follow-ups" />
+                <SubLink to="/tasks/calendar" icon="📅" label="Calendar" />
+              </NestedAccordion>
 
             </>)}
             {show('business') && (<>
-            <GroupHeader label="Business" modules={['finance', 'hr']} />
-            {/* ── ACCOUNTS ── */}
-            {canViewAccounts && (
-              <>
-                <NestedAccordion id="accounts" icon="🧮" label="Accounts" basePaths={['/accounts']}>
-                  {accountsMenu}
+              <GroupHeader label="Business" modules={['finance', 'hr']} />
+              {/* ── ACCOUNTS ── */}
+              {canViewAccounts && (
+                <>
+                  <NestedAccordion id="accounts" icon="🧮" label="Accounts" basePaths={['/accounts']}>
+                    {accountsMenu}
+                  </NestedAccordion>
+                </>
+              )}
+
+              {/* ── HR ── */}
+              <NestedAccordion id="hr" icon="👥" label="HR" basePaths={['/hr']}>
+                <SubLink to="/hr/dashboard" icon="📊" label="Dashboard" />
+                <SubLink to="/hr/attendance" icon="🕒" label="My Attendance" />
+                <SubLink to="/hr/target" icon="🎯" label="My Target" />
+                <SubLink to="/hr/sales-activity" icon="📞" label={canMonitorSales ? 'Sales Activity' : 'My Sales Activity'} />
+                <SubLink to="/hr/payroll" icon="💰" label="My Payroll" />
+
+                <NestedAccordion icon="🛠️" label="Administration" basePaths={['/hr/admin']}>
+                  <SubLink to="/hr/admin/attendance" icon="🗓️" label="Attendance" />
+                  <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
+                  <SubLink to="/hr/admin/sales" icon="🧾" label="Sales & Incentives" />
+                  <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
+                  <SubLink to="/hr/admin/staff-setup" icon="⚙️" label="Staff Setup" />
+                  <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />
+                  <SubLink to="/hr/admin/installment-rules" icon="📑" label="Installment Rules" />
                 </NestedAccordion>
-              </>
-            )}
 
-            {/* ── HR ── */}
-            <NestedAccordion id="hr" icon="👥" label="HR" basePaths={['/hr']}>
-              <SubLink to="/hr/dashboard" icon="📊" label="Dashboard" />
-              <SubLink to="/hr/attendance" icon="🕒" label="My Attendance" />
-              <SubLink to="/hr/target" icon="🎯" label="My Target" />
-              <SubLink to="/hr/sales-activity" icon="📞" label={canMonitorSales ? 'Sales Activity' : 'My Sales Activity'} />
-              <SubLink to="/hr/payroll" icon="💰" label="My Payroll" />
-
-              <NestedAccordion icon="🛠️" label="Administration" basePaths={['/hr/admin']}>
-                <SubLink to="/hr/admin/attendance" icon="🗓️" label="Attendance" />
-                <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
-                <SubLink to="/hr/admin/sales" icon="🧾" label="Sales & Incentives" />
-                <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
-                <SubLink to="/hr/admin/staff-setup" icon="⚙️" label="Staff Setup" />
-                <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />
-                <SubLink to="/hr/admin/installment-rules" icon="📑" label="Installment Rules" />
+                <NestedAccordion icon="🔧" label="Configuration"
+                  basePaths={['/hr/admin/break-types', '/hr/admin/leave-types', '/hr/admin/office']}>
+                  <SubLink to="/hr/admin/break-types" icon="☕" label="Break Types" />
+                  <SubLink to="/hr/admin/leave-types" icon="🏷️" label="Leave Types" />
+                  <SubLink to="/hr/admin/office" icon="🏢" label="Office Details" />
+                </NestedAccordion>
               </NestedAccordion>
-
-              <NestedAccordion icon="🔧" label="Configuration"
-                basePaths={['/hr/admin/break-types', '/hr/admin/leave-types', '/hr/admin/office']}>
-                <SubLink to="/hr/admin/break-types" icon="☕" label="Break Types" />
-                <SubLink to="/hr/admin/leave-types" icon="🏷️" label="Leave Types" />
-                <SubLink to="/hr/admin/office" icon="🏢" label="Office Details" />
-              </NestedAccordion>
-            </NestedAccordion>
 
             </>)}
             {show('workspace') && (<>
-            <SectionHeader label="My workspace" />
-            {/* Personal tools — the same things as the floating buttons, as full pages */}
-            <FlatLink to="/ask" icon="✨" label="Ask in portal" section="ask" />
-            <FlatLink to="/team-chat" icon="💬" label="Team chat" section="team-chat" badge={notifCounts.team_chat_unread} />
-            <FlatLink to="/sticky-notes" icon="📝" label="Sticky notes" section="sticky-notes" />
-            <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" />
-            {/* ── STAFF ── */}
+              <SectionHeader label="My workspace" />
+            
+              <FlatLink to="/team-chat" icon="💬" label="Team chat" section="team-chat" badge={notifCounts.team_chat_unread} />
+              <FlatLink to="/sticky-notes" icon="📝" label="Sticky notes" section="sticky-notes" />
+              <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" />
+                {/* Personal tools — the same things as the floating buttons, as full pages */}
+              <FlatLink to="/ask" icon="✨" label="Ask in portal" section="ask" />
+              {/* ── STAFF ── */}
             </>)}
             {show('staff') && (<>
-            <SectionHeader label="Staff" />
-            {/* {canViewStaff &&  */}
-            <FlatLink to="/staff/index" icon="👤" label="Staff" section="staff" />
-            {/* Assignment Rules now lives under Leads → Advanced */}
-            {/* {canViewRoles &&  */}
-            <FlatLink to="/staff/roles" icon="🎭" label="Roles" section="roles" />
-            <FlatLink to="/staff/access" icon="🧩" label="Staff Access" section="staff-access" />
-            {/* } */}
+              <SectionHeader label="Staff" />
+              {/* {canViewStaff &&  */}
+              <FlatLink to="/staff/index" icon="👤" label="Staff" section="staff" />
+              {/* Assignment Rules now lives under Leads → Advanced */}
+              {/* {canViewRoles &&  */}
+              <FlatLink to="/staff/roles" icon="🎭" label="Roles" section="roles" />
+              <FlatLink to="/staff/access" icon="🧩" label="Staff Access" section="staff-access" />
+              {/* } */}
 
 
 
-            {/* ── SYSTEM ── */}
+              {/* ── SYSTEM ── */}
             </>)}
             {show('system') && (<>
-            <SectionHeader label="System" />
+              <SectionHeader label="System" />
 
 
-            <FlatLink to="/settings/index" icon="⚙️" label="Settings" section="settings" />
-            <Accordion
-              id="integrations"
-              icon="🔌"
-              label="Integrations"
-              basePaths={['/settings/integrations']}
-              isOpen={openAccordion === 'integrations'}
-              onToggle={() => toggle('integrations')}
-            >
-              <SubLink to="/settings/integrations/google-sheets" icon="📊" label="Google Sheets" />
-              <SubLink to="/settings/integrations/drive" icon="🗂️" label="Drive" />
-              <SubLink to="/settings/integrations/calendar" icon="📅" label="Calendar" />
-              <SubLink to="/settings/integrations/email" icon="✉️" label="Email" />
-            </Accordion>
-            {/* } */}
-            <FlatLink to="/plan-purchase" icon="💳" label="Plans & Billing" section="billing" />
-            {canViewSupport && <FlatLink to="/support" icon="🎧" label="Support" />}
-            <FlatLink to="/setup-guide" icon="🧭" label="Setup Guide" section="setup-guide" />
+              <FlatLink to="/settings/index" icon="⚙️" label="Settings" section="settings" />
+              <Accordion
+                id="integrations"
+                icon="🔌"
+                label="Integrations"
+                basePaths={['/settings/integrations']}
+                isOpen={openAccordion === 'integrations'}
+                onToggle={() => toggle('integrations')}
+              >
+                <SubLink to="/settings/integrations/google-sheets" icon="📊" label="Google Sheets" />
+                <SubLink to="/settings/integrations/drive" icon="🗂️" label="Drive" />
+                <SubLink to="/settings/integrations/calendar" icon="📅" label="Calendar" />
+                <SubLink to="/settings/integrations/email" icon="✉️" label="Email" />
+              </Accordion>
+              {/* } */}
+              <FlatLink to="/plan-purchase" icon="💳" label="Plans & Billing" section="billing" />
+              {canViewSupport && <FlatLink to="/support" icon="🎧" label="Support" />}
+              <FlatLink to="/setup-guide" icon="🧭" label="Setup Guide" section="setup-guide" />
             </>)}
           </>
         )}

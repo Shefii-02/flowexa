@@ -75,6 +75,8 @@ export const contactApi = {
   campaigns: (id: number) => api.get(`/contacts/${id}/campaigns`),
   messages: (id: number, p?: Record<string, unknown>) => api.get(`/contacts/${id}/messages`, { params: p }),
   delete: (id: number) => api.delete(`/contacts/${id}`),
+  /** Delete the given contacts, or (allMatching) every contact the list filters match. */
+  bulkDelete: (d: { ids?: number[]; all_matching?: boolean } & Record<string, unknown>) => api.post('/contacts/bulk-delete', d),
   optIn: (id: number) => api.patch(`/contacts/${id}/opt-in`),
   optOut: (id: number) => api.patch(`/contacts/${id}/opt-out`),
   syncLabels: (id: number, labelIds: number[]) => api.post(`/contacts/${id}/labels`, { label_ids: labelIds }),
@@ -95,7 +97,8 @@ export const labelApi = {
   show: (id: number) => api.get(`/labels/${id}`),
   create: (d: { name: string; color: string }) => api.post('/labels', d),
   update: (id: number, d: { name?: string; color?: string }) => api.put(`/labels/${id}`, d),
-  delete: (id: number) => api.delete(`/labels/${id}`),
+  /** deleteContacts: also delete every contact that has this label (otherwise they just lose it). */
+  delete: (id: number, deleteContacts = false) => api.delete(`/labels/${id}`, { params: deleteContacts ? { delete_contacts: 1 } : undefined }),
   addContacts: (id: number, contactIds: number[]) => api.post(`/labels/${id}/contacts`, { contact_ids: contactIds }),
   removeContacts: (id: number, contactIds: number[]) => api.post(`/labels/${id}/contacts/remove`, { contact_ids: contactIds }),
 
@@ -1123,4 +1126,6 @@ export const leadApiTokenApi = {
   regenerate: (id: number) => api.post(`/leads/api-tokens/${id}/regenerate`),
   remove: (id: number) => api.delete(`/leads/api-tokens/${id}`),
   logs: (id: number) => api.get(`/leads/api-tokens/${id}/logs`),
+  /** Leads that arrived through an access token (filters: from, to, assigned, stage, token_id, search). */
+  leads: (p?: Record<string, unknown>) => api.get('/leads/api-tokens/leads', { params: p }),
 }

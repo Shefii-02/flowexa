@@ -9,18 +9,20 @@ import { contactApi, labelApi, leadApi, leadAssignmentApi } from '@/api'
 import {
   Button, Input, Modal, ConfirmModal, Badge, ColorDot,
   EmptyState, Pagination, TableSkeleton,
+  DeleteLabelBody,
 } from '@/components/ui'
 import { fmt, formatPhone, getError, downloadBlob, stageConfig, priorityConfig } from '@/utils'
 import toast from 'react-hot-toast'
 import ContactMergePanel from '@/pages/leads/components/ContactMergePanel'
 
 // ── Label CRUD Modal ──────────────────────────────────────────────────────
-function LabelManager({ labels, onRefresh }: { labels: any[], onRefresh: () => void }) {
+function LabelManager({ labels, onRefresh, onContactsChanged }: { labels: any[], onRefresh: () => void, onContactsChanged?: () => void }) {
   const [show,    setShow]    = useState(false)
   const [form,    setForm]    = useState({ name: '', color: '#1D9E75' })
   const [editId,  setEditId]  = useState<number | null>(null)
   const [saving,  setSaving]  = useState(false)
   const [delId,   setDelId]   = useState<number | null>(null)
+  const [delContacts, setDelContacts] = useState(false)
 
   const PRESET_COLORS = [
     '#ef4444','#f59e0b','#10b981','#3b82f6','#8b5cf6',
@@ -41,7 +43,7 @@ function LabelManager({ labels, onRefresh }: { labels: any[], onRefresh: () => v
   }
 
   const handleDelete = async (id: number) => {
-    try { await labelApi.delete(id); toast.success('Label deleted.'); onRefresh() }
+    try { await labelApi.delete(id, delContacts); toast.success(delContacts ? 'Label and its contacts deleted.' : 'Label deleted.'); setDelContacts(false); onRefresh(); onContactsChanged?.() }
     catch (e) { toast.error(getError(e)) }
     finally   { setDelId(null) }
   }
@@ -124,9 +126,10 @@ function LabelManager({ labels, onRefresh }: { labels: any[], onRefresh: () => v
       <ConfirmModal
         open={!!delId}
         title="Delete label?"
-        message="This removes the label from all contacts. Cannot be undone."
+        message={<DeleteLabelBody checked={delContacts} onChange={setDelContacts} />}
+        confirmLabel="Delete label" confirmVariant="danger"
         onConfirm={() => handleDelete(delId!)}
-        onCancel={() => setDelId(null)}
+        onCancel={() => { setDelId(null); setDelContacts(false) }}
       />
     </>
   )
@@ -464,6 +467,14 @@ export default function ContactsPage() {
   const [page,        setPage]        = useState(1)
   const [search,      setSearch]      = useState('')
   const [labelFilter, setLabelFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')   // '' | 'in' | 'out'
+  const [nameFilter,   setNameFilter]   = useState('')   // '' | 'named' | 'unnamed'
+  const [createdFrom,  setCreatedFrom]  = useState('')
+  const [createdTo,    setCreatedTo]    = useState('')
+  const [selected,     setSelected]     = useState<Set<number>>(new Set())
+  const [allMatching,  setAllMatching]  = useState(false)   // "select all N" across pages
+  const [showBulkDel,  setShowBulkDel]  = useState(false)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
   const [showCreate,  setShowCreate]  = useState(false)
   const [showImport,  setShowImport]  = useState(false)
   const [viewContact, setViewContact] = useState<any>(null)
@@ -509,9 +520,26 @@ export default function ContactsPage() {
   }
 
   const loadLabels    = useCallback(() => { dispatch(fetchLabelsThunk()) }, [dispatch])
+  // the list filters, in the shape the API takes (shared by list, export and delete-all-matching)
+  const listFilters = useCallback(() => ({
+    search: search || undefined,
+    label_id: labelFilter && labelFilter !== 'none' ? labelFilter : undefined,
+    unlabeled: labelFilter === 'none' ? 1 : undefined,
+    opted_in: statusFilter ? (statusFilter === 'in' ? 1 : 0) : undefined,
+    named: nameFilter === 'named' ? 1 : undefined,
+    unnamed: nameFilter === 'unnamed' ? 1 : undefined,
+    created_from: createdFrom || undefined,
+    created_to: createdTo || undefined,
+  }), [search, labelFilter, statusFilter, nameFilter, createdFrom, createdTo])
+  const filtersActive = !!(labelFilter || statusFilter || nameFilter || createdFrom || createdTo)
+  const clearFilters = () => { setLabelFilter(''); setStatusFilter(''); setNameFilter(''); setCreatedFrom(''); setCreatedTo(''); setPage(1) }
+
   const loadContacts  = useCallback(() => {
-    dispatch(fetchContactsThunk({ page, search, label_id: labelFilter || undefined, per_page: 20 }))
-  }, [dispatch, page, search, labelFilter])
+    dispatch(fetchContactsThunk({ page, per_page: 20, ...listFilters() }))
+  }, [dispatch, page, listFilters])
+
+  // a different page / filter is a different set of rows: drop the selection
+  useEffect(() => { setSelected(new Set()); setAllMatching(false) }, [page, listFilters])
 
   useEffect(() => { loadLabels() }, [loadLabels])
   useEffect(() => { loadContacts() }, [loadContacts])
@@ -575,6 +603,24 @@ export default function ContactsPage() {
     finally     { setDeleting(false) }
   }
 
+  const pageIds = list.map((c: any) => c.id as number)
+  const allOnPage = pageIds.length > 0 && pageIds.every(id => selected.has(id))
+  const toggleOne = (id: number) => { setAllMatching(false); setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n }) }
+  const toggleAllOnPage = () => { setAllMatching(false); setSelected(allOnPage ? new Set() : new Set(pageIds)) }
+  const selectedCount = allMatching ? total : selected.size
+
+  const handleBulkDelete = async () => {
+    setBulkDeleting(true)
+    try {
+      const { data } = await contactApi.bulkDelete(allMatching ? { all_matching: true, ...listFilters() } : { ids: [...selected] })
+      toast.success(data.message)
+      setShowBulkDel(false); setSelected(new Set()); setAllMatching(false)
+      if (page > 1 && selectedCount >= list.length) setPage(1)
+      loadContacts()
+    } catch (e) { toast.error(getError(e)) }
+    finally     { setBulkDeleting(false) }
+  }
+
   const handleOptOut = async (contact: any) => {
     try {
       await contactApi.optOut(contact.id)
@@ -631,7 +677,7 @@ export default function ContactsPage() {
 
   const handleExport = async () => {
     try {
-      const { data } = await contactApi.export({ search, label_id: labelFilter || undefined })
+      const { data } = await contactApi.export(listFilters())
       downloadBlob(new Blob([data]), 'contacts.csv')
       toast.success('Export downloaded.')
     } catch (e) { toast.error(getError(e)) }
@@ -645,7 +691,7 @@ export default function ContactsPage() {
           <p className="page-sub">{fmt.number(total)} contacts</p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <LabelManager labels={labels} onRefresh={loadLabels} />
+          <LabelManager labels={labels} onRefresh={loadLabels} onContactsChanged={loadContacts} />
           <Button variant="secondary" onClick={handleExport}>↓ Export</Button>
           <LimitBadge resource="contacts" />
           <Button variant="secondary" onClick={() => planLim.guard() && setShowImport(true)}>↑ Import</Button>
@@ -672,16 +718,46 @@ export default function ContactsPage() {
             onChange={e => { setLabelFilter(e.target.value); setPage(1) }}
           >
             <option value="">All labels</option>
+            <option value="none">No label</option>
             {labels.map(l => (
               <option key={l.id} value={l.id}>{l.name}</option>
             ))}
           </select>
-          {labelFilter && (
-            <button onClick={() => setLabelFilter('')} className="text-xs text-gray-400 hover:text-gray-600">
-              ✕ Clear filter
+          <select className="select max-w-[150px]" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }}>
+            <option value="">Any status</option>
+            <option value="in">Opted in</option>
+            <option value="out">Opted out</option>
+          </select>
+          <select className="select max-w-[160px]" value={nameFilter} onChange={e => { setNameFilter(e.target.value); setPage(1) }}>
+            <option value="">Named + unnamed</option>
+            <option value="named">Saved name only</option>
+            <option value="unnamed">Number only (no name)</option>
+          </select>
+          <div className="flex items-center gap-1 text-xs text-gray-400">
+            Added
+            <input type="date" className="input !w-auto !py-1.5" value={createdFrom} max={createdTo || undefined} onChange={e => { setCreatedFrom(e.target.value); setPage(1) }} />
+            –
+            <input type="date" className="input !w-auto !py-1.5" value={createdTo} min={createdFrom || undefined} onChange={e => { setCreatedTo(e.target.value); setPage(1) }} />
+          </div>
+          {filtersActive && (
+            <button onClick={clearFilters} className="text-xs text-gray-400 hover:text-gray-600">
+              ✕ Clear filters
             </button>
           )}
         </div>
+
+        {selectedCount > 0 && (
+          <div className="flex items-center gap-3 flex-wrap px-4 py-2 bg-brand-50 border-y border-brand-100 text-sm">
+            <span className="font-medium text-gray-700">{fmt.number(selectedCount)} selected</span>
+            {!allMatching && allOnPage && total > pageIds.length && (
+              <button onClick={() => setAllMatching(true)} className="text-xs text-brand-600 hover:underline">
+                Select all {fmt.number(total)} {filtersActive || search ? 'matching' : ''} contacts
+              </button>
+            )}
+            <button onClick={() => { setSelected(new Set()); setAllMatching(false) }} className="text-xs text-gray-500 hover:underline">Clear selection</button>
+            <Button variant="danger" size="sm" className="ml-auto" onClick={() => setShowBulkDel(true)}>Delete selected</Button>
+          </div>
+        )}
 
         {loading ? <TableSkeleton rows={8} cols={6} /> : list.length === 0 ? (
           <EmptyState icon="👥" title="No contacts" desc="Import a CSV or add contacts manually"
@@ -691,6 +767,9 @@ export default function ContactsPage() {
             <table className="table">
               <thead>
                 <tr>
+                  <th className="w-8" onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" className="rounded" checked={allOnPage} onChange={toggleAllOnPage} aria-label="Select all on this page" />
+                  </th>
                   <th>Contact</th>
                   <th>Phone</th>
                   <th>Labels</th>
@@ -703,6 +782,9 @@ export default function ContactsPage() {
               <tbody>
                 {list.map(c => (
                   <tr key={c.id} className="cursor-pointer hover:bg-gray-50" onClick={() => setViewContact(c)}>
+                    <td onClick={e => e.stopPropagation()}>
+                      <input type="checkbox" className="rounded" checked={allMatching || selected.has(c.id)} onChange={() => toggleOne(c.id)} aria-label="Select contact" />
+                    </td>
                     <td>
                       <div className="flex items-center gap-2">
                         <div className="w-8 h-8 rounded-full bg-brand-100 flex items-center justify-center text-sm font-bold text-brand-700 flex-shrink-0">
@@ -1002,6 +1084,18 @@ export default function ContactsPage() {
         loading={blacklisting}
         confirmLabel="Yes, blacklist"
         confirmVariant="danger"
+      />
+
+      {/* Bulk delete confirm */}
+      <ConfirmModal
+        open={showBulkDel}
+        title={`Delete ${fmt.number(selectedCount)} contact${selectedCount === 1 ? '' : 's'}?`}
+        message={allMatching
+          ? `This deletes all ${fmt.number(total)} contacts matching the current search and filters, across every page. This cannot be undone.`
+          : `Delete the ${selectedCount} selected contact${selectedCount === 1 ? '' : 's'}? This cannot be undone.`}
+        onConfirm={handleBulkDelete}
+        onCancel={() => setShowBulkDel(false)}
+        loading={bulkDeleting}
       />
 
       {/* Delete confirm */}

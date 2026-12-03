@@ -199,6 +199,26 @@ class ContactController extends Controller
         return response()->json(['message' => 'Contact deleted.']);
     }
 
+    // ─── POST /contacts/bulk-delete ───────────────────────────────────────────
+    // { ids: [..] } deletes those contacts; { all_matching: true, ...list filters } deletes every contact the filters match.
+    public function bulkDestroy(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids'          => ['required_without:all_matching', 'array', 'max:1000'],
+            'ids.*'        => ['integer'],
+            'all_matching' => ['sometimes', 'boolean'],
+        ]);
+
+        $companyId = auth()->user()->company_id;
+        $filter = $request->boolean('all_matching')
+            ? ContactFilterDTO::fromRequest(\Illuminate\Support\Facades\Validator::make($request->except(['ids', 'all_matching']), (new ContactFilterRequest())->rules())->validate())
+            : null;
+
+        $count = $this->contactService->bulkDelete($companyId, $filter ? null : array_map('intval', $data['ids']), $filter);
+
+        return response()->json(['message' => "{$count} contact(s) deleted.", 'deleted' => $count]);
+    }
+
     // ─── POST /contacts/import ────────────────────────────────────────────────
     public function import(ImportContactRequest $request): JsonResponse
     {

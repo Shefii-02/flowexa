@@ -877,6 +877,7 @@ Route::prefix('v1')->group(function () {
             // company-managed lead stages — fixed paths, registered before any /{lead} route
             // API integration: bearer tokens other systems use to push / read leads (see /api/v1/public/leads)
             Route::get('/api-tokens',               [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'index'])->middleware('permission:leads.manage');
+            Route::get('/api-tokens/leads',         [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'leads'])->middleware('permission:leads.manage');
             Route::post('/api-tokens',              [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'store'])->middleware('permission:leads.manage');
             Route::patch('/api-tokens/{id}',        [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'update'])->middleware('permission:leads.manage')->whereNumber('id');
             Route::post('/api-tokens/{id}/regenerate', [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'regenerate'])->middleware('permission:leads.manage')->whereNumber('id');
@@ -1193,6 +1194,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/', [ContactController::class, 'store'])
                 ->middleware(['permission:contacts.manage', 'plan.limit:contacts'])
                 ->name('store');
+
+            Route::post('/bulk-delete', [ContactController::class, 'bulkDestroy'])
+                ->middleware('permission:contacts.manage')
+                ->name('bulk-destroy');
 
             Route::put('/{contact}', [ContactController::class, 'update'])
                 ->middleware('permission:contacts.manage')

@@ -27,6 +27,7 @@ class ContactFilterRequest extends FormRequest
             'letter'   => ['nullable', 'string', 'max:1'],
             'created_from' => ['nullable', 'date'],
             'created_to'   => ['nullable', 'date'],
+            'unlabeled'    => ['nullable', 'boolean'],
         ];
     }
 

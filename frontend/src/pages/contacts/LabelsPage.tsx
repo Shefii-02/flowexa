@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useAppDispatch, useAppSelector } from '@/store'
 import { fetchLabelsThunk } from '@/store/slices'
 import { labelApi, contactApi } from '@/api'
-import { Button, Input, Modal, ConfirmModal, EmptyState } from '@/components/ui'
+import { Button, Input, Modal, ConfirmModal, EmptyState, DeleteLabelBody } from '@/components/ui'
 import { fmt, getError, formatPhone, downloadBlob } from '@/utils'
 import toast from 'react-hot-toast'
 
@@ -358,6 +358,7 @@ export default function LabelsPage() {
   const [editLabel,     setEditLabel]     = useState<any>(null)
   const [delLabel,      setDelLabel]      = useState<any>(null)
   const [saving,        setSaving]        = useState(false)
+  const [delContacts, setDelContacts] = useState(false)
   const [deleting,      setDeleting]      = useState(false)
   const [form,          setForm]          = useState({ name: '', color: '#1D9E75' })
   const [contactCounts, setContactCounts] = useState<Record<number, number>>({})
@@ -392,7 +393,7 @@ export default function LabelsPage() {
 
   const handleDelete = async () => {
     setDeleting(true)
-    try { await labelApi.delete(delLabel.id); toast.success('Label deleted.'); setDelLabel(null); load() }
+    try { await labelApi.delete(delLabel.id, delContacts); toast.success(delContacts ? 'Label and its contacts deleted.' : 'Label deleted.'); setDelLabel(null); setDelContacts(false); load() }
     catch (e) { toast.error(getError(e)) }
     finally   { setDeleting(false) }
   }
@@ -496,8 +497,8 @@ export default function LabelsPage() {
       </Modal>
 
       <ConfirmModal open={!!delLabel} title="Delete label?"
-        message={`Delete "${delLabel?.name}"? Removes from all ${contactCounts[delLabel?.id] || 0} contacts.`}
-        onConfirm={handleDelete} onCancel={() => setDelLabel(null)} loading={deleting}
+        message={<DeleteLabelBody checked={delContacts} onChange={setDelContacts} count={contactCounts[delLabel?.id] || 0} />}
+        onConfirm={handleDelete} onCancel={() => { setDelLabel(null); setDelContacts(false) }} loading={deleting}
         confirmLabel="Delete label" confirmVariant="danger" />
 
       {/* Right Offcanvas — contact management */}

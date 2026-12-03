@@ -219,6 +219,7 @@ class LeadSourceController extends Controller
             'whatsapp_cloud' => WaPhoneNumber::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($n) => $make('phone_number', $n->id, $n->label ?: (string) $n->display_number, $n->display_number))->all(),
             'instagram'      => InstagramAccount::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($a) => $make('instagram_account', $a->id, $a->username ? '@' . ltrim($a->username, '@') : ($a->name ?: "Account #{$a->id}"), $a->name))->all(),
             'website'        => ChatWidget::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($w) => $make('widget', $w->id, $w->name ?: "Widget #{$w->id}", null))->all(),
+            'api'            => \App\Models\LeadApiToken::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($t) => $make('api_token', $t->id, $t->name, $t->token_prefix . '…' . ($t->is_active ? '' : ' · revoked')))->all(),
             'meta_ads'       => MetaAdAccount::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($a) => $make('meta_ads_account', $a->id, $a->ad_account_name ?: ($a->page_name ?: "Ad account #{$a->id}"), $a->page_name) + [
                 'campaign_total' => (int) ($campaignTotals[$a->id] ?? 0), 'campaign_off' => (int) ($campaignOff[$a->id] ?? 0), 'campaign_held' => (int) ($campaignHeld[$a->id] ?? 0),
             ])->all(),

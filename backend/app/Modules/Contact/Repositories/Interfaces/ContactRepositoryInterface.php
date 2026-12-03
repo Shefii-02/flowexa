@@ -37,6 +37,8 @@ interface ContactRepositoryInterface
 
     public function delete(Contact $contact): void;
 
+    public function bulkDelete(int $companyId, ?array $ids, ?\App\Modules\Contact\DTOs\ContactFilterDTO $filter): int;
+
     public function import(int $companyId, ImportContactDTO $dto): ImportResultDTO;
 
     public function exportAll(int $companyId, ContactFilterDTO $filter): Collection;

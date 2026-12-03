@@ -359,6 +359,7 @@ export default function App() {
               <Route path="crm/leads/stages" element={<LeadStagesPage />} />
               <Route path="crm/leads/api" element={<LeadApiIntegrationPage />} />
               <Route path="crm/leads/api/docs" element={<LeadApiIntegrationPage />} />
+              <Route path="crm/leads/api/leads" element={<LeadApiIntegrationPage />} />
               <Route path="crm/leads/priorities" element={<LeadPrioritiesPage />} />
               <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />

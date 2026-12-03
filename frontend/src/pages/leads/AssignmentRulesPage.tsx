@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { leadAssignmentApi, staffApi } from '@/api'
 import { getError } from '@/utils'
@@ -151,6 +152,9 @@ export default function AssignmentRulesPage() {
               <span><b>Also assign outside working hours</b> — off: a lead that arrives after hours waits (the AI agent engages) until the next working period. The Run now button and the Auto assign button always ignore working hours.</span></label>
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               🆕 Unassigned new leads today: <b>{rule.unassigned_today ?? 0}</b>
+              <span className="mx-2 text-amber-300">|</span>
+              📭 Unassigned leads in total: <b>{rule.unassigned_total ?? 0}</b>
+              <Link to="/crm/leads?unassigned=1" className="ml-2 text-xs font-medium underline">View →</Link>
             </div>
             <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-gray-500">
               <span>

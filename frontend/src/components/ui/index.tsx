@@ -138,8 +138,19 @@ const DrawerImpl = ({ open, onClose, title, children, size = 'default', footer }
 export const Modal = (props: DrawerProps) => <DrawerImpl {...props} size={props.size ?? 'default'} />
 export const Drawer = (props: DrawerProps) => <DrawerImpl {...props} size={props.size ?? 'md'} />
 
+// ── Body of the "delete label" confirm: optionally take the label's contacts with it ──
+export const DeleteLabelBody = ({ checked, onChange, count }: { checked: boolean; onChange: (v: boolean) => void; count?: number }) => (
+  <div className="space-y-3">
+    <p>This removes the label from {count != null ? `all ${count}` : 'all'} of its contacts. Cannot be undone.</p>
+    <label className="flex items-start gap-2 cursor-pointer select-none bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-red-700">
+      <input type="checkbox" className="mt-0.5" checked={checked} onChange={e => onChange(e.target.checked)} />
+      <span>Also delete the contacts that have this label{count != null ? ` (${count})` : ''}</span>
+    </label>
+  </div>
+)
+
 // ── Confirm Modal ─────────────────────────────────────────────────────────────
-interface ConfirmProps { open: boolean; title: string; message: string; onConfirm: () => void; onCancel: () => void; loading?: boolean; danger?: boolean; confirmLabel?: string, cancelLabel?: string,confirmVariant?: 'primary'|'danger' }
+interface ConfirmProps { open: boolean; title: string; message: React.ReactNode; onConfirm: () => void; onCancel: () => void; loading?: boolean; danger?: boolean; confirmLabel?: string, cancelLabel?: string,confirmVariant?: 'primary'|'danger' }
 export const ConfirmModal = ({ open, title, message,confirmLabel ="confirm", cancelLabel="Cancel", onConfirm, onCancel, loading, danger = true, confirmVariant = 'primary'   }: ConfirmProps) => (
   <Modal open={open} onClose={onCancel} title={title} size="sm"
     footer={
@@ -149,7 +160,7 @@ export const ConfirmModal = ({ open, title, message,confirmLabel ="confirm", can
       </>
     }
   >
-    <p className="text-sm text-gray-600">{message}</p>
+    <div className="text-sm text-gray-600">{message}</div>
   </Modal>
 )
 

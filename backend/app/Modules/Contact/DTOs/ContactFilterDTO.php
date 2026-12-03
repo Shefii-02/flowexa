@@ -19,6 +19,7 @@ readonly class ContactFilterDTO
         public ?string $letter    = null,    // A–Z, or # for names that do not start with a letter
         public ?string $createdFrom = null,
         public ?string $createdTo   = null,
+        public bool    $unlabeled   = false,   // contacts with no label at all
     ) {}
 
     public static function fromRequest(array $data): self
@@ -36,6 +37,7 @@ readonly class ContactFilterDTO
             letter:  $data['letter'] ?? null,
             createdFrom: $data['created_from'] ?? null,
             createdTo:   $data['created_to'] ?? null,
+            unlabeled:   (bool) ($data['unlabeled'] ?? false),
         );
     }
 }

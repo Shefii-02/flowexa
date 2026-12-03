@@ -25,6 +25,7 @@ class LeadSourceGate
         'website'        => ['Website chat widget', '🌐', 'web_widgets'],
         'meta_ads'       => ['Meta Ads',            '📣', 'meta_ads'],
         'flow'           => ['Flow Builder (auto)', '🔀', null],
+        'api'            => ['Lead API (access tokens)', '🔌', null],
     ];
 
     /** source => the leads.origin_type of its accounts (what can be switched individually) */
@@ -34,6 +35,7 @@ class LeadSourceGate
         'instagram'      => 'instagram_account',
         'website'        => 'widget',
         'meta_ads'       => 'meta_ads_account',
+        'api'            => 'api_token',
     ];
 
     /** source => the leads.origin_type of a finer level inside an account that can also be switched by hand (a Meta ad campaign) */
@@ -130,6 +132,7 @@ class LeadSourceGate
             'website', 'website_widget', 'widget' => 'website',
             'meta_ads' => 'meta_ads',
             'flow' => 'flow',
+            'api' => 'api',
             default => null,
         };
     }
@@ -178,7 +181,7 @@ class LeadSourceGate
                 return false;
             }
             if ($mode === 'smart') {
-                if (in_array($key, ['meta_ads', 'flow'], true)) {
+                if (in_array($key, ['meta_ads', 'flow', 'api'], true)) {
                     return false;   // a lead-form / flow contact is an enquiry by definition — nothing to check
                 }
                 $texts = self::inboundTexts($companyId, $contactId, $key);
