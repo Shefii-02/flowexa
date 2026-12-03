@@ -36,9 +36,13 @@ class AgentTurnPlanner
         string $userMessage,
         string $kbContext,
         ?string $customerType = null,
-        ?string $intent = null
+        ?string $intent = null,
+        string $customerContext = ''
     ): ?array {
         $system   = $this->systemPrompt($playbook, $collectedSlots, $kbContext, $customerType, $intent);
+        if ($customerContext !== '') {
+            $system .= "\n\nWHAT WE ALREADY KNOW ABOUT THIS CUSTOMER (use it — never ask again for something listed here, and do not repeat what was already discussed):\n{$customerContext}";
+        }
         $messages = $this->messages($history, $userMessage);
 
         $raw = $this->llm->chat($company, $system, $messages, 700);

@@ -13,14 +13,19 @@ use Illuminate\Support\Facades\Log;
  */
 class LlmClient
 {
+    /** Why the last call returned null (no key, provider error, exception) — shown in WA Chat → Automations → Activity. */
+    public static ?string $lastError = null;
+
     /**
      * @param array<array{role:string,content:string}> $messages
      * @return string|null  the assistant text, or null on any failure
      */
     public function chat(Company $company, string $system, array $messages, int $maxTokens = 400): ?string
     {
+        self::$lastError = null;
         $resolved = CompanyApiKeyResolver::resolve($company);
         if (!$resolved) {
+            self::$lastError = 'No AI provider key is set for this company (AI Agent → Settings & AI Config).';
             return null;
         }
 
@@ -38,6 +43,7 @@ class LlmClient
             return $text;
         } catch (\Throwable $e) {
             Log::error("LlmClient ({$resolved['provider']}) exception: " . $e->getMessage());
+            self::$lastError = "{$resolved['provider']}: " . $e->getMessage();
             return null;
         }
     }
@@ -66,6 +72,7 @@ class LlmClient
         }
 
         Log::warning('LlmClient Anthropic error: ' . $res->body());
+        self::$lastError = 'Anthropic error ' . $res->status() . ': ' . mb_substr($res->body(), 0, 300);
         return null;
     }
 
@@ -82,6 +89,7 @@ class LlmClient
         }
 
         Log::warning('LlmClient OpenAI error: ' . $res->body());
+        self::$lastError = 'OpenAI error ' . $res->status() . ': ' . mb_substr($res->body(), 0, 300);
         return null;
     }
 

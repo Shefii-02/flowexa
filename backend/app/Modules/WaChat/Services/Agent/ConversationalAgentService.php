@@ -174,11 +174,13 @@ class ConversationalAgentService
 
         // ── Retrieve knowledge-base context for this message ─────────────────
         $kbContext = '';
+        $kbHits    = 0;
         if ($playbook->can('answer_questions')) {
             $subQueries = $this->subQueryPlanner->decompose($in->text);
             $ids        = $playbook->knowledgeBaseIds();   // this agent's own documents + the shared ones, never another agent's
             $found      = $ids ? $this->evidence->collect($subQueries, $in->companyId, $ids) : [];
             $kbContext  = $this->evidence->buildContext($found);
+            $kbHits     = count($found);
         }
 
         // ── One LLM call: reply + slot extraction + flags ────────────────────
@@ -194,21 +196,17 @@ class ConversationalAgentService
             kbContext:      $kbContext,
             customerType:   $customerType,
             intent:         $intent,
+            customerContext: $this->customerContext($in, $session),
         );
 
         if (!$plan) {
-            // No AI provider key configured (or the call otherwise failed) — there's no LLM to
-            // answer from the knowledge base with, so fall back to the company's Welcome Message
-            // automation rule (Automation Rules page) instead of a generic "a team member will
-            // get back to you" line, if one is configured. Session timing is unaffected — the
-            // greeting above already handles that; this only covers the per-turn reply itself.
-            $fallback = ($this->llm->isConfigured($session->company) ? null : $this->welcomeRuleMessage($in))
-                ?: ($playbook->fallback_transfer_message
-                    ?: "Thanks for your message — a team member will get back to you shortly.");
-            $this->sendAndRecord($gateway, $in, $session, $fallback, 'assistant', $in->text);
-            $this->log($in, $playbook, 'llm_unavailable', []);
-            return true;
+            // The AI call itself failed (no provider key, a rejected key / quota, a timeout …) — so nothing could be answered from the
+            // knowledge base. Say why in the Activity table, and hand the chat to the team ONCE (office-hours aware) instead of sending the
+            // same stock line after every message.
+            $this->logFailure($in, 'llm_unavailable', (string) (\App\Modules\WaChat\Services\Rag\LlmClient::$lastError ?: 'The AI provider did not answer.'));
+            return $this->escalate($gateway, $in, $session, $playbook, 'ai_unavailable');
         }
+        $this->log($in, $playbook, 'ai_replied', ['kb_chunks' => $kbHits, 'intent' => $intent, 'customer' => $customerType]);
 
         // Merge newly extracted slots (never overwrite an existing answer).
         foreach ($plan['extracted_slots'] as $key => $value) {
@@ -309,6 +307,39 @@ class ConversationalAgentService
         ]);
 
         return [$session, true];
+    }
+
+    /**
+     * What the AI knows before it answers: the customer's saved name, their lead stage / category, and the last messages of any EARLIER chat
+     * with them (older than this conversation) — so it carries on instead of starting from nothing.
+     */
+    private function customerContext(AgentInbound $in, AiAgentSession $session): string
+    {
+        try {
+            $lines   = [];
+            $contact = Contact::where('company_id', $in->companyId)->where('phone', $in->phone)->first();
+            if ($name = ConversationFlow::knownName($contact)) { $lines[] = "Name: {$name}"; }
+            if ($contact) {
+                $lead = Lead::where('company_id', $in->companyId)->where('contact_id', $contact->id)->latest('id')->first();
+                if ($lead) { $lines[] = "Lead: stage {$lead->stage}" . ($lead->category ? ", category {$lead->category}" : ''); }
+                $labels = $contact->labels()->pluck('name')->all();
+                if ($labels) { $lines[] = 'Labels: ' . implode(', ', $labels); }
+            }
+            $prior = \App\Models\MessageLog::where('company_id', $in->companyId)->where('phone', $in->phone)
+                ->where('channel', $in->channel === 'meta_cloud' ? 'wa_cloud' : 'wa_chat')
+                ->where('created_at', '<', $session->created_at)->whereNotNull('content')->orderByDesc('id')->limit(12)->get(['direction', 'content', 'created_at'])->reverse();
+            if ($prior->isNotEmpty()) {
+                $lines[] = 'Earlier chat (oldest first):';
+                foreach ($prior as $m) {
+                    $text = is_string($m->content) ? $m->content : json_encode($m->content);
+                    $lines[] = ($m->direction === 'inbound' ? 'Customer' : 'We') . ' (' . $m->created_at->format('d M') . '): ' . mb_substr(trim($text), 0, 200);
+                }
+            }
+
+            return implode("\n", $lines);
+        } catch (\Throwable $e) {
+            return '';
+        }
     }
 
     /** 'existing' when this contact has a won / enrolled lead (a customer already), else 'new'. */
@@ -530,7 +561,7 @@ class ConversationalAgentService
                 $inHours = $this->assignmentEngine->withinWorkingHours($company, $rule);
                 $contact = $this->ensureContactAndLead($in);
                 $lead    = Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])->latest('id')->first();
-                $why     = match ($reason) { 'unsatisfied' => 'Customer was not satisfied with the AI answers', 'keyword' => 'Customer used an escalation keyword', default => 'Customer asked for a person' };
+                $why     = match ($reason) { 'ai_unavailable' => 'The AI could not answer (AI service unavailable) — see Activity for the reason', 'unsatisfied' => 'Customer was not satisfied with the AI answers', 'keyword' => 'Customer used an escalation keyword', default => 'Customer asked for a person' };
 
                 if ($inHours) {
                     $this->assignmentEngine->assign($company, $contact, $in->channel === 'open_wa' ? 'wa_chat' : 'whatsapp_cloud', null, null, 'auto', $lead);
