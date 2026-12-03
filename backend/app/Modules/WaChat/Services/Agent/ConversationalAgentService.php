@@ -107,7 +107,7 @@ class ConversationalAgentService
 
         $message = $playbook->fallback_transfer_message
             ?: "Thanks for reaching out! We're outside our usual reply hours right now — our team will get back to you as soon as we're back.";
-        $gateway->sendText($in->companyId, $in->sessionRef, $in->phone, $message);
+        $gateway->sendText($in->companyId, $in->sessionRef, $this->replyTo($in), $message);
 
         $staff = $this->assignmentEngine->roundRobinPick($company);
         $task  = CrmTask::create([
@@ -142,6 +142,7 @@ class ConversationalAgentService
         if ($company && $handed && $handed->status === 'transferred'
             && $handed->last_message_at && $handed->last_message_at->gt(now()->subHours(ConversationFlow::windowHours($company)))) {
             $handed->update(['last_message_at' => now()]);   // keeps the hand-over alive while the customer keeps writing
+            $this->log($in, $playbook, 'ai_paused_handed_to_team', ['reason' => 'This chat was handed to the team — the AI stays quiet until it is closed or ' . ConversationFlow::windowHours($company) . ' h pass without a message.']);
             return false;
         }
 
@@ -330,6 +331,15 @@ class ConversationalAgentService
 
     // ── Sending + history ───────────────────────────────────────────────────
 
+    /**
+     * Where the reply goes: the exact chat the message came from ("…@c.us" or a privacy id "…@lid"). Rebuilding "<digits>@c.us" from
+     * the phone fails for a privacy-id chat — WhatsApp Web has no such chat — and the AI's reply is then marked Failed.
+     */
+    private function replyTo(AgentInbound $in): string
+    {
+        return $in->chatId && str_contains($in->chatId, '@') ? $in->chatId : $in->phone;
+    }
+
     private function sendAndRecord(
         $gateway, AgentInbound $in, AiAgentSession $session,
         string $reply, string $role, ?string $userMessage = null
@@ -346,11 +356,14 @@ class ConversationalAgentService
             $audio   = $company ? $this->voiceService->synthesize($reply, $company) : null;
             if ($audio !== null) {
                 $url = $this->voiceService->storePublicly($audio, $in->companyId, 'mp3', true);
-                $sentAsVoice = $gateway->sendAudio($in->companyId, $in->sessionRef, $in->phone, $url);
+                $sentAsVoice = $gateway->sendAudio($in->companyId, $in->sessionRef, $this->replyTo($in), $url);
             }
         }
         if (!$sentAsVoice) {
-            $gateway->sendText($in->companyId, $in->sessionRef, $in->phone, $reply);
+            $sent = $gateway->sendText($in->companyId, $in->sessionRef, $this->replyTo($in), $reply);
+            if (!$sent) {
+                $this->logFailure($in, 'reply_not_sent', 'The gateway did not accept the reply to ' . $this->replyTo($in) . ' — see Webhook Logs / the server log for its answer.');
+            }
         }
 
         $history = $session->conversation_history ?? [];
@@ -592,6 +605,20 @@ class ConversationalAgentService
             $this->leadNote($lead, "🤖 Lead created by the AI agent on {$at}" . ($lead->category ? " · category: {$lead->category}" : '') . " · label “{$label->name}” added to the contact.");
         } catch (\Throwable $e) {
             Log::warning('AI lead tagging failed: ' . $e->getMessage());
+        }
+    }
+
+    /** A failed step, shown in the Activity table with its reason. */
+    private function logFailure(AgentInbound $in, string $event, string $reason): void
+    {
+        try {
+            AutomationLog::create([
+                'company_id' => $in->companyId, 'rule_id' => null, 'session_id' => $in->sessionRef, 'contact_phone' => $in->phone,
+                'rule_type' => 'ai_agent', 'trigger_data' => ['event' => $event, 'channel' => $in->channel], 'action_taken' => $event,
+                'status' => 'failed', 'error_message' => $reason,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('ConversationalAgentService: failure log write failed: ' . $e->getMessage());
         }
     }
 

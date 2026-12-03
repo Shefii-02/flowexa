@@ -18,6 +18,9 @@ use Carbon\Carbon;
 
 class AutomationEngine
 {
+    /** The chat the message really came from ("…@c.us" or a privacy id "…@lid") — replies go back to exactly this chat. */
+    private ?string $replyChatId = null;
+
     /**
      * Called from the Node.js webhook bridge when a new message arrives.
      * Evaluates all active rules for the session/company and dispatches actions.
@@ -36,6 +39,7 @@ class AutomationEngine
         if (!$session) return;
 
         $companyId = $session->company_id;
+        $this->replyChatId = str_contains((string) $phone, '@') ? (string) $phone : null;
         $phone     = preg_replace('/@.*/', '', $phone);
 
         // ── Dispatch conversation analysis (non-blocking background job) ──────
@@ -91,7 +95,7 @@ class AutomationEngine
         $contact = Contact::where('company_id', $companyId)->where('phone', $phone)->first();
 
         dispatch(new SendAutomationMessage(
-            companyId: $companyId, sessionId: $sessionId, chatId: $phone . '@c.us',
+            companyId: $companyId, sessionId: $sessionId, chatId: $this->replyChatId ?: $phone . '@c.us',
             message: ConversationFlow::personalize($comingBack && $returning !== '' ? $returning : $new, $company, $contact, $phone),
             ruleId: null, ruleType: 'welcome_message', phone: $phone,
         ));
@@ -218,7 +222,7 @@ class AutomationEngine
         string $text
     ): void {
         $actions = $rule->actions ?? [];
-        $chatId  = $phone . '@c.us';
+        $chatId  = $this->replyChatId ?: $phone . '@c.us';
 
         foreach ($actions as $action) {
             $type = $action['type'] ?? 'send_message';

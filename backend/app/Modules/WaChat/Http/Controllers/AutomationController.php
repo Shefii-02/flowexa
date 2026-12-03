@@ -127,8 +127,9 @@ class AutomationController extends Controller
 
         $sessions = \App\Modules\WaChat\Models\WahaSession::where('company_id', $cid)->orderBy('id')->get()->map(fn ($s) => [
             'name' => $s->display_name ?: $s->session_name, 'status' => $s->status, 'engine' => $s->engine, 'last_seen_at' => $s->last_seen_at?->toIso8601String(),
-            'webhook_set' => !empty($s->webhook_url),
         ])->values();
+        // one common webhook serves every session — nothing to set up per company; what matters is that messages are arriving through it
+        $lastIn = \App\Models\MessageLog::where('company_id', $cid)->where('channel', 'wa_chat')->where('direction', 'inbound')->max('created_at');
 
         $since = now()->subDay();
         $ai24  = AutomationLog::where('company_id', $cid)->where('rule_type', 'ai_agent')->where('created_at', '>=', $since)
@@ -145,6 +146,7 @@ class AutomationController extends Controller
             'ai_key'        => app(\App\Modules\WaChat\Services\Rag\LlmClient::class)->isConfigured($company),
             'playbook'      => $playbook ? ['id' => $playbook->id, 'name' => $playbook->agent_name ?: $playbook->template_key, 'active' => (bool) $playbook->is_active] : null,
             'sessions'      => $sessions,
+            'webhook'       => ['common' => true, 'last_received_at' => $lastIn ? \Illuminate\Support\Carbon::parse($lastIn)->toIso8601String() : null],
             'activity_24h'  => ['greetings' => (int) ($ai24['greeting_sent'] ?? 0), 'handoffs' => (int) ($ai24['escalated'] ?? 0), 'outside_hours' => (int) ($ai24['outside_ai_schedule'] ?? 0),
                 'qualified' => (int) ($ai24['qualification_complete'] ?? 0), 'ai_unavailable' => (int) ($ai24['llm_unavailable'] ?? 0)],
             'recent'        => $recent,

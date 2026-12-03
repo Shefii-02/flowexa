@@ -705,6 +705,12 @@ class WahaSessionController extends Controller
         // `messages.upsert` are kept for the legacy WAHA-style contract.
         if ($session && in_array($event, ['message.received', 'message', 'message.any', 'messages.upsert'])) {
             $fromMe = $payload['fromMe'] ?? false;
+            // The gateway re-delivers a webhook it thinks was too slow ("attempt 2"). Handle each message once — otherwise the lead flow,
+            // the AI agent and the automations all run again and the customer gets the same reply twice or three times.
+            $msgId = (string) ($payload['id'] ?? $payload['messageId'] ?? '');
+            if (!$fromMe && $msgId !== '' && !\Illuminate\Support\Facades\Cache::add("wa_chat:in:{$session->company_id}:{$msgId}", 1, now()->addMinutes(30))) {
+                return response()->json(['ok' => true, 'duplicate' => true]);
+            }
             if (!$fromMe) {
                 $from = $payload['from'] ?? ($payload['chatId'] ?? null);
                 $body = $payload['body'] ?? ($payload['text'] ?? '');
@@ -789,43 +795,48 @@ class WahaSessionController extends Controller
                     }
                 }
 
-                // Conversational AI agent — only when Settings → Response Type has WA Chat
-                // set to "AI Agent" (and, if an office-hours schedule is attached, only
-                // inside it); the company also needs an active playbook, checked inside
-                // ConversationalAgentService itself. Runs BEFORE the automation engine below
-                // so that, if this message opens a brand-new AiAgentSession, the welcome_message
-                // rule's session-based evalWelcome() (AutomationEngine) sees that fresh session
-                // instead of the one from several turns ago.
-                if ($from) {
-                    try {
-                        $company = Company::find($session->company_id);
-                        if ($company && $company->responseModeAllows('wa_chat', 'ai_agent')) {
-                            app(ConversationalAgentService::class)->handle(new AgentInbound(
-                                companyId: $session->company_id,
-                                channel: 'open_wa',
-                                sessionRef: $name,
-                                phone: preg_replace('/@.*/', '', (string) $from),
-                                text: (string) $body,
-                                type: (string) $type,
-                                fromGroup: !\App\Support\WaChatId::isIndividual((string) $from),
-                                chatId: (string) $from,
-                            ));
+                // The AI turn and the automations take several seconds (the AI provider call). The gateway gives a webhook 10 s and re-sends
+                // what it thinks timed out, so they run AFTER the response has gone back — the gateway gets its 200 at once.
+                app()->terminating(function () use ($session, $name, $from, $body, $type) {
+                    // Conversational AI agent — only when Settings → Response Type has WA Chat
+                    // set to "AI Agent" (and, if an office-hours schedule is attached, only
+                    // inside it); the company also needs an active playbook, checked inside
+                    // ConversationalAgentService itself. Runs BEFORE the automation engine below
+                    // so that, if this message opens a brand-new AiAgentSession, the welcome_message
+                    // rule's session-based evalWelcome() (AutomationEngine) sees that fresh session
+                    // instead of the one from several turns ago.
+                    if ($from) {
+                        try {
+                            $company = Company::find($session->company_id);
+                            if ($company && $company->responseModeAllows('wa_chat', 'ai_agent')) {
+                                app(ConversationalAgentService::class)->handle(new AgentInbound(
+                                    companyId: $session->company_id,
+                                    channel: 'open_wa',
+                                    sessionRef: $name,
+                                    phone: preg_replace('/@.*/', '', (string) $from),
+                                    text: (string) $body,
+                                    type: (string) $type,
+                                    fromGroup: !\App\Support\WaChatId::isIndividual((string) $from),
+                                    chatId: (string) $from,
+                                ));
+                            }
+                        } catch (\Throwable $e) {
+                            Log::error('Webhook ConversationalAgent error: ' . $e->getMessage());
                         }
-                    } catch (\Throwable $e) {
-                        Log::error('Webhook ConversationalAgent error: ' . $e->getMessage());
                     }
-                }
 
-                try {
-                    app(AutomationEngine::class)->handleIncomingMessage([
-                        'session' => $name,
-                        'from'    => $from,
-                        'body'    => $body,
-                        'type'    => $type,
-                    ]);
-                } catch (\Exception $e) {
-                    Log::error('Webhook AutomationEngine error: ' . $e->getMessage());
-                }
+                    try {
+                        app(AutomationEngine::class)->handleIncomingMessage([
+                            'session' => $name,
+                            'from'    => $from,
+                            'body'    => $body,
+                            'type'    => $type,
+                        ]);
+                    } catch (\Exception $e) {
+                        Log::error('Webhook AutomationEngine error: ' . $e->getMessage());
+                    }
+
+                });
             }
         }
 

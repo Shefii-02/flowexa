@@ -12,7 +12,8 @@ type Method = 'manual' | 'ai_always' | 'ai_scheduled'
 type Status = {
   response_mode: 'manual' | 'ai_agent'; schedule: { mode?: string; days?: number[]; start?: string; end?: string; timezone?: string; hours?: Record<string, { start: string; end: string }> | null }
   ai_active_now: boolean; ai_key: boolean; playbook: { id: number; name: string; active: boolean } | null
-  sessions: { name: string; status: string; engine: string | null; last_seen_at: string | null; webhook_set: boolean }[]
+  sessions: { name: string; status: string; engine: string | null; last_seen_at: string | null }[]
+  webhook: { common: boolean; last_received_at: string | null }
   activity_24h: { greetings: number; handoffs: number; outside_hours: number; qualified: number; ai_unavailable: number }
   recent: { id: number; type: string; event: string; phone: string; status: string; at: string }[]
   settings: { welcome_message: string; welcome_message_returning: string; welcome_after_hours: number; greeting_default_name: string; ai_handoff_in_hours_message: string; ai_handoff_after_hours_message: string; ai_lead_label: string; ai_lead_category: string }
@@ -91,11 +92,11 @@ export default function ConversationFlowTab() {
           <p>Answering now: <b>{st.response_mode === 'manual' ? 'Team (manual)' : st.ai_active_now ? 'AI agent' : 'Team — AI is outside its hours'}</b></p>
           <p>{ok(st.ai_key, 'AI provider key set', 'No AI provider key — the AI cannot answer')}</p>
           <p>{st.playbook ? ok(st.playbook.active, `Agent “${st.playbook.name}” active`, `Agent “${st.playbook.name}” is switched off`) : ok(false, '', 'No AI agent (playbook) created yet')}</p>
-          <p>Webhook sessions: <b>{st.sessions.length}</b> {st.sessions.every(s => s.webhook_set) && st.sessions.length > 0 ? <span className="text-green-600">✓ all connected</span> : st.sessions.length ? <span className="text-amber-600">⚠ some have no webhook</span> : null}</p>
+          <p>Incoming messages (common webhook): {st.webhook.last_received_at ? <span className="text-green-600">✓ last received {when(st.webhook.last_received_at)}</span> : <span className="text-amber-600">⚠ none received yet</span>}</p>
         </div>
         {st.sessions.length > 0 && (
           <div className="flex flex-wrap gap-2">{st.sessions.map(s => (
-            <span key={s.name} className="text-xs rounded-full border border-gray-200 px-2.5 py-1 text-gray-600">{s.name} · {s.status ?? '—'} · {s.webhook_set ? 'webhook ✓' : 'no webhook'} · seen {when(s.last_seen_at)}</span>
+            <span key={s.name} className="text-xs rounded-full border border-gray-200 px-2.5 py-1 text-gray-600">{s.name} · {s.status ?? '—'} · seen {when(s.last_seen_at)}</span>
           ))}</div>
         )}
         <div className="grid grid-cols-5 gap-2 text-center">
