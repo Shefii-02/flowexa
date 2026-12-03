@@ -54,7 +54,7 @@ final class ConversationFlow
 
         $latest = AiAgentSession::where('company_id', $company->id)->where('contact_phone', $phone)->latest('id')->first();
 
-        return $latest !== null && $latest->status !== 'active';
+        return $latest !== null && $latest->status === 'closed';
     }
 
     /** The name to greet with, or null when the contact only has its number (or a number-like name). */

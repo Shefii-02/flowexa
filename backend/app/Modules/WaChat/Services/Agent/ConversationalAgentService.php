@@ -135,6 +135,16 @@ class ConversationalAgentService
     {
         $gateway = $this->gateways->for($in->channel);
 
+        // A conversation already handed to the team stays with the team: while it is still inside the conversation window the AI
+        // does not answer (and does not greet again) — the staff member replies. After the window it is a new conversation.
+        $company = Company::find($in->companyId);
+        $handed  = AiAgentSession::where('company_id', $in->companyId)->where('contact_phone', $in->phone)->latest('id')->first();
+        if ($company && $handed && $handed->status === 'transferred'
+            && $handed->last_message_at && $handed->last_message_at->gt(now()->subHours(ConversationFlow::windowHours($company)))) {
+            $handed->update(['last_message_at' => now()]);   // keeps the hand-over alive while the customer keeps writing
+            return false;
+        }
+
         [$session, $isNew] = $this->resumeOrOpenSession($in, $playbook);
 
         // ── New conversation: greet, open a lead, ask the first question ──────
