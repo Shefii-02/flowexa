@@ -329,10 +329,11 @@ export default function App() {
               <Route path="wa-agent/*" element={<LegacyAgentRedirect />} />   {/* old URL → /ai-agent/... */}
               <Route path="ai-agent" element={<WaAgentShell />}>
 
-                <Route index element={<Navigate to="automations" replace />} />
+                <Route index element={<Navigate to="dashboard" replace />} />
                 <Route path="dashboard" element={<AiAgentDashboardPage />} />
-                <Route path="automations" element={<WaAgentAutomations />} />
-                <Route path="automation" element={<Navigate to="/ai-agent/automations" replace />} />
+                {/* Automation Rules page hidden for now — restore by swapping the Navigate below back to <WaAgentAutomations /> (WA Chat → Automations has the new Conversation Flow) */}
+                <Route path="automations" element={<Navigate to="/ai-agent/dashboard" replace />} />
+                <Route path="automation" element={<Navigate to="/ai-agent/dashboard" replace />} />
                 <Route path="knowledge-base" element={<WaAgentKnowledgeBase />} />
                 <Route path="pipelines" element={<WaAgentPipelines />} />
                 <Route path="catalog" element={<CatalogPage />} />
