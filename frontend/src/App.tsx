@@ -296,7 +296,7 @@ export default function App() {
 
               {/* WA Chat module (embedded WAHA dashboard → unichatwa.univexa.in) */}
               <Route path="wa-chat" element={<WaChatShell />}>
-                <Route index element={<Navigate to="dashboard" replace />} />
+                <Route index element={<Navigate to="automations" replace />} />
                 <Route path="dashboard" element={<WaChatDashboard />} />
                 <Route path="analytics" element={<WaChatAnalytics />} />
                 <Route path="sessions" element={<WaChatSessions />} />
@@ -331,9 +331,8 @@ export default function App() {
 
                 <Route index element={<Navigate to="dashboard" replace />} />
                 <Route path="dashboard" element={<AiAgentDashboardPage />} />
-                {/* Automation Rules page hidden for now — restore by swapping the Navigate below back to <WaAgentAutomations /> (WA Chat → Automations has the new Conversation Flow) */}
-                <Route path="automations" element={<Navigate to="/ai-agent/dashboard" replace />} />
-                <Route path="automation" element={<Navigate to="/ai-agent/dashboard" replace />} />
+                <Route path="automations" element={<WaAgentAutomations />} />
+                <Route path="automation" element={<Navigate to="/ai-agent/automations" replace />} />
                 <Route path="knowledge-base" element={<WaAgentKnowledgeBase />} />
                 <Route path="pipelines" element={<WaAgentPipelines />} />
                 <Route path="catalog" element={<CatalogPage />} />

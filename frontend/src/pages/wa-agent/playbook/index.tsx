@@ -5,49 +5,7 @@ import toast from 'react-hot-toast'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Question = {
-  key: string
-  question: string
-  type?: 'text' | 'choice' | 'number'
-  options?: string[]
-  required?: boolean
-  for?: 'all' | 'new' | 'existing'   // which customers it is asked to
-  intent?: string                     // 'all' or an enquiry type, e.g. admission / technical_support
-}
-
-const q = (key: string, question: string, intent: string, forWho: 'all' | 'new' | 'existing', extra: Partial<Question> = {}): Question => ({ key, question, intent, for: forWho, type: 'text', required: true, ...extra })
-
-/** Ready-made question sets — added with one click, then edited like any other question. */
-const SUGGESTED: { label: string; items: Question[] }[] = [
-  { label: 'Admission enquiry — new customer', items: [
-    q('full_name', 'May I know your full name?', 'admission', 'new'),
-    q('course_interest', 'Which course are you interested in?', 'admission', 'new'),
-    q('qualification', 'What is your highest qualification, and the year you completed it?', 'admission', 'new'),
-    q('preferred_mode', 'Do you prefer online or offline classes?', 'admission', 'new', { type: 'choice', options: ['Online', 'Offline'] }),
-    q('start_when', 'When would you like to start?', 'admission', 'new', { required: false }),
-    q('preferred_call_time', 'What is a good time for our counsellor to call you?', 'admission', 'new', { required: false }),
-  ] },
-  { label: 'Admission enquiry — existing customer', items: [
-    q('student_id', 'Please share your student / enrolment number or registered phone number.', 'admission', 'existing'),
-    q('new_course_interest', 'Which new course or batch would you like to join?', 'admission', 'existing'),
-    q('fee_or_batch_query', 'Is your question about the fee, the batch timing or the syllabus?', 'admission', 'existing', { type: 'choice', options: ['Fee', 'Batch timing', 'Syllabus', 'Other'] }),
-    q('preferred_call_time', 'What is a good time for our counsellor to call you?', 'admission', 'existing', { required: false }),
-  ] },
-  { label: 'Technical support — new customer', items: [
-    q('full_name', 'May I know your name?', 'technical_support', 'new'),
-    q('issue_summary', 'Please tell me briefly what problem you are facing.', 'technical_support', 'new'),
-    q('issue_since', 'Since when is this happening?', 'technical_support', 'new', { required: false }),
-    q('device_or_app', 'Which device / app / browser are you using?', 'technical_support', 'new'),
-    q('error_message', 'Is any error message shown? If yes, please type it or send a screenshot.', 'technical_support', 'new', { required: false }),
-  ] },
-  { label: 'Technical support — existing customer', items: [
-    q('account_id', 'Please share your registered phone number / student ID so I can find your account.', 'technical_support', 'existing'),
-    q('issue_summary', 'Please tell me what problem you are facing.', 'technical_support', 'existing'),
-    q('issue_since', 'Since when is this happening?', 'technical_support', 'existing', { required: false }),
-    q('device_or_app', 'Which device / app / browser are you using?', 'technical_support', 'existing'),
-    q('tried_steps', 'Have you already tried anything (restart, re-login, reinstall)?', 'technical_support', 'existing', { required: false }),
-  ] },
-]
+import { type Question, SUGGESTED_QUESTIONS as SUGGESTED } from './suggestedQuestions'
 
 type Handoff = {
   on_complete?: string

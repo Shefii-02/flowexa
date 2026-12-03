@@ -99,7 +99,8 @@ class AgentTurnPlanner
             $have     = array_key_exists($key, $slots) ? " [collected: \"{$slots[$key]}\"]" : '';
             $req      = ($q['required'] ?? true) ? 'required' : 'optional';
             $opts     = !empty($q['options']) ? ' (options: ' . implode(', ', $q['options']) . ')' : '';
-            $qLines[] = "- {$key} ({$req}): {$q['question']}{$opts}{$have}";
+            $check    = !empty($q['validate']) && $q['validate'] !== 'none' ? " [accept only a valid {$q['validate']}" . (!empty($q['invalid_reply']) ? "; if not valid say: \"{$q['invalid_reply']}\"" : '') . ']' : '';
+            $qLines[] = "- {$key} ({$req}): {$q['question']}{$opts}{$check}{$have}";
         }
 
         $agentName = $playbook->agent_name ?: 'AI Assistant';

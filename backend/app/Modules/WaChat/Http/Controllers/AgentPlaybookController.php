@@ -31,6 +31,8 @@ class AgentPlaybookController extends Controller
         'qualification_questions.*.type'        => 'nullable|string|in:text,choice,number',
         'qualification_questions.*.options'     => 'nullable|array',
         'qualification_questions.*.required'    => 'nullable|boolean',
+        'qualification_questions.*.validate'    => 'nullable|string|in:none,phone,email,number,name,date',
+        'qualification_questions.*.invalid_reply' => 'nullable|string|max:300',
         'qualification_questions.*.for'         => 'nullable|string|in:all,new,existing',
         'qualification_questions.*.intent'      => 'nullable|string|max:40|regex:/^[a-z0-9_]+$/',
         'handoff'                   => 'sometimes|nullable|array',

@@ -105,6 +105,7 @@ class AutomationController extends Controller
         $logs = AutomationLog::where('company_id', $companyId)
             ->when($request->rule_id,  fn($q) => $q->where('rule_id', $request->rule_id))
             ->when($request->status,   fn($q) => $q->where('status', $request->status))
+            ->when($request->rule_type, fn($q) => $q->where('rule_type', $request->rule_type))
             ->when($request->session_id, fn($q) => $q->where('session_id', $request->session_id))
             ->orderBy('created_at', 'desc')
             ->paginate(50);

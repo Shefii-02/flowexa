@@ -1,6 +1,15 @@
 import { useState, useEffect, useCallback } from 'react'
 import { api } from '@/api/client'
 import { AiScheduleSection } from '@/components/ai/AiScheduleSection'
+import ConversationFlowTab from '@/pages/wa-chat/pages/ConversationFlowTab'
+import LeadQuestionsTab from '@/pages/wa-chat/pages/LeadQuestionsTab'
+import ActivityTab from '@/pages/wa-chat/pages/ActivityTab'
+
+// The "Automation Rules" list (auto-reply / trigger rules) is hidden for now — set to true to bring it back; nothing else changes.
+const SHOW_RULES = false
+
+type PageTab = 'flow' | 'schedule' | 'questions' | 'activity'
+const PAGE_TABS: [PageTab, string][] = [['flow', '🧭 Conversation Flow'], ['schedule', '⏰ AI Schedule'], ['questions', '❓ Lead Questions'], ['activity', '📜 Activity']]
 
 const RULE_TYPES = [
   { value: 'welcome_message',    label: 'Welcome Message' },
@@ -52,6 +61,7 @@ export default function AutomationsPage() {
   const [loading, setLoading]   = useState(true)
   const [sessions, setSessions] = useState<{ session_id: string; session_name: string }[]>([])
   const [modal, setModal]       = useState(false)
+  const [pageTab, setPageTab]   = useState<PageTab>('flow')
   const [editId, setEditId]     = useState<number | null>(null)
   const [form, setForm]         = useState(emptyForm())
   const [saving, setSaving]     = useState(false)
@@ -170,26 +180,41 @@ export default function AutomationsPage() {
     <div className="p-6 mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">Automation Rules</h1>
-          <p className="text-sm text-gray-500 mt-1">Auto-reply and trigger rules based on message events</p>
+          <h1 className="text-xl font-bold text-gray-900">WA Chat Automations</h1>
+          <p className="text-sm text-gray-500 mt-1">How incoming chats are answered, greeted and handed to your team</p>
         </div>
-        <button
-          onClick={openCreate}
-          className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700"
-        >
-          + New Rule
-        </button>
+        {SHOW_RULES && (
+          <button onClick={openCreate} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">
+            + New Rule
+          </button>
+        )}
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-xl p-5 mb-6">
-        <h2 className="font-semibold text-gray-900 mb-1">AI Schedule</h2>
-        <p className="text-sm text-gray-500 mb-4">
-          Choose whether the AI agent replies around the clock or only during set hours, per WhatsApp
-          session. Outside scheduled hours a task goes to a staff member instead.
-        </p>
-        <AiScheduleSection channel="wa_chat" emptyText="No WhatsApp Chat sessions connected yet." />
+      <div className="flex gap-1 bg-gray-100 p-1 rounded-xl overflow-x-auto mb-5">
+        {PAGE_TABS.map(([id, label]) => (
+          <button key={id} onClick={() => setPageTab(id)}
+            className={`px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap flex-shrink-0 transition-colors ${pageTab === id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'}`}>{label}</button>
+        ))}
       </div>
 
+      <div className="mb-6">
+        {pageTab === 'flow' && <ConversationFlowTab />}
+        {pageTab === 'schedule' && (
+          <div className="bg-white border border-gray-200 rounded-xl p-5">
+            <h2 className="font-semibold text-gray-900 mb-1">AI Schedule</h2>
+            <p className="text-sm text-gray-500 mb-4">
+              Choose whether the AI agent replies around the clock or only during set hours, per WhatsApp
+              session. Outside scheduled hours a task goes to a staff member instead.
+            </p>
+            <AiScheduleSection channel="wa_chat" emptyText="No WhatsApp Chat sessions connected yet." />
+          </div>
+        )}
+        {pageTab === 'questions' && <LeadQuestionsTab />}
+        {pageTab === 'activity' && <ActivityTab />}
+      </div>
+
+      {SHOW_RULES && (
+        <>
       {loading ? (
         <div className="text-center py-16 text-gray-400">Loading...</div>
       ) : rules.length === 0 ? (
@@ -248,6 +273,9 @@ export default function AutomationsPage() {
             </div>
           ))}
         </div>
+      )}
+
+        </>
       )}
 
       {/* Modal */}
