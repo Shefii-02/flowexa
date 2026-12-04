@@ -18,7 +18,7 @@ class User extends Authenticatable implements JWTSubject
     protected $fillable = [
         'company_id', 'role_id', 'name', 'email', 'phone',
         'avatar', 'department', 'password', 'is_active',
-        'max_leads', 'last_login_at', 'portal_access', 'mobile_access', 'mobile_screens', 'web_screens', 'extra_permissions', 'designation', 'joined_on', 'accessible_user_ids',
+        'max_leads', 'lead_weight', 'last_login_at', 'portal_access', 'mobile_access', 'mobile_screens', 'web_screens', 'extra_permissions', 'designation', 'joined_on', 'accessible_user_ids',
     ];
 
     protected $hidden = ['password', 'remember_token'];

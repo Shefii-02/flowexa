@@ -437,6 +437,18 @@ class LeadAssignmentController extends Controller
         return $rule->toArray() + ['hr_available' => app(\App\Services\LeadAssignment\StaffPoolResolver::class)->attendanceAvailable($rule->company_id), 'unassigned_today' => \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->where('created_at', '>=', now()->startOfDay())->count(), 'unassigned_total' => \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->count(), 'next_run_at' => app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->nextRunAt($rule)?->toIso8601String()];
     }
 
+    // PATCH /api/v1/lead-assignment-rules/staff/{staff}/limits — a person's lead cap (0 = no cap) and routing weightage (1–10), from Leads by staff
+    public function updateStaffLimits(Request $request, int $staff): JsonResponse
+    {
+        $d = $request->validate([
+            'max_leads'   => ['sometimes', 'integer', 'min:0', 'max:100000'],
+            'lead_weight' => ['sometimes', 'integer', 'min:1', 'max:10'],
+        ]);
+        $user = \App\Models\User::where('company_id', Auth::user()->company_id)->findOrFail($staff);
+        $user->update($d);
+        return response()->json(['message' => 'Saved', 'max_leads' => (int) $user->max_leads, 'lead_weight' => (int) $user->lead_weight]);
+    }
+
     // POST /api/v1/lead-assignment-rules/run-now — run the auto-assign cron for this company right now
     public function runNow(): JsonResponse
     {

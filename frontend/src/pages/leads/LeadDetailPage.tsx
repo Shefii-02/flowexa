@@ -15,6 +15,7 @@ import { catalogApi } from '@/pages/wa-agent/catalog/api'
 import { LeadChatCard, LeadChatDrawer } from './components/LeadChat'
 import LeadInstallments from './components/LeadInstallments'
 import LeadCampaigns from './components/LeadCampaigns'
+import LeadCalendar from './components/LeadCalendar'
 import SideDrawer from './components/SideDrawer'
 import AssignStaffDrawer from './components/AssignStaffDrawer'
 import { Button, ConfirmModal, Badge, Spinner, Modal } from '@/components/ui'
@@ -333,6 +334,7 @@ export default function LeadDetailPage() {
     { id: 'referred', icon: '🤝', label: 'Referred by' },
     { id: 'staff', icon: '🧑‍💼', label: 'Assigned staff' },
     { id: 'organize', icon: '🏷️', label: 'Category & labels' },
+    { id: 'calendar', icon: '📅', label: 'Calendar' },
     { id: 'campaigns', icon: '📣', label: 'Campaigns' },
     ...(showInstallments ? [{ id: 'installments', icon: '💳', label: 'Installments' }] : []),
   ]
@@ -624,6 +626,8 @@ export default function LeadDetailPage() {
 
         </div>
       )}
+
+      {tab === 'calendar' && <LeadCalendar leadId={lead.id} reloadKey={fuTick} />}
 
       {tab === 'campaigns' && <LeadCampaigns leadId={lead.id} />}
 

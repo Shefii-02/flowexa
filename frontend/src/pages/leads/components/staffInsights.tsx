@@ -3,7 +3,7 @@ import { fmt } from '@/utils'
 
 export interface StaffInsight {
   id: number; name: string; email: string; phone: string | null; department: string | null; role: string | null
-  last_login_at: string | null; max_leads: number
+  last_login_at: string | null; max_leads: number; lead_weight: number
   availability: { status: string; is_available: boolean; last_seen_at: string | null; open_leads: number }
   leads: { total: number; new: number; contacted: number; follow_up: number; enrolled: number; lost: number; active: number }
   conversion_rate: number; close_rate: number; high_priority_open: number

@@ -39,14 +39,14 @@ class CalendarController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'staff_id' => ['nullable', 'integer'], 'mine' => ['nullable', 'boolean']]);
+        $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'staff_id' => ['nullable', 'integer'], 'mine' => ['nullable', 'boolean'], 'lead_id' => ['nullable', 'integer']]);
         $company = $this->company();
         $from = $request->filled('from') ? Carbon::parse($request->input('from')) : now()->subDays(7);
         $to   = $request->filled('to') ? Carbon::parse($request->input('to')) : now()->addDays(30);
 
         $all = $this->canViewAll();
         $onlyMine = !$all || $request->boolean('mine');
-        $events = $this->calendar->upcoming($company, $from, $to, $onlyMine ? (int) auth()->id() : null, $all && !$onlyMine ? ($request->integer('staff_id') ?: null) : null);
+        $events = $this->calendar->upcoming($company, $from, $to, $onlyMine ? (int) auth()->id() : null, $all && !$onlyMine ? ($request->integer('staff_id') ?: null) : null, $request->integer('lead_id') ?: null);
 
         return response()->json(['events' => $events, 'can_view_all' => $all, 'can_manage_all' => $this->canManageAll(), 'me' => (int) auth()->id()]);
     }

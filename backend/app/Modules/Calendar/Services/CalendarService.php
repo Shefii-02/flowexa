@@ -124,12 +124,14 @@ class CalendarService
     /**
      * @param int|null $onlyUserId  restrict to bookings that are this person's (assigned to them, or created by them) — null = everyone's
      * @param int|null $staffId     with everyone's visible: just this staff member's bookings
+     * @param int|null $leadId      only the bookings made for this lead
      */
-    public function upcoming(Company $company, ?Carbon $from = null, ?Carbon $to = null, ?int $onlyUserId = null, ?int $staffId = null): Collection
+    public function upcoming(Company $company, ?Carbon $from = null, ?Carbon $to = null, ?int $onlyUserId = null, ?int $staffId = null, ?int $leadId = null): Collection
     {
         return CalendarEvent::where('company_id', $company->id)
             ->when($onlyUserId, fn ($q) => $q->where(fn ($w) => $w->where('assigned_to', $onlyUserId)->orWhere('created_by', $onlyUserId)))
             ->when(!$onlyUserId && $staffId, fn ($q) => $q->where('assigned_to', $staffId))
+            ->when($leadId, fn ($q) => $q->where('lead_id', $leadId))   // one lead's own bookings (the lead page's Calendar tab)
             ->when($from, fn ($q) => $q->where('ends_at', '>=', $from))
             ->when($to, fn ($q) => $q->where('starts_at', '<=', $to))
             ->orderBy('starts_at')

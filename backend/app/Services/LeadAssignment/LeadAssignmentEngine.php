@@ -347,6 +347,7 @@ class LeadAssignmentEngine
             ->when($excludeStaffIds, fn ($q) => $q->whereNotIn('staff_id', $excludeStaffIds))
             ->when($onlyStaffIds, fn ($q) => $q->whereIn('staff_id', $onlyStaffIds))
             ->whereHas('staff', fn ($q) => $q->where('is_active', true))
+            ->orderByRaw('today_leads_count / GREATEST(COALESCE((SELECT lead_weight FROM users WHERE users.id = staff_availability.staff_id), 1), 1)')   // weightage: a weight-2 person is due twice the leads of a weight-1 colleague
             ->orderBy('today_leads_count')
             ->orderByRaw('last_seen_at IS NULL DESC')
             ->orderBy('last_seen_at')
@@ -376,7 +377,7 @@ class LeadAssignmentEngine
 
         return $users
             ->filter(fn (User $u) => !($u->max_leads > 0 && (int) ($rows[$u->id]->current_leads_count ?? 0) >= $u->max_leads))
-            ->sortBy(fn (User $u) => [(int) ($rows[$u->id]->today_leads_count ?? 0), $rows[$u->id]->last_seen_at?->getTimestamp() ?? 0, $u->id])
+            ->sortBy(fn (User $u) => [(int) ($rows[$u->id]->today_leads_count ?? 0) / max(1, (int) ($u->lead_weight ?? 1)), (int) ($rows[$u->id]->today_leads_count ?? 0), $rows[$u->id]->last_seen_at?->getTimestamp() ?? 0, $u->id])
             ->first();
     }
 

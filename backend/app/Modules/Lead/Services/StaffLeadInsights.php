@@ -68,7 +68,7 @@ class StaffLeadInsights
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone,
                 'department' => $u->department, 'role' => $u->role?->name, 'avatar' => $u->avatar,
                 'last_login_at' => $u->last_login_at?->toIso8601String(),
-                'max_leads' => (int) $u->max_leads,
+                'max_leads' => (int) $u->max_leads, 'lead_weight' => max(1, (int) ($u->lead_weight ?? 1)),
                 'availability' => [
                     'status' => $a?->status ?? 'offline', 'is_available' => (bool) ($a?->is_available),
                     'last_seen_at' => $a?->last_seen_at?->toIso8601String(),

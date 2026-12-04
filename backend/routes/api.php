@@ -1008,6 +1008,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/',  [LeadAssignmentController::class, 'getRule'])->name('show');
             Route::post('/', [LeadAssignmentController::class, 'saveRule'])->name('save');
             Route::post('/run-now',        [LeadAssignmentController::class, 'runNow'])->name('run-now');
+            Route::patch('/staff/{staff}/limits', [LeadAssignmentController::class, 'updateStaffLimits'])->whereNumber('staff')->name('staff-limits');
             Route::get('/sheet',           [\App\Modules\Lead\Http\Controllers\LeadSourceController::class, 'sheet'])->name('sheet.show');
             Route::put('/sheet',           [\App\Modules\Lead\Http\Controllers\LeadSourceController::class, 'updateSheet'])->name('sheet.update');
             Route::get('/sources',         [\App\Modules\Lead\Http\Controllers\LeadSourceController::class, 'index'])->name('sources.index');

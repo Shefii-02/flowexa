@@ -1,7 +1,8 @@
 // Every staff member's lead pipeline, workload and routing stats — click a name to open their page.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { leadApi } from '@/api'
+import { leadApi, leadAssignmentApi } from '@/api'
+import { usePermission } from '@/store'
 import { Spinner, EmptyState, Badge, StatCard } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import toast from 'react-hot-toast'
@@ -16,6 +17,16 @@ export default function LeadsByStaffPage() {
   // the cards and the "In range" columns follow these dates (default today); the rest of the table is the pipeline as it stands now
   const [[from, to], setRange] = useState<[string, string]>(() => RANGE_PRESETS[0].range())
   const [sum_, setSum] = useState<any>(null)
+  const canEditLimits = usePermission('lead_assignment.manage')   // who may change a person's lead cap and routing weightage
+  const [savingId, setSavingId] = useState<number | null>(null)
+  const saveLimit = async (r: StaffInsight, patch: { max_leads?: number; lead_weight?: number }) => {
+    const before = { max_leads: r.max_leads, lead_weight: r.lead_weight }
+    setRows((all) => all.map((x) => (x.id === r.id ? { ...x, ...patch } : x)))   // show it at once, put it back if the save fails
+    setSavingId(r.id)
+    try { await leadAssignmentApi.staffLimits(r.id, patch); toast.success(`${r.name}: saved`) }
+    catch (e) { setRows((all) => all.map((x) => (x.id === r.id ? { ...x, ...before } : x))); toast.error(getError(e)) }
+    finally { setSavingId(null) }
+  }
   useEffect(() => {
     leadApi.staffSummary({ from: from || undefined, to: to || undefined }).then((r) => setSum(r.data)).catch((e) => toast.error(getError(e)))
   }, [from, to])
@@ -76,6 +87,8 @@ export default function LeadsByStaffPage() {
                   <tr>
                     <th>Employee</th><th>Status</th>
                     <th className="text-right">Open / Max</th>
+                    <th className="text-right" title="The most open leads this person can hold — 0 means no cap">Max leads</th>
+                    <th className="text-right" title="Routing weightage 1–10: a weight-2 person is given twice the leads of a weight-1 colleague">Weight</th>
                     <th className="text-right">Total</th>
                     <th className="text-right">New</th><th className="text-right">Contacted</th><th className="text-right">Follow-up</th>
                     <th className="text-right">Enrolled</th><th className="text-right">Lost</th>
@@ -99,6 +112,21 @@ export default function LeadsByStaffPage() {
                       </td>
                       <td><StatusDot a={r.availability} /></td>
                       <td className="text-right whitespace-nowrap">{r.availability.open_leads}{r.max_leads > 0 ? ` / ${r.max_leads}` : ''}</td>
+                      <td className="text-right">
+                        {canEditLimits ? (
+                          <input type="number" min={0} max={100000} defaultValue={r.max_leads} key={`m${r.id}-${r.max_leads}`} disabled={savingId === r.id}
+                            aria-label={`Max leads for ${r.name}`} className="input w-20 text-right py-1"
+                            onBlur={(e) => { const v = Math.max(0, Math.min(100000, Math.floor(Number(e.target.value) || 0))); if (v !== r.max_leads) void saveLimit(r, { max_leads: v }) }} />
+                        ) : (r.max_leads > 0 ? r.max_leads : <span className="text-gray-300">no cap</span>)}
+                      </td>
+                      <td className="text-right">
+                        {canEditLimits ? (
+                          <select value={r.lead_weight ?? 1} disabled={savingId === r.id} aria-label={`Routing weight for ${r.name}`} className="input w-16 py-1"
+                            onChange={(e) => void saveLimit(r, { lead_weight: Number(e.target.value) })}>
+                            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}×</option>)}
+                          </select>
+                        ) : `${r.lead_weight ?? 1}×`}
+                      </td>
                       <td className="text-right font-medium">{fmt.number(r.leads.total)}</td>
                       <td className="text-right"><Badge variant="gray">{r.leads.new}</Badge></td>
                       <td className="text-right"><Badge variant="blue">{r.leads.contacted}</Badge></td>
