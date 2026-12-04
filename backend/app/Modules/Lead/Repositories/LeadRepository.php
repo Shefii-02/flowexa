@@ -91,7 +91,7 @@ class LeadRepository implements LeadRepositoryInterface
             ->when($filter->dueFrom || $filter->dueTo, fn($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('crm_tasks as t')->whereColumn('t.lead_id', 'leads.id')->where('t.type', 'followup')->where('t.status', 'open')
                 ->when($filter->dueFrom, fn ($x) => $x->whereDate('t.due_at', '>=', $filter->dueFrom))->when($filter->dueTo, fn ($x) => $x->whereDate('t.due_at', '<=', $filter->dueTo))
                 ->when($filter->assignedTo, fn ($x) => $x->where('t.assigned_to', $filter->assignedTo))))
-            ->when($filter->unassigned && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to'))
+            ->when($filter->unassigned && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to')->where('stage', '!=', 'lost'))   // a lost lead is closed — it is not "waiting for an owner"
             ->when($filter->ids, fn($q) => $q->whereIn('leads.id', $filter->ids))
             ->when($filter->assigned && !$filter->assignedTo && !$filter->unassigned, fn($q) => $q->whereNotNull('assigned_to'))
             // contacted = something was logged on it, or it has moved past New
@@ -376,9 +376,10 @@ class LeadRepository implements LeadRepositoryInterface
 
         return [
             'total'           => $total,
-            'unassigned'      => (clone $leads)->whereNull('assigned_to')->count(),
+            'unassigned'      => (clone $leads)->whereNull('assigned_to')->where('stage', '!=', 'lost')->count(),   // lost leads are closed, not waiting for an owner
+            'assigned'        => (clone $leads)->whereNotNull('assigned_to')->count(),
             'starred'         => $userId ? (clone $leads)->whereHas('stars', fn ($s) => $s->where('user_id', $userId))->count() : 0,   // the leads I starred
-            'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->count()],
+            'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->where('stage', '!=', 'lost')->count()],
             'contacts_today'  => ['total' => $newTotal, 'completed' => $newContacted, 'pending' => $newTotal - $newContacted],   // today's new leads: contacted vs still waiting
             'followups_today' => ['total' => $tasks('today_all'), 'pending' => $tasks('today_pending'), 'completed' => $tasks('today_done')],
             'followups_missed' => ['total' => $tasks('missed_all'), 'pending' => $tasks('missed_pending'), 'completed' => $tasks('missed_done')]

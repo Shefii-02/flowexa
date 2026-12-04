@@ -563,7 +563,7 @@ export default function LeadsPage() {
         const fm = A.followups_missed ?? { total: 0, pending: 0, completed: 0 }
         type Part = { key: string; label: string; value: number; tone?: string }
         const cards: { title: string; icon: string; head: Part; parts: Part[]; hidden?: boolean }[] = [
-          { title: 'All leads', icon: '🎯', head: { key: 'all', label: 'Total', value: tot }, parts: [{ key: 'unassigned', label: 'Unassigned', value: un, tone: 'amber' }, { key: 'assigned', label: 'Assigned', value: Math.max(0, tot - un) }], hidden: onlyMine },
+          { title: 'All leads', icon: '🎯', head: { key: 'all', label: 'Total', value: tot }, parts: [{ key: 'unassigned', label: 'Unassigned', value: un, tone: 'amber' }, { key: 'assigned', label: 'Assigned', value: A.assigned ?? Math.max(0, tot - un) }], hidden: onlyMine },
           { title: 'New today', icon: '🆕', head: { key: 'new', label: 'Total', value: nt.total }, parts: [{ key: 'new_assigned', label: 'Assigned', value: nt.assigned }, { key: 'new_unassigned', label: 'Unassigned', value: nt.unassigned, tone: 'amber' }] },
           { title: "Today's contacts", icon: '📞', head: { key: 'contacts', label: 'Total', value: ct.total }, parts: [{ key: 'contacts_pending', label: 'Pending', value: ct.pending, tone: 'amber' }, { key: 'contacts_done', label: 'Completed', value: ct.completed, tone: 'green' }] },
           { title: "Today's follow-ups", icon: '🔁', head: { key: 'fu_today', label: 'Total', value: ft.total }, parts: [{ key: 'fu_today_pending', label: 'Pending', value: ft.pending, tone: 'amber' }, { key: 'fu_today_done', label: 'Completed', value: ft.completed, tone: 'green' }] },
