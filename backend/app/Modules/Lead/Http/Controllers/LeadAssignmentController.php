@@ -443,11 +443,14 @@ class LeadAssignmentController extends Controller
         $company = Auth::user()->company;
         $rule = LeadAssignmentRule::firstOrCreate(['company_id' => $company->id], LeadAssignmentRule::defaultForCompany($company->id));
         abort_unless($rule->auto_assign_enabled, 422, 'Auto-assign is switched off.');
-        $r = app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->runForCompany($company, 200, true);   // an admin's click ignores working hours, like the Auto assign button
+        $r = app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->runForCompany($company, true);   // an admin's click ignores working hours, like the Auto assign button
         $why = '';
         if ($r['waiting'] > 0) {
             $reasons = app(\App\Modules\Lead\Services\LeadService::class)->whyNoStaff($company->id, false);
             $why = " {$r['waiting']} lead(s) are still waiting — no staff member could take them. Why: " . implode('; ', $reasons) . '. They are retried automatically.';
+        }
+        if (($r['lost'] ?? 0) > 0) {
+            $why .= " {$r['lost']} lead(s) had no valid phone number and were marked Lost.";
         }
         return response()->json(['message' => "{$r['routed']} lead(s) routed" . ($r['found'] === 0 ? ' — nothing was waiting.' : '.') . $why, ...$r, 'data' => $this->ruleWithSchedule($rule->fresh())]);
     }

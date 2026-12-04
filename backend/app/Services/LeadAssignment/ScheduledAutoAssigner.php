@@ -54,51 +54,56 @@ class ScheduledAutoAssigner
     }
 
     /**
-     * @return array{routed:int, found:int, waiting:int}  waiting = leads that were found but still have nobody to take them
+     * @return array{routed:int, found:int, waiting:int, lost:int}  waiting = leads that were found but still have nobody to take them
      *
      * Two kinds of unassigned lead are picked up: ones never routed at all, and ones the engine already tried but could not place
      * (nobody online / at capacity / outside working hours → the AI agent held them and the lead stayed ownerless). The second kind
-     * used to be skipped forever, which is why leads piled up unassigned.
+     * used to be skipped forever, which is why leads piled up unassigned. Same rule in every notification mode.
      */
-    public function runForCompany(Company $company, int $limit = 200, bool $manual = false): array
+    public function runForCompany(Company $company, bool $manual = false): array
     {
         \App\Models\StaffAvailability::recountWorkload($company->id);   // lead limits are judged on what people really hold
         $auto = in_array(LeadAssignmentRule::where('company_id', $company->id)->value('notification_mode'), ['auto', 'silent'], true);
-        $leads = Lead::where('company_id', $company->id)->whereNull('assigned_to')
+        $query = Lead::where('company_id', $company->id)->whereNull('assigned_to')
             ->whereNotIn('stage', ['enrolled', 'lost'])
-            ->where(function ($q) use ($auto) {
-                if ($auto) {
-                    // Direct-assign companies: anything unowned is fair game unless an assignment is genuinely in flight (handed to someone,
-                    // an offer waiting for an answer, or a fresh attempt from the last 15 minutes). Old declined / timed-out / AI-held /
-                    // finished assignment rows no longer hide a lead from the sweep.
-                    $q->whereDoesntHave('assignments', fn ($a) => $a->where(fn ($w) => $w
-                        ->whereIn('status', ['assigned', 'accepted', 'ai_offered'])
-                        ->orWhere(fn ($p) => $p->where('status', 'pending')->where('updated_at', '>=', now()->subMinutes(15)))));
-                } else {
-                    $q->whereDoesntHave('assignments', fn ($a) => $a->whereNotIn('status', ['dropped']));   // notify modes: never double-notify
-                }
-            })
-            ->with('contact')
-            ->orderBy('created_at')->orderBy('id')   // oldest waiting first
-            ->limit($limit)->get();
+            // A lead is left alone only while an assignment is genuinely in flight: an AI offer waiting for an answer, or a fresh attempt
+            // from the last 15 minutes (queued, or staff notified and the accept / decline cascade still running — that keeps the
+            // notify modes from double-notifying). Every other row — declined, timed out, AI-held, finished, and 'assigned' / 'accepted'
+            // on a lead that has no owner (stale: left behind when the owner was removed or the lead was unassigned another way) — no
+            // longer hides it, in any notification mode. That used to hide hundreds of leads from every run ("nothing was waiting").
+            ->whereDoesntHave('assignments', fn ($a) => $a->where(fn ($w) => $w
+                ->where('status', 'ai_offered')
+                ->orWhere(fn ($p) => $p->whereIn('status', ['pending', 'notified'])->where('updated_at', '>=', now()->subMinutes(15)))))
+            ->with('contact');
 
-        $routed = 0; $waiting = 0;
-        foreach ($leads as $lead) {
-            if (!$lead->contact) {
-                continue;
-            }
-            try {
-                $stuck = $auto ? $lead->assignments()->where('status', 'ai_handling')->whereNull('staff_id')->latest('id')->first() : null;
-                if ($stuck) {
-                    $this->engine->retryWaiting($company, $stuck, $manual) ? $routed++ : $waiting++;
+        // Every waiting lead is considered, oldest first (ids grow with time) — in batches so a big backlog never sits in memory at once.
+        // chunkById walks forward by id, so leads that get an owner mid-run (and drop out of the query) can't make it skip any.
+        $routed = 0; $waiting = 0; $lost = 0; $found = 0;
+        $query->chunkById(200, function ($leads) use ($company, $auto, $manual, &$routed, &$waiting, &$lost, &$found) {
+            $found += $leads->count();
+            foreach ($leads as $lead) {
+                // nobody can be reached on this lead — close it with the reason instead of leaving it unassigned forever
+                if (!self::hasValidPhone($lead->contact)) {
+                    $lost += $this->markLostNoPhone($lead) ? 1 : 0;
                     continue;
                 }
-                $a = $this->engine->assign($company, $lead->contact, $lead->source ?: 'organic', $lead->campaign_id, null, 'auto', $lead, null, null, false, null, $manual);
-                $a->status === 'ai_handling' ? $waiting++ : $routed++;   // handed to the AI agent = nobody could take it yet
-            } catch (\Throwable $e) {
-                Log::warning('Scheduled auto-assign failed', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
+                try {
+                    // the AI agent is holding this lead (nobody could take it when it arrived) — hand it to staff now if someone can
+                    $stuck = $lead->assignments()->where('status', 'ai_handling')->whereNull('staff_id')->latest('id')->first();
+                    if ($stuck && $auto) {
+                        $this->engine->retryWaiting($company, $stuck, $manual) ? $routed++ : $waiting++;   // direct-assign modes: re-pick in place
+                        continue;
+                    }
+                    if ($stuck) {
+                        $this->engine->releaseAiHold($stuck);   // accept / decline modes: close the AI hold, then notify staff afresh below
+                    }
+                    $a = $this->engine->assign($company, $lead->contact, $lead->source ?: 'organic', $lead->campaign_id, null, 'auto', $lead, null, null, false, null, $manual);
+                    $a->status === 'ai_handling' ? $waiting++ : $routed++;   // handed to the AI agent = nobody could take it yet
+                } catch (\Throwable $e) {
+                    Log::warning('Scheduled auto-assign failed', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
+                }
             }
-        }
+        });
 
         LeadAssignmentRule::where('company_id', $company->id)->update([
             'auto_assign_last_run_at' => now(), 'auto_assign_last_run_count' => $routed,
@@ -107,6 +112,32 @@ class ScheduledAutoAssigner
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
         $closed = $waiting > 0 && !$manual && $rule && !$rule->assign_outside_hours && !$this->engine->withinWorkingHours($company, $rule);   // the cron only hands out leads in working hours
 
-        return ['routed' => $routed, 'found' => $leads->count(), 'waiting' => $waiting, 'outside_hours' => $closed];
+        return ['routed' => $routed, 'found' => $found, 'waiting' => $waiting, 'lost' => $lost, 'outside_hours' => $closed];
+    }
+
+    public const NO_PHONE_REASON = 'No valid contact phone number — closed automatically by auto-assign.';
+
+    /** A phone is usable when it has 8–15 digits once spaces, +, dashes and brackets are stripped (E.164 length). No contact = no phone. */
+    public static function hasValidPhone(?\App\Models\Contact $contact): bool
+    {
+        $digits = preg_replace('/\D+/', '', (string) ($contact?->phone ?? ''));
+        return strlen($digits) >= 8 && strlen($digits) <= 15;
+    }
+
+    /** Move the lead to Lost with the reason, the same way a stage change is recorded (date, note, timeline entry). */
+    private function markLostNoPhone(Lead $lead): bool
+    {
+        try {
+            $from = $lead->stage;
+            $lead->update(['stage' => 'lost', 'lost_at' => now(), 'close_reason' => self::NO_PHONE_REASON, 'verified_at' => null, 'verified_by' => null]);
+            \App\Models\LeadEvent::create([
+                'lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => null, 'event' => 'stage_changed',
+                'payload' => ['from' => $from, 'to' => 'lost', 'reason' => self::NO_PHONE_REASON, 'auto' => true],
+            ]);
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('Auto-assign could not mark a lead without a phone as lost', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
+            return false;
+        }
     }
 }

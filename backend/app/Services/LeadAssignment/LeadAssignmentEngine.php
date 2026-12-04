@@ -230,6 +230,20 @@ class LeadAssignmentEngine
         });
     }
 
+    /**
+     * Take a lead back from the AI agent so it can be routed to staff again (accept / decline modes, which have no in-place retry):
+     * the AI hold is closed and its session handed off; the caller then runs a normal assign().
+     */
+    public function releaseAiHold(LeadAssignment $assignment): void
+    {
+        DB::transaction(function () use ($assignment) {
+            $assignment->update(['status' => 'dropped', 'transfer_reason' => 'Handed from the AI agent back to staff routing.']);
+            if ($assignment->ai_agent_session_id) {
+                AiAgentSession::find($assignment->ai_agent_session_id)?->update(['status' => 'handed_off']);
+            }
+        });
+    }
+
     public function assignToStaff(LeadAssignment $assignment, User $staff, LeadAssignmentRule $rule, ?string $method = null): void
     {
         $method ??= $rule->strategy ?: 'algorithm';
