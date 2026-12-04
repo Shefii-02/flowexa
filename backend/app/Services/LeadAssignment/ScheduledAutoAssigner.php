@@ -54,7 +54,7 @@ class ScheduledAutoAssigner
     }
 
     /**
-     * @return array{routed:int, found:int, waiting:int, lost:int}  waiting = leads that were found but still have nobody to take them
+     * @return array{routed:int, found:int, waiting:int, lost:int, failed:int, errors:string[], still_unassigned:int, in_flight:int, duration_ms:int}  waiting = leads that were found but still have nobody to take them
      *
      * Two kinds of unassigned lead are picked up: ones never routed at all, and ones the engine already tried but could not place
      * (nobody online / at capacity / outside working hours → the AI agent held them and the lead stayed ownerless). The second kind
@@ -62,6 +62,7 @@ class ScheduledAutoAssigner
      */
     public function runForCompany(Company $company, bool $manual = false): array
     {
+        $startedAt = microtime(true);
         \App\Models\StaffAvailability::recountWorkload($company->id);   // lead limits are judged on what people really hold
         $auto = in_array(LeadAssignmentRule::where('company_id', $company->id)->value('notification_mode'), ['auto', 'silent'], true);
         $query = Lead::where('company_id', $company->id)->whereNull('assigned_to')
@@ -78,8 +79,8 @@ class ScheduledAutoAssigner
 
         // Every waiting lead is considered, oldest first (ids grow with time) — in batches so a big backlog never sits in memory at once.
         // chunkById walks forward by id, so leads that get an owner mid-run (and drop out of the query) can't make it skip any.
-        $routed = 0; $waiting = 0; $lost = 0; $found = 0;
-        $query->chunkById(200, function ($leads) use ($company, $auto, $manual, &$routed, &$waiting, &$lost, &$found) {
+        $routed = 0; $waiting = 0; $lost = 0; $found = 0; $failed = 0; $errors = [];
+        $query->chunkById(200, function ($leads) use ($company, $auto, $manual, &$routed, &$waiting, &$lost, &$found, &$failed, &$errors) {
             $found += $leads->count();
             foreach ($leads as $lead) {
                 // nobody can be reached on this lead — close it with the reason instead of leaving it unassigned forever
@@ -100,6 +101,8 @@ class ScheduledAutoAssigner
                     $a = $this->engine->assign($company, $lead->contact, $lead->source ?: 'organic', $lead->campaign_id, null, 'auto', $lead, null, null, false, null, $manual);
                     $a->status === 'ai_handling' ? $waiting++ : $routed++;   // handed to the AI agent = nobody could take it yet
                 } catch (\Throwable $e) {
+                    $failed++;
+                    if (count($errors) < 3) { $errors[] = "lead #{$lead->id}: " . $e->getMessage(); }
                     Log::warning('Scheduled auto-assign failed', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
                 }
             }
@@ -112,7 +115,16 @@ class ScheduledAutoAssigner
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
         $closed = $waiting > 0 && !$manual && $rule && !$rule->assign_outside_hours && !$this->engine->withinWorkingHours($company, $rule);   // the cron only hands out leads in working hours
 
-        return ['routed' => $routed, 'found' => $found, 'waiting' => $waiting, 'lost' => $lost, 'outside_hours' => $closed];
+        // what is still unassigned afterwards, and how much of it is simply being worked right now (so "0 routed" can say why)
+        $open = Lead::where('company_id', $company->id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost']);
+        $stillUnassigned = (clone $open)->count();
+        $inFlight = $stillUnassigned === 0 ? 0 : (clone $open)->whereHas('assignments', fn ($a) => $a->where(fn ($w) => $w
+            ->where('status', 'ai_offered')
+            ->orWhere(fn ($p) => $p->whereIn('status', ['pending', 'notified'])->where('updated_at', '>=', now()->subMinutes(15)))))->count();
+
+        return ['routed' => $routed, 'found' => $found, 'waiting' => $waiting, 'lost' => $lost, 'failed' => $failed, 'errors' => $errors,
+            'still_unassigned' => $stillUnassigned, 'in_flight' => $inFlight, 'outside_hours' => $closed,
+            'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000)];
     }
 
     public const NO_PHONE_REASON = 'No valid contact phone number — closed automatically by auto-assign.';

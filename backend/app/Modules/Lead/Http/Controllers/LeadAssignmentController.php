@@ -444,15 +444,30 @@ class LeadAssignmentController extends Controller
         $rule = LeadAssignmentRule::firstOrCreate(['company_id' => $company->id], LeadAssignmentRule::defaultForCompany($company->id));
         abort_unless($rule->auto_assign_enabled, 422, 'Auto-assign is switched off.');
         $r = app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->runForCompany($company, true);   // an admin's click ignores working hours, like the Auto assign button
-        $why = '';
-        if ($r['waiting'] > 0) {
-            $reasons = app(\App\Modules\Lead\Services\LeadService::class)->whyNoStaff($company->id, false);
-            $why = " {$r['waiting']} lead(s) are still waiting — no staff member could take them. Why: " . implode('; ', $reasons) . '. They are retried automatically.';
+        // A checklist of the conditions auto-assign needs — each one met or not, with the detail — so "0 routed" always says which one disagrees.
+        $engine = app(\App\Services\LeadAssignment\LeadAssignmentEngine::class);
+        $inHours = $engine->withinWorkingHours($company, $rule);
+        $staffWhy = ($r['waiting'] > 0 || ($r['found'] > 0 && $r['routed'] === 0 && ($r['lost'] ?? 0) < $r['found']))
+            ? app(\App\Modules\Lead\Services\LeadService::class)->whyNoStaff($company->id, false) : [];
+        $conditions = [
+            ['name' => 'Auto-assign is on', 'ok' => true, 'detail' => 'on'],
+            ['name' => 'Within working hours (or assigning outside them)', 'ok' => true,
+                'detail' => $inHours ? 'inside working hours now' : ($rule->assign_outside_hours ? 'outside working hours, but "assign outside hours" is on' : 'outside working hours — the cron waits, Run now ignores it')],
+            ['name' => 'There are unassigned open leads', 'ok' => ($r['still_unassigned'] + $r['routed'] + ($r['lost'] ?? 0)) > 0, 'detail' => "{$r['found']} picked up, {$r['still_unassigned']} still unassigned"],
+            ['name' => 'Not blocked by an assignment in progress', 'ok' => $r['in_flight'] === 0,
+                'detail' => $r['in_flight'] . ' lead(s) have an AI offer or a notify / queue attempt from the last 15 minutes — skipped until it ends'],
+            ['name' => 'Lead has a valid phone number', 'ok' => ($r['lost'] ?? 0) === 0, 'detail' => ($r['lost'] ?? 0) . ' lead(s) had none and were marked Lost'],
+            ['name' => 'A staff member can take the lead', 'ok' => $staffWhy === [], 'detail' => $staffWhy ? implode('; ', $staffWhy) : 'at least one staff member is eligible'],
+            ['name' => 'No errors while assigning', 'ok' => ($r['failed'] ?? 0) === 0, 'detail' => ($r['failed'] ?? 0) ? "{$r['failed']} failed (" . implode(' | ', $r['errors']) . ')' : 'none'],
+        ];
+        $notMet = array_values(array_filter($conditions, fn ($c) => !$c['ok']));
+        $reasons = array_map(fn ($c) => "{$c['name']} — {$c['detail']}", $notMet);
+        if ($r['found'] === 0 && $r['still_unassigned'] === 0) {
+            $reasons[] = 'there were no unassigned open leads to route';
         }
-        if (($r['lost'] ?? 0) > 0) {
-            $why .= " {$r['lost']} lead(s) had no valid phone number and were marked Lost.";
-        }
-        return response()->json(['message' => "{$r['routed']} lead(s) routed" . ($r['found'] === 0 ? ' — nothing was waiting.' : '.') . $why, ...$r, 'data' => $this->ruleWithSchedule($rule->fresh())]);
+        $message = "{$r['routed']} lead(s) routed" . ($r['found'] === 0 ? ' — nothing was waiting' : " of {$r['found']} checked") . " · took {$r['duration_ms']} ms."
+            . ($reasons ? ' Conditions not met: ' . implode('. ', $reasons) . '.' : ' All conditions met.');
+        return response()->json(['message' => $message, 'reasons' => $reasons, 'conditions' => $conditions, ...$r, 'data' => $this->ruleWithSchedule($rule->fresh())]);
     }
 
     // ── Category / campaign routing rules ─────────────────────────────────────
