@@ -19,6 +19,9 @@ export default function AssignmentRulesPage() {
   const [rule, setRule] = useState<Rule | null>(null)
   const [saving, setSaving] = useState(false)
   const [running, setRunning] = useState(false)
+  type RunCondition = { name: string; ok: boolean; detail: string }
+  type RunResult = { at: Date; message: string; routed: number; found: number; durationMs: number; conditions: RunCondition[] }
+  const [lastRun, setLastRun] = useState<RunResult | null>(null)   // what the last Run now did, with each condition met or not
   const [staffList, setStaffList] = useState<StaffOpt[]>([])
   useEffect(() => { staffApi.performance().then(r => setStaffList(r.data.performance ?? [])).catch(() => {}) }, [])
 
@@ -50,7 +53,9 @@ export default function AssignmentRulesPage() {
     setRunning(true)
     try {
       const r = await leadAssignmentApi.runNow()
-      toast.success(r.data?.message ?? 'Auto-assign run finished')
+      const d = r.data ?? {}
+      setLastRun({ at: new Date(), message: d.message ?? 'Auto-assign run finished', routed: d.routed ?? 0, found: d.found ?? 0, durationMs: d.duration_ms ?? 0, conditions: d.conditions ?? [] })
+      toast.success(`${d.routed ?? 0} lead(s) routed${d.found === 0 ? ' — nothing was waiting' : ''} · ${d.duration_ms ?? 0} ms`)
       setRule((cur: Rule | null) => ({ ...cur, ...r.data?.data }))
     } catch (e) { toast.error(getError(e)) }
     finally { setRunning(false) }
@@ -166,6 +171,22 @@ export default function AssignmentRulesPage() {
               </button>
             </div>
             <p className="text-xs text-gray-400">Save the rules first, then Run now uses the saved settings.</p>
+            {lastRun && (
+              <div className="rounded-lg border border-gray-200 bg-white p-3 text-xs space-y-2" data-testid="run-conditions">
+                <div className="flex items-center justify-between flex-wrap gap-1">
+                  <b className="text-gray-800">Last Run now · {lastRun.at.toLocaleTimeString()}</b>
+                  <span className="text-gray-500">{lastRun.routed} routed of {lastRun.found} checked · {lastRun.durationMs} ms</span>
+                </div>
+                <ul className="space-y-1">
+                  {lastRun.conditions.map((c) => (
+                    <li key={c.name} className={`flex gap-2 rounded px-2 py-1 ${c.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                      <span aria-hidden>{c.ok ? '✅' : '❌'}</span>
+                      <span><b>{c.name}</b> <span className="opacity-80">— {c.detail}</span></span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
       </section>
