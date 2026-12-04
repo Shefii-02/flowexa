@@ -454,8 +454,6 @@ class LeadAssignmentController extends Controller
             ['name' => 'Within working hours (or assigning outside them)', 'ok' => true,
                 'detail' => $inHours ? 'inside working hours now' : ($rule->assign_outside_hours ? 'outside working hours, but "assign outside hours" is on' : 'outside working hours — the cron waits, Run now ignores it')],
             ['name' => 'There are unassigned open leads', 'ok' => ($r['still_unassigned'] + $r['routed'] + ($r['lost'] ?? 0)) > 0, 'detail' => "{$r['found']} picked up, {$r['still_unassigned']} still unassigned"],
-            ['name' => 'Not blocked by an assignment in progress', 'ok' => $r['in_flight'] === 0,
-                'detail' => $r['in_flight'] . ' lead(s) have an AI offer or a notify / queue attempt from the last 15 minutes — skipped until it ends'],
             ['name' => 'Lead has a valid phone number', 'ok' => ($r['lost'] ?? 0) === 0, 'detail' => ($r['lost'] ?? 0) . ' lead(s) had none and were marked Lost'],
             ['name' => 'A staff member can take the lead', 'ok' => $staffWhy === [], 'detail' => $staffWhy ? implode('; ', $staffWhy) : 'at least one staff member is eligible'],
             ['name' => 'No errors while assigning', 'ok' => ($r['failed'] ?? 0) === 0, 'detail' => ($r['failed'] ?? 0) ? "{$r['failed']} failed (" . implode(' | ', $r['errors']) . ')' : 'none'],

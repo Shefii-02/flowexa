@@ -54,11 +54,11 @@ class ScheduledAutoAssigner
     }
 
     /**
-     * @return array{routed:int, found:int, waiting:int, lost:int, failed:int, errors:string[], still_unassigned:int, in_flight:int, duration_ms:int}  waiting = leads that were found but still have nobody to take them
+     * @return array{routed:int, found:int, waiting:int, lost:int, failed:int, errors:string[], still_unassigned:int, duration_ms:int}  waiting = leads that were found but still have nobody to take them
      *
      * Two kinds of unassigned lead are picked up: ones never routed at all, and ones the engine already tried but could not place
      * (nobody online / at capacity / outside working hours → the AI agent held them and the lead stayed ownerless). The second kind
-     * used to be skipped forever, which is why leads piled up unassigned. Same rule in every notification mode.
+     * used to be skipped forever, which is why leads piled up unassigned. Same rule in every notification mode, with no "already in progress" exclusion.
      */
     public function runForCompany(Company $company, bool $manual = false): array
     {
@@ -67,14 +67,8 @@ class ScheduledAutoAssigner
         $auto = in_array(LeadAssignmentRule::where('company_id', $company->id)->value('notification_mode'), ['auto', 'silent'], true);
         $query = Lead::where('company_id', $company->id)->whereNull('assigned_to')
             ->whereNotIn('stage', ['enrolled', 'lost'])
-            // A lead is left alone only while an assignment is genuinely in flight: an AI offer waiting for an answer, or a fresh attempt
-            // from the last 15 minutes (queued, or staff notified and the accept / decline cascade still running — that keeps the
-            // notify modes from double-notifying). Every other row — declined, timed out, AI-held, finished, and 'assigned' / 'accepted'
-            // on a lead that has no owner (stale: left behind when the owner was removed or the lead was unassigned another way) — no
-            // longer hides it, in any notification mode. That used to hide hundreds of leads from every run ("nothing was waiting").
-            ->whereDoesntHave('assignments', fn ($a) => $a->where(fn ($w) => $w
-                ->where('status', 'ai_offered')
-                ->orWhere(fn ($p) => $p->whereIn('status', ['pending', 'notified'])->where('updated_at', '>=', now()->subMinutes(15)))))
+            // No "assignment in progress" condition: every unassigned open lead is considered, whatever assignment rows it has (AI offer,
+            // notify attempt, stale 'assigned', declined …). Only a lead that got an owner a moment ago is passed over (checked per lead below).
             ->with('contact');
 
         // Every waiting lead is considered, oldest first (ids grow with time) — in batches so a big backlog never sits in memory at once.
@@ -83,6 +77,10 @@ class ScheduledAutoAssigner
         $query->chunkById(200, function ($leads) use ($company, $auto, $manual, &$routed, &$waiting, &$lost, &$found, &$failed, &$errors) {
             $found += $leads->count();
             foreach ($leads as $lead) {
+                if (Lead::whereKey($lead->id)->whereNotNull('assigned_to')->exists()) {
+                    $found--;   // owned since the batch was read (e.g. routed instantly as it arrived) — nothing to do
+                    continue;
+                }
                 // nobody can be reached on this lead — close it with the reason instead of leaving it unassigned forever
                 if (!self::hasValidPhone($lead->contact)) {
                     $lost += $this->markLostNoPhone($lead) ? 1 : 0;
@@ -115,15 +113,11 @@ class ScheduledAutoAssigner
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
         $closed = $waiting > 0 && !$manual && $rule && !$rule->assign_outside_hours && !$this->engine->withinWorkingHours($company, $rule);   // the cron only hands out leads in working hours
 
-        // what is still unassigned afterwards, and how much of it is simply being worked right now (so "0 routed" can say why)
-        $open = Lead::where('company_id', $company->id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost']);
-        $stillUnassigned = (clone $open)->count();
-        $inFlight = $stillUnassigned === 0 ? 0 : (clone $open)->whereHas('assignments', fn ($a) => $a->where(fn ($w) => $w
-            ->where('status', 'ai_offered')
-            ->orWhere(fn ($p) => $p->whereIn('status', ['pending', 'notified'])->where('updated_at', '>=', now()->subMinutes(15)))))->count();
+        // what is still unassigned afterwards, so "0 routed" can say how much is left
+        $stillUnassigned = Lead::where('company_id', $company->id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->count();
 
         return ['routed' => $routed, 'found' => $found, 'waiting' => $waiting, 'lost' => $lost, 'failed' => $failed, 'errors' => $errors,
-            'still_unassigned' => $stillUnassigned, 'in_flight' => $inFlight, 'outside_hours' => $closed,
+            'still_unassigned' => $stillUnassigned, 'outside_hours' => $closed,
             'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000)];
     }
 
