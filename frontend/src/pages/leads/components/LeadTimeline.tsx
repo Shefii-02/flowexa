@@ -3,6 +3,26 @@
 //  - 'activity': avatar + name, the text, the date beneath, joined by a vertical line
 import { useState, type ReactNode } from 'react'
 
+export type Tone = 'missed' | 'today' | 'upcoming' | 'done' | 'cancelled'
+
+const TONE: Record<Tone, { dot: string; card: string; badge: string }> = {
+  missed: { dot: 'bg-red-500', card: 'border-red-200 bg-red-50', badge: 'bg-red-100 text-red-700' },
+  today: { dot: 'bg-amber-500', card: 'border-amber-200 bg-amber-50', badge: 'bg-amber-100 text-amber-700' },
+  upcoming: { dot: 'bg-blue-500', card: 'border-blue-200 bg-blue-50', badge: 'bg-blue-100 text-blue-700' },
+  done: { dot: 'bg-green-500', card: 'border-green-200 bg-green-50', badge: 'bg-green-100 text-green-700' },
+  cancelled: { dot: 'bg-gray-400', card: 'border-gray-200 bg-gray-50', badge: 'bg-gray-200 text-gray-600' },
+}
+
+export function Legend() {
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500">
+      {(['missed', 'today', 'upcoming', 'done', 'cancelled'] as Tone[]).map((t) => (
+        <span key={t} className="inline-flex items-center gap-1 capitalize"><span className={`h-2 w-2 rounded-full ${TONE[t].dot}`} />{t}</span>
+      ))}
+    </div>
+  )
+}
+
 export type TimelineItem = {
   id: string | number
   at: string | null                 // ISO date — used for the date heading / time label
@@ -10,7 +30,8 @@ export type TimelineItem = {
   title?: ReactNode                 // headline (activity text, or a follow-up's summary in list view)
   rows?: [string, ReactNode][]      // key/value lines shown in the follow-up card
   actions?: ReactNode
-  highlight?: boolean               // tinted card (open follow-up)
+  tone?: Tone                       // colours the dot + card (follow-ups: missed / today / upcoming / done / cancelled)
+  badge?: string                    // small label beside the name, e.g. 'Missed'
   muted?: boolean
 }
 
@@ -89,12 +110,13 @@ export default function LeadTimeline({ items, mode, variant, empty }: { items: T
         return (
           <li key={i.id} className="relative">
             {head && <p className="mb-2 -ml-5 inline-block rounded-md bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">{d}</p>}
-            <span className="absolute -left-[25px] top-[26px] h-2.5 w-2.5 rounded-full bg-brand-600 ring-4 ring-white" aria-hidden style={head ? undefined : { top: 4 }} />
+            <span className={`absolute -left-[25px] top-[26px] h-2.5 w-2.5 rounded-full ring-4 ring-white ${TONE[i.tone ?? 'upcoming'].dot}`} aria-hidden style={head ? undefined : { top: 4 }} />
             <p className="text-xs text-gray-500 mb-1">{timeLabel(i.at)}</p>
-            <div className={`rounded-lg border px-3 py-2.5 ${i.highlight ? 'border-amber-200 bg-amber-50' : 'border-gray-100 bg-white'} ${i.muted ? 'opacity-60' : ''}`}>
+            <div className={`rounded-lg border px-3 py-2.5 ${i.tone ? TONE[i.tone].card : 'border-gray-100 bg-white'} ${i.muted ? 'opacity-60' : ''}`}>
               <div className="flex items-center gap-2">
                 <Avatar name={i.who} />
                 <span className="flex-1 text-sm font-medium text-gray-900 truncate">{i.who ?? 'Unassigned'}</span>
+                {i.badge && i.tone && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE[i.tone].badge}`}>{i.badge}</span>}
                 {i.actions}
               </div>
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">

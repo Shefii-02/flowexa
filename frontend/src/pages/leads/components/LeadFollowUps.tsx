@@ -6,7 +6,7 @@ import { api } from '@/api/client'
 import { Button } from '@/components/ui'
 import { fmt, getError, priorityConfig } from '@/utils'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
-import LeadTimeline, { ViewToggle, useTimelineMode, dateTimeLabel, type TimelineItem } from './LeadTimeline'
+import LeadTimeline, { ViewToggle, useTimelineMode, dateTimeLabel, Legend, type Tone, type TimelineItem } from './LeadTimeline'
 
 type Task = { id: number; title: string; description: string | null; priority: string; status: 'open' | 'done' | 'cancelled'; due_at: string | null; cancel_reason: string | null; assignee?: { name: string } | null; creator?: { name: string } | null }
 
@@ -24,6 +24,16 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
     api.get('/crm/tasks', { params: { tab: 'followup', lead_id: leadId } }).then((r) => setRows(r.data.data ?? [])).catch((e) => toast.error(getError(e)))
   }, [leadId])
   useEffect(() => { load() }, [load, reloadKey])
+
+  const toneOf = (t: Task): Tone => {
+    if (t.status === 'done') return 'done'
+    if (t.status === 'cancelled') return 'cancelled'
+    if (!t.due_at) return 'upcoming'
+    const d = new Date(t.due_at), now = new Date()
+    if (d.toDateString() === now.toDateString()) return d < now ? 'missed' : 'today'   // today but the time has passed = missed
+    return d < now ? 'missed' : 'upcoming'
+  }
+  const BADGE: Record<Tone, string> = { missed: 'Missed', today: 'Today', upcoming: 'Upcoming', done: 'Done', cancelled: 'Cancelled' }
 
   const open = (rows ?? []).filter((t) => t.status === 'open')
 
@@ -74,12 +84,14 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
           <p className="text-sm font-semibold text-gray-800">Follow-ups</p>
           <ViewToggle mode={mode} onChange={setMode} />
         </div>
+        {mode === 'timeline' && <div className="mb-3"><Legend /></div>}
         {!rows ? <p className="text-sm text-gray-400">Loading…</p> : (
           <LeadTimeline mode={mode} variant="followup" empty="No follow-ups on this lead yet." items={rows.map((t): TimelineItem => ({
             id: t.id,
             at: t.due_at,
             who: t.assignee?.name ?? t.creator?.name,
-            highlight: t.status === 'open',
+            tone: toneOf(t),
+            badge: BADGE[toneOf(t)],
             muted: t.status === 'cancelled',
             title: <span className={t.status === 'cancelled' ? 'line-through text-gray-400' : ''}>{t.description || 'Follow up'}</span>,
             rows: [
