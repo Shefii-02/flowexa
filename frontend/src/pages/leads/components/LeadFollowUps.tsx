@@ -6,7 +6,7 @@ import { api } from '@/api/client'
 import { Button } from '@/components/ui'
 import { fmt, getError, priorityConfig } from '@/utils'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
-import LeadTimeline, { ViewToggle, useTimelineMode, type TimelineItem } from './LeadTimeline'
+import LeadTimeline, { ViewToggle, useTimelineMode, dateTimeLabel, type TimelineItem } from './LeadTimeline'
 
 type Task = { id: number; title: string; description: string | null; priority: string; status: 'open' | 'done' | 'cancelled'; due_at: string | null; cancel_reason: string | null; assignee?: { name: string } | null; creator?: { name: string } | null }
 
@@ -75,15 +75,19 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
           <ViewToggle mode={mode} onChange={setMode} />
         </div>
         {!rows ? <p className="text-sm text-gray-400">Loading…</p> : (
-          <LeadTimeline mode={mode} empty="No follow-ups on this lead yet." items={rows.map((t): TimelineItem => ({
+          <LeadTimeline mode={mode} variant="followup" empty="No follow-ups on this lead yet." items={rows.map((t): TimelineItem => ({
             id: t.id,
-            tone: t.status === 'done' ? 'green' : t.status === 'cancelled' ? 'red' : 'amber',
+            at: t.due_at,
+            who: t.assignee?.name ?? t.creator?.name,
+            highlight: t.status === 'open',
             muted: t.status === 'cancelled',
-            title: <span className={t.status === 'cancelled' ? 'line-through text-gray-400' : t.status === 'open' ? 'font-medium' : 'text-gray-500'}>
-              {t.due_at ? fmt.date(t.due_at) : 'No date'} · <span className={`badge ${priorityConfig[t.priority].badge}`}>{priorityConfig[t.priority].label}</span></span>,
-            body: t.description,
-            when: t.status === 'cancelled' ? `Cancelled — ${t.cancel_reason ?? 'no reason given'}` : t.status === 'done' ? 'Done' : 'Open',
-            meta: t.assignee?.name,
+            title: <span className={t.status === 'cancelled' ? 'line-through text-gray-400' : ''}>{t.description || 'Follow up'}</span>,
+            rows: [
+              ['Scheduled Date', t.due_at ? dateTimeLabel(t.due_at) : 'No date'],
+              ['Remark', t.description || '—'],
+              ['Priority', <span key="p" className={`badge ${priorityConfig[t.priority].badge}`}>{priorityConfig[t.priority].label}</span>],
+              ['Status', t.status === 'cancelled' ? `Cancelled — ${t.cancel_reason ?? 'no reason given'}` : t.status === 'done' ? 'Done' : <span key="s" className="text-red-600">Pending</span>],
+            ],
             actions: t.status === 'open' ? (
               <div className="flex gap-1.5">
                 <button className="text-xs text-green-700 hover:underline" onClick={() => act(t, 'done')}>Done</button>

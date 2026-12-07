@@ -1,11 +1,22 @@
-// Shared by the lead's activity feed and follow-ups: a vertical timeline (dot + line per entry) or the plain list, switchable and remembered.
+// Shared by the lead's activity feed and follow-ups. Two timeline looks plus the plain list, switchable and remembered:
+//  - 'followup': entries grouped under a date heading, a time label, then a card (who + key/value rows); open ones are tinted
+//  - 'activity': avatar + name, the text, the date beneath, joined by a vertical line
 import { useState, type ReactNode } from 'react'
 
-export type TimelineItem = { id: string | number; when: ReactNode; title: ReactNode; body?: ReactNode; meta?: ReactNode; tone?: 'brand' | 'green' | 'red' | 'amber' | 'gray'; actions?: ReactNode; muted?: boolean }
-
-const DOT: Record<NonNullable<TimelineItem['tone']>, string> = {
-  brand: 'bg-brand-600 ring-brand-100', green: 'bg-green-500 ring-green-100', red: 'bg-red-500 ring-red-100', amber: 'bg-amber-500 ring-amber-100', gray: 'bg-gray-300 ring-gray-100',
+export type TimelineItem = {
+  id: string | number
+  at: string | null                 // ISO date — used for the date heading / time label
+  who?: string | null
+  title?: ReactNode                 // headline (activity text, or a follow-up's summary in list view)
+  rows?: [string, ReactNode][]      // key/value lines shown in the follow-up card
+  actions?: ReactNode
+  highlight?: boolean               // tinted card (open follow-up)
+  muted?: boolean
 }
+
+export const dateLabel = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB').replace(/\//g, '-') : 'No date')
+export const timeLabel = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '')
+export const dateTimeLabel = (iso: string | null) => (iso ? `${dateLabel(iso)} ${timeLabel(iso)}` : 'No date')
 
 export function useTimelineMode(key: string): ['timeline' | 'list', (m: 'timeline' | 'list') => void] {
   const k = `lead-view:${key}`
@@ -24,7 +35,12 @@ export function ViewToggle({ mode, onChange }: { mode: 'timeline' | 'list'; onCh
   )
 }
 
-export default function LeadTimeline({ items, mode, empty }: { items: TimelineItem[]; mode: 'timeline' | 'list'; empty: string }) {
+function Avatar({ name, size = 'h-6 w-6 text-[10px]' }: { name?: string | null; size?: string }) {
+  const initials = (name ?? '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?'
+  return <span className={`inline-flex ${size} shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700`}>{initials}</span>
+}
+
+export default function LeadTimeline({ items, mode, variant, empty }: { items: TimelineItem[]; mode: 'timeline' | 'list'; variant: 'followup' | 'activity'; empty: string }) {
   if (items.length === 0) return <p className="text-xs text-gray-400 py-2">{empty}</p>
 
   if (mode === 'list') {
@@ -33,9 +49,9 @@ export default function LeadTimeline({ items, mode, empty }: { items: TimelineIt
         {items.map((i) => (
           <div key={i.id} className="flex items-start gap-3 py-2.5">
             <div className={`flex-1 min-w-0 ${i.muted ? 'opacity-60' : ''}`}>
-              <div className="text-sm text-gray-900">{i.title}</div>
-              {i.body && <div className="text-xs text-gray-600 mt-0.5">{i.body}</div>}
-              <div className="text-[11px] text-gray-400 mt-0.5">{i.when}{i.meta ? <> · {i.meta}</> : null}</div>
+              {i.title && <div className="text-sm text-gray-900">{i.title}</div>}
+              {i.rows?.map(([k, v]) => <div key={k} className="text-xs text-gray-600"><span className="text-gray-400">{k}:</span> {v}</div>)}
+              <div className="text-[11px] text-gray-400 mt-0.5">{dateTimeLabel(i.at)}{i.who ? ` · ${i.who}` : ''}</div>
             </div>
             {i.actions && <div className="shrink-0">{i.actions}</div>}
           </div>
@@ -44,24 +60,50 @@ export default function LeadTimeline({ items, mode, empty }: { items: TimelineIt
     )
   }
 
-  return (
-    <ol className="relative ml-2">
-      {items.map((i, idx) => (
-        <li key={i.id} className="relative pl-6 pb-5 last:pb-0">
-          {idx < items.length - 1 && <span className="absolute left-[5px] top-3 bottom-0 w-px bg-gray-200" aria-hidden />}
-          <span className={`absolute left-0 top-1.5 h-[11px] w-[11px] rounded-full ring-4 ${DOT[i.tone ?? 'gray']}`} aria-hidden />
-          <div className={`rounded-lg border border-gray-100 bg-white px-3 py-2 ${i.muted ? 'opacity-60' : ''}`}>
-            <div className="flex items-start gap-2">
-              <div className="flex-1 min-w-0">
-                <div className="text-sm text-gray-900">{i.title}</div>
-                {i.body && <div className="text-xs text-gray-600 mt-0.5">{i.body}</div>}
-              </div>
-              {i.actions && <div className="shrink-0">{i.actions}</div>}
+  if (variant === 'activity') {
+    return (
+      <ol>
+        {items.map((i, idx) => (
+          <li key={i.id} className="relative flex gap-3 pb-5 last:pb-0">
+            {idx < items.length - 1 && <span className="absolute left-3 top-7 bottom-0 w-px bg-gray-200" aria-hidden />}
+            <Avatar name={i.who} size="h-6 w-6 text-[10px] relative z-10" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-gray-900 leading-6">{i.who ?? 'System'}</p>
+              <div className="text-sm text-gray-600">{i.title}</div>
+              <p className="text-[11px] text-gray-400 mt-1">{dateTimeLabel(i.at)}</p>
             </div>
-            <div className="text-[11px] text-gray-400 mt-1">{i.when}{i.meta ? <> · {i.meta}</> : null}</div>
-          </div>
-        </li>
-      ))}
+          </li>
+        ))}
+      </ol>
+    )
+  }
+
+  // follow-up: date heading, then time + card, joined by a line
+  let lastDate = ''
+  return (
+    <ol className="relative ml-1 border-l border-gray-200 pl-5 space-y-4">
+      {items.map((i) => {
+        const d = dateLabel(i.at)
+        const head = d !== lastDate
+        lastDate = d
+        return (
+          <li key={i.id} className="relative">
+            {head && <p className="mb-2 -ml-5 inline-block rounded-md bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">{d}</p>}
+            <span className="absolute -left-[25px] top-[26px] h-2.5 w-2.5 rounded-full bg-brand-600 ring-4 ring-white" aria-hidden style={head ? undefined : { top: 4 }} />
+            <p className="text-xs text-gray-500 mb-1">{timeLabel(i.at)}</p>
+            <div className={`rounded-lg border px-3 py-2.5 ${i.highlight ? 'border-amber-200 bg-amber-50' : 'border-gray-100 bg-white'} ${i.muted ? 'opacity-60' : ''}`}>
+              <div className="flex items-center gap-2">
+                <Avatar name={i.who} />
+                <span className="flex-1 text-sm font-medium text-gray-900 truncate">{i.who ?? 'Unassigned'}</span>
+                {i.actions}
+              </div>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                {i.rows?.map(([k, v]) => (<><dt key={`${k}-k`} className="font-semibold text-gray-700">{k}</dt><dd key={`${k}-v`} className="text-gray-500">: {v}</dd></>))}
+              </dl>
+            </div>
+          </li>
+        )
+      })}
     </ol>
   )
 }

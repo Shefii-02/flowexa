@@ -485,9 +485,9 @@ export default function LeadDetailPage() {
               <Button onClick={handleAddActivity} loading={postingActivity} disabled={!activityText.trim()}>Add</Button>
             </div>
             <div className="max-h-[32rem] overflow-y-auto pr-1">
-              <LeadTimeline mode={actMode} empty="No activity recorded yet." items={(lead.events ?? []).flatMap((e) => {
+              <LeadTimeline mode={actMode} variant="activity" empty="No activity recorded yet." items={(lead.events ?? []).flatMap((e) => {
                 const line = eventLine(e)
-                return line === null ? [] : [{ id: e.id, tone: 'brand' as const, title: line, when: fmt.relative(e.created_at), meta: e.user }]
+                return line === null ? [] : [{ id: e.id, at: e.created_at, who: e.user, title: line }]
               })} />
             </div>
           </div>
