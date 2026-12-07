@@ -6,6 +6,7 @@ import { api } from '@/api/client'
 import { Button } from '@/components/ui'
 import { fmt, getError, priorityConfig } from '@/utils'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
+import LeadTimeline, { ViewToggle, useTimelineMode, type TimelineItem } from './LeadTimeline'
 
 type Task = { id: number; title: string; description: string | null; priority: string; status: 'open' | 'done' | 'cancelled'; due_at: string | null; cancel_reason: string | null; assignee?: { name: string } | null; creator?: { name: string } | null }
 
@@ -17,6 +18,7 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
   const [rows, setRows] = useState<Task[] | null>(null)
   const [f, setF] = useState({ due: tomorrow9(), priority: 'medium', note: '' })
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useTimelineMode('followups')
 
   const load = useCallback(() => {
     api.get('/crm/tasks', { params: { tab: 'followup', lead_id: leadId } }).then((r) => setRows(r.data.data ?? [])).catch((e) => toast.error(getError(e)))
@@ -67,27 +69,28 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
           <textarea className="input mt-1" rows={2} placeholder="e.g. call tomorrow about the fee — they asked for a discount" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
       </div>
 
-      <div className="card divide-y divide-gray-100">
-        {!rows ? <p className="p-5 text-sm text-gray-400">Loading…</p> : rows.length === 0 ? <p className="p-5 text-sm text-gray-400">No follow-ups on this lead yet.</p> : rows.map((t) => (
-          <div key={t.id} className="flex items-start gap-3 px-5 py-3">
-            <div className="flex-1 min-w-0">
-              <p className={`text-sm ${t.status === 'cancelled' ? 'line-through text-gray-400' : t.status === 'done' ? 'text-gray-500' : 'text-gray-900 font-medium'}`}>
-                {t.due_at ? fmt.date(t.due_at) : 'No date'} · <span className={`badge ${priorityConfig[t.priority].badge}`}>{priorityConfig[t.priority].label}</span>
-              </p>
-              {t.description && <p className={`text-xs mt-0.5 ${t.status === 'cancelled' ? 'text-gray-400' : 'text-gray-600'}`}>{t.description}</p>}
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                {t.status === 'cancelled' ? `Cancelled — ${t.cancel_reason ?? 'no reason given'}` : t.status === 'done' ? 'Done' : 'Open'}
-                {t.assignee?.name ? ` · ${t.assignee.name}` : ''}
-              </p>
-            </div>
-            {t.status === 'open' && (
-              <div className="flex gap-1.5 shrink-0">
+      <div className="card p-5">
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-sm font-semibold text-gray-800">Follow-ups</p>
+          <ViewToggle mode={mode} onChange={setMode} />
+        </div>
+        {!rows ? <p className="text-sm text-gray-400">Loading…</p> : (
+          <LeadTimeline mode={mode} empty="No follow-ups on this lead yet." items={rows.map((t): TimelineItem => ({
+            id: t.id,
+            tone: t.status === 'done' ? 'green' : t.status === 'cancelled' ? 'red' : 'amber',
+            muted: t.status === 'cancelled',
+            title: <span className={t.status === 'cancelled' ? 'line-through text-gray-400' : t.status === 'open' ? 'font-medium' : 'text-gray-500'}>
+              {t.due_at ? fmt.date(t.due_at) : 'No date'} · <span className={`badge ${priorityConfig[t.priority].badge}`}>{priorityConfig[t.priority].label}</span></span>,
+            body: t.description,
+            when: t.status === 'cancelled' ? `Cancelled — ${t.cancel_reason ?? 'no reason given'}` : t.status === 'done' ? 'Done' : 'Open',
+            meta: t.assignee?.name,
+            actions: t.status === 'open' ? (
+              <div className="flex gap-1.5">
                 <button className="text-xs text-green-700 hover:underline" onClick={() => act(t, 'done')}>Done</button>
                 <button className="text-xs text-red-600 hover:underline" onClick={() => confirm('Cancel this follow-up?') && act(t, 'cancelled')}>Cancel</button>
-              </div>
-            )}
-          </div>
-        ))}
+              </div>) : undefined,
+          }))} />
+        )}
       </div>
     </div>
   )

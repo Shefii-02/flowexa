@@ -35,7 +35,10 @@ class StaffWorkController extends Controller
         // follow-ups whose due date is in the range (cancelled ones never count)
         $due = fn () => DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at')
             ->where('t.type', 'followup')->whereIn('t.status', ['open', 'done'])->whereBetween('t.due_at', [$from, $to]);
-        $missed = fn (string $b) => LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at'), $b)->whereBetween('t.due_at', [$from, $to]);
+        // Missed is "as it stands now", NOT limited to the dates: a follow-up only counts as missed once its day (+ grace) has passed, so a
+        // due-date range that includes today could never contain one — Missed read 0 for everyone while View showed the real number.
+        // Same definition as the View page and the Leads page card.
+        $missed = fn (string $b) => LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at'), $b);
         $enr = fn () => $leads()->whereIn('l.stage', $won)->whereBetween('l.enrolled_at', [$from, $to]);
 
         $newN = $leads()->whereBetween('l.created_at', [$from, $to])->count();
@@ -91,6 +94,16 @@ class StaffWorkController extends Controller
             'contacts_today'   => (clone $acts())->whereBetween('a.happened_at', [$t0, $t1])->distinct()->count('a.lead_id'),
             'calls_today'      => (clone $acts())->whereBetween('a.happened_at', [$t0, $t1])->where('a.kind', 'call')->count(),
             'assigned_today'   => (clone $mine())->whereBetween('l.assigned_at', [$t0, $t1])->count(),
+            // new contacts = leads this person owns that are still New (not worked yet); 'today' = the ones that reached them today
+            'new_contacts'     => ['total' => (clone $mine())->where('l.stage', 'new')->count(), 'today' => (clone $mine())->where('l.stage', 'new')->whereBetween('l.assigned_at', [$t0, $t1])->count()],
+            // every follow-up assigned to this person, whatever its date (cancelled ones never count) — the same rows the Follow-ups tab lists
+            'followups_total'  => (function () use ($cid, $staff) {
+                $all = fn () => DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at')
+                    ->where('t.type', 'followup')->where('t.assigned_to', $staff);
+                return ['total' => (clone $all())->whereIn('t.status', ['open', 'done'])->distinct()->count('t.lead_id'),
+                        'pending' => (clone $all())->where('t.status', 'open')->distinct()->count('t.lead_id'),
+                        'completed' => (clone $all())->where('t.status', 'done')->distinct()->count('t.lead_id')];
+            })(),
             'followups_today'  => ['total' => $tasks('today_all')->distinct()->count('t.lead_id'), 'pending' => $tasks('today_pending')->distinct()->count('t.lead_id'), 'completed' => $tasks('today_done')->distinct()->count('t.lead_id')],
             'missed'           => ['pending' => $tasks('missed_pending')->distinct()->count('t.lead_id'), 'completed' => $tasks('missed_done')->distinct()->count('t.lead_id')],
             'completed_leads'  => (clone $mine())->whereIn('l.stage', $closed)->count(),
@@ -110,6 +123,12 @@ class StaffWorkController extends Controller
             ->orderByDesc('t.due_at')->limit(200)->get($taskCols)->map($taskRow);
         $missed = $range($named($tasks('missed_all')), 't.due_at')->orderByDesc('t.due_at')->limit(200)->get($taskCols)->map($taskRow);
 
+        // new contacts: leads this person owns that are still New, newest assignment first; the dates narrow it by when they were assigned
+        $newContacts = $range($named($mine())->where('l.stage', 'new'), 'l.assigned_at')->orderByDesc('l.assigned_at')->limit(200)
+            ->get(['l.id', 'l.stage', 'l.source', 'l.category', 'l.priority', 'l.assigned_at', 'l.created_at', 'c.name', 'c.phone'])
+            ->map(fn ($r) => ['lead_id' => $r->id, 'name' => $r->name, 'phone' => $r->phone, 'stage' => $r->stage, 'source' => $r->source, 'category' => $r->category, 'priority' => $r->priority,
+                'assigned_at' => $r->assigned_at ? Carbon::parse($r->assigned_at)->toIso8601String() : null, 'created_at' => $r->created_at ? Carbon::parse($r->created_at)->toIso8601String() : null]);
+
         // leads this person owns that are closed (enrolled / lost), by the date they closed
         $completed = $named($mine())->whereIn('l.stage', $closed)
             ->when($from, fn ($x) => $x->whereRaw('COALESCE(l.enrolled_at, l.lost_at) >= ?', [$from]))->when($to, fn ($x) => $x->whereRaw('COALESCE(l.enrolled_at, l.lost_at) <= ?', [$to]))
@@ -120,7 +139,7 @@ class StaffWorkController extends Controller
 
         return response()->json([
             'staff' => $user, 'range' => ['from' => $from?->toDateString(), 'to' => $to?->toDateString()], 'cards' => $cards,
-            'contacts' => $contacts, 'followups' => $followups, 'missed' => $missed, 'completed' => $completed,
+            'contacts' => $contacts, 'new_contacts' => $newContacts, 'followups' => $followups, 'missed' => $missed, 'completed' => $completed,
         ]);
     }
 }

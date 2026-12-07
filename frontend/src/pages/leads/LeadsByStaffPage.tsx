@@ -122,7 +122,7 @@ export default function LeadsByStaffPage() {
                     <th className="text-right">Declined / No reply</th>
                     <th className="text-right">SLA ⚠</th>
                     <th>Top sources</th><th>Top categories</th>
-                    <th className="text-right bg-brand-50/60" title="For the dates chosen above">Assigned</th><th className="text-right bg-brand-50/60">Contacted</th><th className="text-right bg-brand-50/60">Follow-ups pending</th><th className="text-right bg-brand-50/60">Missed</th><th className="text-right bg-brand-50/60">Enrolled</th>
+                    <th className="text-right bg-brand-50/60" title="For the dates chosen above">Assigned</th><th className="text-right bg-brand-50/60">Contacted</th><th className="text-right bg-brand-50/60">Follow-ups pending</th><th className="text-right bg-brand-50/60" title="Missed follow-ups right now (not limited to the dates) — the same number the View page shows">Missed</th><th className="text-right bg-brand-50/60">Enrolled</th>
                     <th className="text-right">Actions</th>
                   </tr>
                 </thead>

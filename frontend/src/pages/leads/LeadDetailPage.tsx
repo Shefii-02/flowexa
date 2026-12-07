@@ -3,6 +3,7 @@ import { usePermission } from '@/store'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import LeadCallLog from './components/LeadCallLog'
 import LeadFollowUps from './components/LeadFollowUps'
+import LeadTimeline, { ViewToggle, useTimelineMode } from './components/LeadTimeline'
 import ConversionModal from './components/ConversionModal'
 import ContactMergePanel from './components/ContactMergePanel'
 import LeadChannelChats from './components/LeadChannelChats'
@@ -76,6 +77,7 @@ export default function LeadDetailPage() {
   const canSeeStaff = usePermission('staff.view')   // the staff list is closed to people without it — asking anyway showed \"Access denied\"
 
   const [activityText, setActivityText] = useState('')
+  const [actMode, setActMode] = useTimelineMode('activities')
   const [postingActivity, setPostingActivity] = useState(false)
 
   const [showAssign, setShowAssign] = useState(false)
@@ -473,25 +475,20 @@ export default function LeadDetailPage() {
           {sub === 'activity' && (
           <div className="max-w-3xl">
           <div className="card p-5">
-            <p className="text-sm font-semibold text-gray-800 mb-3">Lead activities</p>
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-gray-800">Lead activities</p>
+              <ViewToggle mode={actMode} onChange={setActMode} />
+            </div>
             <div className="flex gap-2 mb-4">
               <input className="input flex-1" placeholder="Log a call, meeting, or note…" value={activityText}
                 onChange={(e) => setActivityText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddActivity()} />
               <Button onClick={handleAddActivity} loading={postingActivity} disabled={!activityText.trim()}>Add</Button>
             </div>
-            <div className="space-y-0.5 max-h-96 overflow-y-auto">
-              {(lead.events?.length ?? 0) === 0 && <p className="text-xs text-gray-300">No activity recorded yet.</p>}
-              {lead.events?.map((e) => {
+            <div className="max-h-[32rem] overflow-y-auto pr-1">
+              <LeadTimeline mode={actMode} empty="No activity recorded yet." items={(lead.events ?? []).flatMap((e) => {
                 const line = eventLine(e)
-                if (line === null) return null
-                return (
-                  <div key={e.id} className="flex gap-3 text-xs py-2 border-b border-gray-50">
-                    <span className="text-gray-400 w-24 flex-shrink-0">{fmt.relative(e.created_at)}</span>
-                    <span className="flex-1 text-gray-700">{line}</span>
-                    {e.user && <span className="text-gray-400">{e.user}</span>}
-                  </div>
-                )
-              })}
+                return line === null ? [] : [{ id: e.id, tone: 'brand' as const, title: line, when: fmt.relative(e.created_at), meta: e.user }]
+              })} />
             </div>
           </div>
           </div>
