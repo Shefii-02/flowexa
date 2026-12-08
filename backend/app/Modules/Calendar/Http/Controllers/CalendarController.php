@@ -48,7 +48,11 @@ class CalendarController extends Controller
         $onlyMine = !$all || $request->boolean('mine');
         $events = $this->calendar->upcoming($company, $from, $to, $onlyMine ? (int) auth()->id() : null, $all && !$onlyMine ? ($request->integer('staff_id') ?: null) : null, $request->integer('lead_id') ?: null);
 
-        return response()->json(['events' => $events, 'can_view_all' => $all, 'can_manage_all' => $this->canManageAll(), 'me' => (int) auth()->id()]);
+        // company holidays in the window — the calendar shows them as days off, not ordinary working days
+        $holidays = \App\Models\CompanyHoliday::where('company_id', (int) $company->id)->whereBetween('date', [$from->toDateString(), $to->toDateString()])
+            ->orderBy('date')->get(['date', 'name'])->map(fn ($h) => ['date' => $h->date->toDateString(), 'name' => $h->name])->values();
+
+        return response()->json(['events' => $events, 'holidays' => $holidays, 'can_view_all' => $all, 'can_manage_all' => $this->canManageAll(), 'me' => (int) auth()->id()]);
     }
 
     public function store(Request $request): JsonResponse

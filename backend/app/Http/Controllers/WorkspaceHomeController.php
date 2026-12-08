@@ -110,7 +110,10 @@ class WorkspaceHomeController extends Controller
         $now = now()->toDateTimeString();
 
         $dueToday = $this->safe(fn () => $tasks()->where('status', 'open')->whereDate('due_at', $today)->count(), 0);
-        $overdue = $this->safe(fn () => $tasks()->where('status', 'open')->where('due_at', '<', $today->toDateTimeString())->count(), 0);
+        // "missed" means the same thing here as on the Leads page: a lead follow-up whose day passed and the lead was not called on it or within the
+        // grace days after (not every open task of any kind that is merely past its date)
+        $overdue = $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(
+            DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending', $team ? null : (int) $u->id)->distinct()->count('t.lead_id'), 0);
         $doneToday = $this->safe(fn () => $tasks()->where('status', 'done')->whereDate('completed_at', $today)->count(), 0);
 
         $stageCounts = $this->safe(fn () => $leads()->selectRaw('stage, COUNT(*) n')->groupBy('stage')->pluck('n', 'stage')->all(), []);

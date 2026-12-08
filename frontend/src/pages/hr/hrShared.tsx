@@ -186,19 +186,20 @@ function validateType(kind: TypeKind, f: any, rows: any[], ignoreId?: number): R
 const payloadFor = (kind: TypeKind, f: any) => {
   const p: any = { ...f, name: String(f.name).trim() }
   if (kind === 'break') { p.max_minutes = intOrNull(f.max_minutes); p.daily_limit = intOrNull(f.daily_limit) }
-  else p.max_days_per_year = intOrNull(f.max_days_per_year)
+  else { p.max_days_per_year = intOrNull(f.max_days_per_year); p.accrual = f.accrual || 'yearly'; p.carry_forward_days = Number(f.carry_forward_days) || 0; p.encashable = !!f.encashable }
   return p
 }
 
 const describe = (kind: TypeKind, r: any) => kind === 'break'
   ? `${r.max_minutes ? r.max_minutes + ' min' : 'no time limit'}${r.daily_limit ? ` × ${r.daily_limit}/day` : ' · unlimited per day'}${r.max_minutes && r.daily_limit ? ` = ${r.max_minutes * r.daily_limit} min/day` : ''}${r.requires_gps ? ' · GPS' : ''}`
-  : `${r.max_days_per_year ? r.max_days_per_year + ' days/yr' : 'no yearly cap'}${r.requires_approval ? ' · needs approval' : ' · auto-approved'}`
+  : r.is_comp_off ? 'earned by working a weekly off / holiday — managed through comp-off requests'
+  : `${r.max_days_per_year ? r.max_days_per_year + ' days/yr' + (r.accrual === 'monthly' ? ' (accrues monthly)' : '') : 'no yearly cap'}${r.carry_forward_days ? ` · carries ${r.carry_forward_days} forward` : ''}${r.encashable ? ' · encashable' : ''}${r.requires_approval ? ' · needs approval' : ' · auto-approved'}`
 
 export function TypeCrud({ kind }: { kind: TypeKind }) {
   const base = kind === 'break' ? '/hr/break-types' : '/hr/leave-types'
   const blank = kind === 'break'
     ? { name: '', max_minutes: '', daily_limit: '', is_paid: true, requires_gps: true }
-    : { name: '', is_paid: true, max_days_per_year: '', requires_approval: true, color: 'info' }
+    : { name: '', is_paid: true, max_days_per_year: '', requires_approval: true, color: 'info', accrual: 'yearly', carry_forward_days: '', encashable: false }
   const samples: any[] = kind === 'break' ? BREAK_SAMPLES : LEAVE_SAMPLES
 
   const [rows, setRows] = useState<any[]>([])
@@ -269,6 +270,9 @@ export function TypeCrud({ kind }: { kind: TypeKind }) {
             <Field label="Days per year" error={show('max_days_per_year')}><input type="number" min={1} max={365} value={form.max_days_per_year} onChange={e => setF('max_days_per_year', e.target.value)} placeholder="blank = no cap" className={`${cls(show('max_days_per_year'))} w-40`} /></Field>
             <Field label="Colour"><select value={form.color} onChange={e => setF('color', e.target.value)} className={inp}>{['info', 'primary', 'success', 'warning', 'danger'].map(c => <option key={c}>{c}</option>)}</select></Field>
             <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={form.requires_approval} onChange={e => setF('requires_approval', e.target.checked)} /> Approval</label>
+            <Field label="Accrual"><select value={form.accrual} onChange={e => setF('accrual', e.target.value)} className={inp}><option value="yearly">All at the start of the year</option><option value="monthly">1/12 each month</option></select></Field>
+            <Field label="Carry forward (days)"><input type="number" min={0} max={365} value={form.carry_forward_days} onChange={e => setF('carry_forward_days', e.target.value)} placeholder="0 = none" className={`${inp} w-28`} /></Field>
+            <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!form.encashable} onChange={e => setF('encashable', e.target.checked)} /> Encashable</label>
           </>}
           <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={form.is_paid} onChange={e => setF('is_paid', e.target.checked)} /> Paid</label>
           <button onClick={add} className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm mt-5">Add</button>
@@ -292,6 +296,9 @@ export function TypeCrud({ kind }: { kind: TypeKind }) {
             </> : <>
               <Field label="Days / year" error={editErrors.max_days_per_year}><input type="number" value={edit.max_days_per_year ?? ''} onChange={e => setE('max_days_per_year', e.target.value)} className={`${cls(editErrors.max_days_per_year)} w-28`} /></Field>
               <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!edit.requires_approval} onChange={e => setE('requires_approval', e.target.checked)} /> Approval</label>
+              <Field label="Accrual"><select value={edit.accrual ?? 'yearly'} onChange={e => setE('accrual', e.target.value)} className={inp}><option value="yearly">All at the start of the year</option><option value="monthly">1/12 each month</option></select></Field>
+              <Field label="Carry forward (days)"><input type="number" min={0} max={365} value={edit.carry_forward_days ?? 0} onChange={e => setE('carry_forward_days', e.target.value)} className={`${inp} w-28`} /></Field>
+              <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!edit.encashable} onChange={e => setE('encashable', e.target.checked)} /> Encashable</label>
             </>}
             <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!edit.is_paid} onChange={e => setE('is_paid', e.target.checked)} /> Paid</label>
             <div className="flex gap-2 mt-5">

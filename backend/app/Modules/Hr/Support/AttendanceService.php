@@ -122,6 +122,9 @@ class AttendanceService
      */
     public function isWorkingDay(HrStaffProfile $profile, Carbon $date): bool
     {
+        // a company holiday is never a working day — one rule for attendance, leave, payroll and targets
+        if ($this->isHoliday((int) $profile->company_id, $date)) { return false; }
+
         if (is_array($profile->weekly_off) && $profile->weekly_off !== []) {
             return !in_array($date->dayOfWeek, $profile->weekly_off, true);
         }
@@ -130,6 +133,133 @@ class AttendanceService
             ->where('is_open', true)->pluck('weekday')->all();
 
         return in_array($date->dayOfWeek, $openWeekdays ?: [1, 2, 3, 4, 5], true);
+    }
+
+    /** Whether the company has marked the date as a holiday. */
+    public function isHoliday(int $companyId, Carbon $date): bool
+    {
+        // one query per company and year, kept for a minute — the day loops (payroll, leave, calendars) ask about every date
+        $k = $companyId . ':' . $date->year;
+        if (!isset(self::$holidayCache[$k]) || self::$holidayCache[$k][0] < time()) {
+            self::$holidayCache[$k] = [time() + 60, \App\Models\CompanyHoliday::where('company_id', $companyId)->whereYear('date', $date->year)->get()
+                ->map(fn ($h) => $h->date->toDateString())->flip()->all()];
+        }
+        return isset(self::$holidayCache[$k][1][$date->toDateString()]);
+    }
+
+    /** @var array<string, array{0:int, 1:array<string,int>}> */
+    private static array $holidayCache = [];
+
+    /**
+     * Closes a day nobody clocked out of: clock-out at the scheduled end (never later than now), the open session and any open break ended there,
+     * marked as an automatic close so it is flagged for correction. No overtime or early-leave is invented.
+     */
+    public function autoClockOut(HrAttendance $att, HrSetting $settings, HrStaffProfile $profile): bool
+    {
+        if (!$att->clock_in_at || $att->clock_out_at) { return false; }
+        $end = $this->schedule($settings, $profile, $att->work_date->copy())['end'];
+        if ($end->lt($att->clock_in_at)) { $end = $att->clock_in_at->copy(); }
+        if ($end->gt(now())) { return false; }
+        foreach ($att->breaks()->whereNull('end_at')->get() as $b) {
+            $b->update(['end_at' => $end, 'minutes' => max(0, (int) round($b->start_at->diffInSeconds($end) / 60))]);
+        }
+        $att->sessions()->whereNull('clock_out_at')->update(['clock_out_at' => $end]);
+        $att->update(['clock_out_at' => $end, 'clock_out_auto' => true, 'overtime_minutes' => 0, 'overtime_status' => 'none', 'early_leave_minutes' => 0,
+            'note_message' => trim(($att->note_message ?? '') . ' Auto clock-out at the scheduled end — no clock-out was recorded.')]);
+        $this->recomputeTotals($att->fresh());
+        return true;
+    }
+
+
+
+    /** The staff member's own profile, or an unsaved blank one — enough to apply the company's weekly-off rules. */
+    public function profileFor(int $companyId, int $userId): HrStaffProfile
+    {
+        return HrStaffProfile::where('company_id', $companyId)->where('user_id', $userId)->first()
+            ?? new HrStaffProfile(['company_id' => $companyId, 'user_id' => $userId]);
+    }
+
+    /** Days of leave a date range really uses: weekly offs and company holidays in between are not leave. */
+    public function leaveDays(int $companyId, int $userId, Carbon $start, Carbon $end): float
+    {
+        $profile = $this->profileFor($companyId, $userId);
+        $holidays = \App\Models\CompanyHoliday::where('company_id', $companyId)->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->pluck('date')->map(fn ($d) => Carbon::parse($d)->toDateString())->all();
+        $n = 0;
+        for ($d = $start->copy()->startOfDay(); $d->lte($end); $d->addDay()) {
+            if ($this->isWorkingDay($profile, $d) && !in_array($d->toDateString(), $holidays, true)) { $n++; }
+        }
+        return (float) $n;
+    }
+
+    /**
+     * Minutes worked on a day. The stored figure only exists once someone clocks out, so a day with a clock-in and no clock-out used to read 0.
+     * Such a day counts from the clock-in to now (today) or to the scheduled end of that day (earlier days), less breaks — an estimate the
+     * attendance screens mark as "no clock-out" so it can be corrected.
+     */
+    public function workedMinutesFor(HrAttendance $att, ?HrSetting $settings = null, ?HrStaffProfile $profile = null): int
+    {
+        if ((int) $att->worked_minutes > 0 || !$att->clock_in_at || $att->clock_out_at) { return (int) $att->worked_minutes; }
+        if ($att->work_date->isToday()) { return $this->liveWorkedMinutes($att); }
+        $settings ??= HrSetting::forCompany((int) $att->company_id);
+        $profile ??= $this->profileFor((int) $att->company_id, (int) $att->user_id);
+        $end = $this->schedule($settings, $profile, $att->work_date->copy())['end'];
+        if ($end->lte($att->clock_in_at)) { return 0; }
+        return max(0, (int) round($att->clock_in_at->diffInSeconds($end) / 60) - (int) $att->break_minutes);
+    }
+
+    /** Hours worked across a set of one person's attendance rows (missing clock-outs estimated as above). */
+    public function workedHours(\Illuminate\Support\Collection $rows): float
+    {
+        // rows may come from a plain DB::table() query — turn them into attendance models so the casts (dates) apply
+        $rows = $rows->map(fn ($r) => $r instanceof HrAttendance ? $r : (new HrAttendance())->newFromBuilder((array) $r));
+        $first = $rows->first();
+        if (!$first) { return 0.0; }
+        $settings = HrSetting::forCompany((int) $first->company_id);
+        $profile = $this->profileFor((int) $first->company_id, (int) $first->user_id);
+        return round($rows->sum(fn ($r) => $this->workedMinutesFor($r, $settings, $profile)) / 60, 2);
+    }
+
+    /**
+     * The one definition of "absent" every screen uses (payroll, the calendar, My Attendance, the staff overview):
+     * a past working day — not a weekly off, not a company holiday, not before they joined — with no clock-in and no approved leave.
+     * Today is never counted (the day is not over).
+     */
+    public function absentDays(int $companyId, int $userId, Carbon $from, Carbon $to): int
+    {
+        return count($this->absentDates($companyId, $userId, $from, $to));
+    }
+
+    /** @return string[] the dates counted by absentDays() */
+    public function absentDates(int $companyId, int $userId, Carbon $from, Carbon $to): array
+    {
+        $profile = $this->profileFor($companyId, $userId);
+        $user = \App\Models\User::find($userId);
+        $joined = ($user?->joined_on ?? $user?->created_at)?->copy()->startOfDay();
+        $start = $joined && $joined->gt($from) ? $joined : $from->copy()->startOfDay();
+        $yesterday = today()->subDay();
+        $stop = $to->copy()->startOfDay()->gt($yesterday) ? $yesterday : $to->copy()->startOfDay();
+        if ($start->gt($stop)) { return []; }
+
+        $rows = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)->whereBetween('work_date', [$start->toDateString(), $stop->toDateString()])
+            ->get(['work_date', 'status', 'clock_in_at'])->keyBy(fn ($r) => $r->work_date->toDateString());
+        $holidays = \App\Models\CompanyHoliday::where('company_id', $companyId)->whereBetween('date', [$start->toDateString(), $stop->toDateString()])
+            ->get()->map(fn ($h) => $h->date->toDateString())->flip();
+        $onLeave = [];
+        foreach (HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')
+            ->whereDate('start_date', '<=', $stop)->whereDate('end_date', '>=', $start)->get() as $lv) {
+            for ($d = $lv->start_date->copy(); $d->lte($lv->end_date); $d->addDay()) { $onLeave[$d->toDateString()] = true; }
+        }
+
+        $out = [];
+        for ($d = $start->copy(); $d->lte($stop); $d->addDay()) {
+            $k = $d->toDateString();
+            if (!$this->isWorkingDay($profile, $d) || $holidays->has($k) || isset($onLeave[$k])) { continue; }
+            $row = $rows->get($k);
+            if ($row && ($row->clock_in_at || in_array($row->status, ['present', 'on_leave', 'half_day', 'weekly_off'], true))) { continue; }
+            $out[] = $k;
+        }
+        return $out;
     }
 
     /** Whether the staff member has an approved leave covering the date. */

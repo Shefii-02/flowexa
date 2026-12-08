@@ -200,6 +200,13 @@ class LeadAssignmentController extends Controller
                 && in_array($assignment->status, ['assigned', 'accepted', 'completed'], true);
             abort_if($takenByOther || in_array($assignment->status, ['completed', 'dropped'], true), 409, 'This lead has already been taken.');
 
+            // an AI hand-off offer that timed out / was passed on is no longer this person's — a stale popup must not grab it from whoever has it now
+            if (!$this->isManager($user) && in_array($assignment->status, ['ai_offered', 'ai_handling'], true) && (int) $assignment->staff_id !== (int) $user->id) {
+                $open = LeadAssignmentNotification::where('assignment_id', $id)->where('staff_id', $user->id)->where('notification_type', 'ai_offer')->whereNull('responded_at')->exists();
+                $hadAiOffer = LeadAssignmentNotification::where('assignment_id', $id)->where('staff_id', $user->id)->where('notification_type', 'ai_offer')->exists();
+                abort_if($hadAiOffer && !$open, 409, 'This offer has moved on to another team member.');
+            }
+
             LeadAssignmentNotification::where('assignment_id', $id)
                 ->where('staff_id', $user->id)
                 ->whereNull('responded_at')
@@ -235,6 +242,12 @@ class LeadAssignmentController extends Controller
         abort_if($declined === 0, 403, 'This lead is not currently offered to you.');
 
         $this->activity->log($assignment, 'lead_assignment_declined', ['staff_id' => $user->id, 'staff_name' => $user->name], $user->id);
+
+        // An AI hand-off offer ("take over from the AI?") has its own queue: the next person who has not had it yet, never the same one again
+        if ($assignment->status === 'ai_offered') {
+            app(\App\Services\LeadAssignment\AiStaffHandoffService::class)->declineOffer($assignment);
+            return response()->json(['message' => 'Declined. The AI keeps the chat; it is offered to the next team member.']);
+        }
 
         // A decline is exactly like a notification timeout — hand off to the next candidate
         // (round robin or weighted, per the rule) rather than leaving the lead stranded.
@@ -486,12 +499,13 @@ class LeadAssignmentController extends Controller
         $cid = Auth::user()->company_id;
         $d = $request->validate([
             'name'        => 'required|string|max:120',
-            'match_type'  => 'required|in:category,campaign',
+            'match_type'  => 'required|in:category,campaign,language',
             'category'    => 'required_if:match_type,category|nullable|string|max:120',
+            'language'    => 'required_if:match_type,language|nullable|string|max:30',
             'campaign_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('campaigns', 'id')->where('company_id', $cid)],
             'starts_at'   => 'nullable|date',
             'ends_at'     => 'nullable|date|after_or_equal:starts_at',
-            'staff_scope' => 'required|in:all,online,selected,selected_online,selected_any',
+            'staff_scope' => 'required|in:all,online,selected,selected_online,selected_any,language',
             'staff_ids'   => 'required_if:staff_scope,selected,selected_online,selected_any|nullable|array',
             'staff_ids.*' => ['integer', \Illuminate\Validation\Rule::exists('users', 'id')->where('company_id', $cid)],
             'strategy'    => 'nullable|in:algorithm,round_robin',
@@ -499,7 +513,10 @@ class LeadAssignmentController extends Controller
             'priority'    => 'nullable|integer|min:1|max:9999',
         ]);
         abort_if($d['match_type'] === 'campaign' && empty($d['campaign_id']) && empty($d['starts_at']) && empty($d['ends_at']), 422, 'Pick a campaign or set a period.');
-        if ($d['match_type'] === 'category') { $d['campaign_id'] = null; } else { $d['category'] = null; }
+        abort_if(($d['staff_scope'] ?? null) === 'language' && $d['match_type'] !== 'language', 422, '"Staff who speak the language" only works on a language rule.');
+        if ($d['match_type'] === 'category') { $d['campaign_id'] = null; $d['language'] = null; }
+        elseif ($d['match_type'] === 'language') { $d['campaign_id'] = null; $d['category'] = null; }
+        else { $d['category'] = null; $d['language'] = null; }
         $d['staff_ids'] = in_array($d['staff_scope'], ['selected', 'selected_online', 'selected_any'], true) ? array_values(array_unique(array_map('intval', $d['staff_ids'] ?? []))) : [];
         abort_if(in_array($d['staff_scope'], ['selected', 'selected_online', 'selected_any'], true) && !$d['staff_ids'], 422, 'Pick at least one employee.');
         abort_if($d['staff_scope'] !== $existing?->staff_scope && in_array($d['staff_scope'], \App\Services\LeadAssignment\StaffPoolResolver::ATTENDANCE_SCOPES, true) && !app(\App\Services\LeadAssignment\StaffPoolResolver::class)->attendanceAvailable($cid), 422, 'Attendance-based assignment needs the HR section, which is not available on your plan.');

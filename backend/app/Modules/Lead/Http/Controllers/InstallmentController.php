@@ -116,7 +116,7 @@ class InstallmentController extends Controller
         abort_unless($this->mayFollowUp($i, $lead), 403, 'You are not set to collect this installment.');
         $d = $r->validate([
             'amount' => ['required', 'numeric', 'min:0', 'max:999999999'], 'late_fee_amount' => ['nullable', 'numeric', 'min:0', 'max:999999'],
-            'paid_on' => ['nullable', 'date'], 'method' => ['nullable', 'string', 'max:20'], 'reference' => ['nullable', 'string', 'max:100'],
+            'paid_on' => ['nullable', 'date', 'before_or_equal:today'], 'method' => ['nullable', 'string', 'max:20'], 'reference' => ['nullable', 'string', 'max:100'],
         ]);
 
         return response()->json($this->svc->pay($id, (int) $i->company_id, (float) $d['amount'], (float) ($d['late_fee_amount'] ?? 0), $d['paid_on'] ?? today()->toDateString(), $d['method'] ?? null, $d['reference'] ?? null, auth()->id()));

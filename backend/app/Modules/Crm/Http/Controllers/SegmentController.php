@@ -70,7 +70,7 @@ class SegmentController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $seg = $this->writable($id);
-        $seg->update($this->validated($request, isUpdate: true));
+        $seg->update($this->validated($request, isUpdate: true, ignoreId: $seg->id));
 
         return response()->json(['data' => $seg->fresh()]);
     }
@@ -105,6 +105,7 @@ class SegmentController extends Controller
      */
     private function query(array $f): Builder
     {
+        $f = $this->cleanFilters($f);   // saved and unsaved filters are read the same way, so equal filters always count the same
         $q = Contact::query()->where('contacts.company_id', $this->companyId())->whereNull('contacts.deleted_at');
 
         if (!empty($f['lead_stage'])) {
@@ -122,6 +123,21 @@ class SegmentController extends Controller
         if (!empty($f['last_message_days'])) {
             $q->where('contacts.last_message_at', '>=', now()->subDays((int) $f['last_message_days']));
         }
+        if (!empty($f['label_ids']) && is_array($f['label_ids'])) {
+            $ids = array_values(array_unique(array_map('intval', $f['label_ids'])));
+            if (($f['label_match'] ?? 'any') === 'all') {   // every chosen label
+                foreach ($ids as $lid) {
+                    $q->whereIn('contacts.id', DB::table('contact_label_pivot')->where('contact_label_id', $lid)->select('contact_id'));
+                }
+            } else {                                         // any of the chosen labels
+                $q->whereIn('contacts.id', DB::table('contact_label_pivot')->whereIn('contact_label_id', $ids)->select('contact_id'));
+            }
+        }
+        if (!empty($f['source'])) {   // contacts that have a lead from this source
+            $q->whereIn('contacts.id', DB::table('leads')->where('company_id', $this->companyId())->whereNull('deleted_at')->where('source', $f['source'])->select('contact_id'));
+        }
+        if (!empty($f['created_from'])) { $q->where('contacts.created_at', '>=', \Illuminate\Support\Carbon::parse($f['created_from'])->startOfDay()); }
+        if (!empty($f['created_to']))   { $q->where('contacts.created_at', '<=', \Illuminate\Support\Carbon::parse($f['created_to'])->endOfDay()); }
         if (!empty($f['label_id'])) {
             $q->whereIn('contacts.id', DB::table('contact_label_pivot')->where('contact_label_id', (int) $f['label_id'])->select('contact_id'));   // sub-select, not a plucked list
         }
@@ -130,17 +146,21 @@ class SegmentController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request, bool $isUpdate = false): array
+    private function validated(Request $request, bool $isUpdate = false, ?int $ignoreId = null): array
     {
         $req = $isUpdate ? 'sometimes' : 'required';
 
         $data = $request->validate([
-            'name'        => [$req, 'string', 'max:120'],
+            'name'        => [$req, 'string', 'max:120', \Illuminate\Validation\Rule::unique('crm_segments', 'name')->where('company_id', $this->companyId())->ignore($ignoreId)],
             'description' => ['nullable', 'string', 'max:255'],
             'is_shared'   => ['boolean'],
-        ] + $this->filterRules($req));
+        ] + $this->filterRules($req), ['name.unique' => 'A segment with this name already exists.']);
         if (array_key_exists('filters', $data)) {
             $data['filters'] = $this->cleanFilters($data['filters']);   // only the known filters are stored
+            // the column is NOT NULL and a segment with no filters would match everyone — ask for at least one instead of a database error
+            if ($data['filters'] === []) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['filters' => 'Add at least one filter to save a segment.']);
+            }
         }
         return $data;
     }
@@ -149,20 +169,27 @@ class SegmentController extends Controller
     private function filterRules(string $req = 'sometimes'): array
     {
         return [
-            'filters'                   => [$req === 'required' ? 'required' : 'nullable', 'array'],
+            'filters'                   => [$req === 'required' ? 'present' : 'nullable', 'array'],   // 'present': an empty list reaches the clear "add a filter" message below
             'filters.lead_stage'        => ['nullable', 'string', 'max:40'],
             'filters.score_min'         => ['nullable', 'integer', 'min:0', 'max:1000'],
             'filters.label_id'          => ['nullable', 'integer'],
             'filters.opted_in'          => ['nullable', 'boolean'],
             'filters.has_leads'         => ['nullable', 'boolean'],
             'filters.last_message_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'filters.label_ids'         => ['nullable', 'array', 'max:30'],
+            'filters.label_ids.*'       => ['integer'],
+            'filters.label_match'       => ['nullable', 'in:any,all'],
+            'filters.source'            => ['nullable', 'string', 'max:40'],
+            'filters.created_from'      => ['nullable', 'date'],
+            'filters.created_to'        => ['nullable', 'date', 'after_or_equal:filters.created_from'],
         ];
     }
 
     /** @return array<string, mixed> only the known keys, with empty values dropped */
     private function cleanFilters(mixed $f): array
     {
-        $f = is_array($f) ? \Illuminate\Support\Arr::only($f, ['lead_stage', 'score_min', 'label_id', 'opted_in', 'has_leads', 'last_message_days']) : [];
-        return array_filter($f, fn ($v) => $v !== null && $v !== '' && $v !== false);
+        $f = is_array($f) ? \Illuminate\Support\Arr::only($f, ['lead_stage', 'score_min', 'label_id', 'label_ids', 'label_match', 'source', 'created_from', 'created_to', 'opted_in', 'has_leads', 'last_message_days']) : [];
+        // drop blanks — but keep an explicit `false` for opted_in, otherwise an "Opted-out" segment loses its filter and matches everyone
+        return array_filter($f, fn ($v, $k) => $v !== null && $v !== '' && $v !== [] && ($v !== false || $k === 'opted_in'), ARRAY_FILTER_USE_BOTH);
     }
 }

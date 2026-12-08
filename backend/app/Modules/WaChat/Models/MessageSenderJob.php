@@ -29,8 +29,8 @@ class MessageSenderJob extends Model
         'scheduled_at'     => 'datetime',
         'started_at'       => 'datetime',
         'completed_at'     => 'datetime',
-        'lead_created_from'=> 'date',
-        'lead_created_to'  => 'date',
+        'lead_created_from'=> 'date:Y-m-d',
+        'lead_created_to'  => 'date:Y-m-d',
     ];
 
     protected $appends = ['session_name'];

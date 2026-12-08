@@ -83,12 +83,29 @@ function CompanyTab() {
     })
   }, [])
 
-  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const set = (k: string, v: string) => { setForm(f => ({ ...f, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: '' } : e)) }
+
+  // "teamzo.io" is accepted and saved as https://teamzo.io; anything that is not a web address is shown as an error under the field
+  const normalizeWebsite = (v: string): string | null => {
+    const t = v.trim()
+    if (!t) return ''
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`
+    try { const u = new URL(withScheme); return /^https?:$/.test(u.protocol) && /\.[a-z]{2,}$/i.test(u.hostname) ? withScheme : null } catch { return null }
+  }
 
   const handleSave = async () => {
+    const website = normalizeWebsite(form.website)
+    if (website === null) { setErrors({ website: 'Enter a valid website address, e.g. https://example.com' }); return }
+    setErrors({})
     setSaving(true)
-    try { await settingsApi.update(form); toast.success('Settings saved.') }
-    catch (e) { toast.error(getError(e)) }
+    try { await settingsApi.update({ ...form, website }); setForm(f => ({ ...f, website })); toast.success('Settings saved.') }
+    catch (e: any) {
+      // field problems from the server go under their own field; anything else is a toast
+      const fe = e?.response?.data?.errors as Record<string, string[]> | undefined
+      if (fe && typeof fe === 'object') setErrors(Object.fromEntries(Object.entries(fe).map(([k, v]) => [k, String(v[0])])))
+      else toast.error(getError(e))
+    }
     finally { setSaving(false) }
   }
 
@@ -97,10 +114,10 @@ function CompanyTab() {
       <div className="card-header"><h3 className="card-title">Company profile</h3></div>
       <div className="card-body space-y-4">
         <div className="grid grid-cols-2 gap-4">
-          <Input label="Company name" value={form.name} onChange={e => set('name', e.target.value)} />
-          <Input label="Email" type="email" value={form.email} onChange={e => set('email', e.target.value)} />
-          <Input label="Phone" value={form.phone} onChange={e => set('phone', e.target.value)} />
-          <Input label="Website" type="url" value={form.website} onChange={e => set('website', e.target.value)} />
+          <Input label="Company name" value={form.name} error={errors.name} onChange={e => set('name', e.target.value)} />
+          <Input label="Email" type="email" value={form.email} error={errors.email} onChange={e => set('email', e.target.value)} />
+          <Input label="Phone" value={form.phone} error={errors.phone} onChange={e => set('phone', e.target.value)} />
+          <Input label="Website" value={form.website} error={errors.website} placeholder="https://example.com" onChange={e => set('website', e.target.value)} />
         </div>
         <div className="flex justify-end">
           <Button onClick={handleSave} loading={saving}>Save changes</Button>

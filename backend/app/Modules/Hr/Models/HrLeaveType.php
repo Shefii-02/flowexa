@@ -11,6 +11,7 @@ class HrLeaveType extends Model
     protected $fillable = [
         'company_id', 'name', 'is_paid', 'max_days_per_year',
         'requires_approval', 'color', 'sort_order', 'is_active',
+        'accrual', 'carry_forward_days', 'encashable', 'is_comp_off', 'comp_off_valid_days',
     ];
 
     protected $casts = [
@@ -18,5 +19,9 @@ class HrLeaveType extends Model
         'requires_approval' => 'boolean',
         'is_active'         => 'boolean',
         'max_days_per_year' => 'integer',
+        'encashable'        => 'boolean',
+        'is_comp_off'       => 'boolean',
+        'carry_forward_days' => 'integer',
+        'comp_off_valid_days' => 'integer',
     ];
 }

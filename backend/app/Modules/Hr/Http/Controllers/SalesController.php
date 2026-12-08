@@ -101,7 +101,7 @@ class SalesController extends Controller
     {
         $this->guard();
         $companyId = $this->companyId();
-        $month = (string) ($request->string('month') ?: now()->format('Y-m'));
+        $month = $this->monthParam($request);
 
         $sales = ListingSale::where('company_id', $companyId)
             ->whereYear('sold_at', substr($month, 0, 4))
@@ -139,11 +139,18 @@ class SalesController extends Controller
      * days left to hit it, and where the caller stands against active teammates who also have
      * a target set. Self-scoped, no permission needed.
      */
+    /** ?month=YYYY-MM, or the current month when it is missing / blank / malformed (a blank month used to come back as an empty one). */
+    private function monthParam(Request $request): string
+    {
+        $m = trim((string) $request->input('month', ''));
+        return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) ? $m : now()->format('Y-m');
+    }
+
     public function me(Request $request): JsonResponse
     {
         $companyId = $this->companyId();
         $userId = (int) auth()->id();
-        $month = (string) ($request->string('month') ?: now()->format('Y-m'));
+        $month = $this->monthParam($request);
         $monthStart = Carbon::parse($month . '-01')->startOfMonth();
         $monthEnd = $monthStart->copy()->endOfMonth();
         $isCurrentMonth = $monthStart->isSameMonth(now());

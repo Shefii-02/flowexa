@@ -4,6 +4,12 @@ import { clsx, type ClassValue } from 'clsx'
 export const cn = (...inputs: ClassValue[]) => clsx(inputs)
 
 // ── Format numbers ────────────────────────────────────────────────────────────
+/** A date-only value ("2026-12-25") is a calendar day, not a moment: read it as that day in the viewer's own zone, never as UTC midnight (which shows the day before west of UTC). */
+const asDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d)); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(d) }
+
+/** This month as YYYY-MM in the viewer's own zone (toISOString() is UTC, which is the previous month for the first hours of the 1st in India). */
+export const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
+
 export const fmt = {
   number: (n: number) => new Intl.NumberFormat('en-IN').format(n),
   currency: (n: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n),
@@ -14,7 +20,7 @@ export const fmt = {
     const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)))
     return `${(n / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`
   },
-  date: (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+  date: (d: string) => asDate(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
   datetime: (d: string) => new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
   relative: (d: string) => {
     const diff = Date.now() - new Date(d).getTime()
@@ -62,9 +68,21 @@ const priorityConfigBase: Record<string, { label: string; badge: string; dot: st
   medium: { label: 'Medium', badge: 'badge-yellow', dot: 'dot-yellow' },
   high:   { label: 'High',   badge: 'badge-red',    dot: 'dot-red' },
 }
+// ── Lead source names (mirrors backend config/lead_sources.php) — a raw key like "whatsapp_cloud" is never shown to people ──
+const SOURCE_NAMES: Record<string, string> = {
+  website: '🌐 Website Widget', website_widget: '🌐 Website Widget', whatsapp_cloud: '☁️ WhatsApp Cloud API', wa_chat: '💬 WA Chat', instagram: '📸 Instagram', instagram_dm: '📸 Instagram',
+  facebook: '💭 Facebook Messenger', meta_ads: '📣 Meta Ads', meta_api: '📘 Meta API', google_ads: '🟢 Google Ads', survey_form: '📋 Survey / Meta Flow', flow: '🔀 Flow Builder', flow_builder: '🔀 Flow Builder',
+  campaign: '📢 Campaign', manual: '✋ Manual', referral: '🤝 Referral', walk_in: '📞 Walk-in / Phone call', import: '📥 CSV Import', api: '🔌 Public API', organic: '🌱 Organic',
+  whatsapp: '💬 WhatsApp', whatsapp_ai: '💬 WhatsApp AI',
+}
+const ACRONYMS = new Set(['vip', 'sla', 'nri', 'api', 'crm', 'b2b', 'b2c', 'faq', 'sms', 'otp'])
+const prettyKey = (k: string) => String(k).split(/[_\s]+/).map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ')
+/** Readable name for a lead source key; unknown keys become Title Case ("some_source" → "Some Source"). */
+export const leadSourceName = (key?: string | null) => (key ? SOURCE_NAMES[key] ?? prettyKey(key) : '')
+
 // A priority the company added (or one not loaded yet) falls back to its own name in grey instead of being undefined.
 export const priorityConfig: Record<string, { label: string; badge: string; dot: string }> = new Proxy(priorityConfigBase, {
-  get: (t, k) => t[k as string] ?? { label: String(k).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), badge: 'badge-gray', dot: 'dot-gray' },
+  get: (t, k) => t[k as string] ?? { label: prettyKey(String(k)), badge: 'badge-gray', dot: 'dot-gray' },
 })
 
 export const campaignStatusConfig: Record<string, { label: string; badge: string }> = {

@@ -53,6 +53,19 @@ class InstallmentService
 
     // ── reading ────────────────────────────────────────────────────────────────
 
+    /**
+     * What is still owed on these leads' installment plans (pending / partial installments, less payments already taken).
+     * @return array{count:int, amount:float}
+     */
+    public function unpaidFor(int $companyId, array $leadIds): array
+    {
+        if (!$leadIds) { return ['count' => 0, 'amount' => 0.0]; }
+        $rows = DB::table('lead_installments as i')->where('i.company_id', $companyId)->whereIn('i.lead_id', $leadIds)->whereIn('i.status', ['pending', 'partial'])
+            ->selectRaw('i.amount - COALESCE((select SUM(p.amount) from lead_installment_payments p where p.installment_id = i.id and p.reversed_at is null), 0) as owed')->get();
+        $owed = $rows->filter(fn ($r) => $r->owed > 0.004);
+        return ['count' => $owed->count(), 'amount' => round((float) $owed->sum('owed'), 2)];
+    }
+
     /** Charge the late fee on every installment that is past its due date + grace and still unpaid (done lazily whenever installments are read). */
     public function syncLateFees(int $companyId, ?int $leadId = null): void
     {

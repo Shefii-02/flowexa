@@ -57,6 +57,39 @@ export function LostReasonsTab({ data }: { data: any }) {
   )
 }
 
+/** Staff performance: calls made, response time and conversions side by side — click a heading to sort. */
+export function PerformanceTab({ data }: { data: any }) {
+  const [sort, setSort] = useState<{ k: string; dir: 1 | -1 }>({ k: 'conversions', dir: -1 })
+  const rows: any[] = [...(data.rows ?? [])].sort((a, b) => ((a[sort.k] ?? -1) - (b[sort.k] ?? -1)) * sort.dir || String(a.name).localeCompare(String(b.name)))
+  if (!rows.length) return <EmptyState icon="📈" title="No staff data" />
+  const t = data.totals ?? {}
+  const pct = (v: number | null) => (v == null ? '—' : `${v}%`)
+  const cols: [string, string, string?][] = [['name', 'Staff'], ['leads_received', 'Leads received'], ['calls', 'Calls made'], ['connect_rate', 'Connected', 'share of calls that got through'], ['call_minutes', 'Talk time (min)'],
+    ['avg_response_minutes', 'Avg response', 'from the lead reaching them to their first contact'], ['responded_in_sla_pct', `Within ${data.sla_minutes}m`, 'first contacts made inside the target time'],
+    ['conversions', 'Conversions'], ['conversion_rate', 'Conv. rate', 'conversions ÷ leads received'], ['sale_value', 'Sale value'], ['followup_rate', 'Follow-ups done']]
+  const head = (k: string) => setSort(s => ({ k, dir: s.k === k ? (s.dir === 1 ? -1 : 1) : -1 }))
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {[['Leads received', t.leads_received], ['Calls made', t.calls], ['Avg response', mins(t.avg_response_minutes ?? null)], ['Conversions', t.conversions], ['Conversion rate', pct(t.conversion_rate ?? null)]].map(([l, v]) => (
+          <div key={String(l)} className="card p-4"><div className="text-xs text-gray-500">{l}</div><div className="text-2xl font-bold mt-1">{v ?? 0}</div></div>
+        ))}
+      </div>
+      <div className="card overflow-x-auto"><table className="table">
+        <thead><tr>{cols.map(([k, l, tip]) => <th key={k} title={tip} onClick={() => head(k)} className="cursor-pointer select-none whitespace-nowrap">{l}{sort.k === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</th>)}</tr></thead>
+        <tbody>{rows.map(r => (
+          <tr key={r.id}><td><div className="font-medium text-gray-900">{r.name}</div><div className="text-xs text-gray-400">{r.designation}</div></td>
+            <td>{r.leads_received}<div className="text-[11px] text-gray-400">{r.open_leads} open</div></td>
+            <td>{r.calls}</td><td>{pct(r.connect_rate)}<div className="text-[11px] text-gray-400">{r.connected} connected</div></td><td>{r.call_minutes}</td>
+            <td className={r.avg_response_minutes != null && r.avg_response_minutes > 60 ? 'text-red-600 font-medium' : ''}>{mins(r.avg_response_minutes)}<div className="text-[11px] text-gray-400">{r.responded} first contacts</div></td>
+            <td>{pct(r.responded_in_sla_pct)}</td>
+            <td className="font-medium text-green-700">{r.conversions}<div className="text-[11px] text-gray-400 font-normal">{r.lost} lost</div></td><td>{pct(r.conversion_rate)}</td><td>{money(r.sale_value)}</td><td>{pct(r.followup_rate)}</td></tr>
+        ))}</tbody></table></div>
+      <p className="text-[11px] text-gray-400">Response time is measured from when the lead was assigned to the person (or created, if never assigned) to their first logged contact, for leads that reached them in this period. Conversion rate = conversions in the period ÷ leads received in the period.</p>
+    </div>
+  )
+}
+
 export function DisciplineTab({ data }: { data: any }) {
   const rows: any[] = data.rows ?? []
   if (!rows.length) return <EmptyState icon="⏱️" title="No staff data" />

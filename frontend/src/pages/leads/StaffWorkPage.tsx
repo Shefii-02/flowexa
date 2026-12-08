@@ -10,7 +10,7 @@ import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
 type Tab = 'new' | 'contacts' | 'followups' | 'missed' | 'completed'
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
-const KIND: Record<string, string> = { call: '📞 Call', message: '💬 Message', meeting: '🤝 Meeting', visit: '🏢 Visit', other: '📝 Other' }
+const KIND: Record<string, string> = { call: '📞 Call', message: '💬 Message', whatsapp: '🟢 WhatsApp', email: '✉️ Email', note: '🗒️ Note', meeting: '🤝 Meeting', visit: '🏢 Visit', other: '📝 Other' }
 const STATUS: Record<string, string> = { open: 'Pending', done: 'Completed', cancelled: 'Cancelled' }
 
 export default function StaffWorkPage() {

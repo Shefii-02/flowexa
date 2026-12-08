@@ -4,6 +4,7 @@ namespace App\Modules\Hr\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Hr\Models\HrAttendance;
+use App\Modules\Hr\Models\HrRegularization;
 use App\Modules\Hr\Models\HrAttendanceSession;
 use App\Modules\Hr\Models\HrBreakSession;
 use App\Modules\Hr\Models\HrBreakType;
@@ -140,7 +141,7 @@ class AttendanceController extends Controller
             'break_types' => HrBreakType::where('company_id', $companyId)->where('is_active', true)->orderBy('sort_order')->get(),
             'month' => [
                 'present_days'     => $monthRows->where('status', 'present')->count(),
-                'worked_hours'     => round($monthRows->sum('worked_minutes') / 60, 1),
+                'worked_hours'     => round($this->svc->workedHours($monthRows), 1),
                 'late_days'        => $monthRows->where('late_minutes', '>', 0)->count(),
                 'overtime_hours'   => round($monthRows->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 1),
                 'on_leave_days'    => $monthRows->where('status', 'on_leave')->count(),
@@ -203,6 +204,7 @@ class AttendanceController extends Controller
 
         $days = [];
         $counts = ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0];
+        $absent = array_flip($this->svc->absentDates($companyId, $userId, $start, $end));   // the one definition of "absent" (see AttendanceService::absentDays)
         for ($d = $start->copy(); $d->lte($end); $d->addDay()) {
             $key = $d->toDateString();
             $row = $rows->get($key);
@@ -211,11 +213,12 @@ class AttendanceController extends Controller
                 $status = $row->status;
             } elseif ($d->gt($today)) {
                 $status = 'upcoming';
-            } elseif (!$this->svc->isWorkingDay($profile, $d)) {
-                $status = 'weekly_off';
+            } elseif (!$this->svc->isWorkingDay($profile, $d) || $this->svc->isHoliday($companyId, $d)) {
+                $status = 'weekly_off';   // a weekly off or a company holiday
             } else {
-                $status = 'absent';
+                $status = isset($absent[$key]) ? 'absent' : 'on_leave';
             }
+            if ($status === 'absent' && !isset($absent[$key])) { $status = 'weekly_off'; }   // an "absent" row on a holiday / before joining / today is not an absence
 
             if ($status === 'present') {
                 $counts['present']++;
@@ -926,6 +929,7 @@ class AttendanceController extends Controller
             'note_color'   => 'nullable|in:danger,warning,success,info,primary',
             'overtime_status' => 'nullable|in:none,pending,approved,rejected',
         ]);
+        if (!empty($data['clock_out_at'])) { $data['clock_out_auto'] = false; }   // a real clock-out replaces the automatic one
         $att->update($data);
         $this->syncSessionsFromDay($att);
         $this->applyScheduleMetrics($att);
@@ -978,6 +982,166 @@ class AttendanceController extends Controller
         $this->svc->recomputeTotals($att);
     }
 
+    // ── Missed punches: regularisation, overtime approvals, export ─────────
+
+    /** POST /hr/attendance/regularize { work_date, clock_in_time?, clock_out_time?, reason } — ask a manager to correct a day's punches. */
+    public function regularize(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'work_date' => 'required|date|before:today|after_or_equal:' . now()->subDays(31)->toDateString(),
+            'clock_in_time' => 'nullable|date_format:H:i', 'clock_out_time' => 'nullable|date_format:H:i',
+            'reason' => 'required|string|max:500',
+        ], ['work_date.before' => 'Corrections are for days that are over — today you can still clock in or out.', 'work_date.after_or_equal' => 'A correction can be asked for within 31 days.']);
+        if (empty($d['clock_in_time']) && empty($d['clock_out_time'])) {
+            throw ValidationException::withMessages(['clock_in_time' => 'Give the clock-in time, the clock-out time, or both.']);
+        }
+        if (!empty($d['clock_in_time']) && !empty($d['clock_out_time']) && $d['clock_out_time'] <= $d['clock_in_time']) {
+            throw ValidationException::withMessages(['clock_out_time' => 'The clock-out must be after the clock-in.']);
+        }
+        $cid = $this->companyId(); $uid = (int) auth()->id();
+        if (HrRegularization::where('user_id', $uid)->whereDate('work_date', $d['work_date'])->where('status', 'pending')->exists()) {
+            throw ValidationException::withMessages(['work_date' => 'You already have a correction waiting for that day.']);
+        }
+        $row = HrRegularization::create(['company_id' => $cid, 'user_id' => $uid, 'work_date' => $d['work_date'], 'clock_in_time' => $d['clock_in_time'] ?? null,
+            'clock_out_time' => $d['clock_out_time'] ?? null, 'reason' => $d['reason'], 'status' => 'pending']);
+        $settings = HrSetting::forCompany($cid);
+        $this->notifier->notify($settings->leave_request_notify_user_ids, 'hr_regularization', '🛠️ Attendance correction requested',
+            auth()->user()->name . ' asked to correct ' . Carbon::parse($d['work_date'])->format('d M') . ' — needs review.', ['regularization_id' => $row->id, 'user_id' => $uid]);
+        return response()->json(['data' => $row, 'message' => 'Correction requested.'], 201);
+    }
+
+    /** GET /hr/attendance/regularizations?scope=mine|team&status= */
+    public function regularizations(Request $request): JsonResponse
+    {
+        $team = $request->query('scope') === 'team' && $this->canEdit();
+        $rows = HrRegularization::where('company_id', $this->companyId())->with('user:id,name')
+            ->when(!$team, fn ($q) => $q->where('user_id', auth()->id()))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
+            ->orderByDesc('work_date')->limit(300)->get();
+        return response()->json(['data' => $rows]);
+    }
+
+    /** POST /hr/attendance/regularizations/{id}/review { decision, note } — approving corrects the attendance record. */
+    public function reviewRegularization(Request $request, int $id): JsonResponse
+    {
+        abort_unless($this->canEdit(), 403, 'No permission to edit attendance.');
+        $d = $request->validate(['decision' => 'required|in:approved,rejected', 'note' => 'nullable|string|max:255']);
+        $row = HrRegularization::where('company_id', $this->companyId())->findOrFail($id);
+        if ($row->status !== 'pending') { throw ValidationException::withMessages(['decision' => "This request is already {$row->status}."]); }
+
+        $attId = null;
+        if ($d['decision'] === 'approved') {
+            $date = $row->work_date->toDateString();
+            $att = HrAttendance::firstOrNew(['company_id' => $row->company_id, 'user_id' => $row->user_id, 'work_date' => $date]);
+            $in = $row->clock_in_time ? Carbon::parse($date . ' ' . $row->clock_in_time) : $att->clock_in_at;
+            $out = $row->clock_out_time ? Carbon::parse($date . ' ' . $row->clock_out_time) : $att->clock_out_at;
+            if (!$in) { throw ValidationException::withMessages(['decision' => 'There is no clock-in on that day and none was given — it cannot be corrected.']); }
+            if ($out && $out->lte($in)) { throw ValidationException::withMessages(['decision' => 'The corrected clock-out would be before the clock-in.']); }
+            $att->fill(['clock_in_at' => $in, 'clock_out_at' => $out, 'status' => 'present', 'source' => 'regularization', 'clock_out_auto' => false,
+                'note_color' => 'info', 'note_message' => 'Corrected on request: ' . $row->reason]);
+            $att->save();
+            $this->syncSessionsFromDay($att);
+            $this->applyScheduleMetrics($att);
+            $att = $att->fresh();
+            if ($att->overtime_minutes > 0) {   // a corrected late finish is overtime like any other — it goes through the same approval
+                $att->update(['overtime_status' => HrSetting::forCompany($this->companyId())->overtime_needs_approval ? 'pending' : 'approved']);
+            }
+            $attId = $att->id;
+        }
+        $row->update(['status' => $d['decision'], 'reviewed_by' => auth()->id(), 'reviewed_at' => now(), 'review_note' => $d['note'] ?? null, 'attendance_id' => $attId]);
+        $this->notifier->notify([(int) $row->user_id], 'hr_regularization', $d['decision'] === 'approved' ? '✅ Attendance corrected' : '❌ Correction not approved',
+            'Your correction for ' . $row->work_date->format('d M') . ' was ' . $d['decision'] . (!empty($d['note']) ? ': ' . $d['note'] : '.'), ['regularization_id' => $row->id]);
+        return response()->json(['data' => $row->fresh('user:id,name')]);
+    }
+
+    /** GET /hr/attendance/overtime?status=pending|approved|rejected&month=YYYY-MM — everyone's overtime waiting for (or past) a decision. */
+    public function overtimeList(Request $request): JsonResponse
+    {
+        abort_unless($this->canManage(), 403, 'No HR permission.');
+        $status = in_array($request->query('status'), ['pending', 'approved', 'rejected'], true) ? $request->query('status') : 'pending';
+        $rows = HrAttendance::where('company_id', $this->companyId())->where('overtime_minutes', '>', 0)->where('overtime_status', $status)
+            ->when(preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')), fn ($q) => $q->whereYear('work_date', substr($request->query('month'), 0, 4))->whereMonth('work_date', substr($request->query('month'), 5, 2)))
+            ->with('user:id,name,department')->orderByDesc('work_date')->limit(500)
+            ->get(['id', 'user_id', 'work_date', 'clock_in_at', 'clock_out_at', 'overtime_minutes', 'overtime_note', 'overtime_status']);
+        return response()->json(['data' => $rows, 'total_minutes' => (int) $rows->sum('overtime_minutes')]);
+    }
+
+    /** POST /hr/attendance/overtime/bulk { ids[], decision, note } */
+    public function bulkOvertime(Request $request): JsonResponse
+    {
+        $u = auth()->user();
+        abort_unless($u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.leave.approve', 'hr.manage']), 403, 'No approval permission.');
+        $d = $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'integer', 'decision' => 'required|in:approved,rejected', 'note' => 'nullable|string|max:255']);
+        $n = HrAttendance::where('company_id', $this->companyId())->whereIn('id', $d['ids'])->where('overtime_status', 'pending')
+            ->update(['overtime_status' => $d['decision'], 'overtime_approved_by' => auth()->id(), 'overtime_reviewed_at' => now()]);
+        return response()->json(['message' => "{$n} overtime entr" . ($n === 1 ? 'y' : 'ies') . " {$d['decision']}.", 'count' => $n]);
+    }
+
+    /**
+     * GET /hr/attendance/export?month=YYYY-MM[&department=][&user_id=] — the month as an Excel workbook:
+     * sheet 1 a staff × day grid (P present, A absent, L leave, HD half day, WO weekly off, H holiday, ! = missed clock-out) with totals;
+     * sheet 2 one row per punch day (in, out, hours, late / early / overtime).
+     */
+    public function export(Request $request)
+    {
+        abort_unless($this->canManage(), 403, 'No HR permission.');
+        $cid = $this->companyId();
+        $m = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('month')) ? (string) $request->query('month') : now()->format('Y-m');
+        $from = Carbon::createFromFormat('!Y-m', $m)->startOfMonth(); $to = $from->copy()->endOfMonth();
+        $profiles = HrStaffProfile::where('company_id', $cid)->where('is_active', true)->with('user:id,name,department,joined_on,created_at')->get()
+            ->filter(fn ($p) => $p->user)
+            ->when($request->filled('user_id'), fn ($c) => $c->where('user_id', $request->integer('user_id')))
+            ->when($request->filled('department'), fn ($c) => $c->filter(fn ($p) => $p->user->department === $request->query('department')))
+            ->sortBy(fn ($p) => $p->user->name)->values();
+
+        $rows = HrAttendance::where('company_id', $cid)->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])->whereIn('user_id', $profiles->pluck('user_id'))
+            ->get()->groupBy('user_id');
+        $leaves = \App\Modules\Hr\Models\HrLeaveRequest::where('company_id', $cid)->where('status', 'approved')->whereDate('start_date', '<=', $to)->whereDate('end_date', '>=', $from)->get()->groupBy('user_id');
+
+        $days = (int) $from->daysInMonth;
+        $head = ['Employee', 'Department'];
+        for ($d = 1; $d <= $days; $d++) { $head[] = $d . ' ' . $from->copy()->day($d)->format('D'); }
+        $head = array_merge($head, ['Present', 'Absent', 'Leave', 'Half day', 'Off / holiday', 'Late days', 'Worked hrs', 'Overtime hrs (approved)', 'Missed clock-outs']);
+        $grid = [$head]; $detail = [['Date', 'Employee', 'Department', 'Clock in', 'Clock out', 'Worked hrs', 'Late (min)', 'Early leave (min)', 'Overtime (min)', 'Overtime status', 'Status', 'Note']];
+
+        foreach ($profiles as $p) {
+            $uid = (int) $p->user_id; $att = ($rows[$uid] ?? collect())->keyBy(fn ($r) => $r->work_date->toDateString());
+            $absent = array_flip($this->svc->absentDates($cid, $uid, $from, $to));
+            $leaveDays = [];
+            foreach (($leaves[$uid] ?? collect()) as $lv) { for ($x = $lv->start_date->copy(); $x->lte($lv->end_date); $x->addDay()) { $leaveDays[$x->toDateString()] = true; } }
+            $line = [$p->user->name, $p->user->department]; $c = ['P' => 0, 'A' => 0, 'L' => 0, 'HD' => 0, 'O' => 0, 'late' => 0, 'miss' => 0];
+            for ($d = 1; $d <= $days; $d++) {
+                $date = $from->copy()->day($d); $k = $date->toDateString(); $r = $att->get($k);
+                if ($r && $r->clock_in_at) {
+                    $miss = $r->missing_punch; $code = ($r->status === 'half_day' ? 'HD' : 'P') . ($miss ? '!' : '');
+                    $r->status === 'half_day' ? $c['HD']++ : $c['P']++; if ($r->late_minutes > 0) { $c['late']++; } if ($miss) { $c['miss']++; }
+                } elseif ($r && in_array($r->status, ['on_leave', 'half_day'], true) || isset($leaveDays[$k])) {
+                    $code = ($r && $r->status === 'half_day') ? 'HD' : 'L'; $code === 'HD' ? $c['HD']++ : $c['L']++;
+                } elseif ($this->svc->isHoliday($cid, $date)) { $code = 'H'; $c['O']++;
+                } elseif (!$this->svc->isWorkingDay($p, $date)) { $code = 'WO'; $c['O']++;
+                } elseif ($date->gt(today())) { $code = '';
+                } elseif (isset($absent[$k])) { $code = 'A'; $c['A']++;
+                } else { $code = ''; }
+                $line[] = $code;
+                if ($r && $r->clock_in_at) {
+                    $detail[] = [$k, $p->user->name, $p->user->department, $r->clock_in_at->format('H:i'), $r->clock_out_at?->format('H:i') ?? '', round($this->svc->workedMinutesFor($r) / 60, 2),
+                        (int) $r->late_minutes, (int) $r->early_leave_minutes, (int) $r->overtime_minutes, $r->overtime_status === 'none' ? '' : $r->overtime_status, $r->status,
+                        $r->missing_punch ? ($r->clock_out_auto ? 'Auto clock-out' : 'No clock-out') : ''];
+                }
+            }
+            $mine = $att->values();
+            $line = array_merge($line, [$c['P'], $c['A'], $c['L'], $c['HD'], $c['O'], $c['late'], round($this->svc->workedHours($mine), 2),
+                round($mine->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 2), $c['miss']]);
+            $grid[] = $line;
+        }
+
+        $widths = array_merge([24, 16], array_fill(0, $days, 6), [9, 9, 8, 9, 13, 10, 11, 14, 14]);
+        return \App\Support\XlsxWriter::make()
+            ->sheet('Attendance ' . $m, $grid, ['widths' => $widths, 'freeze' => [1, 2], 'center' => true, 'center_from' => 2])
+            ->sheet('Daily detail', $detail, ['widths' => [12, 24, 16, 10, 10, 11, 10, 14, 13, 14, 11, 16], 'freeze' => [1, 0]])
+            ->download("attendance-{$m}.xlsx");
+    }
+
     /** POST /hr/attendance/{id}/overtime — approve/reject the late-leaving / overtime. */
     public function reviewOvertime(Request $request, int $id): JsonResponse
     {
@@ -1024,7 +1188,7 @@ class AttendanceController extends Controller
             }
             $presentDays = $att->where('status', 'present')->count();
 
-            $workedHours = round($att->sum('worked_minutes') / 60, 2);
+            $workedHours = $this->svc->workedHours($att);
             $otHours = round($att->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 2);
             $rate = $p->hourly_rate
                 ?? ($p->monthly_salary ? round($p->monthly_salary / (26 * 8), 2) : null);

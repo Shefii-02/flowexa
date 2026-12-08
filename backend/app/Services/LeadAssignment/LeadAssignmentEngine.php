@@ -55,7 +55,7 @@ class LeadAssignmentEngine
 
         // Category / campaign routing: matching leads go only to the employees (and, optionally,
         // the method) set on a routing rule. An explicit pool from the caller (WA Cloud) wins.
-        $routing = LeadRoutingRule::matchFor($company->id, $lead?->categoryNames(), $campaignId ?? $lead?->campaign_id);
+        $routing = LeadRoutingRule::matchFor($company->id, $lead?->categoryNames(), $campaignId ?? $lead?->campaign_id, $lead?->language);
         if ($routing && $routing->strategy && !$strategyOverride) {
             $rule->strategy = $routing->strategy;   // in-memory only
         }
@@ -201,7 +201,7 @@ class LeadAssignmentEngine
             return false;
         }
         $lead = $assignment->lead_id ? Lead::find($assignment->lead_id) : null;
-        $routing = LeadRoutingRule::matchFor($company->id, $lead?->categoryNames(), $assignment->campaign_id ?? $lead?->campaign_id);
+        $routing = LeadRoutingRule::matchFor($company->id, $lead?->categoryNames(), $assignment->campaign_id ?? $lead?->campaign_id, $lead?->language);
         if ($routing && $routing->strategy) {
             $rule->strategy = $routing->strategy;   // in-memory only
         }

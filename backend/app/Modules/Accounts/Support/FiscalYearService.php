@@ -73,8 +73,8 @@ class FiscalYearService
         if ($fy->end_date->gte(now()->startOfDay())) { $blockers[] = 'The year has not ended yet (ends ' . $fy->end_date->format('d M Y') . ').'; }
 
         $warnings = [];
-        if (abs($tb['total_debit'] - $tb['total_credit']) >= 0.01) {
-            $warnings[] = 'The trial balance does not tally (difference ' . number_format($tb['total_debit'] - $tb['total_credit'], 2) . '). Check ledger opening balances.';
+        if (abs($tb['opening_difference']) >= 0.01) {   // the trial balance shows this gap as its own "Opening Balance Difference" line
+            $warnings[] = 'The ledgers\' opening balances do not match (difference ' . number_format(abs($tb['opening_difference']), 2) . '). Check ledger opening balances.';
         }
         $pending = DB::table('acc_entries')->where('company_id', $cid)->whereBetween('date', [$from, $to])->whereNull('reconciled_on')
             ->whereIn('ledger_id', DB::table('acc_ledgers')->where('company_id', $cid)->where('group', 'bank')->select('id'))->count();

@@ -255,10 +255,14 @@ class RoleController extends Controller
             'color'          => 'nullable|string|max:7',
             'permission_ids' => 'nullable|array',
             'permission_ids.*' => 'integer|exists:permissions,id',
+            // permissions may also be sent by key (API clients) — an unknown key is an error, never silently dropped
+            'permissions'    => 'nullable|array',
+            'permissions.*'  => ['string', \Illuminate\Validation\Rule::exists('permissions', 'key')],
             'access_main'    => ['nullable', \Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
             'access_subs'    => 'nullable|array',
             'access_subs.*'  => [\Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
-        ]);
+        ], ['permissions.*.exists' => 'Unknown permission key: :input.', 'permission_ids.*.exists' => 'Unknown permission id: :input.']);
+        $data = $this->withKeyPermissions($data);
 
         // Prevent name collision with system roles
         $systemNames = Role::where('is_system', true)->pluck('name')->map(fn($n) => strtolower($n))->toArray();
@@ -301,6 +305,17 @@ class RoleController extends Controller
         ], 201);
     }
 
+    /** Folds permissions sent by key into permission_ids (both are already validated to exist). */
+    private function withKeyPermissions(array $data): array
+    {
+        if (array_key_exists('permissions', $data)) {
+            $ids = Permission::whereIn('key', $data['permissions'] ?? [])->pluck('id')->all();
+            $data['permission_ids'] = array_values(array_unique(array_merge($data['permission_ids'] ?? [], $ids)));
+            unset($data['permissions']);
+        }
+        return $data;
+    }
+
     // ─── PUT /roles/{role} ────────────────────────────────────────────────────
     public function update(Request $request, int $role): JsonResponse
     {
@@ -332,10 +347,14 @@ class RoleController extends Controller
             'is_active'      => 'sometimes|boolean',
             'permission_ids' => 'nullable|array',
             'permission_ids.*' => 'integer|exists:permissions,id',
+            // permissions may also be sent by key (API clients) — an unknown key is an error, never silently dropped
+            'permissions'    => 'nullable|array',
+            'permissions.*'  => ['string', \Illuminate\Validation\Rule::exists('permissions', 'key')],
             'access_main'    => ['nullable', \Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
             'access_subs'    => 'nullable|array',
             'access_subs.*'  => [\Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
-        ]);
+        ], ['permissions.*.exists' => 'Unknown permission key: :input.', 'permission_ids.*.exists' => 'Unknown permission id: :input.']);
+        $data = $this->withKeyPermissions($data);
 
         // Duplicate name guard
         if (isset($data['name']) && $data['name'] !== $record->name) {

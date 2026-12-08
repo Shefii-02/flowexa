@@ -228,8 +228,12 @@ class LeadController extends Controller
     public function destroy(\Illuminate\Http\Request $request, int $lead): JsonResponse
     {
         // the reason is asked for on the lead page; it is kept on the lead (and shown under Deleted Leads) so a delete is never a mystery
-        $reason = trim((string) $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? '') ?: null;
+        $reason = trim((string) $request->validate(
+            ['reason' => ['required', 'string', 'max:255']],
+            ['reason.required' => 'A reason is required to delete a lead.']
+        )['reason']);
         $companyId = auth()->user()->company_id;
+        if ($blocked = $this->unpaidWarning($companyId, [$lead], $request->boolean('confirm_unpaid'))) { return $blocked; }
         $row = \App\Models\Lead::where('company_id', $companyId)->find($lead);
         if ($row) {
             $row->update(['delete_reason' => $reason, 'deleted_by' => auth()->id()]);
@@ -239,8 +243,21 @@ class LeadController extends Controller
         return response()->json(['message' => 'Lead deleted.']);
     }
 
+    /** Deleting a lead hides its instalments from follow-ups, so money still owed needs an explicit "yes" (confirm_unpaid). Null = go ahead. */
+    private function unpaidWarning(int $companyId, array $leadIds, bool $confirmed): ?JsonResponse
+    {
+        if ($confirmed) { return null; }
+        $u = app(\App\Modules\Lead\Services\InstallmentService::class)->unpaidFor($companyId, array_map('intval', $leadIds));
+        if ($u['count'] === 0) { return null; }
+        return response()->json([
+            'message' => '₹' . number_format($u['amount']) . " is still unpaid across {$u['count']} installment" . ($u['count'] === 1 ? '' : 's') . ' on ' . (count($leadIds) === 1 ? 'this lead' : 'the selected leads') . '. Deleting removes ' . ($u['count'] === 1 ? 'it' : 'them') . ' from follow-ups. Delete anyway?',
+            'error_code' => 'unpaid_installments', 'unpaid_amount' => $u['amount'], 'unpaid_count' => $u['count'],
+        ], 409);
+    }
+
     public function bulkDelete(\App\Modules\Lead\Http\Requests\BulkDeleteRequest $request): JsonResponse
     {
+        if ($blocked = $this->unpaidWarning(auth()->user()->company_id, (array) $request->input('lead_ids', []), $request->boolean('confirm_unpaid'))) { return $blocked; }
         $count = $this->leadService->bulkDelete(
             auth()->user()->company_id,
             \App\Modules\Lead\DTOs\BulkDeleteDTO::fromRequest($request->validated()),

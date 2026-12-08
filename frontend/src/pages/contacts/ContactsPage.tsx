@@ -169,7 +169,6 @@ function ContactDetailModal({
   ]
 
   const activeLeads = leads.filter(l => !['enrolled','lost'].includes(l.stage))
-console.log( contact)
 
   return (
     <Modal open onClose={onClose} title="Contact details" size="xl">

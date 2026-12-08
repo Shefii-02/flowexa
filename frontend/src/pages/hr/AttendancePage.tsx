@@ -1,8 +1,11 @@
+import { thisMonth } from '@/utils'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import type { BreakType, BreakSession, Attendance } from './hrShared'
 import { hmm } from './hrShared'
+import LeaveTab from './LeaveTab'
+import RegularizeBox from './RegularizeBox'
 
 type MeResponse = {
   profile: { attendance_type: string; work_mode: string }
@@ -101,9 +104,10 @@ export default function AttendancePage() {
   const [camera, setCamera] = useState<{ resolve: (f: File | null) => void } | null>(null)
   const askSelfie = () => new Promise<File | null>(resolve => setCamera({ resolve }))
 
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useState(thisMonth())
   const [history, setHistory] = useState<HistoryDay[]>([])
   const [historyLeave, setHistoryLeave] = useState<LeaveRequest[]>([])
+  const [fixDate, setFixDate] = useState<string | null>(null)   // a history row's "Fix" opens the correction form on that day
   const [historyLoading, setHistoryLoading] = useState(true)
   const [calendarCounts, setCalendarCounts] = useState<{ present: number; absent: number; late: number; leave: number } | null>(null)
 
@@ -299,7 +303,9 @@ export default function AttendancePage() {
                       <tr key={d.id} className="border-b border-gray-50 align-top">
                         <td className="p-2 text-gray-500 whitespace-nowrap">{d.work_date.slice(0, 10)}</td>
                         <td className="p-2">{time(d.clock_in_at)}</td>
-                        <td className="p-2">{time(d.clock_out_at)}</td>
+                        <td className="p-2">{(d as any).missing_punch && !d.clock_out_at ? <span className="text-xs text-red-600">No clock-out</span> : time(d.clock_out_at)}
+                          {(d as any).clock_out_auto && <div className="text-[10px] text-amber-600">auto clock-out</div>}
+                          {(d as any).missing_punch && d.work_date.slice(0, 10) !== new Date().toISOString().slice(0, 10) && <button onClick={() => setFixDate(d.work_date.slice(0, 10))} className="block text-[11px] text-indigo-600 hover:underline">Fix</button>}</td>
                         <td className="p-2">
                           {d.breaks?.length ? d.breaks.map(b => (
                             <div key={b.id} className="text-xs text-gray-500 whitespace-nowrap">
@@ -338,75 +344,8 @@ export default function AttendancePage() {
         </>
       )}
 
+      {tab === 'attendance' && <div className="mt-4"><RegularizeBox date={fixDate} onClose={() => setFixDate(null)} /></div>}
       {tab === 'leave' && <LeaveTab />}
-    </div>
-  )
-}
-
-function LeaveTab() {
-  const [types, setTypes] = useState<LeaveType[]>([])
-  const [requests, setRequests] = useState<LeaveRequest[]>([])
-  const [form, setForm] = useState({ leave_type_id: '', start_date: '', end_date: '', half_day: false, reason: '' })
-  const [showForm, setShowForm] = useState(false)
-
-  const load = useCallback(() => {
-    api.get('/hr/leave/types').then(r => setTypes(r.data?.data ?? [])).catch(() => {})
-    api.get('/hr/leave', { params: { scope: 'mine' } }).then(r => setRequests(r.data?.data ?? [])).catch(() => {})
-  }, [])
-  useEffect(() => { load() }, [load])
-
-  const submit = async () => {
-    if (!form.leave_type_id || !form.start_date || !form.end_date) { toast.error('Fill all fields'); return }
-    try {
-      await api.post('/hr/leave', {
-        leave_type_id: Number(form.leave_type_id), start_date: form.start_date, end_date: form.end_date,
-        half_day: form.half_day, reason: form.reason || undefined,
-      })
-      setShowForm(false); setForm({ leave_type_id: '', start_date: '', end_date: '', half_day: false, reason: '' }); load()
-      toast.success('Leave requested.')
-    } catch (e: any) { toast.error(e.response?.data?.message ?? 'Failed') }
-  }
-
-  const cancel = async (id: number) => { await api.post(`/hr/leave/${id}/cancel`); load() }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <button onClick={() => setShowForm(v => !v)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium">+ Request Leave</button>
-      </div>
-      {showForm && (
-        <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
-          <select value={form.leave_type_id} onChange={e => setForm(p => ({ ...p, leave_type_id: e.target.value }))} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
-            <option value="">Leave type</option>
-            {types.map(t => <option key={t.id} value={t.id} disabled={t.left === 0}>{t.name}{t.is_paid ? ' (paid)' : ' (unpaid)'}{t.left != null ? ` — ${t.left} left` : ''}</option>)}
-          </select>
-          <div className="grid grid-cols-2 gap-3">
-            <input type="date" value={form.start_date} onChange={e => setForm(p => ({ ...p, start_date: e.target.value }))} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
-            <input type="date" value={form.end_date} onChange={e => setForm(p => ({ ...p, end_date: e.target.value }))} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
-          </div>
-          <label className="text-xs text-gray-500 flex items-center gap-1.5"><input type="checkbox" checked={form.half_day} onChange={e => setForm(p => ({ ...p, half_day: e.target.checked }))} /> Half day</label>
-          <textarea value={form.reason} onChange={e => setForm(p => ({ ...p, reason: e.target.value }))} rows={2} placeholder="Reason" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none" />
-          <button onClick={submit} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium">Submit</button>
-        </div>
-      )}
-      <div className="space-y-2">
-        {requests.map(r => (
-          <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-3 flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium">{r.leave_type?.name} · {r.days} day{r.days === 1 ? '' : 's'}</div>
-              <div className="text-xs text-gray-400">{r.start_date} → {r.end_date}{r.reason ? ` · ${r.reason}` : ''}</div>
-              {r.review_note && <div className="text-xs text-gray-400 italic">“{r.review_note}”</div>}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className={`text-xs px-2 py-0.5 rounded-full ${r.status === 'approved' ? 'bg-green-100 text-green-700' : r.status === 'rejected' ? 'bg-red-100 text-red-700' : r.status === 'cancelled' ? 'bg-gray-100 text-gray-400' : 'bg-amber-100 text-amber-700'}`}>{r.status}</span>
-              {['pending', 'approved'].includes(r.status) && new Date(r.end_date) >= new Date(new Date().toDateString()) && (
-                <button onClick={() => cancel(r.id)} className="text-xs text-gray-400 hover:text-red-500">Cancel</button>
-              )}
-            </div>
-          </div>
-        ))}
-        {requests.length === 0 && <p className="text-sm text-gray-400 text-center py-6">No leave requests.</p>}
-      </div>
     </div>
   )
 }

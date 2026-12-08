@@ -71,6 +71,7 @@ export default function CalendarPage() {
   const [who, setWho] = useState<string>('all')            // 'all' | 'mine' | a staff id — only meaningful with calendar.view_all
   const [showCancelled, setShowCancelled] = useState(false)
   const [events, setEvents] = useState<CalEvent[]>([])
+  const [holidays, setHolidays] = useState<Record<string, string>>({})   // 'yyyy-MM-dd' → holiday name
   const [loading, setLoading] = useState(true)
   const [canViewAll, setCanViewAll] = useState(false)
   const [canManageAll, setCanManageAll] = useState(false)
@@ -100,6 +101,7 @@ export default function CalendarPage() {
       else if (who !== 'all') params.staff_id = Number(who)
       const r = await api.get('/tasks/calendar-events', { params })
       setEvents(r.data.events ?? [])
+      setHolidays(Object.fromEntries((r.data.holidays ?? []).map((h: { date: string; name: string }) => [h.date, h.name])))
       setCanViewAll(!!r.data.can_view_all); setCanManageAll(!!r.data.can_manage_all); setMe(r.data.me ?? null)
     } catch (e) { toast.error(getError(e)) }
     finally { setLoading(false) }
@@ -246,13 +248,15 @@ export default function CalendarPage() {
                 const list = dayEvents(d)
                 const inMonth = isSameMonth(d, cursor)
                 const isSel = selected && isSameDay(d, selected)
+                const holiday = holidays[dayKey(d)]
                 return (
                   <div key={dayKey(d)} onClick={() => setSelected(d)} onDoubleClick={() => openCreate(d)}
-                    className={`min-h-[92px] sm:min-h-[112px] p-1 border-b border-r border-gray-100 cursor-pointer hover:bg-gray-50 ${i % 7 === 6 ? 'border-r-0' : ''} ${inMonth ? 'bg-white' : 'bg-gray-50/70'} ${isSel ? 'ring-2 ring-inset ring-brand-400' : ''}`}>
+                    className={`min-h-[92px] sm:min-h-[112px] p-1 border-b border-r border-gray-100 cursor-pointer hover:bg-gray-50 ${i % 7 === 6 ? 'border-r-0' : ''} ${holiday ? 'bg-rose-50' : inMonth ? 'bg-white' : 'bg-gray-50/70'} ${isSel ? 'ring-2 ring-inset ring-brand-400' : ''}`}>
                     <div className="flex justify-center">
                       <span className={`h-6 w-6 flex items-center justify-center rounded-full text-xs ${isToday(d) ? 'bg-brand-600 text-white font-semibold' : inMonth ? 'text-gray-700' : 'text-gray-400'}`}>{format(d, d.getDate() === 1 ? 'd MMM' : 'd')}</span>
                     </div>
                     <div className="mt-0.5 space-y-0.5">
+                      {holiday && <div className="truncate rounded bg-rose-100 px-1 text-[11px] font-medium text-rose-700" title={`Holiday — ${holiday}`}>🎉 {holiday}</div>}
                       {list.slice(0, MAX_CHIPS).map(chip)}
                       {list.length > MAX_CHIPS && <button onClick={e => { e.stopPropagation(); setSelected(d) }} className="w-full text-left text-[11px] text-gray-500 hover:text-brand-600 px-1">+{list.length - MAX_CHIPS} more</button>}
                     </div>
@@ -270,6 +274,7 @@ export default function CalendarPage() {
                   <h3 className="font-semibold text-gray-900">{isToday(panelDay) ? 'Today · ' : ''}{format(panelDay, 'EEE, d MMM yyyy')}</h3>
                   <button className="text-xs text-brand-600 hover:underline" onClick={() => openCreate(panelDay)}>+ Book here</button>
                 </div>
+                {holidays[dayKey(panelDay)] && <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">🎉 Holiday — {holidays[dayKey(panelDay)]}</p>}
                 {dayEvents(panelDay).length === 0 ? <p className="text-sm text-gray-400">Nothing booked.</p> : (
                   <ul className="space-y-2">{dayEvents(panelDay).map(e => (
                     <li key={e.id}><button onClick={() => setDetail(e)} className={`w-full text-left rounded-lg border p-2 ${TYPE_CHIP[e.type]} ${e.status === 'scheduled' ? '' : 'opacity-60'}`}>

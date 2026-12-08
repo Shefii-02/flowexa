@@ -62,14 +62,13 @@ class WorkingHoursController extends Controller
     public function storeHoliday(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'date' => 'required|date',
+            // a holiday is for this year or later (2020 is a typo), and a day can only be a holiday once
+            'date' => ['required', 'date', 'after_or_equal:' . now()->startOfYear()->toDateString(),
+                \Illuminate\Validation\Rule::unique('company_holidays', 'date')->where('company_id', $this->companyId())],
             'name' => 'required|string|max:120',
-        ]);
+        ], ['date.unique' => 'That date is already a holiday.', 'date.after_or_equal' => 'Choose a date from ' . now()->startOfYear()->format('d M Y') . ' onward.']);
 
-        $holiday = CompanyHoliday::updateOrCreate(
-            ['company_id' => $this->companyId(), 'date' => $data['date']],
-            ['name' => $data['name']],
-        );
+        $holiday = CompanyHoliday::create(['company_id' => $this->companyId(), 'date' => $data['date'], 'name' => $data['name']]);
 
         return response()->json(['data' => $holiday], 201);
     }

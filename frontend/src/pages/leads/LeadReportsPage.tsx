@@ -5,13 +5,13 @@ import { leadReportApi } from '@/api'
 import { EmptyState, Spinner } from '@/components/ui'
 import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
 import LeadsReportPage from './LeadsReportPage'
-import { ChannelsTab, DeletedTab, DisciplineTab, FunnelTab, LostReasonsTab, SourceRevenueTab, TrendsTab, VerificationTab } from './LeadReportTabs'
+import { ChannelsTab, DeletedTab, DisciplineTab, FunnelTab, LostReasonsTab, PerformanceTab, SourceRevenueTab, TrendsTab, VerificationTab } from './LeadReportTabs'
 import { useLeadStages } from '@/hooks/useLeadStages'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 
-type Tab = 'scheduled' | 'staff' | 'rejected' | 'summary' | 'campaigns' | 'funnel' | 'lostReasons' | 'discipline' | 'sourceRevenue' | 'trends' | 'channels' | 'verification' | 'deleted' | 'custom'
+type Tab = 'scheduled' | 'staff' | 'performance' | 'rejected' | 'summary' | 'campaigns' | 'funnel' | 'lostReasons' | 'discipline' | 'sourceRevenue' | 'trends' | 'channels' | 'verification' | 'deleted' | 'custom'
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'scheduled', label: 'Scheduled follow-ups' }, { id: 'staff', label: 'Staff report' }, { id: 'rejected', label: 'Rejected leads' },
+  { id: 'scheduled', label: 'Scheduled follow-ups' }, { id: 'staff', label: 'Staff report' }, { id: 'performance', label: 'Staff performance' }, { id: 'rejected', label: 'Rejected leads' },
   { id: 'summary', label: 'Detailed summary' }, { id: 'campaigns', label: 'Campaign-wise (Facebook)' }, { id: 'funnel', label: 'Funnel' }, { id: 'lostReasons', label: 'Lost reasons' }, { id: 'discipline', label: 'Follow-up discipline' },
   { id: 'sourceRevenue', label: 'Source revenue & ad spend' }, { id: 'trends', label: 'Trends' }, { id: 'channels', label: 'Channels' },
   { id: 'verification', label: 'Verification' }, { id: 'deleted', label: 'Deleted leads' }, { id: 'custom', label: 'Custom report' },
@@ -30,6 +30,8 @@ function csvRows(tab: Tab, d: any): (string | number | null)[][] {
     case 'campaigns': return [['Campaign', 'Total leads', 'Rejected', 'In follow-up', 'Confirmed', 'Conversion %'], ...rows().map(r => [r.name, r.total, r.rejected, r.in_followup, r.confirmed, r.conversion])]
     case 'funnel': return [['Stage', 'Reached', '% of total', 'Avg hours in stage'], ...rows().map(r => [r.stage, r.reached, r.pct_of_total, r.avg_hours_in_stage])]
     case 'lostReasons': return [['Group', 'Label', 'Count'], ...(['by_reason', 'by_source', 'by_staff', 'by_category'] as const).flatMap(g => rows(g).map(x => [g.replace('by_', ''), x.label, x.count]))]
+    case 'performance': return [['Staff', 'Leads received', 'Open leads', 'Calls made', 'Connected', 'Connect rate %', 'Talk time (min)', 'Avg response (min)', 'First contacts', `Responded within SLA %`, 'Conversions', 'Conversion rate %', 'Sale value', 'Lost', 'Follow-ups due', 'Follow-ups done'],
+      ...rows().map(r => [r.name, r.leads_received, r.open_leads, r.calls, r.connected, r.connect_rate, r.call_minutes, r.avg_response_minutes, r.responded, r.responded_in_sla_pct, r.conversions, r.conversion_rate, r.sale_value, r.lost, r.followups_due, r.followups_done])]
     case 'discipline': return [['Staff', 'New leads', 'Contacted', 'Avg first contact (min)', 'Follow-ups due', 'Done', 'Follow-up rate %', 'Overdue now', 'Stale leads'], ...rows().map(r => [r.name, r.new_leads, r.contacted, r.avg_first_contact_minutes, r.followups_due, r.followups_done, r.followup_rate, r.overdue_followups, r.stale_leads])]
     case 'sourceRevenue': return [['Source', 'Leads', 'Enrolled', 'Lost', 'Conversion %', 'Revenue'], ...rows().map(r => [r.label, r.total, r.enrolled, r.lost, r.conversion, r.revenue]),
       [], ['Campaign', 'Spend', 'Leads', 'Cost per lead', 'Enrolled', 'Cost per enrolment', 'Value', 'Net', 'ROAS'], ...rows('campaigns').map(c => [c.name, c.spend, c.leads, c.cost_per_lead, c.enrolled, c.cost_per_enrolment, c.value, c.net, c.roas])]
@@ -195,6 +197,7 @@ export default function LeadReportsPage() {
           {tab === 'funnel' && <FunnelTab data={data} />}
           {tab === 'lostReasons' && <LostReasonsTab data={data} />}
           {tab === 'discipline' && <DisciplineTab data={data} />}
+          {tab === 'performance' && <PerformanceTab data={data} />}
           {tab === 'sourceRevenue' && <SourceRevenueTab data={data} />}
           {tab === 'trends' && <TrendsTab data={data} />}
           {tab === 'channels' && <ChannelsTab data={data} />}

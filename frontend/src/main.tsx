@@ -4,7 +4,10 @@ import { createRoot }  from 'react-dom/client'
 import App             from './App'
 import { buildErrorReport } from './utils/errorReport'
 import { reportErrorToServer } from './utils/errorReporter'
+import { initPwa } from './lib/pwa'
 import './index.css'
+
+initPwa()
 
 // Catches what the React ErrorBoundary can't: errors thrown outside render (event
 // handlers, timers, third-party scripts) and unhandled promise rejections.

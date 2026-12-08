@@ -50,7 +50,20 @@ class PayrollController extends Controller
     public function generate(Request $request): JsonResponse
     {
         $this->guard();
-        $data = $request->validate(['period' => 'required|date_format:Y-m']);
+        $data = $request->validate(['period' => 'required|date_format:Y-m', 'allow_current' => 'nullable|boolean']);
+
+        // payroll is for months that have happened: a future month has no attendance (everyone would be paid in full), and the current
+        // month is unfinished — ask for an explicit yes
+        $month = \Illuminate\Support\Carbon::createFromFormat('!Y-m', $data['period']);
+        if ($month->gt(now()->startOfMonth())) {
+            throw ValidationException::withMessages(['period' => 'Payroll for ' . $month->format('F Y') . ' cannot be generated yet — that month has not started.']);
+        }
+        if ($month->isSameMonth(now()) && empty($data['allow_current'])) {
+            throw ValidationException::withMessages([
+                'period' => $month->format('F Y') . ' is not over yet (' . now()->format('d M') . ' today), so attendance and absences are incomplete.',
+                'current_month' => ['1'],
+            ]);
+        }
 
         $run = $this->payroll->generate($this->companyId(), $data['period'], (int) auth()->id());
 
@@ -78,6 +91,7 @@ class PayrollController extends Controller
         }
         \Illuminate\Support\Facades\DB::transaction(function () use ($run) {
             \App\Modules\Hr\Models\HrIncentive::whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['payroll_item_id' => null]);
+            \App\Modules\Hr\Models\HrLeaveEncashment::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'approved')->update(['payroll_item_id' => null]);
             $run->items()->delete();
             $run->delete();
         });
@@ -95,6 +109,8 @@ class PayrollController extends Controller
         }
         \Illuminate\Support\Facades\DB::transaction(function () use ($run) {
             \App\Modules\Hr\Models\HrIncentive::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'paid')->update(['status' => 'approved']);
+            \App\Modules\Hr\Models\HrLeaveEncashment::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'paid')->update(['status' => 'approved']);
+            $this->payroll->removeAccountingEntry($run);   // a reopened run is a draft again — the entry it booked is taken back
             $run->update(['status' => 'draft', 'released_by' => null, 'released_at' => null]);
         });
 
@@ -124,10 +140,18 @@ class PayrollController extends Controller
         ]);
 
         $item->fill($data);
+        // remember hand-set amounts so a re-generate puts them back instead of recomputing over them
+        $computed = $item->computed ?? [];
+        foreach (['base_pay', 'overtime_pay', 'incentive_pay', 'deductions'] as $f) {
+            if (array_key_exists($f, $data) && $data[$f] !== null && (float) $data[$f] !== (float) $item->getOriginal($f)) {
+                $computed['overrides'][$f] = (float) $data[$f];
+            }
+        }
+        $item->computed = $computed;
         $item->recompute();
         $item->save();
 
-        $item->run->update(['totals' => $this->runTotals($item->run->fresh())]);
+        $item->run->update(['totals' => $this->payroll->totals($item->run->fresh())]);
 
         return response()->json(['data' => $item->fresh()->load('user:id,name')]);
     }
@@ -145,7 +169,8 @@ class PayrollController extends Controller
             throw ValidationException::withMessages(['payroll' => 'This run has no pay lines — generate it first.']);
         }
 
-        return response()->json(['data' => $this->payroll->release($run, (int) auth()->id())]);
+        $released = $this->payroll->release($run, (int) auth()->id());
+        return response()->json(['data' => $released, 'accounting' => $this->payroll->accountingNote]);
     }
 
     /** GET /hr/payroll/runs/{id}/report — flat rows for export / a payslip view. */
@@ -218,19 +243,5 @@ class PayrollController extends Controller
             ->values();
 
         return response()->json(['data' => $items]);
-    }
-
-    /** @return array<string, float> */
-    private function runTotals(HrPayrollRun $run): array
-    {
-        $items = $run->items()->get();
-        return [
-            'staff'         => $items->count(),
-            'base_pay'      => round($items->sum('base_pay'), 2),
-            'overtime_pay'  => round($items->sum('overtime_pay'), 2),
-            'incentive_pay' => round($items->sum('incentive_pay'), 2),
-            'deductions'    => round($items->sum('deductions'), 2),
-            'net_pay'       => round($items->sum('net_pay'), 2),
-        ];
     }
 }

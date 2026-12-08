@@ -216,7 +216,8 @@ class ContactController extends Controller
 
         $count = $this->contactService->bulkDelete($companyId, $filter ? null : array_map('intval', $data['ids']), $filter);
 
-        return response()->json(['message' => "{$count} contact(s) deleted.", 'deleted' => $count]);
+        $skipped = $this->contactService->skippedWithDeals();
+        return response()->json(['message' => "{$count} contact(s) deleted." . ($skipped ? " {$skipped} skipped — they have open deals." : ''), 'deleted' => $count, 'skipped' => $skipped]);
     }
 
     // ─── POST /contacts/import ────────────────────────────────────────────────

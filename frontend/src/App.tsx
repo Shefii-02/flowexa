@@ -1,4 +1,5 @@
 // src/App.tsx
+import PwaPrompts from '@/components/shared/PwaPrompts'
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom'
 import { Provider } from 'react-redux'
 import { store } from '@/store'
@@ -47,12 +48,14 @@ import CalendarPage from '@/pages/crm/CalendarPage'
 import SegmentsPage from '@/pages/crm/SegmentsPage'
 import AttendancePage from '@/pages/hr/AttendancePage'
 import HrAttendanceAdminPage from '@/pages/hr/HrAttendanceAdminPage'
+import HrAttendanceApprovalsPage from '@/pages/hr/HrAttendanceApprovalsPage'
 import HrPayrollPage from '@/pages/hr/HrPayrollPage'
 import HrSalesActivityPage from '@/pages/hr/HrSalesActivityPage'
 import MyTargetPage from '@/pages/hr/MyTargetPage'
 import MyPayrollPage from '@/pages/hr/MyPayrollPage'
 import HrSalesIncentivesPage from '@/pages/hr/HrSalesIncentivesPage'
 import HrLeaveRequestsPage from '@/pages/hr/HrLeaveRequestsPage'
+import LeaveCalendarPage from '@/pages/hr/LeaveCalendarPage'
 import HrBreakTypesPage from '@/pages/hr/HrBreakTypesPage'
 import HrLeaveTypesPage from '@/pages/hr/HrLeaveTypesPage'
 import HrStaffSetupPage from '@/pages/hr/HrStaffSetupPage'
@@ -266,6 +269,7 @@ function LegacyCrmRedirect() {
 export default function App() {
   return (
     <Provider store={store}>
+      <PwaPrompts />
       <BrowserRouter>
         <ErrorBoundary>
           <Routes>
@@ -481,11 +485,13 @@ export default function App() {
               <Route path="hr/payroll" element={<MyPayrollPage />} />
               <Route path="hr/admin" element={<Navigate to="/hr/admin/attendance" replace />} />
               <Route path="hr/admin/attendance" element={<HrAttendanceAdminPage />} />
+              <Route path="hr/admin/attendance-approvals" element={<HrAttendanceApprovalsPage />} />
               <Route path="hr/admin/payroll" element={<HrPayrollPage />} />
               <Route path="hr/admin/sales" element={<HrSalesIncentivesPage />} />
               <Route path="hr/sales-activity" element={<HrSalesActivityPage />} />
               <Route path="hr/admin/incentives" element={<HrSalesIncentivesPage />} />
               <Route path="hr/admin/leave" element={<HrLeaveRequestsPage />} />
+              <Route path="hr/leave-calendar" element={<LeaveCalendarPage />} />
               <Route path="hr/admin/break-types" element={<HrBreakTypesPage />} />
               <Route path="hr/admin/leave-types" element={<HrLeaveTypesPage />} />
               <Route path="hr/admin/staff-setup" element={<HrStaffSetupPage />} />

@@ -34,7 +34,7 @@ class LeadResource extends JsonResource
             'assigned_at'    => $this->assigned_at?->toIso8601String(),
             'created_at'     => $this->created_at->toIso8601String(),
             // when it was last contacted (a logged call / message …) and the date of its open follow-up — only on list rows
-            'last_contact_at'   => isset($this->last_contact_at) ? \Illuminate\Support\Carbon::parse($this->last_contact_at)->toIso8601String() : null,
+            'last_contact_at'   => ($t = $this->last_contact_at ?? $this->followed_up_at) ? \Illuminate\Support\Carbon::parse($t)->toIso8601String() : null,   // the latest logged call, else when the lead was first followed up (moving a lead to Contacted / Proposal … counts as contact)
             'next_follow_up_at' => isset($this->next_follow_up_at) ? \Illuminate\Support\Carbon::parse($this->next_follow_up_at)->toIso8601String() : null,
             // latest logged activity (stage change, assignment, note …); falls back to the last edit, then creation
             'last_activity_at' => ($this->last_event_at ? \Illuminate\Support\Carbon::parse($this->last_event_at) : ($this->updated_at ?? $this->created_at))->toIso8601String(),

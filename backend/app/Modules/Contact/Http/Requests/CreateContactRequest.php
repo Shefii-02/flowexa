@@ -14,7 +14,7 @@ class CreateContactRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'phone'           => ['required', 'string', 'max:20'],
+            'phone'           => ['required', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'name'            => ['nullable', 'string', 'max:100'],
             'email'           => ['nullable', 'email', 'max:150'],
             // The originating WhatsApp id (e.g. "919876543210@c.us" or a "@lid" privacy id) — kept

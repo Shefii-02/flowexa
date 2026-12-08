@@ -37,6 +37,21 @@ class WidgetController extends Controller
         return response()->json(['message' => 'Widget updated.', 'widget' => $this->present($w->fresh())]);
     }
 
+    /** Uploads the launcher GIF / image and returns its public URL + natural size. The widget form then saves the URL in branding. */
+    public function uploadLauncherImage(Request $request): JsonResponse
+    {
+        $request->validate(['image' => ['required', 'file', 'mimes:gif,png,jpg,jpeg,webp', 'max:2048']]);   // KB → 2 MB
+        $file = $request->file('image');
+        [$w, $h] = @getimagesize($file->getRealPath()) ?: [null, null];
+        $path = $file->store('widget-launchers/' . auth()->user()->company_id, 'public');
+        return response()->json([
+            'url'    => $this->secureUrl(\Illuminate\Support\Facades\Storage::disk('public')->url($path)),
+            'width'  => $w,
+            'height' => $h,
+            'bytes'  => $file->getSize(),
+        ]);
+    }
+
     public function destroy(int $id): JsonResponse
     {
         $this->find($id)->delete();
@@ -150,6 +165,9 @@ class WidgetController extends Controller
             'branding.url_patterns'     => ['sometimes', 'nullable', 'array', 'max:50'],
             'branding.url_patterns.*'   => ['string', 'max:200'],
             'branding.launcher_text' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'branding.launcher_style' => ['sometimes', 'nullable', Rule::in(['button', 'image', 'image_text'])],   // text button / GIF-or-image only / image beside the text
+            'branding.launcher_image_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'branding.launcher_image_width' => ['sometimes', 'nullable', 'integer', 'min:32', 'max:240'],   // displayed width in px; height follows the image's ratio
             'allowed_origins'    => ['sometimes', 'nullable', 'array'],
             'allowed_origins.*'  => ['string', 'max:200'],
             'notify_emails'      => ['sometimes', 'nullable', 'array'],

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppDispatch, useAppSelector } from '@/store'
 import { removeNotification } from '@/store/slices'
 import { leadAssignmentApi } from '@/api'
-import { getError } from '@/utils'
+import { getError, leadSourceName } from '@/utils'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
 import type { LeadNotification } from '@/types'
@@ -77,7 +77,7 @@ function NotificationCard({ notification, onDone }: { notification: LeadNotifica
           <p className="font-semibold text-gray-900 text-base">👤 {notification.contact_name}</p>
           <p className="text-gray-500 text-sm font-mono">📱 {notification.contact_phone}</p>
           <p className="text-gray-400 text-xs mt-1">
-            {srcLabel[notification.source_type] ?? notification.source_type}
+            {srcLabel[notification.source_type] ?? leadSourceName(notification.source_type)}
             {notification.campaign_name && ` · 📢 ${notification.campaign_name}`}
           </p>
         </div>

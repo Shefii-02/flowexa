@@ -99,13 +99,13 @@ export default function VoucherForm({ form, setForm, ledgers, items: catalog = [
     set('alloc', m)
   }
 
-  const save = async (override = false) => {
+  const save = async (override = false, confirmExcess = false) => {
     setSaving(true)
     try {
       const body: any = { ...form, amount: Number(form.amount) || 0,
         party_ledger_id: form.party_ledger_id || null, ledger_id: form.ledger_id || null, account_ledger_id: form.account_ledger_id || null,
         place_of_supply: form.place_of_supply || null, tds_section: form.tds_section || null, tds_rate: Number(form.tds_rate) || 0,
-        due_date: form.due_date || null, credit_override: override || undefined,
+        due_date: form.due_date || null, credit_override: override || undefined, confirm_excess: confirmExcess || undefined,
         sub_type: t === 'journal' ? form.sub_type : undefined, reverse_on: t === 'journal' && form.sub_type === 'adjusting' && form.reverse_on ? form.reverse_on : null }
       if (kind) {
         body.is_advance = ['receipt', 'payment'].includes(t) && !!form.is_advance
@@ -116,6 +116,8 @@ export default function VoucherForm({ form, setForm, ledgers, items: catalog = [
     } catch (e: any) {
       // the server refuses a sale that breaches the customer's credit limit; the user may knowingly override it
       if (e?.response?.data?.errors?.credit_limit && !override && window.confirm(`${getError(e)}\n\nSave this invoice anyway?`)) { setSaving(false); return save(true) }
+      // a receipt / payment far above what is owed is almost always a typo — ask once, then it can be saved knowingly
+      if (e?.response?.data?.errors?.excess_amount && !confirmExcess && window.confirm(`${e.response.data.errors.amount?.[0]}\n\nSave it anyway?`)) { setSaving(false); return save(override, true) }
       toast.error(getError(e))
     } finally { setSaving(false) }
   }

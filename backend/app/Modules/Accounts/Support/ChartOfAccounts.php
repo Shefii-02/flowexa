@@ -12,7 +12,7 @@ use App\Modules\Accounts\Models\AccSetting;
 class ChartOfAccounts
 {
     /** Bump when DEFAULTS gains entries — every company is topped up the next time it opens Accounts. */
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     // [code, name, nature, group, system_key]
     public const DEFAULTS = [
@@ -23,6 +23,7 @@ class ChartOfAccounts
         ['1300', 'Inventory', 'asset', 'inventory', 'inventory'],
         ['1400', 'Prepaid Expenses', 'asset', 'prepaid', 'prepaid'],
         ['1410', 'Advances to Suppliers', 'asset', 'prepaid', 'supplier_advances'],
+        ['1420', 'Employee Advances & Loans', 'asset', 'prepaid', 'employee_advances'],
         ['1510', 'Input CGST', 'asset', 'gst_input', 'in_cgst'],
         ['1520', 'Input SGST', 'asset', 'gst_input', 'in_sgst'],
         ['1530', 'Input IGST', 'asset', 'gst_input', 'in_igst'],
@@ -37,6 +38,9 @@ class ChartOfAccounts
         ['2310', 'Salary Payable', 'liability', 'payroll', 'salary_payable'],
         ['2315', 'Payroll Deductions Payable', 'liability', 'payroll', 'payroll_deductions'],
         ['2320', 'TDS Payable', 'liability', 'tds', 'tds_payable'],
+        ['2316', 'PF Payable', 'liability', 'payroll', 'pf_payable'],
+        ['2317', 'ESI Payable', 'liability', 'payroll', 'esi_payable'],
+        ['2318', 'Professional Tax Payable', 'liability', 'payroll', 'pt_payable'],
         ['2330', 'Output CGST', 'liability', 'gst_output', 'out_cgst'],
         ['2340', 'Output SGST', 'liability', 'gst_output', 'out_sgst'],
         ['2350', 'Output IGST', 'liability', 'gst_output', 'out_igst'],
@@ -44,6 +48,7 @@ class ChartOfAccounts
         ['2405', 'Unearned Revenue', 'liability', 'deferred_revenue', 'unearned_revenue'],
         ['2410', 'Leave Salary Provision', 'liability', 'provision', 'leave_provision'],
         ['2420', 'Annual Ticket Provision', 'liability', 'provision', 'ticket_provision'],
+        ['2430', 'Gratuity Provision', 'liability', 'provision', 'gratuity_provision'],
         ['2500', 'Long-Term Loans', 'liability', 'long_term_loan', 'lt_loan'],
         ['2600', 'Mortgage Payable', 'liability', 'long_term_loan', 'mortgage'],
         ['2700', 'End of Service Provision', 'liability', 'eos_provision', 'eos_provision'],
@@ -69,6 +74,8 @@ class ChartOfAccounts
         ['5320', 'Leave Salary Expense', 'expense', 'indirect_expense', 'leave_expense'],
         ['5330', 'Annual Ticket Expense', 'expense', 'indirect_expense', 'ticket_expense'],
         ['5340', 'End of Service Expense', 'expense', 'indirect_expense', 'eos_expense'],
+        ['5350', 'Employer PF & ESI Contribution', 'expense', 'indirect_expense', 'employer_contrib_expense'],
+        ['5360', 'Gratuity Expense', 'expense', 'indirect_expense', 'gratuity_expense'],
         ['5400', 'Marketing & Advertising', 'expense', 'indirect_expense', null],
         ['5410', 'Travel & Conveyance', 'expense', 'indirect_expense', null],
         ['5420', 'Office Supplies & Stationery', 'expense', 'indirect_expense', null],

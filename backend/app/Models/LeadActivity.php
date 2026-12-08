@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One call / message / meeting a staff member logged on a lead. */
 class LeadActivity extends Model
 {
-    public const KINDS = ['call', 'message', 'meeting', 'visit', 'other'];
+    public const KINDS = ['call', 'whatsapp', 'email', 'message', 'meeting', 'visit', 'note', 'other'];   // 'message' = older entries; whatsapp / email are the specific kinds; 'note' is not a contact
     public const DIRECTIONS = ['outgoing', 'incoming', 'missed'];
     /** Outcomes where the person was actually reached — the first of these moves a "New" lead to "Contacted". */
     public const REACHED = ['connected', 'interested', 'callback', 'not_interested'];

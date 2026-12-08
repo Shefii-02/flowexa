@@ -29,7 +29,7 @@ class CompanyResource extends JsonResource
             'logo'          => $this->logo,
             'status'        => $this->status,
             'industry_template'      => $this->industry_template ?? 'generic',
-            'industry_template_name' => config('industry_templates.' . ($this->industry_template ?? 'generic') . '.name', 'Other business'),
+            'industry_template_name' => \App\Modules\Catalog\IndustryTemplates::all()[$this->industry_template ?? 'generic']['name'] ?? 'Other business',   // the live catalog (includes ones super-admin added), not just the built-in config
             'trial_ends_at'   => $this->trial_ends_at?->toIso8601String(),
             'plan_expires_at' => $this->plan_expires_at?->toIso8601String(),
             'subscription'    => [

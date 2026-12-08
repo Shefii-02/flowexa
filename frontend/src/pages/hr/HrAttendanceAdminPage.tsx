@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { PageHeader, Modal, hm, hmm, err, inp, hhmm, forInput } from './hrShared'
+import { downloadBlob } from '@/utils'
 
 export default function HrAttendanceAdminPage() {
   const [rows, setRows] = useState<any[]>([])
@@ -58,6 +59,13 @@ export default function HrAttendanceAdminPage() {
   return (
     <div className="p-6 mx-auto space-y-5">
       <PageHeader icon="🗓️" title="Attendance" sub="Every staff member's daily clock in/out — fix or backfill an entry" />
+      <div className="flex justify-end -mt-3">
+        <button onClick={async () => {
+          const month = (filter.date || new Date().toISOString().slice(0, 10)).slice(0, 7)
+          try { const r = await api.get('/hr/attendance/export', { params: { month, user_id: filter.user_id || undefined }, responseType: 'blob' }); downloadBlob(new Blob([r.data]), `attendance-${month}.xlsx`) }
+          catch (e) { toast.error(err(e)) }
+        }} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50">⬇ Export month to Excel</button>
+      </div>
 
       <div className="space-y-3">
         {reopenRequests.length > 0 && (
@@ -102,7 +110,7 @@ export default function HrAttendanceAdminPage() {
                   <td className="p-2">{r.user?.name}</td>
                   <td className="p-2 text-gray-500">{r.work_date?.slice(0, 10)}</td>
                   <td className="p-2">{hhmm(r.clock_in_at)}</td>
-                  <td className="p-2">{hhmm(r.clock_out_at)}</td>
+                  <td className="p-2">{hhmm(r.clock_out_at)}{r.missing_punch && <span className="ml-1 text-[10px] px-1 rounded bg-amber-100 text-amber-700">{r.clock_out_auto ? 'auto' : 'no out'}</span>}</td>
                   <td className="p-2"><span className={`text-xs px-1.5 py-0.5 rounded ${r.status === 'present' ? 'bg-green-100 text-green-700' : r.status === 'on_leave' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>{r.status}</span></td>
                   <td className="p-2 text-amber-600">{r.late_minutes ? `${hmm(r.late_minutes)} min` : ''}</td>
                   <td className="p-2">{r.overtime_minutes ? `${hm(r.overtime_minutes)} (${r.overtime_status})` : ''}</td>

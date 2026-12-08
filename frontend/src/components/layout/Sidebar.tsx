@@ -545,7 +545,7 @@ const SidebarInner = () => {
             <FlatLink to="/dashboard" icon="📊" label="Dashboard" end section="dashboard" />
 
             {show('channels') && (<>
-              <GroupHeader label="Channels" modules={['wa_chat', 'wa_cloud', 'ai_agent', 'social_dm', 'web_widgets']} />
+              <GroupHeader label="Marketing" modules={['wa_chat', 'wa_cloud', 'ai_agent', 'social_dm', 'web_widgets', 'meta_ads']} />
               {/* ── WA Chat accordion ── */}
               {/* {canViewWaChat && ( */}
               <Accordion
@@ -647,34 +647,7 @@ const SidebarInner = () => {
               </Accordion>
               {/* )} */}
 
-              {/* ── AI Agent accordion ── */}
-              {/* {canViewWaAgent && ( */}
-              <Accordion
-                id="wa-agent"
-                icon="🧠"
-                label="AI Agent"
-                basePaths={['/ai-agent']}
-                isOpen={openAccordion === 'wa-agent'}
-                onToggle={() => toggle('wa-agent')}
-              >
-                <SubLink to="/ai-agent/dashboard" icon="📊" label="Dashboard" />
-                {/* {canViewKb &&  */}
-                <SubLink to="/ai-agent/knowledge-base" icon="📚" label="Knowledge Base" />
-                <SubLink to="/ai-agent/catalog" icon="📦" label="Catalog" />
-                {/* } */}
-
-                {/* {canViewPipes &&  */}
-                <SubLink to="/ai-agent/pipelines" icon="🔄" label="Pipelines" />
-                {/* } */}
-                <SubLink to="/ai-agent/agent" icon="🤖" label="Agent & Chat Tester" />
-                <SubLink to="/ai-agent/playbook" icon="📖" label="Agents & Playbook" />
-                {/* {canViewAgLeads &&  */}
-                <SubLink to="/ai-agent/lead-intelligence" icon="🎯" label="Lead Intelligence" />
-                {/* } */}
-                <SubLink to="/ai-agent/logs" icon="📜" label="Logs" />
-                <SubLink to="/ai-agent/settings" icon="🔑" label="Settings & AI Config" />
-              </Accordion>
-              {/* )} */}
+             
 
               {/* ── Instagram accordion ── */}
               <Accordion
@@ -721,11 +694,7 @@ const SidebarInner = () => {
                   <SubLink to="/website-widget/analytics" icon="📊" label="Chat analytics & review" />
                 </NestedAccordion>
               )}
-              <FlatLink to="/flow-builders" icon="🌿" label="Flow Builders" section="flow-builders" />
-            </>)}
-            {show('marketing') && (<>
-              <GroupHeader label="Marketing" modules={['meta_ads', 'short_links', 'media_library']} />
-              {/* ── Meta Ads accordion ── */}
+               {/* ── Meta Ads accordion ── */}
               {/* {canViewMetaAds && ( */}
               <Accordion
                 id="meta-ads"
@@ -745,9 +714,40 @@ const SidebarInner = () => {
                 <SubLink to="/meta-ads/insights" icon="📊" label="Ads Insight" />
               </Accordion>
               {/* )} */}
+              <FlatLink to="/flow-builders" icon="🌿" label="Flow Builders" section="flow-builders" />
+               {/* ── AI Agent accordion ── */}
+              {/* {canViewWaAgent && ( */}
+              <Accordion
+                id="wa-agent"
+                icon="🧠"
+                label="AI Agent"
+                basePaths={['/ai-agent']}
+                isOpen={openAccordion === 'wa-agent'}
+                onToggle={() => toggle('wa-agent')}
+              >
+                <SubLink to="/ai-agent/dashboard" icon="📊" label="Dashboard" />
+                {/* {canViewKb &&  */}
+                <SubLink to="/ai-agent/knowledge-base" icon="📚" label="Knowledge Base" />
+                <SubLink to="/ai-agent/catalog" icon="📦" label="Catalog" />
+                {/* } */}
 
-              <FlatLink to="/media-library" icon="🖼️" label="Media Library" section="media-library" />
-              <FlatLink to="/short-links" icon="🔗" label="Short Links" section="short-links" />
+                {/* {canViewPipes &&  */}
+                <SubLink to="/ai-agent/pipelines" icon="🔄" label="Pipelines" />
+                {/* } */}
+                <SubLink to="/ai-agent/agent" icon="🤖" label="Agent & Chat Tester" />
+                <SubLink to="/ai-agent/playbook" icon="📖" label="Agents & Playbook" />
+                {/* {canViewAgLeads &&  */}
+                <SubLink to="/ai-agent/lead-intelligence" icon="🎯" label="Lead Intelligence" />
+                {/* } */}
+                <SubLink to="/ai-agent/logs" icon="📜" label="Logs" />
+                <SubLink to="/ai-agent/settings" icon="🔑" label="Settings & AI Config" />
+              </Accordion>
+              {/* )} */}
+              
+            </>)}
+            {show('marketing') && (<>
+              <GroupHeader label="Marketing" modules={['short_links', 'media_library']} />
+             
 
             </>)}
             {show('sales') && (<>
@@ -847,12 +847,14 @@ const SidebarInner = () => {
               <NestedAccordion id="hr" icon="👥" label="HR" basePaths={['/hr']}>
                 <SubLink to="/hr/dashboard" icon="📊" label="Dashboard" />
                 <SubLink to="/hr/attendance" icon="🕒" label="My Attendance" />
+                <SubLink to="/hr/leave-calendar" icon="🗓️" label="Leave Calendar" />
                 <SubLink to="/hr/target" icon="🎯" label="My Target" />
                 <SubLink to="/hr/sales-activity" icon="📞" label={canMonitorSales ? 'Sales Activity' : 'My Sales Activity'} />
                 <SubLink to="/hr/payroll" icon="💰" label="My Payroll" />
 
                 <NestedAccordion icon="🛠️" label="Administration" basePaths={['/hr/admin']}>
                   <SubLink to="/hr/admin/attendance" icon="🗓️" label="Attendance" />
+                  <SubLink to="/hr/admin/attendance-approvals" icon="✅" label="Attendance Approvals" />
                   <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
                   <SubLink to="/hr/admin/sales" icon="🧾" label="Sales & Incentives" />
                   <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
@@ -875,6 +877,7 @@ const SidebarInner = () => {
               <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" />
               <FlatLink to="/team-chat" icon="💬" label="Team chat" section="team-chat" badge={notifCounts.team_chat_unread} />
               <FlatLink to="/sticky-notes" icon="📝" label="Sticky notes" section="sticky-notes" />
+              <FlatLink to="/short-links" icon="🔗" label="Short Links" section="short-links" />
 
               {/* Personal tools — the same things as the floating buttons, as full pages */}
               <FlatLink to="/ask" icon="✨" label="Ask in portal" section="ask" />
@@ -891,6 +894,7 @@ const SidebarInner = () => {
               {/* } */}
 
 
+              <FlatLink to="/media-library" icon="🖼️" label="Media Library" section="media-library" />
 
               {/* ── SYSTEM ── */}
             </>)}

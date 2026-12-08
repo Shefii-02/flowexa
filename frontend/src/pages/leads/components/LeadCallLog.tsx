@@ -10,11 +10,14 @@ import { fmt, getError, priorityConfig } from '@/utils'
 
 type Act = { id: number; kind: string; outcome: string | null; first: boolean; duration_seconds: number | null; notes: string | null; next_follow_up_at: string | null; happened_at: string; by: string | null }
 
-const KINDS = [['call', '📞 Call'], ['message', '💬 Message'], ['meeting', '🤝 Meeting'], ['visit', '🏢 Visit'], ['other', '📝 Other']] as const
+const KINDS = [['call', '📞 Call'], ['whatsapp', '🟢 WhatsApp'], ['email', '✉️ Email'], ['meeting', '🤝 Meeting'], ['visit', '🏢 Visit'], ['note', '🗒️ Note'], ['other', '📝 Other']] as const
 // The outcome choices (and whether "minutes" applies) follow what kind of contact it was — the same few values, worded for the kind.
 const OUTCOME_LABELS: Record<string, Record<string, string>> = {
   call:    { connected: 'Spoke to them', interested: 'Interested', callback: 'Asked to call back', not_interested: 'Not interested', not_reachable: 'Not reachable / no answer', wrong_number: 'Wrong number' },
   message: { connected: 'Replied', interested: 'Interested', callback: 'Asked to message later', not_interested: 'Not interested', not_reachable: 'No reply', wrong_number: 'Wrong number' },
+  whatsapp: { connected: 'Replied', interested: 'Interested', callback: 'Asked to message later', not_interested: 'Not interested', not_reachable: 'No reply', wrong_number: 'Wrong number' },
+  email:   { connected: 'Replied', interested: 'Interested', callback: 'Asked to write later', not_interested: 'Not interested', not_reachable: 'No reply / bounced' },
+  note:    { connected: 'Noted' },
   meeting: { connected: 'Met them', interested: 'Interested', callback: 'Asked to reschedule', not_interested: 'Not interested', not_reachable: 'No-show' },
   visit:   { connected: 'Visited / met', interested: 'Interested', callback: 'Asked to come later', not_interested: 'Not interested', not_reachable: 'Not found / closed' },
   other:   { connected: 'Done', interested: 'Interested', not_interested: 'Not interested' },

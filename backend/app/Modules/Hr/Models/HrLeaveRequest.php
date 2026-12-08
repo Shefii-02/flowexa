@@ -12,13 +12,13 @@ class HrLeaveRequest extends Model
 
     protected $fillable = [
         'company_id', 'user_id', 'leave_type_id',
-        'start_date', 'end_date', 'days', 'half_day', 'reason',
+        'start_date', 'end_date', 'days', 'half_day', 'half_day_session', 'reason',
         'status', 'reviewed_by', 'reviewed_at', 'review_note',
     ];
 
     protected $casts = [
-        'start_date'  => 'date',
-        'end_date'    => 'date',
+        'start_date'  => 'date:Y-m-d',
+        'end_date'    => 'date:Y-m-d',
         'reviewed_at' => 'datetime',
         'half_day'    => 'boolean',
         'days'        => 'float',

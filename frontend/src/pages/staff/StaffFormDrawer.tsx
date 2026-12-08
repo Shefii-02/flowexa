@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { staffApi, staffAccessApi, staffExtrasApi } from '@/api'
 import { type AccessSection } from './AccessSectionPicker'
 import { Button, Input, PasswordInput, Select, Drawer } from '@/components/ui'
-import { getError } from '@/utils'
+import { getError, thisMonth } from '@/utils'
 import toast from 'react-hot-toast'
 import { pid } from '@/lib/publicId'
 import StaffPersonalFields, { blankPersonal, personalFromApi, type PersonalForm } from './StaffPersonalFields'
@@ -62,8 +62,8 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
   const [allStaff, setAllStaff] = useState<{ id: number; name: string }[]>([])
   const [personal, setPersonal] = useState<PersonalForm>(blankPersonal())
   // Salary — every change is logged with the month it starts from (see the staff's Salary tab)
-  const thisMonth = new Date().toISOString().slice(0, 7)
-  const blankPay = { monthly_salary: '', hourly_rate: '', effective_from: thisMonth, note: '' }
+  const thisMonthStr = thisMonth()
+  const blankPay = { monthly_salary: '', hourly_rate: '', effective_from: thisMonthStr, note: '' }
   const [pay, setPay] = useState(blankPay)
   const [payLoaded, setPayLoaded] = useState(false)   // never send a blank salary just because the real one has not arrived yet
   const [docs, setDocs] = useState<any[]>([])
@@ -124,7 +124,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
   const payBody = () => ({
     monthly_salary: pay.monthly_salary === '' ? null : Number(pay.monthly_salary),
     hourly_rate: pay.hourly_rate === '' ? null : Number(pay.hourly_rate),
-    effective_from: pay.effective_from || thisMonth,
+    effective_from: pay.effective_from || thisMonthStr,
     note: pay.note || undefined,
   })
 

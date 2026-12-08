@@ -101,6 +101,61 @@ class LeadReportsController extends Controller
         return response()->json(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'rows' => $rows]);
     }
 
+    // GET /leads/reports/performance?from&to — one row per staff member: work given, calls made, how fast they responded, and what converted
+    public function performance(Request $r): JsonResponse
+    {
+        [$from, $to] = $this->range($r);
+        $f = $from->toDateTimeString(); $t = $to->toDateTimeString();
+        $cid = $this->cid(); $u = auth()->user();
+        $slaMin = max(1, min(240, (int) $r->query('sla_minutes', 15)));
+        $people = DB::table('users')->where('company_id', $cid)->where('is_active', true)
+            ->when(! $this->team(), fn ($q) => $q->whereIn('id', $u->leadOwnerIds()))->orderBy('name')->get(['id', 'name', 'designation']);
+
+        $leads = fn () => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->whereNotNull('assigned_to');
+        // leads that reached the person in the period (when they were assigned, else created)
+        $received = $leads()->whereRaw('COALESCE(assigned_at, created_at) BETWEEN ? AND ?', [$f, $t])->selectRaw('assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
+        $won = $leads()->whereBetween('enrolled_at', [$f, $t])->selectRaw('assigned_to u, COUNT(*) n, COALESCE(SUM(sale_value),0) v')->groupBy('u')->get()->keyBy('u');
+        $lost = $leads()->whereBetween('lost_at', [$f, $t])->selectRaw('assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
+        $open = $leads()->whereNotIn('stage', ['enrolled', 'lost'])->selectRaw('assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
+
+        // calls / messages / meetings logged, and how many of the calls got through
+        $calls = DB::table('lead_activities')->where('company_id', $cid)->whereBetween('happened_at', [$f, $t])
+            ->selectRaw("user_id u, SUM(kind = 'call') calls, SUM(kind = 'call' AND outcome = 'connected') connected, SUM(kind = 'call' AND direction = 'missed') missed,
+                         COALESCE(SUM(CASE WHEN kind = 'call' THEN duration_seconds END),0) secs, SUM(kind <> 'call' AND kind <> 'note') other, COUNT(DISTINCT lead_id) leads_touched")
+            ->groupBy('u')->get()->keyBy('u');
+
+        // response time: minutes from the lead reaching the person to their first logged contact (first contact only)
+        $resp = DB::table('leads')->join('lead_activities as a', fn ($j) => $j->on('a.lead_id', '=', 'leads.id')->where('a.is_first_contact', true))
+            ->where('leads.company_id', $cid)->whereNull('leads.deleted_at')->whereNotNull('leads.assigned_to')
+            ->whereRaw('COALESCE(leads.assigned_at, leads.created_at) BETWEEN ? AND ?', [$f, $t])
+            ->selectRaw('leads.assigned_to u, COUNT(*) n, AVG(GREATEST(0, TIMESTAMPDIFF(MINUTE, COALESCE(leads.assigned_at, leads.created_at), a.happened_at))) avg_m,
+                         SUM(TIMESTAMPDIFF(MINUTE, COALESCE(leads.assigned_at, leads.created_at), a.happened_at) <= ?) within', [$slaMin])
+            ->groupBy('u')->get()->keyBy('u');
+
+        $follow = DB::table('crm_tasks')->where('company_id', $cid)->where('type', 'followup')->whereIn('status', ['open', 'done'])->whereBetween('due_at', [$f, $t])
+            ->selectRaw("assigned_to u, COUNT(*) due, SUM(status = 'done') done")->groupBy('u')->get()->keyBy('u');
+
+        $rows = $people->map(function ($p) use ($received, $won, $lost, $open, $calls, $resp, $follow) {
+            $c = $calls[$p->id] ?? null; $w = $won[$p->id] ?? null; $rs = $resp[$p->id] ?? null; $fo = $follow[$p->id] ?? null;
+            $got = (int) ($received[$p->id] ?? 0); $closed = (int) ($w->n ?? 0); $nCalls = (int) ($c->calls ?? 0); $conn = (int) ($c->connected ?? 0);
+            return ['id' => $p->id, 'name' => $p->name, 'designation' => $p->designation,
+                'leads_received' => $got, 'open_leads' => (int) ($open[$p->id] ?? 0), 'leads_touched' => (int) ($c->leads_touched ?? 0),
+                'calls' => $nCalls, 'connected' => $conn, 'connect_rate' => $nCalls ? round($conn / $nCalls * 100, 1) : null, 'call_minutes' => (int) round(((int) ($c->secs ?? 0)) / 60),
+                'other_contacts' => (int) ($c->other ?? 0),
+                'avg_response_minutes' => $rs ? (int) round($rs->avg_m) : null, 'responded_in_sla_pct' => $rs && $rs->n ? round($rs->within / $rs->n * 100, 1) : null, 'responded' => (int) ($rs->n ?? 0),
+                'conversions' => $closed, 'conversion_rate' => $got ? round($closed / $got * 100, 1) : null, 'sale_value' => round((float) ($w->v ?? 0), 2), 'lost' => (int) ($lost[$p->id] ?? 0),
+                'followups_due' => (int) ($fo->due ?? 0), 'followups_done' => (int) ($fo->done ?? 0), 'followup_rate' => $fo && $fo->due ? round($fo->done / $fo->due * 100, 1) : null];
+        })->values();
+
+        $sum = fn (string $k) => (int) $rows->sum($k);
+        $totalResp = $rows->filter(fn ($x) => $x['avg_response_minutes'] !== null);
+        return response()->json(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'sla_minutes' => $slaMin, 'rows' => $rows,
+            'totals' => ['leads_received' => $sum('leads_received'), 'calls' => $sum('calls'), 'connected' => $sum('connected'), 'conversions' => $sum('conversions'),
+                'sale_value' => round((float) $rows->sum('sale_value'), 2),
+                'avg_response_minutes' => $totalResp->isNotEmpty() ? (int) round($totalResp->avg('avg_response_minutes')) : null,
+                'conversion_rate' => $sum('leads_received') ? round($sum('conversions') / $sum('leads_received') * 100, 1) : null]]);
+    }
+
     // GET /leads/reports/rejected?from&to&staff_id&category
     public function rejected(Request $r): JsonResponse
     {

@@ -46,7 +46,7 @@ export default function HrOfficeDetailsPage() {
         payroll_working_days: Number(s.payroll_working_days ?? 26),
         late_note_mode: s.late_note_mode ?? (s.require_late_note === false ? 'off' : 'required'), require_early_leave_note: s.require_early_leave_note,
         overtime_needs_approval: s.overtime_needs_approval, auto_availability: s.auto_availability,
-        leave_auto_approve: s.leave_auto_approve, reopen_auto_approve: s.reopen_auto_approve, deduct_unpaid_leave: s.deduct_unpaid_leave, deduct_absent_days: s.deduct_absent_days,
+        leave_auto_approve: s.leave_auto_approve, reopen_auto_approve: s.reopen_auto_approve, deduct_unpaid_leave: s.deduct_unpaid_leave, deduct_absent_days: s.deduct_absent_days, post_payroll_to_accounts: !!s.post_payroll_to_accounts, auto_clock_out_enabled: !!s.auto_clock_out_enabled, auto_clock_out_after_minutes: Number(s.auto_clock_out_after_minutes || 120),
         timezone: s.timezone,
         geofence_mandatory: !!s.geofence_mandatory,
         selfie_required_clock_in: !!s.selfie_required_clock_in,
@@ -200,6 +200,8 @@ export default function HrOfficeDetailsPage() {
               {[
                 ['deduct_unpaid_leave', 'Deduct pay for unpaid leave'],
                 ['deduct_absent_days', 'Deduct pay for absent days'],
+                ['auto_clock_out_enabled', 'Clock staff out automatically (at the scheduled end) when they forget — the day is flagged for correction'],
+                ['post_payroll_to_accounts', 'Book released payroll in Accounts (salary expense / payable) — leave off if you run payroll in Accounts too'],
                 ['require_early_leave_note', 'Require a note when leaving early'],
                 ['overtime_needs_approval', 'Overtime needs manager approval'],
                 ['auto_availability', 'Attendance controls lead-assignment availability'],

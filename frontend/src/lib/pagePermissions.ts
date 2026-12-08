@@ -77,7 +77,7 @@ export const PAGE_SECTIONS: PageSection[] = [
   { section: 'HR', pages: [
     p('/hr/dashboard', 'Dashboard', 'pages.hr_dashboard'), p('/hr/attendance', 'My Attendance', 'pages.my_attendance'), p('/hr/target', 'My Target', 'pages.my_target'),
     p('/hr/sales-activity', 'Sales Activity', 'pages.sales_activity'), p('/hr/payroll', 'My Payroll', 'pages.my_payroll'),
-    p('/hr/admin/attendance', 'Attendance (admin)', 'hr.attendance.view_all', 'hr.manage'), p('/hr/admin/payroll', 'Payroll (admin)', 'hr.manage'), p('/hr/admin/sales', 'Sales (admin)', 'hr.manage'),
+    p('/hr/admin/attendance', 'Attendance (admin)', 'hr.attendance.view_all', 'hr.manage'), p('/hr/admin/attendance-approvals', 'Attendance Approvals', 'hr.attendance.edit', 'hr.leave.approve', 'hr.manage'), p('/hr/admin/payroll', 'Payroll (admin)', 'hr.manage'), p('/hr/admin/sales', 'Sales (admin)', 'hr.manage'),
     p('/hr/admin/incentives', 'Incentives', 'hr.manage'), p('/hr/admin/leave', 'Leave Requests', 'hr.leave.approve', 'hr.manage'), p('/hr/admin/staff-setup', 'Staff Setup', 'hr.manage'),
     p('/hr/admin/staff-availability', 'Staff Availability', 'staff.view'), p('/hr/admin/installment-rules', 'Installment Rules', 'hr.manage'), p('/hr/admin/break-types', 'Break Types', 'hr.manage'), p('/hr/admin/leave-types', 'Leave Types', 'hr.manage'),
     p('/hr/admin/office', 'Office Details', 'hr.manage'),

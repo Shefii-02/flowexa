@@ -13,6 +13,7 @@ class BlacklistController extends Controller
     public function index(Request $request): JsonResponse
     {
         $list = MessageBlacklist::where('company_id', auth()->user()->company_id)
+            ->with('creator:id,name')   // "Blocked by" shows the person; only numbers blocked automatically have no creator
             ->when($request->search, fn($q) => $q->where('phone', 'like', "%{$request->search}%"))
             ->latest()->paginate(30);
         return response()->json($list);
@@ -20,7 +21,7 @@ class BlacklistController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $d = $request->validate(['phone' => ['required','string','max:25'], 'reason' => ['nullable','string','max:300']]);
+        $d = $request->validate(['phone' => ['required','string','max:25', new \App\Rules\PhoneNumber], 'reason' => ['nullable','string','max:300']]);
         $entry = MessageBlacklist::firstOrCreate(
             ['company_id' => auth()->user()->company_id, 'phone' => preg_replace('/\D/','',$d['phone'])],
             ['reason' => $d['reason'] ?? null, 'created_by' => auth()->id()]
@@ -36,7 +37,7 @@ class BlacklistController extends Controller
         $added = 0; $skipped = 0;
         while (($row = fgetcsv($handle)) !== false) {
             $phone = preg_replace('/\D/', '', trim($row[0] ?? ''));
-            if (!$phone) { $skipped++; continue; }
+            if (strlen($phone) < 7 || strlen($phone) > 15) { $skipped++; continue; }   // not a real number (blank, letters only, too short/long)
             MessageBlacklist::firstOrCreate(
                 ['company_id' => auth()->user()->company_id, 'phone' => $phone],
                 ['created_by' => auth()->id()]

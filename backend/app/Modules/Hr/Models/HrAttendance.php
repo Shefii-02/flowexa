@@ -24,22 +24,32 @@ class HrAttendance extends Model
         'overtime_approved_by', 'overtime_reviewed_at',
         'reopen_status', 'reopen_reason', 'reopen_requested_at',
         'reopen_reviewed_by', 'reopen_reviewed_at',
-        'status', 'note_color', 'note_message',
+        'status', 'note_color', 'note_message', 'clock_out_auto',
     ];
 
+    protected $appends = ['missing_punch'];
+
     protected $casts = [
-        'work_date'                => 'date',
+        'work_date'                => 'date:Y-m-d',
         'clock_in_at'              => 'datetime',
         'clock_out_at'             => 'datetime',
         'overtime_reviewed_at'     => 'datetime',
         'reopen_requested_at'      => 'datetime',
         'reopen_reviewed_at'       => 'datetime',
         'clock_in_out_of_geofence' => 'boolean',
+        'clock_out_auto'           => 'boolean',
         'clock_in_lat'  => 'float', 'clock_in_lng'  => 'float',
         'clock_out_lat' => 'float', 'clock_out_lng' => 'float',
         'late_minutes' => 'integer', 'early_leave_minutes' => 'integer',
         'overtime_minutes' => 'integer', 'break_minutes' => 'integer', 'worked_minutes' => 'integer',
     ];
+
+    /** A day with a clock-in but no clock-out once the day is over — or one the system had to close itself. Needs a correction. */
+    public function getMissingPunchAttribute(): bool
+    {
+        if ($this->clock_out_auto) { return true; }
+        return (bool) ($this->clock_in_at && !$this->clock_out_at && $this->work_date && $this->work_date->lt(today()));
+    }
 
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
     public function breaks(): HasMany { return $this->hasMany(HrBreakSession::class, 'attendance_id'); }

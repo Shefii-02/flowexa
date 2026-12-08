@@ -5,13 +5,31 @@ import { leadAssignmentApi } from '@/api'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import type { AiHandoffOffer } from '@/types'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { pid } from '@/lib/publicId'
 
-function OfferCard({ offer, onDone }: { offer: AiHandoffOffer; onDone: () => void }) {
+const DEFAULT_OFFER_SECONDS = 60   // used when the offer does not say (the server sends the rule's timeout)
+const TICK_MS = 100
+
+function OfferCard({ offer, waiting, onDone }: { offer: AiHandoffOffer; waiting: number; onDone: () => void }) {
   const [responding, setResponding] = useState(false)
+  const [paused, setPaused] = useState(false)   // hovering the card holds the countdown so it never closes while being read
+  const total = Math.max(10, offer.timeout_seconds ?? DEFAULT_OFFER_SECONDS)
+  const [msLeft, setMsLeft] = useState(total * 1000)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (paused || responding) return
+    const t = setInterval(() => setMsLeft((m) => Math.max(0, m - TICK_MS)), TICK_MS)
+    return () => clearInterval(t)
+  }, [paused, responding])
+  // time ran out = skipped: the card closes here, and the server passes the lead to the next staff member in the queue
+  useEffect(() => { if (msLeft <= 0) onDone() }, [msLeft])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pct = (msLeft / (total * 1000)) * 100
+  const secs = Math.ceil(msLeft / 1000)
+  const barColor = pct > 50 ? 'bg-purple-500' : pct > 20 ? 'bg-amber-500' : 'bg-red-500'
 
   const handleAccept = async () => {
     setResponding(true)
@@ -28,6 +46,13 @@ function OfferCard({ offer, onDone }: { offer: AiHandoffOffer; onDone: () => voi
     }
   }
 
+  // × / Skip: pass it on right now instead of waiting out the timer (errors ignored — the server also moves on by itself at the timeout)
+  const handleSkip = async () => {
+    setResponding(true)
+    try { await leadAssignmentApi.decline(offer.assignment_id) } catch { /* already moved on */ }
+    onDone()
+  }
+
   const handleDecline = async () => {
     setResponding(true)
     try {
@@ -40,13 +65,29 @@ function OfferCard({ offer, onDone }: { offer: AiHandoffOffer; onDone: () => voi
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-2xl border border-purple-200 overflow-hidden w-80">
-      <div className="bg-purple-600 text-white px-4 py-2 flex items-center justify-between">
+    <div className="ai-offer-in bg-white rounded-xl shadow-2xl border border-purple-200 overflow-hidden w-80"
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <style>{`@keyframes aiOfferIn{from{opacity:0;transform:translateX(-24px) scale(.97)}to{opacity:1;transform:none}}.ai-offer-in{animation:aiOfferIn .28s ease-out}`}</style>
+      <div className="bg-purple-600 text-white px-4 py-2 flex items-center justify-between gap-2">
         <span className="font-semibold text-sm">🤖 AI Agent Offer</span>
-        <button onClick={onDone} className="text-white/70 hover:text-white text-lg leading-none">×</button>
+        <span className="ml-auto flex items-center gap-2">
+          {waiting > 0 && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold">+{waiting} waiting</span>}
+          <span className="text-[11px] tabular-nums text-white/80">{paused ? 'paused' : `${secs}s`}</span>
+          <button onClick={handleSkip} aria-label="Close" className="text-white/70 hover:text-white text-lg leading-none">×</button>
+        </span>
+      </div>
+      <div className="h-1 w-full bg-purple-100" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={secs}>
+        <div className={`h-full ${barColor} transition-[width,background-color] ease-linear`} style={{ width: `${pct}%`, transitionDuration: `${TICK_MS}ms` }} />
       </div>
 
       <div className="p-4 space-y-3">
+        {(offer.source_label || offer.origin_label || offer.campaign_name) && (
+          <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs space-y-0.5">
+            {offer.source_label && <p className="text-gray-700"><span className="text-gray-400">Lead source: </span><span className="font-semibold">{offer.source_icon ? `${offer.source_icon} ` : ''}{offer.source_label}</span></p>}
+            {offer.origin_label && <p className="text-gray-700"><span className="text-gray-400">Account: </span><span className="font-medium">{offer.origin_label}</span></p>}
+            {offer.campaign_name && <p className="text-gray-700"><span className="text-gray-400">Campaign: </span><span className="font-medium">{offer.campaign_name}</span></p>}
+          </div>
+        )}
         <div>
           <p className="text-xs text-gray-400">I'm currently chatting with:</p>
           <p className="font-semibold text-gray-900">👤 {offer.contact_name}</p>
@@ -79,14 +120,15 @@ function OfferCard({ offer, onDone }: { offer: AiHandoffOffer; onDone: () => voi
           <button
             onClick={handleDecline}
             disabled={responding}
-            className="flex-1 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50"
+            className="flex-1 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50"
           >No, keep AI</button>
           <button
             onClick={handleAccept}
             disabled={responding}
-            className="flex-1 py-2 rounded-lg bg-purple-600 text-white text-sm font-semibold hover:bg-purple-700"
+            className="flex-1 py-2 rounded-lg bg-purple-600 text-white text-sm font-semibold hover:bg-purple-700 disabled:opacity-50"
           >Yes, I'll take it 👋</button>
         </div>
+        <button onClick={handleSkip} disabled={responding} className="w-full text-center text-xs text-gray-400 hover:text-gray-600">Skip — pass to next</button>
       </div>
     </div>
   )
@@ -98,15 +140,17 @@ export default function AiHandoffOfferPopup() {
 
   if (offers.length === 0) return null
 
+  // one card at a time, oldest first (new offers are added at the front); closing / answering it brings the next one in
+  const current = offers[offers.length - 1]
+
   return (
-    <div className="fixed bottom-6 left-6 z-[9999] flex flex-col gap-3">
-      {offers.map(o => (
-        <OfferCard
-          key={o.assignment_id}
-          offer={o}
-          onDone={() => dispatch(removeAiOffer(o.assignment_id))}
-        />
-      ))}
+    <div className="fixed top-20 right-6 z-[9999]">   {/* top-right, clear of the sidebar and of the new-lead popup at the bottom-right */}
+      <OfferCard
+        key={current.assignment_id}
+        offer={current}
+        waiting={offers.length - 1}
+        onDone={() => dispatch(removeAiOffer(current.assignment_id))}
+      />
     </div>
   )
 }

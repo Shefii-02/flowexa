@@ -412,6 +412,10 @@ Route::prefix('v1')->group(function () {
                 Route::get('/{staff}',       [StaffController::class, 'show'])->name('show');
             });
 
+            // Bulk import from a CSV file — "check" first, then import; the sample file shows the format
+            Route::get('/import/sample', [\App\Modules\Staff\Http\Controllers\StaffImportController::class, 'sample'])->middleware('permission:staff.manage');
+            Route::post('/import', [\App\Modules\Staff\Http\Controllers\StaffImportController::class, 'import'])->middleware('permission:staff.manage');
+
             // Create staff (admin, owner)
             Route::post('/{staff}/login-as', [\App\Modules\Staff\Http\Controllers\StaffExtrasController::class, 'loginAs'])->middleware('permission:staff.login_as');
             Route::post('/', [StaffController::class, 'store'])
@@ -695,6 +699,9 @@ Route::prefix('v1')->group(function () {
             // "I accidentally clocked out" — one clock-in/out per day is enforced everywhere
             // else, so this is the only door back in, and it always needs a manager's approval.
             Route::post('attendance/request-reopen', [AttendanceController::class, 'requestReopen']);
+            Route::post('attendance/regularize', [AttendanceController::class, 'regularize']);
+            Route::get('attendance/regularizations', [AttendanceController::class, 'regularizations']);   // mine; ?scope=team for approvers
+            Route::post('attendance/regularizations/{id}/review', [AttendanceController::class, 'reviewRegularization'])->middleware('permission:hr.manage,hr.attendance.edit');
 
             // Home screen aggregate (mobile app + web) — attendance + sales target + streak +
             // rank + leads/pipeline/follow-ups/tasks in one round trip. Self-scoped.
@@ -730,9 +737,13 @@ Route::prefix('v1')->group(function () {
                     ->middleware('permission:hr.manage,hr.attendance.edit');
                 Route::patch('attendance/{id}',      [AttendanceController::class, 'update'])
                     ->middleware('permission:hr.manage,hr.attendance.edit');
+                Route::get('attendance/export',      [AttendanceController::class, 'export']);
+                Route::get('attendance/overtime',    [AttendanceController::class, 'overtimeList']);
                 Route::get('attendance/reopen-requests', [AttendanceController::class, 'reopenRequests']);
                 Route::post('attendance/{id}/reopen', [AttendanceController::class, 'reviewReopen']);
             });
+            Route::post('attendance/overtime/bulk', [AttendanceController::class, 'bulkOvertime'])
+                ->middleware('permission:hr.leave.approve,hr.manage');
             Route::post('attendance/{id}/overtime', [AttendanceController::class, 'reviewOvertime'])
                 ->middleware('permission:hr.leave.approve,hr.manage');
 
@@ -770,6 +781,13 @@ Route::prefix('v1')->group(function () {
 
             // Leave — types/index/store/cancel are self-service; review is the manage action.
             Route::get('leave/types',   [LeaveController::class, 'types']);
+            Route::get('leave/calendar', [LeaveController::class, 'calendar']);
+            Route::get('leave/encashments', [LeaveController::class, 'encashments']);
+            Route::post('leave/encashments', [LeaveController::class, 'requestEncashment']);
+            Route::post('leave/encashments/{id}/review', [LeaveController::class, 'reviewEncashment'])->middleware('permission:hr.leave.approve,hr.manage');
+            Route::get('comp-off', [LeaveController::class, 'compOffs']);
+            Route::post('comp-off', [LeaveController::class, 'requestCompOff']);
+            Route::post('comp-off/{id}/review', [LeaveController::class, 'reviewCompOff'])->middleware('permission:hr.leave.approve,hr.manage');
             Route::get('leave',         [LeaveController::class, 'index']);
             Route::post('leave',        [LeaveController::class, 'store']);
             Route::post('leave/{id}/cancel', [LeaveController::class, 'cancel']);
@@ -807,12 +825,12 @@ Route::prefix('v1')->group(function () {
             Route::post('calendar-events/{id}/complete', [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'complete']);
             Route::post('calendar-events/{id}/no-show',  [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'noShow']);
             Route::delete('calendar-events/{id}',        [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'destroy']);
-            Route::get('dashboard',      [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'tasks']);   // before the {id} routes
-            Route::get('/',              [TaskController::class, 'index']);
-            Route::post('/',             [TaskController::class, 'store']);
-            Route::patch('{id}',         [TaskController::class, 'update']);
-            Route::post('{id}/toggle',   [TaskController::class, 'toggle']);
-            Route::delete('{id}',        [TaskController::class, 'destroy']);
+            Route::get('dashboard',      [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'tasks'])->middleware('permission:tasks.view');   // before the {id} routes
+            Route::get('/',              [TaskController::class, 'index'])->middleware('permission:tasks.view');
+            Route::post('/',             [TaskController::class, 'store'])->middleware('permission:tasks.manage');
+            Route::patch('{id}',         [TaskController::class, 'update'])->middleware('permission:tasks.manage');
+            Route::post('{id}/toggle',   [TaskController::class, 'toggle'])->middleware('permission:tasks.manage');
+            Route::delete('{id}',        [TaskController::class, 'destroy'])->middleware('permission:tasks.manage');
         });
 
         Route::prefix('crm')->middleware(['company.active'])->group(function () {
@@ -929,6 +947,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/reports/funnel', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'funnel'])->middleware('permission:leads.view');
             Route::get('/reports/lost-reasons', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'lostReasons'])->middleware('permission:leads.view');
             Route::get('/reports/discipline', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'discipline'])->middleware('permission:leads.view');
+            Route::get('/reports/performance', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'performance'])->middleware('permission:leads.view');
             Route::get('/reports/source-revenue', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'sourceRevenue'])->middleware('permission:leads.view');
             Route::get('/reports/verification', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'verification'])->middleware('permission:leads.view');
             Route::get('/reports/deleted', [\App\Modules\Lead\Http\Controllers\LeadReportsController::class, 'deleted'])->middleware('permission:leads.view');
@@ -1057,6 +1076,7 @@ Route::prefix('v1')->group(function () {
             Route::post('vouchers',        [AccountsController::class, 'storeVoucher'])->middleware($manage);
             Route::get('vouchers/{id}',    [AccountsController::class, 'showVoucher'])->middleware($read);
             Route::put('vouchers/{id}',    [AccountsController::class, 'updateVoucher'])->middleware($manage);
+            Route::post('vouchers/{id}/cancel', [AccountsController::class, 'cancelVoucher'])->middleware($manage);
             Route::delete('vouchers/{id}', [AccountsController::class, 'destroyVoucher'])->middleware($manage);
             Route::get('reports/{name}',   [AccountsController::class, 'report'])->middleware($read);
             Route::get('gst',              [AccountsController::class, 'gst'])->middleware([$read, 'permission:accounts.manage']);   // GST is for accounts managers
@@ -1120,6 +1140,14 @@ Route::prefix('v1')->group(function () {
                 Route::get('employees',                 [FinanceController::class, 'employees']);
                 Route::post('employees',                [FinanceController::class, 'storeEmployee']);
                 Route::put('employees/{id}',            [FinanceController::class, 'updateEmployee']);
+                Route::get('staff-candidates',          [FinanceController::class, 'staffCandidates']);
+                Route::get('employee-advances',         [FinanceController::class, 'employeeAdvances']);
+                Route::post('employee-advances',        [FinanceController::class, 'storeEmployeeAdvance']);
+                Route::delete('employee-advances/{id}', [FinanceController::class, 'destroyEmployeeAdvance']);
+                Route::get('employees/{id}/tds-estimate', [FinanceController::class, 'tdsEstimate']);
+                Route::get('runs/{id}/register',        [FinanceController::class, 'payrollRegister']);
+                Route::get('runs/{id}/payslips',        [FinanceController::class, 'payslips']);
+                Route::post('employees/from-staff',     [FinanceController::class, 'employeesFromStaff']);
                 Route::delete('employees/{id}',         [FinanceController::class, 'destroyEmployee']);
                 Route::get('employees/{id}/settlement', [FinanceController::class, 'settlementQuote']);
                 Route::post('employees/{id}/settle',    [FinanceController::class, 'settleEmployee']);
@@ -1630,6 +1658,7 @@ Route::prefix('v1')->group(function () {
         Route::prefix('/widgets')->middleware(['company.active'])->group(function () {
             Route::get('/',        [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'index']);
             Route::post('/',       [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'store'])->middleware('plan.limit:website_widgets');
+            Route::post('/launcher-image', [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'uploadLauncherImage']);
             Route::put('/{id}',    [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'update']);
             Route::delete('/{id}', [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'destroy']);
             Route::get('/{id}/conversations',       [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'conversations']);

@@ -236,6 +236,19 @@ class StaffExtrasController extends Controller
 
     // ── leads, performance, activity ───────────────────────────────────────────
 
+    /** Distinct open leads of this person with a follow-up matching the conditions, e.g. [['>=', $start], ['<=', $end]]. */
+    private function followupLeadCount(int $cid, int $userId, \Closure $dueQ, array $conditions): int
+    {
+        $a = $dueQ();
+        $b = DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->where('t.assigned_to', $userId)
+            ->where('t.type', 'followup')->where('t.status', 'open')->whereNull('l.deleted_at')->whereNotIn('l.stage', ['enrolled', 'lost']);
+        foreach ($conditions as [$op, $value]) {
+            $a->where('a.next_follow_up_at', $op, $value);
+            $b->where('t.due_at', $op, $value);
+        }
+        return $a->pluck('l.id')->merge($b->pluck('l.id'))->unique()->count();
+    }
+
     /** GET /staff/{staff}/leads?month=YYYY-MM — this person's leads by stage, the month's movement, follow-ups and the latest leads. */
     public function leadsSummary(Request $r, int $staff): JsonResponse
     {
@@ -269,9 +282,11 @@ class StaffExtrasController extends Controller
                 'calls' => (int) DB::table('lead_activities')->where('company_id', $cid)->where('user_id', $u->id)->whereBetween('happened_at', [$from, $to])->count(),
             ],
             'followups' => [
-                'due_today' => (int) $dueQ()->whereBetween('a.next_follow_up_at', [today()->startOfDay(), today()->endOfDay()])->distinct()->count('l.id'),
-                'overdue' => (int) $dueQ()->where('a.next_follow_up_at', '<', today()->startOfDay())->distinct()->count('l.id'),
-                'upcoming' => (int) $dueQ()->where('a.next_follow_up_at', '>', today()->endOfDay())->distinct()->count('l.id'),
+                // a lead is "due" when it has a call-log follow-up date OR an open follow-up task (what the lead page's Follow-ups box creates) — the
+                // same two sources the other dashboards read, counted once per lead, so every card agrees
+                'due_today' => $this->followupLeadCount($cid, $u->id, $dueQ, [['>=', today()->startOfDay()], ['<=', today()->endOfDay()]]),
+                'overdue' => $this->followupLeadCount($cid, $u->id, $dueQ, [['<', today()->startOfDay()]]),
+                'upcoming' => $this->followupLeadCount($cid, $u->id, $dueQ, [['>', today()->endOfDay()]]),
             ],
             'open' => $open()->count(),
             'recent' => $recent,
@@ -286,6 +301,7 @@ class StaffExtrasController extends Controller
         $n = max(2, min(12, (int) $r->query('months', 6)));
         $comp = $this->comp();
         $rows = [];
+        $svc = app(\App\Modules\Hr\Support\AttendanceService::class);
         for ($i = $n - 1; $i >= 0; $i--) {
             $m = now()->startOfMonth()->subMonths($i);
             $from = $m->copy(); $to = $m->copy()->endOfMonth(); $ym = $m->format('Y-m');
@@ -296,8 +312,8 @@ class StaffExtrasController extends Controller
             $inc = DB::table('hr_incentives')->where('company_id', $cid)->where('user_id', $u->id)->whereBetween('earned_on', [$from->toDateString(), $to->toDateString()]);
             $rows[] = [
                 'month' => $ym, 'label' => $m->format('M y'),
-                'present' => $att->where('status', 'present')->count(), 'late_days' => $att->where('late_minutes', '>', 0)->count(), 'absent' => $att->where('status', 'absent')->count(),
-                'worked_hours' => round($att->sum('worked_minutes') / 60, 1),
+                'present' => $att->where('status', 'present')->count(), 'late_days' => $att->where('late_minutes', '>', 0)->count(), 'absent' => $svc->absentDays($cid, $u->id, $from, $to),
+                'worked_hours' => round($svc->workedHours($att), 1),
                 'sold' => round($sold, 2), 'target' => $target, 'achieved_pct' => $target > 0 ? round(min($sold / $target * 100, 999), 1) : null,
                 'leads_assigned' => $leads()->whereBetween('assigned_at', [$from, $to])->count(),
                 'leads_enrolled' => $leads()->whereBetween('enrolled_at', [$from, $to])->count(),
@@ -442,9 +458,9 @@ class StaffExtrasController extends Controller
             ],
             'personal' => $this->personalRow($u->id),
             'attendance' => [
-                'summary' => ['present' => $count('present'), 'absent' => $count('absent'), 'on_leave' => $count('on_leave'), 'half_day' => $count('half_day'),
+                'summary' => ['present' => $count('present'), 'absent' => app(\App\Modules\Hr\Support\AttendanceService::class)->absentDays($cid, $u->id, \Illuminate\Support\Carbon::parse($month . '-01')->startOfMonth(), \Illuminate\Support\Carbon::parse($month . '-01')->endOfMonth()), 'on_leave' => $count('on_leave'), 'half_day' => $count('half_day'),
                     'late_days' => $att->where('late_minutes', '>', 0)->count(), 'late_minutes' => (int) $att->sum('late_minutes'),
-                    'worked_hours' => round($att->sum('worked_minutes') / 60, 1), 'overtime_hours' => round($att->sum('overtime_minutes') / 60, 1)],
+                    'worked_hours' => round(app(\App\Modules\Hr\Support\AttendanceService::class)->workedHours($att), 1), 'overtime_hours' => round($att->sum('overtime_minutes') / 60, 1)],
                 'days' => $att->map(fn ($a) => ['date' => $a->work_date, 'status' => $a->status, 'in' => $a->clock_in_at, 'out' => $a->clock_out_at,
                     'late_minutes' => (int) $a->late_minutes, 'worked_minutes' => (int) $a->worked_minutes])->values(),
             ],

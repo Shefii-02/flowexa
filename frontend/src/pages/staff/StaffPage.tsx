@@ -16,6 +16,7 @@ import { fmt, getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { pid } from '@/lib/publicId'
 import StaffFormDrawer from './StaffFormDrawer'
+import StaffImportModal from './StaffImportModal'
 
 /** Round photo for a staff member; the initial shows when there is no photo or it fails to load. */
 function StaffAvatar({ name, src }: { name?: string; src?: string | null }) {
@@ -100,6 +101,7 @@ export default function StaffPage() {
   const [page,    setPage]    = useState(1)
   const [search,  setSearch]  = useState('')
   const [showModal, setShowModal] = useState(false)
+  const [showImport, setShowImport] = useState(false)
   const [editUser,  setEditUser]  = useState<any>(null)
   const [delUser,   setDelUser]   = useState<any>(null)
   const [deleting,  setDeleting]  = useState(false)
@@ -151,7 +153,7 @@ export default function StaffPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div><h1 className="page-title">Staff</h1><p className="page-sub">{total} team members</p></div>
-        <div className="flex items-center gap-2"><LimitBadge resource="users" />{canCreate && <Button onClick={() => planLim.guard() && openCreate()}>+ Add staff</Button>}</div>
+        <div className="flex items-center gap-2"><LimitBadge resource="users" />{canCreate && <Button variant="secondary" onClick={() => setShowImport(true)}>⬆ Import CSV</Button>}{canCreate && <Button onClick={() => planLim.guard() && openCreate()}>+ Add staff</Button>}</div>
       </div>
 
       <div className="card">
@@ -227,6 +229,7 @@ export default function StaffPage() {
       </div>
 
       {/* Add / Edit staff — the same drawer Settings → Staff uses */}
+      {showImport && <StaffImportModal onClose={() => setShowImport(false)} onDone={() => dispatch(fetchStaffThunk({ page, search, per_page: 20 }))} />}
       <StaffFormDrawer
         open={showModal}
         onClose={() => setShowModal(false)}

@@ -10,5 +10,5 @@ class CompanyHoliday extends Model
 
     protected $fillable = ['company_id', 'date', 'name'];
 
-    protected $casts = ['date' => 'date'];
+    protected $casts = ['date' => 'date:Y-m-d'];
 }

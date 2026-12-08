@@ -182,6 +182,12 @@ class ContactService
         return $this->contactRepository->bulkDelete($companyId, $ids, $filter);
     }
 
+    /** Contacts the last bulk delete skipped because they still have open deals. */
+    public function skippedWithDeals(): int
+    {
+        return $this->contactRepository->skippedWithDeals;
+    }
+
     // ─── Import CSV ───────────────────────────────────────────────────────────
     public function import(int $companyId, ImportContactDTO $dto): ImportResultDTO
     {

@@ -62,7 +62,7 @@ export default function LeadPrioritiesPage() {
         <h2 className="text-sm font-semibold text-gray-800 mb-3">Add a priority</h2>
         <div className="flex items-center gap-3">
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer border border-gray-200" />
-          <input className="input flex-1" placeholder="e.g. Urgent" value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} />
+          <input onKeyDown={(e) => { if (e.key === 'Enter' && label.trim() && !busy) { e.preventDefault(); run(async () => { await api.post('/leads/priorities', { label: label.trim(), color }); setLabel('') }, 'Priority added') } }} className="input flex-1" placeholder="e.g. Urgent" value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} />
           <Button loading={busy} disabled={!label.trim()} onClick={() => run(async () => { await api.post('/leads/priorities', { label: label.trim(), color }); setLabel('') }, 'Priority added')}>Add</Button>
         </div>
       </div>

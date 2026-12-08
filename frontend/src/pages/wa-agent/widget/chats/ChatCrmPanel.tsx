@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { getError } from '@/utils'
+import { getError, leadSourceName } from '@/utils'
 import { liveChatApi, type ChatCrm } from '../api'
 import { pid } from '@/lib/publicId'
 
@@ -58,7 +58,7 @@ export default function ChatCrmPanel({ id, phone, onChanged }: { id: number; pho
                       {l.priority && <span className="text-gray-400">{l.priority}</span>}
                       <span className="ml-auto text-gray-400">{new Date(l.created_at).toLocaleDateString()}</span>
                     </div>
-                    <div className="text-gray-500">{l.assigned_to ? `Assigned to ${l.assigned_to}` : 'Unassigned'}{l.origin_label || l.source ? ` · ${l.origin_label || l.source}` : ''}</div>
+                    <div className="text-gray-500">{l.assigned_to ? `Assigned to ${l.assigned_to}` : 'Unassigned'}{l.origin_label || l.source ? ` · ${l.origin_label || leadSourceName(l.source)}` : ''}</div>
                     {l.notes && <div className="mt-0.5 line-clamp-2 text-gray-400">{l.notes}</div>}
                     {l.id !== crm.lead_id && <button disabled={busy === `l${l.id}`} onClick={() => run(`l${l.id}`, () => liveChatApi.leadAction(id, { mode: 'existing', lead_id: l.id }), `Chat linked to lead #${l.id}`)} className="mt-1 text-indigo-600 underline">Link this chat to it</button>}
                   </li>))}

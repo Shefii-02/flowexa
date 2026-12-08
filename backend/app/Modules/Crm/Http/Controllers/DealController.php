@@ -56,6 +56,7 @@ class DealController extends Controller
     {
         $data = $this->validated($request);
         $data['company_id'] = $this->companyId();
+        $data['owner_id'] ??= auth()->id();   // whoever creates a deal owns it unless someone else is picked
         $data['status'] = CrmDeal::statusForStage($data['stage'] ?? 'new');
         if (in_array($data['status'], ['won', 'lost'], true)) {
             $data['closed_at'] = now();
@@ -115,6 +116,9 @@ class DealController extends Controller
             'lost_reason' => ['nullable', 'string', 'max:200'],
         ]);
         $deal = $this->scoped()->findOrFail($id);
+        if ($data['stage'] === 'lost' && trim((string) ($data['lost_reason'] ?? $deal->lost_reason)) === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['lost_reason' => 'Say why the deal was lost.']);
+        }
 
         $wasWon = $deal->status === 'won';
         $status = CrmDeal::statusForStage($data['stage']);
@@ -205,6 +209,7 @@ class DealController extends Controller
     {
         $req = $isUpdate ? 'sometimes' : 'required';
 
+        $lost = $request->input('stage') === 'lost';
         return $request->validate([
             'title'               => [$req, 'string', 'max:200'],
             'incentive_rule_id'   => ['nullable', 'integer', Rule::exists('hr_incentive_rules', 'id')->where('company_id', $this->companyId())],
@@ -215,7 +220,7 @@ class DealController extends Controller
             'stage'               => ['nullable', Rule::in(CrmDeal::STAGES)],
             'expected_close_date' => ['nullable', 'date'],
             'source'              => ['nullable', 'string', 'max:60'],
-            'lost_reason'         => ['nullable', 'string', 'max:200'],
+            'lost_reason'         => [$lost ? 'required' : 'nullable', 'string', 'max:200'],   // a lost deal says why (used by the lost-reasons breakdown)
             'notes'               => ['nullable', 'string'],
         ]);
     }

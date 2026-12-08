@@ -49,7 +49,7 @@ class IncentiveController extends Controller
     public function storeRule(Request $request): JsonResponse
     {
         $this->guard();
-        $data = $this->validateRule($request);
+        $data = $this->normalizeRule($this->validateRule($request));
         $data['company_id'] = $this->companyId();
 
         return response()->json(['data' => HrIncentiveRule::create($data)], 201);
@@ -59,7 +59,7 @@ class IncentiveController extends Controller
     {
         $this->guard();
         $rule = HrIncentiveRule::where('company_id', $this->companyId())->findOrFail($id);
-        $rule->update($this->validateRule($request, true));
+        $rule->update($this->normalizeRule($this->validateRule($request, true), $rule));
 
         return response()->json(['data' => $rule->fresh()]);
     }
@@ -70,6 +70,25 @@ class IncentiveController extends Controller
         HrIncentiveRule::where('company_id', $this->companyId())->findOrFail($id)->delete();
 
         return response()->json(['message' => 'Deleted.']);
+    }
+
+    /**
+     * A rule is either "X% of the sale" or "a flat amount per sale". When the kind is not stated it is read from which value was given, and a
+     * rule whose value is 0 is refused — a "flat ₹500" rule used to be saved as 0% because only the percentage was looked at.
+     */
+    private function normalizeRule(array $data, ?HrIncentiveRule $existing = null): array
+    {
+        $percent = (float) ($data['percent'] ?? $existing?->percent ?? 0);
+        $fixed = (float) ($data['fixed_amount'] ?? $existing?->fixed_amount ?? 0);
+        $kind = $data['kind'] ?? ($existing ? $existing->kind : null) ?? ($fixed > 0 && $percent <= 0 ? 'fixed' : 'percentage');
+        if (!$existing && empty($data['kind']) && $fixed > 0 && $percent <= 0) { $kind = 'fixed'; }
+        $touched = !$existing || isset($data['kind']) || isset($data['percent']) || isset($data['fixed_amount']);
+        if ($touched) {
+            if ($kind === 'fixed' && $fixed <= 0) { throw \Illuminate\Validation\ValidationException::withMessages(['fixed_amount' => 'Enter the flat amount per sale (more than 0).']); }
+            if ($kind === 'percentage' && $percent <= 0) { throw \Illuminate\Validation\ValidationException::withMessages(['percent' => 'Enter the percentage of the sale (more than 0).']); }
+        }
+        $data['kind'] = $kind;
+        return $data;
     }
 
     private function validateRule(Request $request, bool $isUpdate = false): array

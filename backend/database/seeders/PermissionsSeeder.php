@@ -17,6 +17,9 @@ class PermissionsSeeder extends Seeder
         // Contact Management
         ['key' => 'contacts.view',     'label' => 'View Contacts',            'group' => 'Contact Management',           'type' => 'viewer', 'sort_order' => 20],
         ['key' => 'contacts.manage',   'label' => 'Manage Contacts',          'group' => 'Contact Management',           'type' => 'manage', 'sort_order' => 21],
+        // Tasks (to-dos, follow-up tasks, calendar). View = see them; manage = create, edit, complete, reassign, delete.
+        ['key' => 'tasks.view',        'label' => 'View Tasks',               'group' => 'Tasks',                        'type' => 'viewer', 'sort_order' => 25],
+        ['key' => 'tasks.manage',      'label' => 'Manage Tasks (create, edit, complete, reassign, delete)', 'group' => 'Tasks', 'type' => 'manage', 'sort_order' => 26],
         // Label Management
         ['key' => 'labels.view',       'label' => 'View Labels',              'group' => 'Label Management',             'type' => 'viewer', 'sort_order' => 30],
         ['key' => 'labels.manage',     'label' => 'Manage Labels',            'group' => 'Label Management',             'type' => 'manage', 'sort_order' => 31],
@@ -30,6 +33,7 @@ class PermissionsSeeder extends Seeder
         // roles that get every ".view" automatically do not see company financials by default.
         ['key' => 'accounts.read',     'label' => 'View Accounts & GST',      'group' => 'Accounts',                     'type' => 'viewer', 'sort_order' => 55],
         ['key' => 'accounts.manage',   'label' => 'Manage Accounts & GST',    'group' => 'Accounts',                     'type' => 'manage', 'sort_order' => 56],
+        ['key' => 'accounts.payroll',  'label' => 'Manage Payroll & Salaries', 'group' => 'Accounts',                    'type' => 'manage', 'sort_order' => 57],   // owner/admin only by default (salaries are sensitive)
         // Flow Builder
         ['key' => 'flow_builder.view',   'label' => 'View Flow Builder',      'group' => 'Flow Builder',                 'type' => 'viewer', 'sort_order' => 60],
         ['key' => 'flow_builder.manage', 'label' => 'Manage Flow Builder',    'group' => 'Flow Builder',                 'type' => 'manage', 'sort_order' => 61],
@@ -219,7 +223,7 @@ class PermissionsSeeder extends Seeder
                 // viewer for all
                 ...$allViewer,
                 // manage for core sections
-                'contacts.manage', 'labels.manage', 'campaigns.manage',
+                'contacts.manage', 'labels.manage', 'campaigns.manage', 'tasks.manage',
                 'flow_builder.manage', 'inbox.manage', 'leads.manage',
                 'surveys.manage', 'templates.manage',
                 'wa_chat.sessions.manage', 'wa_chat.chats.manage',
@@ -238,7 +242,7 @@ class PermissionsSeeder extends Seeder
             ],
 
             'counsellor' => [
-                'dashboard.view', 'contacts.view', 'contacts.manage',
+                'dashboard.view', 'contacts.view', 'contacts.manage', 'tasks.view', 'tasks.manage',
                 'team_chat.view', 'team_chat.groups',
                 'leads.view', 'leads.manage',
                 'inbox.view', 'inbox.manage',

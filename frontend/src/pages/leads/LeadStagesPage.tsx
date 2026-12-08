@@ -64,7 +64,7 @@ export default function LeadStagesPage() {
         <h2 className="text-sm font-semibold text-gray-800 mb-3">Add a stage</h2>
         <div className="flex items-center gap-3">
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer border border-gray-200" />
-          <input className="input flex-1" placeholder="e.g. Demo booked" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
+          <input onKeyDown={(e) => { if (e.key === 'Enter' && label.trim() && !busy) { e.preventDefault(); run(async () => { await api.post('/leads/stages', { label: label.trim(), color }); setLabel('') }, 'Stage added') } }} className="input flex-1" placeholder="e.g. Demo booked" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
           <Button loading={busy} disabled={!label.trim()} onClick={() => run(async () => { await api.post('/leads/stages', { label: label.trim(), color }); setLabel('') }, 'Stage added')}>Add</Button>
         </div>
         <p className="text-xs text-gray-400 mt-2">Your own stages are “open” stages (the lead is still being worked). Enrolled and Lost stay built-in so conversion and lost reports keep working.</p>

@@ -31,7 +31,7 @@ class User extends Authenticatable implements JWTSubject
         'web_screens'     => 'array',
         'extra_permissions' => 'array',
         'accessible_user_ids' => 'array',
-        'joined_on'       => 'date',
+        'joined_on'       => 'date:Y-m-d',
         'last_login_at'   => 'datetime',
         'email_verified_at' => 'datetime',
     ];

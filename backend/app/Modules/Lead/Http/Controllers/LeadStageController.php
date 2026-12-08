@@ -28,21 +28,39 @@ class LeadStageController extends Controller
         ])->values()]);
     }
 
+    /** Two stages with the same name (ignoring case and spaces) would be indistinguishable in every dropdown and report. */
+    private function assertLabelFree($stages, string $label, ?int $exceptId = null): void
+    {
+        $norm = fn ($x) => mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) $x)));
+        if ($stages->contains(fn ($s) => (int) $s->id !== (int) $exceptId && $norm($s->label) === $norm($label))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['label' => 'A stage with this name already exists.']);
+        }
+    }
+
     public function store(Request $request): JsonResponse
     {
         $d = $request->validate(['label' => ['required', 'string', 'max:40'], 'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/']]);
         $cid = $this->cid();
         $all = LeadStageService::all($cid);
+        $this->assertLabelFree($all, $d['label']);
 
         $base = Str::limit(Str::slug($d['label'], '_'), 20, '') ?: 'stage';
         $key = $base;
         for ($i = 2; $all->contains('key', $key); $i++) {
             $key = Str::limit($base, 17, '') . '_' . $i;
         }
-        $id = DB::table('lead_stages')->insertGetId([
-            'company_id' => $cid, 'key' => $key, 'label' => $d['label'], 'color' => $d['color'] ?? '#6366f1', 'type' => 'open',
-            'sort' => (int) $all->max('sort') + 1, 'is_default' => false, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        // a new working stage belongs BEFORE the closing ones (Enrolled / Lost): it takes the first closing stage's place and they shift down
+        $id = DB::transaction(function () use ($cid, $key, $d, $all) {
+            $firstClosing = $all->first(fn ($s) => in_array($s->type, ['won', 'lost'], true));
+            $sort = $firstClosing ? (int) $firstClosing->sort : (int) $all->max('sort') + 1;
+            if ($firstClosing) {
+                DB::table('lead_stages')->where('company_id', $cid)->where('sort', '>=', $sort)->increment('sort');
+            }
+            return DB::table('lead_stages')->insertGetId([
+                'company_id' => $cid, 'key' => $key, 'label' => $d['label'], 'color' => $d['color'] ?? '#6366f1', 'type' => 'open',
+                'sort' => $sort, 'is_default' => false, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
 
         return response()->json(['message' => 'Stage added.', 'id' => $id], 201);
     }
@@ -50,6 +68,7 @@ class LeadStageController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['label' => ['sometimes', 'string', 'max:40'], 'color' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/']]);
+        if (isset($d['label'])) { $this->assertLabelFree(LeadStageService::all($this->cid()), $d['label'], $id); }
         $n = DB::table('lead_stages')->where('company_id', $this->cid())->where('id', $id)->update($d + ['updated_at' => now()]);
         abort_unless($n || DB::table('lead_stages')->where('company_id', $this->cid())->where('id', $id)->exists(), 404);
 

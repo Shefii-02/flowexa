@@ -72,6 +72,8 @@ class ContactRepository implements ContactRepositoryInterface
     }
 
     /** Soft-delete this company's contacts: the given ids, or (ids null) every contact matching the filter. Returns how many. */
+    public int $skippedWithDeals = 0;   // contacts the last bulkDelete() left alone because they have open deals
+
     public function bulkDelete(int $companyId, ?array $ids, ?ContactFilterDTO $filter): int
     {
         $q = $ids !== null
@@ -79,8 +81,12 @@ class ContactRepository implements ContactRepositoryInterface
             : $this->filtered(Contact::query(), $companyId, $filter ?? new ContactFilterDTO());
 
         $n = 0;
-        $q->select('id')->chunkById(500, function ($chunk) use (&$n) {
-            $n += Contact::whereIn('id', $chunk->pluck('id'))->delete();
+        $this->skippedWithDeals = 0;
+        $q->select('id')->chunkById(500, function ($chunk) use (&$n, $companyId) {
+            // a contact with an open deal is left alone (the deal would be left pointing at a deleted contact) — it is counted so the user is told
+            $withDeals = \App\Models\CrmDeal::where('company_id', $companyId)->where('status', 'open')->whereIn('contact_id', $chunk->pluck('id'))->pluck('contact_id')->unique();
+            $this->skippedWithDeals += $withDeals->count();
+            $n += Contact::whereIn('id', $chunk->pluck('id')->diff($withDeals))->delete();
         });
         return $n;
     }
@@ -177,6 +183,8 @@ class ContactRepository implements ContactRepositoryInterface
     // ─── Delete ───────────────────────────────────────────────────────────────
     public function delete(Contact $contact): void
     {
+        $open = \App\Models\CrmDeal::where('company_id', $contact->company_id)->where('contact_id', $contact->id)->where('status', 'open')->count();
+        if ($open > 0) { throw \App\Modules\Contact\Exceptions\ContactException::hasOpenDeals($open); }
         $contact->delete();
     }
 
@@ -251,7 +259,7 @@ class ContactRepository implements ContactRepositoryInterface
             $data  = array_combine($headers, $line);
             $phone = preg_replace('/\D/', '', trim($data['phone'] ?? ''));
 
-            if (!$phone || strlen($phone) < 7) {
+            if (!$phone || strlen($phone) < 7 || strlen($phone) > 15 || preg_match('/[A-Za-z]/', (string) ($data['phone'] ?? ''))) {
                 $result->addError("Row {$row}: Invalid phone '{$data['phone']}'");
                 continue;
             }

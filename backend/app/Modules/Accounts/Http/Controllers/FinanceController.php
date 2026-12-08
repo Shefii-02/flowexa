@@ -65,7 +65,7 @@ class FinanceController extends Controller
             'subject' => ['nullable', 'string', 'max:200'], 'notes' => ['nullable', 'string', 'max:2000'], 'terms' => ['nullable', 'string', 'max:3000'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.item_id' => ['nullable', 'integer'], 'items.*.description' => ['nullable', 'string', 'max:255'], 'items.*.hsn' => ['nullable', 'string', 'max:10'],
-            'items.*.qty' => ['nullable', 'numeric', 'min:0'], 'items.*.rate' => ['nullable', 'numeric', 'min:0'], 'items.*.gst_rate' => ['nullable', 'numeric', 'between:0,40'],
+            'items.*.qty' => ['nullable', 'numeric', 'min:0'], 'items.*.rate' => ['nullable', 'numeric', 'min:0'], 'items.*.gst_rate' => ['nullable', 'numeric', 'between:0,40', new \App\Rules\GstRate],
         ];
     }
 
@@ -268,15 +268,79 @@ class FinanceController extends Controller
     }
 
     // ─── Payroll ──────────────────────────────────────────────────────────────
-    private function employeeRules(bool $create): array
+    private function employeeRules(bool $create, ?int $ignoreId = null): array
     {
         $req = $create ? 'required' : 'sometimes';
         return [
-            'name' => [$req, 'string', 'max:150'], 'code' => ['nullable', 'string', 'max:20'], 'designation' => ['nullable', 'string', 'max:100'],
+            'name' => [$req, 'string', 'max:150'], 'code' => ['nullable', 'string', 'max:20', \Illuminate\Validation\Rule::unique('acc_employees', 'code')->where('company_id', $this->cid())->ignore($ignoreId)], 'designation' => ['nullable', 'string', 'max:100'],
             'joined_on' => [$req, 'date'], 'left_on' => ['nullable', 'date'], 'basic' => [$req, 'numeric', 'gt:0'], 'allowance' => ['nullable', 'numeric', 'min:0'],
             'annual_ticket' => ['nullable', 'numeric', 'min:0'], 'leave_days_per_year' => ['nullable', 'numeric', 'between:0,60'], 'eos_days_per_year' => ['nullable', 'numeric', 'between:0,60'],
-            'leave_taken_days' => ['nullable', 'numeric', 'min:0'], 'ticket_used' => ['nullable', 'numeric', 'min:0'], 'user_id' => ['nullable', 'integer'], 'notes' => ['nullable', 'string', 'max:1000'],
+            'leave_taken_days' => ['nullable', 'numeric', 'min:0'], 'ticket_used' => ['nullable', 'numeric', 'min:0'],
+            'pf_applicable' => ['nullable', 'boolean'], 'pf_cap_wage' => ['nullable', 'boolean'], 'esi_applicable' => ['nullable', 'boolean'], 'gratuity_applicable' => ['nullable', 'boolean'],
+            'professional_tax' => ['nullable', 'numeric', 'min:0', 'max:100000'], 'tds_monthly' => ['nullable', 'numeric', 'min:0'],
+            'uan' => ['nullable', 'string', 'max:20'], 'esic_no' => ['nullable', 'string', 'max:20'], 'pan' => ['nullable', 'string', 'regex:/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/'], 'user_id' => ['nullable', 'integer'], 'notes' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    // ── Advances & loans, TDS estimate, payslips, salary register ────────────
+    public function employeeAdvances(Request $r): JsonResponse
+    {
+        return response()->json($this->payroll->advances($this->cid(), $r->query('employee_id') ? (int) $r->query('employee_id') : null));
+    }
+
+    public function storeEmployeeAdvance(Request $r): JsonResponse
+    {
+        $d = $r->validate(['employee_id' => ['required', 'integer'], 'kind' => ['nullable', 'in:advance,loan'], 'given_on' => ['required', 'date', 'before_or_equal:today'],
+            'amount' => ['required', 'numeric', 'gt:0'], 'monthly_recovery' => ['required', 'numeric', 'gt:0'], 'account_ledger_id' => ['required', 'integer'], 'notes' => ['nullable', 'string', 'max:255']]);
+        $a = $this->payroll->giveAdvance($this->cid(), auth()->id(), $d);
+        return response()->json(['message' => ucfirst($a->kind) . ' recorded — it will be recovered through payroll.', 'advance' => $a], 201);
+    }
+
+    public function destroyEmployeeAdvance(int $id): JsonResponse
+    {
+        $this->payroll->deleteAdvance($this->cid(), $id);
+        return response()->json(['message' => 'Deleted.']);
+    }
+
+    public function tdsEstimate(int $id): JsonResponse
+    {
+        return response()->json($this->payroll->estimateTds($this->payroll->employee($this->cid(), $id)));
+    }
+
+    /** GET /accounts/payroll/runs/{id}/register — the salary register as a CSV. */
+    public function payrollRegister(int $id)
+    {
+        $run = $this->payroll->show($this->cid(), $id);
+        $rows = app(\App\Modules\Accounts\Support\PayslipPdf::class)->register($run);
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            foreach ($rows as $row) { fputcsv($out, $row); }
+            fclose($out);
+        }, "salary-register-{$run->period}.csv", ['Content-Type' => 'text/csv']);
+    }
+
+    /** GET /accounts/payroll/runs/{id}/payslips[?line=ID] — payslips as one PDF (all employees, or one). */
+    public function payslips(Request $r, int $id)
+    {
+        $run = $this->payroll->show($this->cid(), $id);
+        $line = $r->query('line') ? (int) $r->query('line') : null;
+        $pdf = app(\App\Modules\Accounts\Support\PayslipPdf::class)->render($run, $line);
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="payslips-' . $run->period . ($line ? "-{$line}" : '') . '.pdf"']);
+    }
+
+    /** GET /accounts/payroll/staff-candidates — staff without a payroll record. */
+    public function staffCandidates(): JsonResponse
+    {
+        return response()->json(['staff' => $this->payroll->staffCandidates($this->cid())]);
+    }
+
+    /** POST /accounts/payroll/employees/from-staff { user_ids: [..] } — one payroll record per chosen staff member, linked to them. */
+    public function employeesFromStaff(Request $r): JsonResponse
+    {
+        $d = $r->validate(['user_ids' => ['required', 'array', 'min:1', 'max:200'], 'user_ids.*' => ['integer']]);
+        $res = $this->payroll->createFromStaff($this->cid(), $d['user_ids']);
+        $n = count($res['created']);
+        return response()->json(['message' => "{$n} employee" . ($n === 1 ? '' : 's') . ' added from staff' . ($res['skipped'] ? ', ' . count($res['skipped']) . ' skipped.' : '.'), 'created' => $res['created'], 'skipped' => $res['skipped']]);
     }
 
     public function employees(): JsonResponse
@@ -286,13 +350,13 @@ class FinanceController extends Controller
 
     public function storeEmployee(Request $r): JsonResponse
     {
-        $e = $this->payroll->saveEmployee($this->cid(), $r->validate($this->employeeRules(true)));
+        $e = $this->payroll->saveEmployee($this->cid(), $r->validate($this->employeeRules(true), ['code.unique' => 'That employee code is already used.']));
         return response()->json(['message' => "{$e->name} added.", 'employee' => $e], 201);
     }
 
     public function updateEmployee(Request $r, int $id): JsonResponse
     {
-        $e = $this->payroll->saveEmployee($this->cid(), $r->validate($this->employeeRules(false)), $this->payroll->employee($this->cid(), $id));
+        $e = $this->payroll->saveEmployee($this->cid(), $r->validate($this->employeeRules(false, $id), ['code.unique' => 'That employee code is already used.']), $this->payroll->employee($this->cid(), $id));
         return response()->json(['message' => 'Employee updated.', 'employee' => $e]);
     }
 
@@ -356,8 +420,9 @@ class FinanceController extends Controller
 
     public function payPayrollRun(Request $r, int $id): JsonResponse
     {
-        $d = $r->validate(['account_ledger_id' => ['required', 'integer'], 'date' => ['nullable', 'date']]);
-        $run = $this->payroll->pay($this->cid(), auth()->id(), $id, $d['account_ledger_id'], $d['date'] ?? null);
+        // the date may be sent as date, paid_on or payment_date — all mean "the day the salaries were paid"
+        $d = $r->validate(['account_ledger_id' => ['required', 'integer'], 'date' => ['nullable', 'date'], 'paid_on' => ['nullable', 'date'], 'payment_date' => ['nullable', 'date']]);
+        $run = $this->payroll->pay($this->cid(), auth()->id(), $id, $d['account_ledger_id'], $d['date'] ?? $d['paid_on'] ?? $d['payment_date'] ?? null);
         return response()->json(['message' => "Salaries for {$run->period} paid.", 'run' => $run]);
     }
 
@@ -388,7 +453,7 @@ class FinanceController extends Controller
 
     public function pettySpend(Request $r): JsonResponse
     {
-        $d = $r->validate(['date' => ['required', 'date'], 'ledger_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', 'gt:0'], 'gst_rate' => ['nullable', 'numeric', 'between:0,40'],
+        $d = $r->validate(['date' => ['required', 'date'], 'ledger_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', 'gt:0'], 'gst_rate' => ['nullable', 'numeric', 'between:0,40', new \App\Rules\GstRate],
                            'description' => ['nullable', 'string', 'max:255'], 'reference_no' => ['nullable', 'string', 'max:60'], 'narration' => ['nullable', 'string', 'max:500']]);
         $v = $this->petty->spend($this->cid(), auth()->id(), $d);
         return response()->json(['message' => "{$v->number} paid from petty cash.", 'voucher' => $v], 201);

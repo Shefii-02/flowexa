@@ -34,6 +34,7 @@ Schedule::command('accounts:post-reversals')->dailyAt('00:10')->withoutOverlappi
 Schedule::command('subscriptions:sweep')->dailyAt('00:30')->withoutOverlapping();
 
 // Lead Assignment
+Schedule::command('attendance:auto-clock-out')->everyFifteenMinutes()->withoutOverlapping();   // close days left open past the scheduled end (companies that enabled it)
 Schedule::command('leads:check-sla')->everyMinute();
 // Catches leads that never went through the routing engine (manual/CSV-created) — sweeps
 // "Unassigned" and routes them via the same round-robin / weighted engine as any other lead.

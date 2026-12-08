@@ -18,7 +18,7 @@ class StaffFilterRequest extends FormRequest
             'role'       => ['nullable', 'string', 'exists:roles,name'],
             'department' => ['nullable', 'string', 'max:100'],
             'is_active'  => ['nullable', 'boolean'],
-            'per_page'   => ['nullable', 'integer', 'min:5', 'max:100'],
+            'per_page'   => ['nullable', 'integer', 'min:5', 'max:200'],
             'page'       => ['nullable', 'integer', 'min:1'],
         ];
     }

@@ -6,7 +6,7 @@ import { staffExtrasApi, staffApi } from '@/api'
 import StaffFormDrawer from './StaffFormDrawer'
 import { LeadsTab, PerformanceTab, DocumentsTab, ActivityTab, WorkSetup, exportProfileCsv } from './StaffDetailExtras'
 import { Badge, Spinner, EmptyState } from '@/components/ui'
-import { getError } from '@/utils'
+import { getError, thisMonth } from '@/utils'
 import { useDecodedParams, pid } from '@/lib/publicId'
 import toast from 'react-hot-toast'
 
@@ -43,7 +43,7 @@ const monthLabel = (ym?: string | null) => (ym ? new Date(`${ym.slice(0, 7)}-01`
 /** Salary: what applies now, change it from a chosen month, and the full log of every change. */
 function SalaryTab({ id }: { id: number }) {
   const [d, setD] = useState<any>(null)
-  const [f, setF] = useState({ monthly_salary: '', hourly_rate: '', effective_from: new Date().toISOString().slice(0, 7), note: '' })
+  const [f, setF] = useState({ monthly_salary: '', hourly_rate: '', effective_from: thisMonth(), note: '' })
   const [busy, setBusy] = useState(false)
   const load = useCallback(() => {
     staffExtrasApi.salary(id).then((r) => { setD(r.data); setF((x) => ({ ...x, monthly_salary: r.data.current?.monthly_salary ?? '', hourly_rate: r.data.current?.hourly_rate ?? '' })) }).catch((e) => toast.error(getError(e)))
@@ -159,7 +159,7 @@ function TargetsPanel({ id, month }: { id: number; month: string }) {
 export default function StaffDetailPage() {
   const { id } = useDecodedParams<{ id: string }>()
   const [tab, setTab] = useState<Tab>('Overview')
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useState(thisMonth())
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [editUser, setEditUser] = useState<any>(null)

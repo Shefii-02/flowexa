@@ -4,7 +4,7 @@ import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { fetchAssignmentsThunk, fetchAssignmentStatsThunk, updateAssignment } from '@/store/slices'
 import { leadAssignmentApi } from '@/api'
 import { Badge, StatCard, Pagination, TableSkeleton } from '@/components/ui'
-import { fmt, getError } from '@/utils'
+import { fmt, getError, leadSourceName } from '@/utils'
 import toast from 'react-hot-toast'
 import type { LeadAssignment, LeadAssignmentStatus } from '@/types'
 
@@ -23,15 +23,6 @@ const statusConfig: Record<LeadAssignmentStatus, { label: string; color: string 
 const methodLabel: Record<string, string> = {
   algorithm: 'Weighted algorithm', round_robin: 'Round robin', manual: 'Manual', transfer: 'Transfer',
   same_staff: 'Same staff', restore: 'Restored',
-}
-
-const sourceLabel: Record<string, string> = {
-  wa_chat:      '💬 WA Chat',
-  meta_api:     '📘 Meta API',
-  campaign:     '📢 Campaign',
-  organic:      '🌱 Organic',
-  flow_builder: '🔄 Flow',
-  manual:       '✋ Manual',
 }
 
 const priorityColor = (p: number) => {
@@ -159,7 +150,7 @@ export default function AssignmentPage() {
                   <td className="px-4 py-3 text-xs text-gray-600 whitespace-nowrap">{a.lead?.created_at ?? a.created_at ? new Date(a.lead?.created_at ?? a.created_at).toLocaleString() : '—'}</td>
                   <td className="px-4 py-3 text-xs text-gray-600 whitespace-nowrap">{a.contact?.last_message_at ? new Date(a.contact.last_message_at).toLocaleString() : '—'}</td>
                   <td className="px-4 py-3 text-xs">
-                    {a.lead?.source || sourceLabel[a.source_type] || a.source_type}
+                    {leadSourceName(a.lead?.source || a.source_type)}
                     {a.lead?.origin_label && <div className="text-gray-400">{a.lead.origin_label}</div>}
                   </td>
                   <td className="px-4 py-3 text-xs">{a.lead?.category || '—'}</td>

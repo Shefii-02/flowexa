@@ -16,7 +16,7 @@ class HrIncentive extends Model
     ];
 
     protected $casts = [
-        'earned_on'   => 'date',
+        'earned_on'   => 'date:Y-m-d',
         'base_amount' => 'float',
         'amount'      => 'float',
     ];

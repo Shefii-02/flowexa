@@ -1,4 +1,5 @@
-import { useLimit } from '@/lib/planUsage'
+import { useEffect } from 'react'
+import { useLimit, refreshPlanUsage } from '@/lib/planUsage'
 
 /**
  * The plan-limit sentence shown beside a page's create button, e.g.
@@ -10,6 +11,8 @@ import { useLimit } from '@/lib/planUsage'
  */
 export default function LimitBadge({ resource, label, className = '' }: { resource: string; label?: string; className?: string }) {
   const l = useLimit(resource)
+  // the numbers are cached app-wide; re-read them whenever a page showing this badge opens, so rows created elsewhere (imports, automations) are counted
+  useEffect(() => { refreshPlanUsage() }, [resource])
   const name = label ?? l.label
 
   let tone = 'bg-gray-50 text-gray-600 border-gray-200'

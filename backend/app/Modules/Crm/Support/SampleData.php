@@ -36,7 +36,7 @@ class SampleData
         return [
             ['name' => 'Hot leads (score 70+)',      'description' => 'Contacts with a lead score of 70 or more',            'filters' => ['score_min' => 70]],
             ['name' => 'New leads',                  'description' => 'Contacts still in the "new" stage',                   'filters' => ['lead_stage' => 'new']],
-            ['name' => 'Interested this week',       'description' => 'Interested contacts who messaged in the last 7 days', 'filters' => ['lead_stage' => 'interested', 'last_message_days' => 7]],
+            ['name' => 'Active this week',            'description' => 'Contacts who messaged in the last 7 days',            'filters' => ['last_message_days' => 7]],
             ['name' => 'Opted-in contacts',          'description' => 'Contacts who agreed to receive messages',             'filters' => ['opted_in' => true]],
             ['name' => 'Contacts with open leads',   'description' => 'Anyone who already has at least one lead',            'filters' => ['has_leads' => true]],
         ];

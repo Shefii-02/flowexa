@@ -101,6 +101,7 @@ class AccountsController extends Controller
     public function storeLedger(Request $r): JsonResponse
     {
         $d = $r->validate($this->ledgerRules());
+        $this->assertGroupMatchesNature($d['group'], $d['nature']);
         $d = $this->normalizeLedger($d);
         $d['code'] ??= ChartOfAccounts::nextCode($this->cid(), $d['nature'], $d['group']);
         $l = AccLedger::create($d + ['company_id' => $this->cid()]);
@@ -110,11 +111,22 @@ class AccountsController extends Controller
     public function updateLedger(Request $r, int $id): JsonResponse
     {
         $l = AccLedger::where('company_id', $this->cid())->findOrFail($id);
-        $d = $this->normalizeLedger($r->validate($this->ledgerRules($id)));
+        $d = $r->validate($this->ledgerRules($id));
+        if (!$l->system_key) { $this->assertGroupMatchesNature($d['group'], $d['nature']); }
+        $d = $this->normalizeLedger($d);
         if (!array_key_exists('code', $d) || $d['code'] === null) { unset($d['code']); } // never blank out an account code
         if ($l->system_key) { unset($d['nature'], $d['group']); } // the engine posts to these — their type is fixed
         $l->update($d);
         return response()->json(['message' => 'Ledger updated.', 'ledger' => $l->fresh()]);
+    }
+
+    /** A ledger's group decides what kind of account it is — "debtor" cannot be income, "sales" cannot be a liability. */
+    private function assertGroupMatchesNature(string $group, string $nature): void
+    {
+        $allowed = AccountsService::GROUP_NATURES[$group] ?? null;   // null = "other": any nature
+        if ($allowed && !in_array($nature, $allowed, true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['nature' => "A \"{$group}\" ledger must be " . implode(' or ', $allowed) . ", not {$nature}."]);
+        }
     }
 
     public function destroyLedger(int $id): JsonResponse
@@ -149,7 +161,7 @@ class AccountsController extends Controller
         return [
             'name' => ['required', 'string', 'max:150', Rule::unique('acc_items', 'name')->where('company_id', $this->cid())->ignore($id)],
             'sku' => ['nullable', 'string', 'max:40'], 'hsn' => ['nullable', 'string', 'max:10'], 'unit' => ['nullable', 'string', 'max:10'],
-            'gst_rate' => ['nullable', 'numeric', 'between:0,40'], 'sale_rate' => ['nullable', 'numeric', 'min:0'], 'purchase_rate' => ['nullable', 'numeric', 'min:0'],
+            'gst_rate' => ['nullable', 'numeric', 'between:0,40', new \App\Rules\GstRate], 'sale_rate' => ['nullable', 'numeric', 'min:0'], 'purchase_rate' => ['nullable', 'numeric', 'min:0'],
             'track_stock' => ['nullable', 'boolean'], 'opening_qty' => ['nullable', 'numeric', 'min:0'], 'opening_value' => ['nullable', 'numeric', 'min:0'],
             'reorder_level' => ['nullable', 'numeric', 'min:0'], 'is_active' => ['nullable', 'boolean'],
         ];
@@ -210,17 +222,17 @@ class AccountsController extends Controller
             'date' => ['required', 'date'],
             'party_ledger_id' => ['nullable', 'integer'], 'ledger_id' => ['nullable', 'integer'], 'account_ledger_id' => ['nullable', 'integer'],
             'place_of_supply' => ['nullable', 'string', 'size:2'],
-            'amount' => ['nullable', 'numeric', 'min:0'], 'gst_rate' => ['nullable', 'numeric', 'between:0,40'],
+            'amount' => ['nullable', 'numeric', 'min:0'], 'gst_rate' => ['nullable', 'numeric', 'between:0,40', new \App\Rules\GstRate],
             'description' => ['nullable', 'string', 'max:255'], 'hsn' => ['nullable', 'string', 'max:10'],
             'reference_no' => ['nullable', 'string', 'max:60'], 'narration' => ['nullable', 'string', 'max:1000'],
             'sub_type' => ['nullable', Rule::in(AccountsService::JOURNAL_SUBTYPES)], 'due_date' => ['nullable', 'date'],
-            'reverse_on' => ['nullable', 'date'], 'credit_override' => ['nullable', 'boolean'],
+            'reverse_on' => ['nullable', 'date'], 'credit_override' => ['nullable', 'boolean'], 'confirm_excess' => ['nullable', 'boolean'],
             'is_advance' => ['nullable', 'boolean'], 'auto_allocate' => ['nullable', 'boolean'],
             'allocations' => ['nullable', 'array', 'max:200'], 'allocations.*.voucher_id' => ['required_with:allocations', 'integer'], 'allocations.*.amount' => ['required_with:allocations', 'numeric', 'min:0'],
             'tds_section' => ['nullable', 'string', 'max:10'], 'tds_rate' => ['nullable', 'numeric', 'between:0,30'],
             'items' => ['nullable', 'array', 'max:100'],
             'items.*.item_id' => ['nullable', 'integer'], 'items.*.description' => ['nullable', 'string', 'max:255'], 'items.*.hsn' => ['nullable', 'string', 'max:10'],
-            'items.*.qty' => ['nullable', 'numeric', 'min:0'], 'items.*.rate' => ['nullable', 'numeric', 'min:0'], 'items.*.gst_rate' => ['nullable', 'numeric', 'between:0,40'],
+            'items.*.qty' => ['nullable', 'numeric', 'min:0'], 'items.*.rate' => ['nullable', 'numeric', 'min:0'], 'items.*.gst_rate' => ['nullable', 'numeric', 'between:0,40', new \App\Rules\GstRate],
             'entries' => ['nullable', 'array', 'max:50'],
             'entries.*.ledger_id' => ['nullable', 'integer'], 'entries.*.debit' => ['nullable', 'numeric', 'min:0'], 'entries.*.credit' => ['nullable', 'numeric', 'min:0'],
         ];
@@ -236,16 +248,26 @@ class AccountsController extends Controller
     {
         $existing = AccVoucher::where('company_id', $this->cid())->findOrFail($id);
         if ($existing->source_type) { return response()->json(['message' => 'This entry was generated by the system (' . $existing->source_type . ') and cannot be edited here.'], 422); }
+        if ($existing->is_cancelled) { return response()->json(['message' => "{$existing->number} is cancelled and cannot be edited."], 422); }
         $d = $r->validate($this->voucherRules());
         $d['type'] = $existing->type; // a voucher's type is fixed once created
         $v = $this->payments->save($this->cid(), auth()->id(), $d, $existing);
         return response()->json(['message' => "{$v->number} updated.", 'voucher' => $v]);
     }
 
+    public function cancelVoucher(int $id): JsonResponse
+    {
+        $v = AccVoucher::where('company_id', $this->cid())->findOrFail($id);
+        if ($v->source_type) { return response()->json(['message' => 'This entry was generated by the system (' . $v->source_type . ') — undo it from its own screen.'], 422); }
+        $this->svc->cancelVoucher($this->cid(), $v);
+        return response()->json(['message' => "{$v->number} cancelled."]);
+    }
+
     public function destroyVoucher(int $id): JsonResponse
     {
         $v = AccVoucher::where('company_id', $this->cid())->findOrFail($id);
         if ($v->source_type) { return response()->json(['message' => 'This entry was generated by the system (' . $v->source_type . ') — undo it from its own screen.'], 422); }
+        if ($v->type === 'sales') { return response()->json(['message' => "Invoices are not deleted — cancel {$v->number} instead. Its number stays on record and is never reused."], 422); }
         $this->payments->delete($this->cid(), $v);
         return response()->json(['message' => 'Voucher deleted.']);
     }
@@ -281,8 +303,9 @@ class AccountsController extends Controller
             'tds'           => $this->svc->tdsSummary($cid, $from, $to),
             'stock'         => $this->svc->stockSummary($cid, $to),
             'comparison'    => $this->svc->comparison($cid, $from, $to, $r->query('compare_from'), $r->query('compare_to')),
-            'ageing-receivable' => $this->payments->ageing($cid, 'receivable', $to),
-            'ageing-payable'    => $this->payments->ageing($cid, 'payable', $to),
+            // ageing is "as on" a day that has happened: a period that ends in the future (This FY) is counted as of today, otherwise every invoice looks months older than it is
+            'ageing-receivable' => $this->payments->ageing($cid, 'receivable', min($to, now()->toDateString())),
+            'ageing-payable'    => $this->payments->ageing($cid, 'payable', min($to, now()->toDateString())),
             'receivables'   => $this->svc->outstanding($cid, 'receivable'),
             'payables'      => $this->svc->outstanding($cid, 'payable'),
             'ledger'        => $this->svc->ledgerStatement($cid, (int) $r->query('ledger_id'), $from, $to),

@@ -1,7 +1,9 @@
 // HR Administration → Payroll — generate a monthly run, adjust line items, release, export.
+import { thisMonth } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
+import { ConfirmModal } from '@/components/ui'
 import { PageHeader, Modal, err, inp, money } from './hrShared'
 
 const stamp = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
@@ -10,13 +12,13 @@ const RunTimes = ({ r }: { r: any }) => (
   <span className="text-xs text-gray-400">
     Generated {stamp(r.created_at)}{r.generator?.name ? ` by ${r.generator.name}` : ''}
     {r.status === 'released' && r.released_at ? ` · Released ${stamp(r.released_at)}${r.releaser?.name ? ` by ${r.releaser.name}` : ''}` : ''}
-    {r.updated_at && r.updated_at !== r.created_at && r.status !== 'released' ? ` · Last changed ${stamp(r.updated_at)}` : ''}
+    {r.updated_at && r.created_at && new Date(r.updated_at).getTime() - new Date(r.created_at).getTime() > 60_000 && r.status !== 'released' ? ` · Last changed ${stamp(r.updated_at)}` : ''}   {/* only when it really changed after it was generated */}
   </span>
 )
 
 export default function HrPayrollPage() {
   const [runs, setRuns] = useState<any[]>([])
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useState(thisMonth())
   const [open, setOpen] = useState<any | null>(null)
   const [editItem, setEditItem] = useState<any | null>(null)
   const [editRun, setEditRun] = useState<any | null>(null)
@@ -24,16 +26,28 @@ export default function HrPayrollPage() {
   const load = useCallback(() => { api.get('/hr/payroll/runs').then(r => setRuns(r.data?.data ?? [])).catch(() => {}) }, [])
   useEffect(() => { load() }, [load])
 
-  const generate = async () => {
-    try { const r = await api.post('/hr/payroll/runs', { period: month }); setOpen(r.data.data); load(); toast.success('Payroll generated') }
-    catch (e) { toast.error(err(e)) }
+  const [dlg, setDlg] = useState<{ title: string; message: string; label: string; danger?: boolean; run: () => Promise<void> } | null>(null)
+  const [dlgBusy, setDlgBusy] = useState(false)
+  const ask = (d: NonNullable<typeof dlg>) => setDlg(d)
+  const runDlg = async () => { if (!dlg) return; setDlgBusy(true); try { await dlg.run() } finally { setDlgBusy(false); setDlg(null) } }
+
+  const generate = async (allowCurrent = false) => {
+    try { const r = await api.post('/hr/payroll/runs', { period: month, ...(allowCurrent ? { allow_current: true } : {}) }); setOpen(r.data.data); load(); toast.success('Payroll generated') }
+    catch (e: any) {
+      // the month is not over: say so and let the admin knowingly go ahead
+      if (e?.response?.data?.errors?.current_month) {
+        ask({ title: 'Month not finished', message: `${e.response.data.errors.period?.[0] ?? 'This month is not over yet.'}\n\nGenerate it anyway? You can re-generate once the month ends.`, label: 'Generate anyway', danger: false, run: () => generate(true) })
+        return
+      }
+      toast.error(err(e))
+    }
   }
   const openRun = async (id: number) => { const r = await api.get(`/hr/payroll/runs/${id}`); setOpen(r.data.data) }
-  const release = async (id: number) => {
-    if (!confirm('Release this payroll? It can no longer be edited.')) return
-    try { const r = await api.post(`/hr/payroll/runs/${id}/release`); setOpen(r.data.data); load(); toast.success('Released') }
+  const doRelease = async (id: number) => {
+    try { const r = await api.post(`/hr/payroll/runs/${id}/release`); setOpen(r.data.data); load(); toast.success('Released'); if (r.data.accounting) toast(r.data.accounting, { icon: '🧾', duration: 7000 }) }
     catch (e) { toast.error(err(e)) }
   }
+  const release = (id: number) => ask({ title: 'Release payroll?', message: 'Release this payroll? It can no longer be edited.', label: 'Release', danger: false, run: () => doRelease(id) })
   const saveItem = async () => {
     try {
       await api.patch(`/hr/payroll/items/${editItem.id}`, {
@@ -48,16 +62,14 @@ export default function HrPayrollPage() {
     try { const r = await api.patch(`/hr/payroll/runs/${editRun.id}`, { notes: editRun.notes || null }); if (open?.id === editRun.id) setOpen((o: any) => ({ ...o, ...r.data.data })); setEditRun(null); load(); toast.success('Saved') }
     catch (e) { toast.error(err(e)) }
   }
-  const deleteRun = async (r: any) => {
-    if (!confirm(`Delete the ${r.period} payroll? All its pay lines and adjustments are removed. You can generate it again afterwards.`)) return
+  const deleteRun = (r: any) => ask({ title: 'Delete payroll?', message: `Delete the ${r.period} payroll? All its pay lines and adjustments are removed. You can generate it again afterwards.`, label: 'Delete', run: async () => {
     try { await api.delete(`/hr/payroll/runs/${r.id}`); if (open?.id === r.id) setOpen(null); load(); toast.success('Payroll deleted') }
     catch (e) { toast.error(err(e)) }
-  }
-  const reopen = async (r: any) => {
-    if (!confirm(`Reopen the released ${r.period} payroll? It goes back to draft so lines can be corrected, and its incentives stop counting as paid until you release it again.`)) return
+  } })
+  const reopen = (r: any) => ask({ title: 'Reopen payroll?', message: `Reopen the released ${r.period} payroll? It goes back to draft so lines can be corrected, and its incentives stop counting as paid until you release it again.`, label: 'Reopen', danger: false, run: async () => {
     try { const x = await api.post(`/hr/payroll/runs/${r.id}/reopen`); setOpen(x.data.data); load(); toast.success('Reopened as draft') }
     catch (e) { toast.error(err(e)) }
-  }
+  } })
   const exportCsv = async (id: number) => {
     const r = await api.get(`/hr/payroll/runs/${id}/report`)
     const rows = r.data.rows as any[]
@@ -88,13 +100,13 @@ export default function HrPayrollPage() {
                 : <button onClick={() => deleteRun(open)} className="text-sm border border-red-200 text-red-600 rounded-lg px-3 py-1.5">Delete payroll</button>}
               <button onClick={() => exportCsv(open.id)} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Export CSV</button>
               {open.status !== 'released' && <>
-                <button onClick={generate} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Re-generate</button>
+                <button onClick={() => generate()} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Re-generate</button>
                 <button onClick={() => release(open.id)} className="text-sm bg-green-600 text-white rounded-lg px-3 py-1.5">Release payroll</button>
               </>}
             </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
-            {[['Staff', open.totals?.staff], ['Base', money(open.totals?.base_pay)], ['Incentive', money(open.totals?.incentive_pay)], ['Deductions', money(open.totals?.deductions)], ['Net payout', money(open.totals?.net_pay)]].map(([k, v]) => (
+            {[['Staff', open.totals?.staff], ['Base', money(open.totals?.base_pay)], ['Incentive', money(open.totals?.incentive_pay)], ['Allowances', money(open.totals?.allowances)], ['Deductions', money(open.totals?.deductions)], ['Net payout', money(open.totals?.net_pay)]].map(([k, v]) => (
               <div key={k as string} className="bg-white border border-gray-200 rounded-xl px-3 py-2"><div className="text-lg font-bold">{v}</div><div className="text-[11px] text-gray-400">{k}</div></div>
             ))}
           </div>
@@ -140,7 +152,7 @@ export default function HrPayrollPage() {
         <div className="space-y-3">
           <div className="flex items-end gap-2">
             <label className="text-xs text-gray-500">Month<input type="month" value={month} onChange={e => setMonth(e.target.value)} className={`block mt-1 ${inp}`} /></label>
-            <button onClick={generate} className="text-sm bg-indigo-600 text-white rounded-lg px-3 py-2">Generate payroll</button>
+            <button onClick={() => generate()} className="text-sm bg-indigo-600 text-white rounded-lg px-3 py-2">Generate payroll</button>
           </div>
           <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-50">
             {runs.map(r => (
@@ -173,6 +185,8 @@ export default function HrPayrollPage() {
           <button onClick={saveRun} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
         </Modal>
       )}
+      <ConfirmModal open={!!dlg} title={dlg?.title ?? ''} message={dlg?.message ?? ''} confirmLabel={dlg?.label ?? 'Confirm'} danger={dlg?.danger ?? true}
+        loading={dlgBusy} onConfirm={runDlg} onCancel={() => setDlg(null)} />
     </div>
   )
 }

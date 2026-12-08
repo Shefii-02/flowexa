@@ -21,6 +21,11 @@ class ContactException extends Exception
         return new self('Contact not found.', 404, 'contact_not_found');
     }
 
+    public static function hasOpenDeals(int $n): self
+    {
+        return new self("This contact has {$n} open deal" . ($n === 1 ? '' : 's') . ' — win, lose or reassign ' . ($n === 1 ? 'it' : 'them') . ' first, then delete the contact.', 422, 'contact_has_open_deals', ['open_deals' => $n]);
+    }
+
     public static function phoneDuplicate(string $phone): self
     {
         return new self("A contact with phone {$phone} already exists.", 422, 'phone_duplicate');

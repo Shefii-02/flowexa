@@ -12,6 +12,7 @@ use App\Modules\Contact\Http\Resources\LabelResource;
 use App\Modules\Contact\Services\LabelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class LabelController extends Controller
 {
@@ -27,9 +28,10 @@ class LabelController extends Controller
     public function store(Request $request): JsonResponse
     {
         $d = $request->validate([
-            'name'  => ['required', 'string', 'max:60'],
+            // the column is 50 chars and (company, name) is unique — say so here instead of letting the database throw a 500
+            'name'  => ['required', 'string', 'max:50', Rule::unique('contact_labels', 'name')->where('company_id', auth()->user()->company_id)],
             'color' => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-        ]);
+        ], ['name.unique' => 'A label with this name already exists.']);
         // check plan limit
         $limit = auth()->user()->company->plan?->max_labels;
         if ($limit !== null) {
@@ -52,9 +54,9 @@ class LabelController extends Controller
             ->where('company_id', auth()->user()->company_id)
             ->firstOrFail();
         $d = $request->validate([
-            'name'  => ['sometimes', 'string', 'max:60'],
+            'name'  => ['sometimes', 'string', 'max:50', Rule::unique('contact_labels', 'name')->where('company_id', auth()->user()->company_id)->ignore($label->id)],
             'color' => ['sometimes', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-        ]);
+        ], ['name.unique' => 'A label with this name already exists.']);
         $label->update($d);
         return response()->json(['label' => $label->fresh()]);
     }

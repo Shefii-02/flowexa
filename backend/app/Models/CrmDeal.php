@@ -20,12 +20,12 @@ class CrmDeal extends Model
 
     protected $casts = [
         'value'               => 'decimal:2',
-        'expected_close_date' => 'date',
+        'expected_close_date' => 'date:Y-m-d',   // a plain calendar date — never a UTC timestamp that can read as the day before
         'closed_at'           => 'datetime',
         'sort_order'          => 'integer',
     ];
 
-    public function contact(): BelongsTo { return $this->belongsTo(Contact::class); }
+    public function contact(): BelongsTo { return $this->belongsTo(Contact::class)->withTrashed(); }   // a won / lost deal keeps its history even if the contact was deleted later
     public function owner(): BelongsTo { return $this->belongsTo(User::class, 'owner_id'); }
     public function tasks(): HasMany { return $this->hasMany(CrmTask::class, 'deal_id'); }
 

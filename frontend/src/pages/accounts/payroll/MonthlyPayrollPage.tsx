@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { accountsApi } from '@/api'
 import { Button, ConfirmModal, EmptyState, Input, Modal, Select, TableSkeleton } from '@/components/ui'
-import { getError } from '@/utils'
+import { downloadBlob, getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { inr, monthLabel, Stat, StatusPill, today } from '../shared'
 
@@ -53,16 +53,14 @@ function RunDetail({ id, onBack }: { id: number; onBack: () => void }) {
     try { const r = await accountsApi.updatePayrollLine(id, line.id, { commission: Number(line.commission) || 0, unpaid_days: Number(line.unpaid_days) || 0, other_deductions: Number(line.other_deductions) || 0 }); setD((x: any) => ({ ...x, run: r.data.run })) }
     catch (e) { toast.error(getError(e)); load() }
   }
-  const slips = () => {
-    const w = window.open('', '_blank', 'width=800,height=1000'); if (!w) return
-    const esc = (s: any) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string))
-    const co = d.company
-    w.document.write(`<!doctype html><html><head><title>Payslips ${esc(run.period)}</title><style>body{font:13px Arial;padding:24px}.s{page-break-after:always;border:1px solid #ccc;padding:18px;margin-bottom:20px}table{width:100%;border-collapse:collapse}td{padding:5px 8px;border-bottom:1px solid #eee}.r{text-align:right}h2{margin:0}</style></head><body>` +
-      run.lines.map((l: any) => `<div class="s"><h2>${esc(co?.legal_name || 'Payslip')}</h2><p>Payslip — ${monthLabel(run.period)}<br><b>${esc(l.employee?.name)}</b> ${esc(l.employee?.designation || '')}</p><table>
-        <tr><td>Basic</td><td class="r">${inr(l.basic)}</td></tr><tr><td>Allowances</td><td class="r">${inr(l.allowance)}</td></tr><tr><td>Commission</td><td class="r">${inr(l.commission)}</td></tr>
-        <tr><td>Unpaid leave (${l.unpaid_days} days)</td><td class="r">− ${inr(l.unpaid_deduction)}</td></tr><tr><td>Other deductions</td><td class="r">− ${inr(l.other_deductions)}</td></tr>
-        <tr><td><b>Net pay</b></td><td class="r"><b>${inr(l.net)}</b></td></tr></table></div>`).join('') + '<script>window.onload=()=>window.print()</script></body></html>')
-    w.document.close()
+  // payslips are a real PDF made by the server (one page per employee, or one person's); the register is a CSV for the accountant
+  const payslips = async (lineId?: number) => {
+    try { const r = await accountsApi.payslipsPdf(id, lineId); window.open(URL.createObjectURL(new Blob([r.data], { type: 'application/pdf' })), '_blank') }
+    catch (e) { toast.error(getError(e)) }
+  }
+  const register = async () => {
+    try { const r = await accountsApi.salaryRegister(id); downloadBlob(new Blob([r.data], { type: 'text/csv' }), `salary-register-${d.run.period}.csv`) }
+    catch (e) { toast.error(getError(e)) }
   }
   if (!d) return <TableSkeleton rows={4} cols={6} />
   const run = d.run; const draft = run.status === 'draft'
@@ -72,7 +70,8 @@ function RunDetail({ id, onBack }: { id: number; onBack: () => void }) {
         <button className="text-sm text-blue-600 hover:underline" onClick={onBack}>← All months</button>
         <h3 className="font-semibold">{monthLabel(run.period)} payroll</h3><StatusPill status={run.status} />
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={slips}>Payslips</Button>
+          <Button variant="secondary" onClick={() => payslips()}>Payslips (PDF)</Button>
+          <Button variant="secondary" onClick={register}>Salary register (CSV)</Button>
           {draft && <><Button variant="secondary" onClick={() => act(() => accountsApi.refreshPayrollRun(id))}>Refresh from employees</Button>
             <Button variant="secondary" onClick={() => setDel(true)}>Delete</Button>
             <Button loading={busy} onClick={() => act(() => accountsApi.postPayrollRun(id))}>Post payroll</Button></>}
@@ -82,16 +81,18 @@ function RunDetail({ id, onBack }: { id: number; onBack: () => void }) {
         </div>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Stat label="Gross" value={inr(run.total_gross)} /><Stat label="Deductions" value={inr(run.total_deductions)} /><Stat label="Net pay" value={inr(run.total_net)} tone="text-green-600" /><Stat label="Provisions accrued" value={inr(run.total_provisions)} sub="leave · ticket · end of service" />
+        <Stat label="Gross" value={inr(run.total_gross)} /><Stat label="Deductions" value={inr(run.total_deductions)} /><Stat label="Net pay" value={inr(run.total_net)} tone="text-green-600" /><Stat label="Provisions accrued" value={inr(run.total_provisions)} sub="leave · gratuity · ticket · end of service" />
       </div>
       <div className="card"><div className="table-wrapper"><table className="table">
-        <thead><tr><th>Employee</th><th className="text-right">Basic</th><th className="text-right">Allowance</th><th className="text-right w-28">Commission</th><th className="text-right w-24">Unpaid days</th><th className="text-right w-28">Other deductions</th><th className="text-right">Net</th><th className="text-right">Provisions</th></tr></thead>
+        <thead><tr><th>Employee</th><th className="text-right">Basic</th><th className="text-right">Allowance</th><th className="text-right w-28">Commission</th><th className="text-right w-24">Unpaid days</th><th className="text-right w-28">Other deductions</th><th className="text-right" title="Employee provident fund">PF</th><th className="text-right">ESI</th><th className="text-right" title="Professional tax">PT</th><th className="text-right" title="TDS on salary">TDS</th><th className="text-right" title="Salary advance / loan recovery">Advance</th><th className="text-right">Net</th><th className="text-right">Provisions</th><th /></tr></thead>
         <tbody>{run.lines.map((l: any) => (
           <tr key={l.id}><td className="font-medium">{l.employee?.name}<p className="text-xs text-gray-400 font-normal">{l.employee?.designation}</p></td>
             <td className="text-right">{inr(l.basic)}</td><td className="text-right">{inr(l.allowance)}</td>
             {(['commission', 'unpaid_days', 'other_deductions'] as const).map(k => (
               <td key={k} className="text-right">{draft ? <input className="input !py-1 text-right" type="number" min="0" value={l[k]} onChange={e => edit(l, k, e.target.value)} onBlur={() => commit(l)} /> : (k === 'unpaid_days' ? l[k] : inr(l[k]))}</td>))}
-            <td className="text-right font-medium">{inr(l.net)}</td><td className="text-right text-gray-500 text-xs">{inr(l.leave_accrual + l.ticket_accrual + l.eos_accrual)}</td></tr>
+            {(['pf_employee', 'esi_employee', 'professional_tax', 'tds', 'advance_recovery'] as const).map(k => <td key={k} className="text-right text-xs text-gray-600">{l[k] ? inr(l[k]) : '—'}</td>)}
+            <td className="text-right font-medium">{inr(l.net)}</td><td className="text-right text-gray-500 text-xs">{inr(l.leave_accrual + l.ticket_accrual + l.eos_accrual + l.gratuity_accrual)}</td>
+            <td className="text-right"><button className="text-xs text-blue-600 hover:underline" onClick={() => payslips(l.id)}>Payslip</button></td></tr>
         ))}</tbody>
       </table></div></div>
       {run.paid_on && <p className="text-xs text-gray-500">Paid on {String(run.paid_on).slice(0, 10)}.</p>}

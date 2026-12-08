@@ -100,7 +100,7 @@ class LeadActivityController extends Controller
         $cancelled = [];
         $activity = DB::transaction(function () use ($l, $user, $d, $kind, &$cancelled) {
             \App\Models\Lead::whereKey($l->id)->lockForUpdate()->first();   // two calls logged at once must not both count as the first
-            $first = !LeadActivity::where('lead_id', $l->id)->exists();
+            $first = $kind !== 'note' && !LeadActivity::where('lead_id', $l->id)->where('kind', '!=', 'note')->exists();   // a note is not a contact, so it is never the "first contact"
             $a = LeadActivity::create([
                 'company_id' => $l->company_id, 'lead_id' => $l->id, 'user_id' => $user->id, 'kind' => $kind, 'direction' => $d['direction'] ?? 'outgoing',
                 'outcome' => $d['outcome'] ?? null, 'is_first_contact' => $first, 'duration_seconds' => $d['duration_seconds'] ?? null,
@@ -112,7 +112,7 @@ class LeadActivityController extends Controller
             $stage = $d['stage'] ?? null;
             if (!$stage && $l->stage === 'new' && in_array($d['outcome'] ?? null, LeadActivity::REACHED, true)) { $stage = 'contacted'; }
             if (!$stage && !empty($d['next_follow_up_at']) && in_array($l->stage, ['new', 'contacted'], true)) { $stage = 'follow_up'; }
-            $this->repo->update($l, new UpdateLeadDTO(stage: $stage && $stage !== $l->stage ? $stage : null, followedUpAt: $a->happened_at, reason: $d['notes'] ?? null));
+            $this->repo->update($l, new UpdateLeadDTO(stage: $stage && $stage !== $l->stage ? $stage : null, followedUpAt: $kind === 'note' ? null : $a->happened_at, reason: $d['notes'] ?? null));
             $this->repo->logEvent($l, $kind . '_logged', ['activity_id' => $a->id, 'outcome' => $a->outcome, 'first' => $first, 'notes' => $a->notes]);
             // a booked "next follow-up" is the lead's one live follow-up task: it replaces (cancels) the earlier open one
             if (!empty($d['next_follow_up_at'])) {

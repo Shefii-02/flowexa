@@ -21,6 +21,17 @@ class AccountsService
     public const GROUPS = ['cash', 'bank', 'debtor', 'creditor', 'sales', 'purchase', 'direct_income', 'indirect_income', 'non_operating_income', 'direct_expense',
         'indirect_expense', 'non_operating_expense', 'gst_output', 'gst_input', 'tds', 'capital', 'retained', 'fixed_asset', 'intangible', 'accum_depreciation',
         'inventory', 'prepaid', 'accrued', 'deferred_revenue', 'payroll', 'provision', 'eos_provision', 'loan', 'long_term_loan', 'other'];
+    /** The account type each group allows (a group missing here — "other" — accepts any). */
+    public const GROUP_NATURES = [
+        'cash' => ['asset'], 'bank' => ['asset'], 'debtor' => ['asset'], 'creditor' => ['liability'],
+        'sales' => ['income'], 'direct_income' => ['income'], 'indirect_income' => ['income'], 'non_operating_income' => ['income'],
+        'purchase' => ['expense'], 'direct_expense' => ['expense'], 'indirect_expense' => ['expense'], 'non_operating_expense' => ['expense'],
+        'gst_output' => ['liability'], 'gst_input' => ['asset'], 'tds' => ['asset', 'liability'],
+        'capital' => ['equity'], 'retained' => ['equity'],
+        'fixed_asset' => ['asset'], 'intangible' => ['asset'], 'accum_depreciation' => ['asset'], 'inventory' => ['asset'], 'prepaid' => ['asset'],
+        'accrued' => ['liability'], 'deferred_revenue' => ['liability'], 'payroll' => ['liability'], 'provision' => ['liability'], 'eos_provision' => ['liability'],
+        'loan' => ['liability'], 'long_term_loan' => ['liability'],
+    ];
     public const JOURNAL_SUBTYPES = ['general', 'revenue', 'expense', 'asset', 'liability', 'equity', 'adjusting'];
     public const TYPES = ['sales', 'purchase', 'receipt', 'payment', 'expense', 'income', 'journal', 'contra', 'credit_note', 'debit_note'];
     private const PREFIX = ['sales' => null, 'purchase' => 'PUR', 'receipt' => 'RCT', 'payment' => 'PAY', 'expense' => 'EXP', 'income' => 'INC', 'journal' => 'JV', 'contra' => 'CNT', 'credit_note' => 'CN', 'debit_note' => 'DN'];
@@ -82,6 +93,7 @@ class AccountsService
                     : [['description' => $d['description'] ?? ($ledger->name ?? ucfirst($type)), 'hsn' => $d['hsn'] ?? null, 'qty' => 1, 'rate' => (float) ($d['amount'] ?? 0), 'gst_rate' => $d['gst_rate'] ?? 0]];
 
                 foreach ($lines as $ln) {
+                    $ln   = $this->lineFromItem($cid, $ln);
                     $qty  = (float) ($ln['qty'] ?? 1);
                     $rate = (float) ($ln['rate'] ?? 0);
                     $amt  = round($qty * $rate, 2);
@@ -144,6 +156,7 @@ class AccountsService
                 // An advance is money moved before there is a bill: it sits in Customer Advances / Advances to Suppliers, not on the party's account.
                 $adv = !empty($d['is_advance']);
                 $d['is_advance'] = $adv;
+                if (!$adv && empty($d['confirm_excess'])) { $this->warnIfFarAboveOwed($cid, $party, $type, $total, $d['date'], $existing); }
                 $side = $adv ? $this->sys($cid, $type === 'receipt' ? 'deferred_revenue' : 'supplier_advances') : $party->id;
                 $rows = $type === 'receipt'
                     ? [[$account->id, $total, 0], [$side, 0, $total]]
@@ -172,7 +185,8 @@ class AccountsService
                 $d['due_date'] = Carbon::parse($d['date'])->addDays((int) $party->credit_days)->toDateString(); // customer/supplier payment terms
             }
 
-            $this->assertPettyCash($cid, $rows, $d['date'], $existing);
+            $this->assertCashHeld($cid, $rows, $d['date'], $existing);
+            $this->assertStockOnHand($cid, $type, $items, $d['date'], $existing);
 
             $attrs = [
                 'company_id' => $cid, 'type' => $type, 'date' => $d['date'],
@@ -208,6 +222,22 @@ class AccountsService
     }
 
     /**
+     * A line that names an item but leaves out its GST rate / HSN / description takes them from the item — otherwise an
+     * 18% item sent through the API without a rate is billed at 0%. Anything the line does state (even 0) is respected.
+     */
+    private function lineFromItem(int $cid, array $ln): array
+    {
+        if (empty($ln['item_id'])) { return $ln; }
+        $item = AccItem::where('company_id', $cid)->whereKey($ln['item_id'])->first();
+        if (!$item) { return $ln; }
+        $blank = fn ($k) => !array_key_exists($k, $ln) || $ln[$k] === null || $ln[$k] === '';
+        if ($blank('gst_rate')) { $ln['gst_rate'] = (float) $item->gst_rate; }
+        if ($blank('hsn')) { $ln['hsn'] = $item->hsn; }
+        if ($blank('description')) { $ln['description'] = $item->name; }
+        return $ln;
+    }
+
+    /**
      * Price document lines: GST split (CGST+SGST within the state, IGST across), rounding per line. Shared by quotations;
      * mirrors the maths in saveVoucher so a converted quotation yields exactly the same invoice.
      * @return array{items: array, taxable: float, cgst: float, sgst: float, igst: float, total: float, inter: bool, pos: ?string}
@@ -219,6 +249,7 @@ class AccountsService
         $inter = $counter && $set->state_code && $counter !== $set->state_code;
         $items = []; $taxable = $cgst = $sgst = $igst = 0.0;
         foreach ($lines as $ln) {
+            $ln  = $this->lineFromItem($cid, $ln);
             $amt = round((float) ($ln['qty'] ?? 1) * (float) ($ln['rate'] ?? 0), 2);
             if ($amt <= 0) { continue; }
             $gr  = $set->gst_registered ? (float) ($ln['gst_rate'] ?? 0) : 0.0;
@@ -268,16 +299,54 @@ class AccountsService
         $this->fail('credit_limit', $breach);
     }
 
-    /** Petty cash is an imprest float: money cannot be paid out of it beyond what it holds on that date. */
-    private function assertPettyCash(int $cid, array $rows, string $date, ?AccVoucher $existing): void
+    /**
+     * A receipt (or payment) far above what the party owes is almost always a typo — an extra zero, a decimal in the wrong place.
+     * Refuse once with a clear message; resending with confirm_excess (or marking it an advance) saves it.
+     */
+    private function warnIfFarAboveOwed(int $cid, AccLedger $party, string $type, float $amount, string $date, ?AccVoucher $existing): void
     {
-        $petty = AccLedger::where('company_id', $cid)->where('system_key', 'petty_cash')->value('id');
-        if (!$petty) { return; }
-        $net = 0.0;
-        foreach ($rows as [$lid, $de, $ce]) { if ((int) $lid === (int) $petty) { $net += $ce - $de; } }
-        if ($net <= 0.004) { return; }
-        $have = $this->ledgerBalance($cid, $petty, $existing?->id, $date);
-        if ($net > $have + 0.004) { $this->fail('account_ledger_id', 'Petty cash only holds ' . number_format(max($have, 0), 2) . ' on that date — top it up first.'); }
+        $bal = $this->ledgerBalance($cid, $party->id, $existing?->id, $date);   // debit positive: customers owe us, we owe suppliers (credit)
+        $owed = max($type === 'receipt' ? $bal : -$bal, 0.0);
+        if ($amount <= $owed * 1.1 + 1000) { return; }
+        throw ValidationException::withMessages([
+            'amount' => [($type === 'receipt' ? 'This receipt' : 'This payment') . ' is ₹' . number_format($amount, 2) . ' but ' . $party->name . ($type === 'receipt' ? ' owes only ₹' : ' is owed only ₹') . number_format($owed, 2) . '. Check the amount, or record the extra as an advance.'],
+            'excess_amount' => ['1'],
+        ]);
+    }
+
+    /** Cash can never be negative: Petty Cash and Cash in Hand cannot pay out more than they hold on that date. */
+    private function assertCashHeld(int $cid, array $rows, string $date, ?AccVoucher $existing): void
+    {
+        foreach (['petty_cash' => ['Petty cash', 'top it up first'], 'cash' => ['Cash in hand', 'deposit or receive cash first']] as $key => [$label, $hint]) {
+            $id = AccLedger::where('company_id', $cid)->where('system_key', $key)->value('id');
+            if (!$id) { continue; }
+            $net = 0.0;
+            foreach ($rows as [$lid, $de, $ce]) { if ((int) $lid === (int) $id) { $net += $ce - $de; } }
+            if ($net <= 0.004) { continue; }
+            $have = $this->ledgerBalance($cid, $id, $existing?->id, $date);
+            if ($net > $have + 0.004) { $this->fail('account_ledger_id', "{$label} only holds " . number_format(max($have, 0), 2) . " on that date — {$hint}."); }
+        }
+    }
+
+    /** Selling (or returning to a supplier) more of a stock item than is on hand would take stock below zero. */
+    private function assertStockOnHand(int $cid, string $type, array $items, string $date, ?AccVoucher $existing): void
+    {
+        if (!in_array($type, ['sales', 'debit_note'], true)) { return; }
+        $need = [];
+        foreach ($items as $it) { if (!empty($it['item_id'])) { $need[$it['item_id']] = ($need[$it['item_id']] ?? 0) + (float) $it['qty']; } }
+        if (!$need) { return; }
+        $moves = DB::table('acc_voucher_items as i')->join('acc_vouchers as v', 'v.id', '=', 'i.voucher_id')
+            ->where('v.company_id', $cid)->where('v.is_cancelled', false)->whereIn('i.item_id', array_keys($need))->where('v.date', '<=', $date)
+            ->when($existing, fn ($q) => $q->where('v.id', '!=', $existing->id))
+            ->selectRaw('i.item_id, v.type, SUM(i.qty) q')->groupBy('i.item_id', 'v.type')->get()->groupBy('item_id');
+        foreach (AccItem::where('company_id', $cid)->where('track_stock', true)->whereIn('id', array_keys($need))->get() as $item) {
+            $m = ($moves[$item->id] ?? collect())->keyBy('type');
+            $q = fn ($t) => (float) ($m[$t]->q ?? 0);
+            $have = (float) $item->opening_qty + $q('purchase') - $q('debit_note') - $q('sales') + $q('credit_note');
+            if ($need[$item->id] > $have + 0.0005) {
+                $this->fail('items', "Only " . rtrim(rtrim(number_format(max($have, 0), 3, '.', ''), '0'), '.') . " of '{$item->name}' in stock on that date — you are trying to " . ($type === 'sales' ? 'sell' : 'return') . ' ' . rtrim(rtrim(number_format($need[$item->id], 3, '.', ''), '0'), '.') . '.');
+            }
+        }
     }
 
     /** Refuse to post, change or remove anything dated inside a closed period. */
@@ -287,6 +356,23 @@ class AccountsService
         if ($lock && Carbon::parse($date)->startOfDay()->lte($lock)) {
             $this->fail('date', 'The books are closed up to ' . $lock->format('d M Y') . '. Reopen the fiscal year to post in that period.');
         }
+    }
+
+    /**
+     * Cancel an invoice instead of deleting it: its postings are taken out of the books, but the voucher stays on record with its number
+     * (so INV-0017 is never issued twice) and is marked cancelled. Refused while payments are settled against it.
+     */
+    public function cancelVoucher(int $cid, AccVoucher $v): void
+    {
+        $this->assertOpen($cid, $v->date);
+        if ($v->is_cancelled) { $this->fail('voucher', "{$v->number} is already cancelled."); }
+        if (AccVoucher::where('company_id', $cid)->where('reverses_voucher_id', $v->id)->exists()) { $this->fail('voucher', "{$v->number} has been reversed — cancel the reversal first."); }
+        if (\App\Modules\Accounts\Models\AccAllocation::where('invoice_voucher_id', $v->id)->exists()) { $this->fail('voucher', "{$v->number} has payments settled against it — remove those first."); }
+        DB::transaction(function () use ($v) {
+            AccQuotation::where('converted_voucher_id', $v->id)->update(['status' => 'accepted', 'converted_voucher_id' => null]);
+            AccEntry::where('voucher_id', $v->id)->delete();
+            $v->update(['is_cancelled' => true, 'narration' => trim(($v->narration ?? '') . ' [Cancelled ' . now()->format('d M Y') . ']')]);
+        });
     }
 
     /** Remove a voucher and its postings. */
@@ -352,7 +438,15 @@ class AccountsService
             $rows[] = ['ledger_id' => $b['ledger']->id, 'name' => $b['ledger']->name, 'nature' => $b['ledger']->nature, 'group' => $b['ledger']->group, 'debit' => $dr, 'credit' => $cr];
             $td += $dr; $tc += $cr;
         }
-        return ['as_on' => $asOf, 'rows' => $rows, 'total_debit' => round($td, 2), 'total_credit' => round($tc, 2)];
+        // Every voucher balances, so any gap is the ledgers' opening balances not being a matched set. Show it as its own
+        // line (as accounting software does) so the trial balance tallies and the gap is visible, not hidden.
+        $gap = round($td - $tc, 2);
+        if (abs($gap) >= 0.01) {
+            $rows[] = ['ledger_id' => null, 'name' => 'Opening Balance Difference', 'nature' => 'equity', 'group' => 'suspense', 'is_suspense' => true,
+                       'debit' => $gap < 0 ? -$gap : 0, 'credit' => $gap > 0 ? $gap : 0];
+            if ($gap > 0) { $tc += $gap; } else { $td += -$gap; }
+        }
+        return ['as_on' => $asOf, 'rows' => $rows, 'total_debit' => round($td, 2), 'total_credit' => round($tc, 2), 'opening_difference' => $gap];
     }
 
     /** Year-end closing journals move profit into retained earnings; P&L views must not see them or the closed year would read nil. */

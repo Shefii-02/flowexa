@@ -481,7 +481,14 @@ export default function LeadsPage() {
   const handleBulkDeleteSelected = async () => {
     setBulkDeleting(true)
     try {
-      const { data } = await leadApi.bulkDelete([...selectedIds])
+      let res
+      try { res = await leadApi.bulkDelete([...selectedIds]) }
+      catch (e: any) {
+        if (e?.response?.data?.error_code !== 'unpaid_installments') throw e
+        if (!window.confirm(e.response.data.message)) { setBulkDeleting(false); return }
+        res = await leadApi.bulkDelete([...selectedIds], true)
+      }
+      const data = res.data
       toast.success(data.message ?? `${selectedIds.size} lead(s) deleted.`)
       setShowBulkDelete(false); setSelectedIds(new Set()); load()
     } catch (e) { toast.error(getError(e)) }
@@ -810,7 +817,7 @@ export default function LeadsPage() {
                   <table className="table">
                     <thead><tr>
                       <th className="w-8"><input type="checkbox" checked={selectedIds.size === list.length} onChange={toggleSelectAll} /></th>
-                      <th>Contact</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th><th>Assigned to</th><th>Created</th><th>Last activity</th><th>Actions</th>
+                      <th>Contact</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th><th>Assigned to</th><th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
                     </tr></thead>
                     <tbody>
                       {list.map((l) => {
@@ -819,7 +826,7 @@ export default function LeadsPage() {
                           <tr key={l.id} className={selectedIds.has(l.id) ? 'bg-brand-50/40' : ''}>
                             <td><input type="checkbox" checked={selectedIds.has(l.id)} onChange={() => toggleSelect(l.id)} /></td>
                             <td>
-                              <p className="font-medium text-gray-900"><StarButton on={!!l.starred} onClick={() => void toggleStar(l)} /> {l.contact?.name || '—'}</p>
+                              <p className="font-medium text-gray-900"><StarButton on={!!l.starred} onClick={() => void toggleStar(l)} /> <Link to={`/crm/leads/${pid(l.id)}`} className="hover:text-brand-700 hover:underline">{l.contact?.name || '—'}</Link></p>
                               <p className="text-xs text-gray-400 font-mono">{phoneLabel(l.contact)}</p>
                               {!!l.repeat_count && l.repeat_count > 0 && (
                                 <button type="button" title="Same person enquired again — click to see all their leads"
@@ -839,7 +846,7 @@ export default function LeadsPage() {
                                 </div>
                               ) : (
                                 <div className="mt-1 space-y-0.5 text-[10px] leading-tight" data-testid="lead-contact-times">
-                                  <p className="text-gray-500" title="Last contacted">📞 {l.last_contact_at ? shortWhen(l.last_contact_at) : 'Not contacted yet'}</p>
+                                  <p className="text-gray-500" title="Last contacted">📞 {l.last_contact_at ? shortWhen(l.last_contact_at) : l.stage === 'new' ? 'Not contacted yet' : 'No call logged'}</p>
                                   <p className={l.next_follow_up_at && new Date(l.next_follow_up_at).getTime() < Date.now() ? 'text-red-600' : 'text-amber-600'} title="Next follow-up">🔁 {l.next_follow_up_at ? shortWhen(l.next_follow_up_at) : 'No follow-up set'}</p>
                                 </div>
                               )}
@@ -858,8 +865,8 @@ export default function LeadsPage() {
                             <td className="text-xs text-gray-600">{l.assigned_to?.name || <span className="text-gray-300">Unassigned</span>}</td>
                             <td className="text-xs text-gray-500 whitespace-nowrap">{fmt.datetime(l.created_at)}</td>
                             <td className="text-xs text-gray-500 whitespace-nowrap" title={l.last_activity_at ? new Date(l.last_activity_at).toLocaleString() : ''}>{l.last_activity_at ? fmt.relative(l.last_activity_at) : '—'}</td>
-                            <td>
-                              <div className="flex gap-1">
+                            <td className="sticky right-0 z-10 bg-white shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">   {/* stays in view when the table scrolls sideways on narrower screens */}
+                              <div className="flex gap-2 whitespace-nowrap">
                                 <Link to={`/crm/leads/${pid(l.id)}`} className="text-xs text-blue-600 hover:underline">View</Link>
                                 <button onClick={() => { setShowAssign(l); setAssignUserId('') }} className="text-xs text-brand-600 hover:underline">Assign</button>
                               </div>

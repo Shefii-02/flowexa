@@ -52,6 +52,10 @@
       .launcher.ping { animation: wping 1.2s ease-in-out 3; }
       @keyframes wping { 50% { transform: scale(1.08); } }
       .launcher svg { width: 20px; height: 20px; }
+      .launcher img { display: block; height: auto; border-radius: 12px; }
+      .launcher.imgonly { background: transparent; box-shadow: none; padding: 0; border-radius: 12px; }
+      .launcher.imgonly img { filter: drop-shadow(0 6px 14px rgba(0,0,0,.28)); }
+      .launcher.imgtext { padding: 8px 18px 8px 10px; }
       .panel { position: fixed; ${pos}: ${GAP_SIDE}px; ${panelV} z-index: 2147483000; width: 370px; max-width: calc(100vw - 32px);
         height: 540px; max-height: ${panelMax}; background: #fff; border-radius: 16px; overflow: hidden;
         box-shadow: 0 20px 60px rgba(0,0,0,.28); display: flex; flex-direction: column; opacity: 0; transform: translateY(12px);
@@ -111,9 +115,16 @@
   function build() {
     var st = h("style"); st.textContent = styleBlock(); shadow.appendChild(st);
 
-    launcher = h("button", { class: "launcher" },
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>' +
-      esc(cfg.branding.launcher_text || "Chat with us") + "</span>");
+    // launcher look: "button" (icon + text, default) · "image" (uploaded GIF/image only) · "image_text" (image beside the text)
+    var lstyle = cfg.branding.launcher_style, limg = cfg.branding.launcher_image_url;
+    var lw = parseInt(cfg.branding.launcher_image_width, 10); if (isNaN(lw) || lw < 32) lw = 64; if (lw > 240) lw = 240;
+    var ltext = esc(cfg.branding.launcher_text || "Chat with us");
+    var imgTag = limg && /^https?:\/\//i.test(limg) ? '<img src="' + esc(limg) + '" alt="" style="width:' + lw + 'px">' : "";
+    var icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    var inner = icon + "<span>" + ltext + "</span>", cls = "launcher";
+    if (imgTag && lstyle === "image") { inner = imgTag; cls += " imgonly"; }
+    else if (imgTag && lstyle === "image_text") { inner = imgTag + "<span>" + ltext + "</span>"; cls += " imgtext"; }
+    launcher = h("button", { class: cls, "aria-label": cfg.branding.launcher_text || "Chat with us" }, inner);
     badgeEl = h("span", { class: "badge" }); launcher.appendChild(badgeEl);
     launcher.addEventListener("click", toggle);
     shadow.appendChild(launcher);

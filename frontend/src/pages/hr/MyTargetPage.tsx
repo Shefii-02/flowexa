@@ -1,3 +1,4 @@
+import { thisMonth } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 
@@ -17,7 +18,7 @@ const monthLabel = (m: string) => {
 /** Self-service sales target view — progress this month, weekly breakdown, days left, and
  *  team standing. Mirrors the mobile app's Target screen (GET /hr/sales/me). */
 export default function MyTargetPage() {
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useState(thisMonth())
   const [data, setData] = useState<SalesMe | null>(null)
   const [loading, setLoading] = useState(true)
 

@@ -14,10 +14,19 @@ class AiStaffHandoffService
 {
     public function __construct(private readonly StaffScorer $scorer) {}
 
+    /**
+     * The AI hand-off queue. A lead the AI is handling is offered to ONE staff member at a time, best-ranked first.
+     *  - never to someone who already had it (declined, ignored, or took too long) — so it is never repeated to the same person;
+     *  - if they decline, or do not answer within the rule's timeout, it moves to the next person who has not had it;
+     *  - when everyone eligible has had a turn, the AI simply keeps the chat.
+     * Runs from the scheduler as a safety net; the real-time hops come from ExpireAiHandoffOffer and declineOffer().
+     */
     public function offerToAvailableStaff(Company $company): void
     {
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
         if (!$rule) return;
+
+        $this->expireStaleOffers($company, $rule);
 
         $aiAssignments = LeadAssignment::where('company_id', $company->id)
             ->where('status', 'ai_handling')
@@ -33,27 +42,91 @@ class AiStaffHandoffService
                 $assignment->update(['status' => 'dropped', 'transfer_reason' => 'Duplicate of an open AI hand-off offer for the same person.']);
                 continue;
             }
-            $ranked = $this->scorer->rankStaff($company, $rule);
-            if ($ranked->isEmpty()) continue;
-
-            $bestStaff = $ranked->first()->staff;
-            $offered[] = $assignment->contact_id;
-            $this->sendHandoffOffer($assignment, $bestStaff);
-
-            $assignment->update([
-                'status'        => 'ai_offered',
-                'ai_offered_at' => now(),
-            ]);
-
-            LeadAssignmentNotification::create([
-                'company_id'        => $company->id,
-                'assignment_id'     => $assignment->id,
-                'staff_id'          => $bestStaff->id,
-                'notification_type' => 'ai_offer',
-                'channel'           => 'both',
-                'sent_at'           => now(),
-            ]);
+            if ($this->offerNext($assignment, $company, $rule)) {
+                $offered[] = $assignment->contact_id;
+            }
         }
+    }
+
+    public function offerTimeout(?LeadAssignmentRule $rule): int
+    {
+        return max(10, (int) ($rule?->notification_timeout_seconds ?: 60));
+    }
+
+    /** Offers this lead to the best-ranked staff member who has not had it yet. False = nobody left (the AI keeps the chat). */
+    public function offerNext(LeadAssignment $assignment, Company $company, ?LeadAssignmentRule $rule = null): bool
+    {
+        $rule ??= LeadAssignmentRule::where('company_id', $company->id)->first();
+        if (!$rule) return false;
+
+        // "Take over from the AI?" only makes sense once the AI has actually said something. A chat where it has handled 0 messages is not offered
+        // (it is looked at again on the next run, after the AI replies). If the messages cannot be read at all the offer still goes out.
+        $recent = $this->recentMessages($assignment);
+        if ($recent && !array_filter($recent, fn ($m) => $m['from'] === 'ai')) return false;
+
+        $picked = \Illuminate\Support\Facades\DB::transaction(function () use ($assignment, $company, $rule) {
+            // lock: only one offer can be out for a lead at any time (two runs / a decline racing a timeout cannot both hand it out)
+            $a = LeadAssignment::where('id', $assignment->id)->lockForUpdate()->first();
+            if (!$a || $a->status !== 'ai_handling') return null;
+
+            $already = LeadAssignmentNotification::where('assignment_id', $a->id)->where('notification_type', 'ai_offer')->pluck('staff_id')->all();
+            $ranked = $this->scorer->rankStaff($company, $rule, null, $already);
+            if ($ranked->isEmpty()) return null;
+
+            $staff = $ranked->first()->staff;
+            $a->update(['status' => 'ai_offered', 'ai_offered_at' => now()]);
+            $note = LeadAssignmentNotification::create([
+                'company_id' => $company->id, 'assignment_id' => $a->id, 'staff_id' => $staff->id,
+                'notification_type' => 'ai_offer', 'channel' => 'both', 'sent_at' => now(),
+            ]);
+            return [$a, $staff, $note];
+        });
+        if (!$picked) return false;
+
+        [$a, $staff, $note] = $picked;
+        $timeout = $this->offerTimeout($rule);
+        $this->sendHandoffOffer($a->load('contact'), $staff, $timeout);
+        \App\Jobs\ExpireAiHandoffOffer::dispatch($a->id, $note->id)->delay(now()->addSeconds($timeout + 3));   // no answer by then → next person
+        return true;
+    }
+
+    /** Time is up for one offer: if that person never answered, mark it ignored and pass the lead to the next in the queue. */
+    public function expireOffer(int $assignmentId, int $notificationId): void
+    {
+        $expired = \Illuminate\Support\Facades\DB::transaction(function () use ($assignmentId, $notificationId) {
+            $a = LeadAssignment::where('id', $assignmentId)->lockForUpdate()->first();
+            $note = LeadAssignmentNotification::find($notificationId);
+            // already taken / declined / answered, or a newer offer is out — nothing to do
+            if (!$a || !$note || $a->status !== 'ai_offered' || $note->responded_at) return null;
+            $note->update(['response' => 'no_response', 'responded_at' => now(), 'response_delay_seconds' => $note->sent_at ? $note->sent_at->diffInSeconds(now()) : null]);
+            $a->update(['status' => 'ai_handling', 'ai_offered_at' => null]);
+            return $a;
+        });
+        if ($expired) {
+            $this->offerNext($expired, $expired->company ?? Company::find($expired->company_id));
+        }
+    }
+
+    /** Scheduler safety net: offers whose delayed job never ran (queue down, restart) are expired here. */
+    private function expireStaleOffers(Company $company, LeadAssignmentRule $rule): void
+    {
+        $cutoff = now()->subSeconds($this->offerTimeout($rule) + 30);
+        LeadAssignment::where('company_id', $company->id)->where('status', 'ai_offered')->where('ai_offered_at', '<', $cutoff)->get()
+            ->each(function (LeadAssignment $a) {
+                $noteId = LeadAssignmentNotification::where('assignment_id', $a->id)->where('notification_type', 'ai_offer')->whereNull('responded_at')->latest('id')->value('id');
+                if ($noteId) $this->expireOffer($a->id, $noteId);
+                else { $a->update(['status' => 'ai_handling', 'ai_offered_at' => null]); }
+            });
+    }
+
+    /** A staff member pressed "No, keep AI": the next person in the queue gets it (never the same one again). */
+    public function declineOffer(LeadAssignment $assignment): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($assignment) {
+            $a = LeadAssignment::where('id', $assignment->id)->lockForUpdate()->first();
+            if ($a && $a->status === 'ai_offered') $a->update(['status' => 'ai_handling', 'ai_offered_at' => null]);
+        });
+        $this->offerNext($assignment->fresh(), Company::find($assignment->company_id));
     }
 
     public function handleStaffResponse(LeadAssignment $assignment, User $staff, string $response): void
@@ -86,6 +159,7 @@ class AiStaffHandoffService
                 'status'        => 'ai_handling',
                 'ai_offered_at' => null,
             ]);
+            $this->offerNext($assignment->fresh(), Company::find($assignment->company_id));   // straight on to the next person in the queue
         }
     }
 
@@ -167,8 +241,24 @@ class AiStaffHandoffService
         return [];
     }
 
-    private function sendHandoffOffer(LeadAssignment $assignment, User $staff): void
+    /** Where the lead came from: the channel (Website Widget, WhatsApp Cloud …) and the specific account / number / sub-account / campaign within it. */
+    private function sourceInfo(LeadAssignment $assignment): array
     {
+        $lead = ($id = $this->leadIdFor($assignment)) ? \App\Models\Lead::find($id) : null;
+        $src = $lead?->source ?: null;
+        $cfg = $src ? (config('lead_sources')[$src] ?? null) : null;
+        return [
+            'source_label'  => $cfg['label'] ?? ($src ? ucfirst(str_replace('_', ' ', $src)) : ($assignment->source_type ? ucfirst(str_replace('_', ' ', (string) $assignment->source_type)) : null)),
+            'source_icon'   => $cfg['icon'] ?? null,
+            'origin_label'  => $lead?->origin_label ?: null,   // e.g. the WhatsApp number / Instagram account / flow node
+            'origin_type'   => $lead?->origin_type ?: null,
+            'campaign_name' => $assignment->campaign?->name,
+        ];
+    }
+
+    private function sendHandoffOffer(LeadAssignment $assignment, User $staff, int $timeout = 60): void
+    {
+        $source = $this->sourceInfo($assignment);
         // what the offer shows: the last few messages as chat bubbles, and where taking the chat leads (computed once for both the socket and the push)
         $messages = $this->recentMessages($assignment);
         $aiCount = count(array_filter($messages, fn ($m) => $m['from'] === 'ai'));
@@ -194,7 +284,8 @@ class AiStaffHandoffService
                         'widget_conversation_id' => $widgetChat,
                         'lead_id' => $leadId,
                         'messages' => $messages,
-                    ],
+                        'timeout_seconds' => $timeout,
+                    ] + $source,
                 ]);
         } catch (\Throwable) {
             // Non-critical — continue
@@ -208,6 +299,7 @@ class AiStaffHandoffService
                 'contact_name' => $contact?->name ?? 'Unknown', 'contact_phone' => $contact?->phone ?? '',
                 'conversation_summary' => $contact?->conversation_summary ?? 'AI is handling this conversation.', 'ai_message_count' => $aiCount,
                 'widget_conversation_id' => $widgetChat, 'lead_id' => $leadId,
+                'timeout_seconds' => $timeout, 'source_label' => $source['source_label'], 'origin_label' => $source['origin_label'], 'campaign_name' => $source['campaign_name'],
                 'messages' => json_encode(array_slice($messages, -5), JSON_UNESCAPED_UNICODE),   // FCM data is text: the bubbles travel as JSON (kept short)
             ]);
     }

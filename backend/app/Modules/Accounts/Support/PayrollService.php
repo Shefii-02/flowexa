@@ -3,6 +3,7 @@
 namespace App\Modules\Accounts\Support;
 
 use App\Modules\Accounts\Models\AccEmployee;
+use App\Modules\Accounts\Models\AccEmployeeAdvance;
 use App\Modules\Accounts\Models\AccLedger;
 use App\Modules\Accounts\Models\AccPayrollLine;
 use App\Modules\Accounts\Models\AccPayrollRun;
@@ -34,6 +35,15 @@ class PayrollService
     public function saveEmployee(int $cid, array $d, ?AccEmployee $e = null): AccEmployee
     {
         if (!empty($d['left_on']) && !empty($d['joined_on']) && Carbon::parse($d['left_on'])->lt(Carbon::parse($d['joined_on']))) { $this->fail('left_on', 'The last working day is before the joining date.'); }
+        if (!empty($d['code']) && AccEmployee::where('company_id', $cid)->whereRaw('LOWER(code) = ?', [mb_strtolower(trim($d['code']))])->when($e, fn ($q) => $q->where('id', '!=', $e->id))->exists()) {
+            $this->fail('code', "Employee code {$d['code']} is already used — choose a different one.");
+        }
+        if (!empty($d['user_id'])) {
+            if (!\App\Models\User::where('company_id', $cid)->whereKey($d['user_id'])->exists()) { $this->fail('user_id', 'That staff member is not in this company.'); }
+            if (AccEmployee::where('company_id', $cid)->where('user_id', $d['user_id'])->when($e, fn ($q) => $q->where('id', '!=', $e->id))->exists()) {
+                $this->fail('user_id', 'That staff member is already linked to another payroll employee.');
+            }
+        }
         if ($e && $e->status === 'left' && $e->settled_on) { $this->fail('employee', 'This employee has been settled and can no longer be edited.'); }
         if ($e && AccPayrollLine::where('employee_id', $e->id)->exists()) {
             // pay terms of past months are history — only change them going forward via a new run, not by rewriting joining date
@@ -54,7 +64,45 @@ class PayrollService
     public function accrued(int $employeeId): array
     {
         $q = AccPayrollLine::where('employee_id', $employeeId)->whereIn('run_id', AccPayrollRun::whereIn('status', ['posted', 'paid'])->select('id'));
-        return ['leave' => round((float) (clone $q)->sum('leave_accrual'), 2), 'ticket' => round((float) (clone $q)->sum('ticket_accrual'), 2), 'eos' => round((float) (clone $q)->sum('eos_accrual'), 2)];
+        return ['leave' => round((float) (clone $q)->sum('leave_accrual'), 2), 'ticket' => round((float) (clone $q)->sum('ticket_accrual'), 2), 'eos' => round((float) (clone $q)->sum('eos_accrual'), 2), 'gratuity' => round((float) (clone $q)->sum('gratuity_accrual'), 2)];
+    }
+
+    /** Staff who have no payroll employee record yet — the ones the "import from staff" screen offers. */
+    public function staffCandidates(int $cid): array
+    {
+        $linked = AccEmployee::where('company_id', $cid)->whereNotNull('user_id')->pluck('user_id')->all();
+        $comp = app(\App\Modules\Hr\Support\StaffCompensation::class);
+        return \App\Models\User::where('company_id', $cid)->where('is_active', true)->whereNotIn('id', $linked)->orderBy('name')->get()->map(function ($u) use ($cid, $comp) {
+            $profile = \App\Modules\Hr\Models\HrStaffProfile::where('company_id', $cid)->where('user_id', $u->id)->first();
+            $salary = $profile ? ($comp->salaryFor($profile, now()->startOfMonth())['monthly_salary'] ?? null) : null;
+            return ['user_id' => $u->id, 'name' => $u->name, 'designation' => $u->designation, 'joined_on' => ($u->joined_on ?? $u->created_at)?->toDateString(),
+                    'monthly_salary' => $salary, 'ready' => $salary !== null && $salary > 0];
+        })->values()->all();
+    }
+
+    /**
+     * One person, one record: creates payroll employees from existing staff (name, designation, joining date and the HR monthly salary as the basic),
+     * linked through user_id so HR and Accounts stay the same person. Staff with no monthly salary in HR are skipped and listed — set it there first.
+     * @return array{created: array, skipped: array}
+     */
+    public function createFromStaff(int $cid, array $userIds): array
+    {
+        $created = []; $skipped = [];
+        $comp = app(\App\Modules\Hr\Support\StaffCompensation::class);
+        foreach (\App\Models\User::where('company_id', $cid)->whereIn('id', $userIds)->get() as $u) {
+            if (AccEmployee::where('company_id', $cid)->where('user_id', $u->id)->exists()) { $skipped[] = ['name' => $u->name, 'reason' => 'Already has a payroll record.']; continue; }
+            $profile = \App\Modules\Hr\Models\HrStaffProfile::where('company_id', $cid)->where('user_id', $u->id)->first();
+            $salary = $profile ? ($comp->salaryFor($profile, now()->startOfMonth())['monthly_salary'] ?? null) : null;
+            if (!$salary || $salary <= 0) { $skipped[] = ['name' => $u->name, 'reason' => 'No monthly salary in HR — set it under Staff Setup first.']; continue; }
+            $n = AccEmployee::where('company_id', $cid)->count() + 1;
+            do { $code = 'EMP-' . str_pad((string) $n++, 3, '0', STR_PAD_LEFT); } while (AccEmployee::where('company_id', $cid)->where('code', $code)->exists());
+            $created[] = AccEmployee::create([
+                'company_id' => $cid, 'user_id' => $u->id, 'code' => $code, 'name' => $u->name, 'designation' => $u->designation,
+                'joined_on' => ($u->joined_on ?? $u->created_at)->toDateString(), 'basic' => $salary, 'allowance' => 0,
+                'annual_ticket' => 0, 'leave_days_per_year' => 30, 'eos_days_per_year' => 21,
+            ]);
+        }
+        return ['created' => $created, 'skipped' => $skipped];
     }
 
     public function employees(int $cid): array
@@ -81,11 +129,44 @@ class PayrollService
         if ($from->gt($to)) { return null; }
         $factor = ($from->diffInDays($to) + 1) / $start->daysInMonth;
         $basic = round($e->basic * $factor, 2); $allow = round($e->allowance * $factor, 2);
-        $unpaid = min(round(($e->basic + $e->allowance) / 30 * $unpaidDays, 2), round($basic + $allow, 2));
-        $net = round($basic + $allow + $commission - $unpaid - $other, 2);
+        // an unpaid day costs a day of pay on the SAME basis as HR payroll (salary ÷ the company's payroll working days, default 26) —
+        // dividing by 30 here and 26 there made the same absence cost different amounts. The leave / end-of-service accruals below stay on the
+        // statutory 30-day basis.
+        $wd = max(1, (int) \App\Modules\Hr\Models\HrSetting::forCompany((int) $e->company_id)->payroll_working_days);
+        $unpaid = min(round(($e->basic + $e->allowance) / $wd * $unpaidDays, 2), round($basic + $allow, 2));
+        $gross = round($basic + $allow + $commission - $unpaid, 2);   // wages for the month, after unpaid days
+
+        // ── India statutory deductions (rates live in config/india_payroll.php) ──
+        $cfg = config('india_payroll');
+        // unpaid days come off the basic in proportion, so PF is on what was actually earned
+        $earnedBasic = ($basic + $allow) > 0 ? max(0.0, round($basic - $unpaid * ($basic / ($basic + $allow)), 2)) : 0.0;
+        $pfWage = $e->pf_applicable ? ($e->pf_cap_wage ? min($earnedBasic, (float) $cfg['pf_wage_ceiling']) : $earnedBasic) : 0.0;
+        $pfEmployee = round($pfWage * $cfg['pf_rate'] / 100, 2);
+        $pfEmployer = $pfEmployee;   // the employer pays the same 12% (3.67% EPF + 8.33% EPS)
+        // ESI applies while the contractual monthly wages are within the ceiling (judged on the salary terms, not the month's earnings)
+        $esiOn = $e->esi_applicable && ($e->basic + $e->allowance) <= (float) $cfg['esi_wage_ceiling'];
+        $esiEmployee = $esiOn ? round($gross * $cfg['esi_employee_rate'] / 100, 2) : 0.0;
+        $esiEmployer = $esiOn ? round($gross * $cfg['esi_employer_rate'] / 100, 2) : 0.0;
+        $pt = $gross > 0 ? round((float) $e->professional_tax, 2) : 0.0;
+        $tds = $gross > 0 ? round((float) $e->tds_monthly, 2) : 0.0;
+        // a salary advance / loan is recovered a fixed amount a month — never more than what is left of the pay
+        $room = max(0.0, round($gross - $other - $pfEmployee - $esiEmployee - $pt - $tds, 2));
+        $advance = min($this->advanceDue($e, $end), $room);
+        $net = round($gross - $other - $pfEmployee - $esiEmployee - $pt - $tds - $advance, 2);
+        $gratuity = $e->gratuity_applicable ? round(($e->basic / $cfg['gratuity_month_days'] * $cfg['gratuity_days']) / 12 * $factor, 2) : 0.0;
+
         return ['basic' => $basic, 'allowance' => $allow, 'commission' => round($commission, 2), 'unpaid_days' => $unpaidDays, 'unpaid_deduction' => $unpaid, 'other_deductions' => round($other, 2), 'net' => $net,
+                'pf_employee' => $pfEmployee, 'pf_employer' => $pfEmployer, 'esi_employee' => $esiEmployee, 'esi_employer' => $esiEmployer,
+                'professional_tax' => $pt, 'tds' => $tds, 'advance_recovery' => round($advance, 2), 'gratuity_accrual' => $gratuity,
                 'leave_accrual' => round($e->basic / 30 * $e->leave_days_per_year / 12 * $factor, 2), 'ticket_accrual' => round($e->annual_ticket / 12 * $factor, 2),
                 'eos_accrual' => round($e->basic / 30 * $e->eos_days_per_year / 12 * $factor, 2)];
+    }
+
+    /** What this month's payroll would recover from the employee's open advances / loans (the fixed instalment, or what is left of each). */
+    private function advanceDue(AccEmployee $e, Carbon $monthEnd): float
+    {
+        return round((float) AccEmployeeAdvance::where('company_id', $e->company_id)->where('employee_id', $e->id)->where('status', 'open')
+            ->whereDate('given_on', '<=', $monthEnd)->get()->sum(fn ($a) => min($a->monthly_recovery, $a->outstanding())), 2);
     }
 
     public function createRun(int $cid, ?int $userId, string $period): AccPayrollRun
@@ -124,8 +205,8 @@ class PayrollService
     private function totals(AccPayrollRun $run): void
     {
         $l = AccPayrollLine::where('run_id', $run->id)->get();
-        $run->update(['total_gross' => round($l->sum(fn ($x) => $x->basic + $x->allowance + $x->commission), 2), 'total_deductions' => round($l->sum(fn ($x) => $x->unpaid_deduction + $x->other_deductions), 2),
-                      'total_net' => round($l->sum('net'), 2), 'total_provisions' => round($l->sum(fn ($x) => $x->leave_accrual + $x->ticket_accrual + $x->eos_accrual), 2)]);
+        $run->update(['total_gross' => round($l->sum(fn ($x) => $x->basic + $x->allowance + $x->commission), 2), 'total_deductions' => round($l->sum(fn ($x) => $x->unpaid_deduction + $x->other_deductions + $x->pf_employee + $x->esi_employee + $x->professional_tax + $x->tds + $x->advance_recovery), 2),
+                      'total_net' => round($l->sum('net'), 2), 'total_provisions' => round($l->sum(fn ($x) => $x->leave_accrual + $x->ticket_accrual + $x->eos_accrual + $x->gratuity_accrual), 2)]);
     }
 
     public function show(int $cid, int $id): AccPayrollRun
@@ -171,19 +252,117 @@ class PayrollService
 
         $sum = fn (string $f) => round($lines->sum($f), 2);
         $wages = round($lines->sum(fn ($l) => $l->basic + $l->allowance - $l->unpaid_deduction), 2);
-        $dr = [['salaries', $wages], ['commission', $sum('commission')], ['leave_expense', $sum('leave_accrual')], ['ticket_expense', $sum('ticket_accrual')], ['eos_expense', $sum('eos_accrual')]];
-        $cr = [['salary_payable', $sum('net')], ['payroll_deductions', $sum('other_deductions')], ['leave_provision', $sum('leave_accrual')], ['ticket_provision', $sum('ticket_accrual')], ['eos_provision', $sum('eos_accrual')]];
+        $employerContrib = round($sum('pf_employer') + $sum('esi_employer'), 2);
+        $dr = [['salaries', $wages], ['commission', $sum('commission')], ['employer_contrib_expense', $employerContrib], ['gratuity_expense', $sum('gratuity_accrual')],
+               ['leave_expense', $sum('leave_accrual')], ['ticket_expense', $sum('ticket_accrual')], ['eos_expense', $sum('eos_accrual')]];
+        $cr = [['salary_payable', $sum('net')], ['payroll_deductions', $sum('other_deductions')],
+               ['pf_payable', round($sum('pf_employee') + $sum('pf_employer'), 2)], ['esi_payable', round($sum('esi_employee') + $sum('esi_employer'), 2)],
+               ['pt_payable', $sum('professional_tax')], ['tds_payable', $sum('tds')], ['employee_advances', $sum('advance_recovery')],
+               ['leave_provision', $sum('leave_accrual')], ['ticket_provision', $sum('ticket_accrual')], ['eos_provision', $sum('eos_accrual')], ['gratuity_provision', $sum('gratuity_accrual')]];
         $entries = [];
         foreach ($dr as [$k, $amt]) { if ($amt > 0) { $entries[] = ['ledger_id' => $this->svc->sys($cid, $k), 'debit' => $amt]; } }
         foreach ($cr as [$k, $amt]) { if ($amt > 0) { $entries[] = ['ledger_id' => $this->svc->sys($cid, $k), 'credit' => $amt]; } }
 
-        return DB::transaction(function () use ($cid, $userId, $run, $entries) {
+        return DB::transaction(function () use ($cid, $userId, $run, $entries, $lines) {
             [, $end] = $this->bounds($run->period);
-            $v = $this->svc->saveVoucher($cid, $userId, ['type' => 'journal', 'date' => $end->toDateString(), 'sub_type' => 'adjusting', 'source_type' => 'payroll', 'source_id' => $run->id,
+            // booked at month end — but never in the future (payroll for the current month is booked today), so the salary is owed before it is paid
+            $bookedOn = $end->gt(today()) ? today() : $end;
+            $v = $this->svc->saveVoucher($cid, $userId, ['type' => 'journal', 'date' => $bookedOn->toDateString(), 'sub_type' => 'adjusting', 'source_type' => 'payroll', 'source_id' => $run->id,
                 'entries' => $entries, 'narration' => 'Payroll for ' . $end->format('F Y')]);
             $run->update(['status' => 'posted', 'voucher_id' => $v->id]);
+            $this->applyRecoveries($run, $lines);
             return $this->show($cid, $run->id);
         });
+    }
+
+    // ── Salary advances & loans ───────────────────────────────────────────────
+
+    /** Takes each line's advance recovery off the employee's open advances, oldest first, and remembers it so an un-post can put it back. */
+    private function applyRecoveries(AccPayrollRun $run, $lines): void
+    {
+        foreach ($lines as $line) {
+            $left = (float) $line->advance_recovery;
+            if ($left <= 0) { continue; }
+            foreach (AccEmployeeAdvance::where('employee_id', $line->employee_id)->where('status', 'open')->orderBy('given_on')->orderBy('id')->get() as $adv) {
+                if ($left <= 0.004) { break; }
+                $take = round(min($left, $adv->monthly_recovery, $adv->outstanding()), 2);
+                if ($take <= 0) { continue; }
+                $adv->recovered = round($adv->recovered + $take, 2);
+                $adv->status = $adv->outstanding() <= 0.004 ? 'closed' : 'open';
+                $adv->save();
+                DB::table('acc_advance_recoveries')->insert(['advance_id' => $adv->id, 'run_id' => $run->id, 'line_id' => $line->id, 'amount' => $take]);
+                $left = round($left - $take, 2);
+            }
+        }
+    }
+
+    private function reverseRecoveries(AccPayrollRun $run): void
+    {
+        foreach (DB::table('acc_advance_recoveries')->where('run_id', $run->id)->get() as $r) {
+            if ($adv = AccEmployeeAdvance::find($r->advance_id)) {
+                $adv->recovered = max(0, round($adv->recovered - $r->amount, 2));
+                $adv->status = 'open';
+                $adv->save();
+            }
+        }
+        DB::table('acc_advance_recoveries')->where('run_id', $run->id)->delete();
+    }
+
+    /** @return array{rows: array, outstanding: float} */
+    public function advances(int $cid, ?int $employeeId = null): array
+    {
+        $rows = AccEmployeeAdvance::with('employee:id,name,code')->where('company_id', $cid)->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
+            ->orderByDesc('given_on')->orderByDesc('id')->get();
+        return ['rows' => $rows->map(fn ($a) => $a->toArray() + ['outstanding' => $a->outstanding()])->values()->all(), 'outstanding' => round($rows->where('status', 'open')->sum(fn ($a) => $a->outstanding()), 2)];
+    }
+
+    /** Pays an advance / loan out of a bank or cash account: debit Employee Advances, credit the account. It is then recovered by payroll. */
+    public function giveAdvance(int $cid, ?int $userId, array $d): AccEmployeeAdvance
+    {
+        $e = $this->employee($cid, (int) $d['employee_id']);
+        if ($e->settled_on) { $this->fail('employee_id', 'This employee has been settled.'); }
+        $amount = round((float) $d['amount'], 2); $per = round((float) $d['monthly_recovery'], 2);
+        if ($amount <= 0) { $this->fail('amount', 'Enter the amount advanced.'); }
+        if ($per <= 0 || $per > $amount) { $this->fail('monthly_recovery', 'The monthly recovery must be more than 0 and not more than the amount.'); }
+        $acct = AccLedger::where('company_id', $cid)->whereIn('group', ['bank', 'cash'])->find($d['account_ledger_id'] ?? 0);
+        if (!$acct) { $this->fail('account_ledger_id', 'Choose the cash or bank account it is paid from.'); }
+
+        return DB::transaction(function () use ($cid, $userId, $d, $e, $amount, $per, $acct) {
+            $adv = AccEmployeeAdvance::create(['company_id' => $cid, 'employee_id' => $e->id, 'kind' => ($d['kind'] ?? 'advance') === 'loan' ? 'loan' : 'advance', 'given_on' => $d['given_on'],
+                'amount' => $amount, 'monthly_recovery' => $per, 'account_ledger_id' => $acct->id, 'notes' => $d['notes'] ?? null]);
+            $v = $this->svc->saveVoucher($cid, $userId, ['type' => 'journal', 'date' => $d['given_on'], 'sub_type' => 'general', 'source_type' => 'employee_advance', 'source_id' => $adv->id,
+                'entries' => [['ledger_id' => $this->svc->sys($cid, 'employee_advances'), 'debit' => $amount], ['ledger_id' => $acct->id, 'credit' => $amount]],
+                'narration' => ucfirst($adv->kind) . ' to ' . $e->name]);
+            $adv->update(['voucher_id' => $v->id]);
+            return $adv->fresh();
+        });
+    }
+
+    public function deleteAdvance(int $cid, int $id): void
+    {
+        $adv = AccEmployeeAdvance::where('company_id', $cid)->findOrFail($id);
+        if ($adv->recovered > 0) { $this->fail('advance', 'Part of this has already been recovered through payroll — it cannot be deleted.'); }
+        DB::transaction(function () use ($cid, $adv) {
+            if ($v = AccVoucher::where('company_id', $cid)->find($adv->voucher_id)) { $this->svc->deleteVoucher($cid, $v); }
+            $adv->delete();
+        });
+    }
+
+    /** Income tax on salary for the year under the configured slabs, and the monthly TDS that spreads it. A projection to set tds_monthly from, not a filing. */
+    public function estimateTds(AccEmployee $e): array
+    {
+        $cfg = config('india_payroll.tds');
+        $annual = round(($e->basic + $e->allowance) * 12, 2);
+        $taxable = max(0.0, $annual - (float) $cfg['standard_deduction']);
+        $tax = 0.0; $prev = 0.0;
+        foreach ($cfg['slabs'] as [$upto, $rate]) {
+            if ($taxable > $prev) { $tax += (min($taxable, $upto) - $prev) * $rate / 100; }
+            $prev = $upto;
+        }
+        if ($taxable <= (float) $cfg['rebate_limit']) { $tax = 0.0; }   // section 87A rebate
+        $tax = round($tax * (1 + $cfg['cess'] / 100), 2);
+        return ['annual_gross' => $annual, 'taxable_income' => round($taxable, 2), 'annual_tax' => $tax, 'monthly_tds' => round($tax / 12, 2),
+                'note' => 'New-regime projection on salary only — adjust for other income, deductions and the regime the employee opted for.'];
     }
 
     private function latestRun(int $cid, AccPayrollRun $r): void
@@ -201,6 +380,7 @@ class PayrollService
         }
         return DB::transaction(function () use ($cid, $run) {
             if ($v = AccVoucher::where('company_id', $cid)->find($run->voucher_id)) { $this->svc->deleteVoucher($cid, $v); }
+            $this->reverseRecoveries($run);
             $run->update(['status' => 'draft', 'voucher_id' => null]);
             return $this->show($cid, $run->id);
         });
@@ -214,6 +394,10 @@ class PayrollService
         if (!$acct) { $this->fail('account_ledger_id', 'Choose the cash or bank account the salaries are paid from.'); }
         $date = $date ?: now()->toDateString();
         if (Carbon::parse($date)->lt($this->bounds($run->period)[0])) { $this->fail('date', 'Salaries cannot be paid before the month starts.'); }
+        $booked = AccVoucher::where('company_id', $cid)->find($run->voucher_id);
+        if ($booked && Carbon::parse($date)->lt($booked->date)) {
+            $this->fail('date', 'Salaries cannot be paid before they are booked (' . $booked->date->format('d M Y') . '). Pick that date or later.');
+        }
         if ($run->total_net <= 0) { $this->fail('status', 'There is nothing to pay.'); }
 
         return DB::transaction(function () use ($cid, $userId, $run, $acct, $date) {
@@ -254,7 +438,13 @@ class PayrollService
 
         $eos = $years < 1 ? 0.0 : round($e->basic / 30 * $e->eos_days_per_year * $years, 2);   // not payable before one full year of service
         $leaveDays = max(0, round($e->leave_days_per_year * $years - $e->leave_taken_days, 2));
-        $due = ['eos' => $eos, 'leave' => round($e->basic / 30 * $leaveDays, 2), 'ticket' => max(0.0, $held['ticket'])];
+        // gratuity: 15 days of last basic per completed year (6+ months counts as a year), only after the minimum years of service, up to the statutory cap
+        $gc = config('india_payroll');
+        $gYears = floor($years) + (($years - floor($years)) >= 0.5 ? 1 : 0);
+        $gratuity = ($e->gratuity_applicable && $years >= $gc['gratuity_min_years'] - 0.0001)
+            ? min((float) $gc['gratuity_cap'], round($e->basic / $gc['gratuity_month_days'] * $gc['gratuity_days'] * $gYears, 2)) : 0.0;
+        $due = ['eos' => $eos, 'leave' => round($e->basic / 30 * $leaveDays, 2), 'ticket' => max(0.0, $held['ticket']), 'gratuity' => $gratuity];
+        $advanceOut = round((float) AccEmployeeAdvance::where('company_id', $cid)->where('employee_id', $e->id)->where('status', 'open')->get()->sum(fn ($a) => $a->outstanding()), 2);
 
         $problems = [];
         if ($e->settled_on) { $problems[] = 'Already settled.'; }
@@ -265,7 +455,9 @@ class PayrollService
         if (!$finalRun || $finalRun->status === 'draft') { $problems[] = "Post the payroll for {$period} first so the final month's salary and accruals are included."; }
 
         return ['employee' => $e, 'date' => $d->toDateString(), 'years_of_service' => round($years, 2), 'leave_days_balance' => $leaveDays,
-                'due' => $due, 'provision_held' => $held, 'total_due' => round(array_sum($due), 2), 'problems' => $problems, 'can_settle' => !$problems];
+                'due' => $due, 'provision_held' => $held, 'total_due' => round(array_sum($due), 2),
+                'advance_outstanding' => $advanceOut, 'advance_recovered' => round(min($advanceOut, array_sum($due)), 2), 'net_payable' => round(array_sum($due) - min($advanceOut, array_sum($due)), 2),
+                'problems' => $problems, 'can_settle' => !$problems];
     }
 
     public function settle(int $cid, ?int $userId, int $employeeId, array $d): AccEmployee
@@ -273,26 +465,37 @@ class PayrollService
         $q = $this->quote($cid, $employeeId, $d['date'] ?? null);
         if ($q['problems']) { $this->fail('employee', $q['problems'][0]); }
         $e = $q['employee']; $total = $q['total_due'];
+        $recover = $q['advance_recovered'];   // advances / loans still owed are set off against what is paid out
+        $payOut = round($total - $recover, 2);
         $acct = null;
-        if ($total > 0) {
+        if ($payOut > 0) {
             $acct = AccLedger::where('company_id', $cid)->whereIn('group', ['bank', 'cash'])->find($d['account_ledger_id'] ?? 0);
             if (!$acct) { $this->fail('account_ledger_id', 'Choose the cash or bank account the settlement is paid from.'); }
         }
-        return DB::transaction(function () use ($cid, $userId, $e, $q, $total, $acct) {
+        return DB::transaction(function () use ($cid, $userId, $e, $q, $total, $acct, $recover, $payOut) {
             $entries = [];
-            foreach ([['eos', 'eos_provision', 'eos_expense'], ['leave', 'leave_provision', 'leave_expense'], ['ticket', 'ticket_provision', 'ticket_expense']] as [$c, $prov, $exp]) {
+            foreach ([['eos', 'eos_provision', 'eos_expense'], ['leave', 'leave_provision', 'leave_expense'], ['ticket', 'ticket_provision', 'ticket_expense'], ['gratuity', 'gratuity_provision', 'gratuity_expense']] as [$c, $prov, $exp]) {
                 $held = max(0.0, $q['provision_held'][$c]); $diff = round($q['due'][$c] - $held, 2);
                 if ($held > 0) { $entries[] = ['ledger_id' => $this->svc->sys($cid, $prov), 'debit' => $held]; }
                 if ($diff > 0) { $entries[] = ['ledger_id' => $this->svc->sys($cid, $exp), 'debit' => $diff]; }
                 if ($diff < 0) { $entries[] = ['ledger_id' => $this->svc->sys($cid, $exp), 'credit' => -$diff]; }
             }
-            if ($total > 0) { $entries[] = ['ledger_id' => $acct->id, 'credit' => $total]; }
+            if ($payOut > 0) { $entries[] = ['ledger_id' => $acct->id, 'credit' => $payOut]; }
+            if ($recover > 0) { $entries[] = ['ledger_id' => $this->svc->sys($cid, 'employee_advances'), 'credit' => $recover]; }
             $vid = null;
             if (count($entries) >= 2) {
                 $vid = $this->svc->saveVoucher($cid, $userId, ['type' => 'journal', 'date' => $q['date'], 'sub_type' => 'adjusting', 'source_type' => 'settlement', 'source_id' => $e->id,
                     'entries' => $entries, 'narration' => "End-of-service settlement — {$e->name}"])->id;
             }
-            $e->update(['status' => 'left', 'left_on' => $q['date'], 'settled_on' => $q['date'], 'settlement_amount' => $total, 'settlement_voucher_id' => $vid]);
+            if ($recover > 0) {   // close the advances the settlement cleared, oldest first
+                $left = $recover;
+                foreach (AccEmployeeAdvance::where('employee_id', $e->id)->where('status', 'open')->orderBy('given_on')->get() as $adv) {
+                    $take = round(min($left, $adv->outstanding()), 2);
+                    $adv->recovered = round($adv->recovered + $take, 2); $adv->status = $adv->outstanding() <= 0.004 ? 'closed' : 'open'; $adv->save();
+                    $left = round($left - $take, 2);
+                }
+            }
+            $e->update(['status' => 'left', 'left_on' => $q['date'], 'settled_on' => $q['date'], 'settlement_amount' => $payOut, 'settlement_voucher_id' => $vid]);
             return $e->fresh();
         });
     }

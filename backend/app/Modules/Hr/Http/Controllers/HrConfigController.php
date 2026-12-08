@@ -48,8 +48,8 @@ class HrConfigController extends Controller
             'office_lng'              => 'nullable|numeric|between:-180,180',
             'geofence_radius_m'       => 'nullable|integer|min:20|max:5000',
             'geofence_mandatory'      => 'boolean',
-            'office_start'            => 'nullable|date_format:H:i',
-            'office_end'              => 'nullable|date_format:H:i',
+            'office_start'            => 'nullable|date_format:H:i,H:i:s',   // the loaded settings come back as "09:00:00" — saving them back must work
+            'office_end'              => 'nullable|date_format:H:i,H:i:s',
             'early_window_minutes'    => 'nullable|integer|min:0|max:120',
             'grace_minutes'           => 'nullable|integer|min:0|max:120',
             'clock_out_early_window_minutes' => 'nullable|integer|min:0|max:120',
@@ -59,6 +59,14 @@ class HrConfigController extends Controller
             'require_early_leave_note' => 'boolean',
             'overtime_needs_approval' => 'boolean',
             'overtime_multiplier'     => 'nullable|numeric|min:1|max:5',
+            // these four were missing, so they were silently dropped on save (the form said "saved" and the value went back to 0)
+            'late_penalty_amount'     => 'nullable|numeric|min:0|max:100000',
+            'payroll_working_days'    => 'nullable|integer|min:1|max:31',
+            'deduct_unpaid_leave'     => 'boolean',
+            'deduct_absent_days'      => 'boolean',
+            'post_payroll_to_accounts' => 'boolean',
+            'auto_clock_out_enabled'  => 'boolean',
+            'auto_clock_out_after_minutes' => 'nullable|integer|min:15|max:720',
             'auto_availability'       => 'boolean',
             'leave_auto_approve'      => 'boolean',
             'reopen_auto_approve'     => 'boolean',
@@ -98,6 +106,7 @@ class HrConfigController extends Controller
             $sheetIntegration = \App\Models\GoogleIntegration::where('company_id', $this->companyId())->where('is_active', true)->first();
         }
 
+        foreach (['office_start', 'office_end'] as $k) { if (!empty($data[$k])) { $data[$k] = substr($data[$k], 0, 5); } }   // one stored form: HH:MM
         $settings = HrSetting::forCompany($this->companyId());
         $settings->update($data);
         if ($sheetIntegration) {
@@ -155,8 +164,8 @@ class HrConfigController extends Controller
 
         return $request->validate([
             'name'          => [$req, 'string', 'max:60', $this->uniqueName('hr_shifts', $ignoreId)],
-            'start_time'    => [$req, 'date_format:H:i'],
-            'end_time'      => [$req, 'date_format:H:i'],
+            'start_time'    => [$req, 'date_format:H:i,H:i:s'],
+            'end_time'      => [$req, 'date_format:H:i,H:i:s'],
             'grace_minutes' => ['nullable', 'integer', 'min:0', 'max:240'],
             'color'         => ['nullable', 'string', 'max:9'],
             'is_active'     => ['boolean'],
@@ -268,15 +277,23 @@ class HrConfigController extends Controller
     {
         $req = $isUpdate ? 'sometimes' : 'required';
 
-        return $request->validate([
+        $data = $request->validate([
             'name'              => [$req, 'string', 'max:60', $this->uniqueName('hr_leave_types', $ignoreId)],
             'is_paid'           => ['boolean'],
             'max_days_per_year' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'accrual'           => ['nullable', 'in:yearly,monthly'],
+            'carry_forward_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'encashable'        => ['boolean'],
+            'comp_off_valid_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'requires_approval' => ['boolean'],
             'color'             => ['nullable', 'in:danger,warning,success,info,primary'],
             'sort_order'        => ['integer'],
             'is_active'         => ['boolean'],
         ]);
+        // these columns are not nullable — a blank form field means "the default", not null
+        if (array_key_exists('accrual', $data) && $data['accrual'] === null) { unset($data['accrual']); }
+        foreach (['carry_forward_days', 'comp_off_valid_days'] as $k) { if (array_key_exists($k, $data) && $data[$k] === null) { unset($data[$k]); } }
+        return $data;
     }
 
     // ── Per-staff attendance profiles ─────────────────────────────────────
@@ -319,8 +336,8 @@ class HrConfigController extends Controller
         $data = $request->validate([
             'attendance_type' => ['nullable', 'in:gps,manual'],
             'work_mode'       => ['nullable', 'in:wfo,wfh,hybrid'],
-            'duty_start'      => ['nullable', 'date_format:H:i'],
-            'duty_end'        => ['nullable', 'date_format:H:i'],
+            'duty_start'      => ['nullable', 'date_format:H:i,H:i:s'],
+            'duty_end'        => ['nullable', 'date_format:H:i,H:i:s'],
             'shift_id'        => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('hr_shifts', 'id')->where('company_id', $this->companyId())],
             'weekly_off'      => ['nullable', 'array'],
             'weekly_off.*'    => ['integer', 'between:0,6'],

@@ -8,6 +8,11 @@ type Filters = {
   lead_stage?: string
   score_min?: string
   label_id?: string
+  label_ids?: number[]
+  label_match?: 'any' | 'all'
+  source?: string
+  created_from?: string
+  created_to?: string
   opted_in?: string
   has_leads?: boolean
   last_message_days?: string
@@ -59,13 +64,18 @@ export default function SegmentsPage() {
     } catch (e) { toast.error(getError(e)) } finally { setSampleBusy(false) }
   }
 
-  const setFilter = (k: keyof Filters, v: string | boolean) =>
-    setForm(p => ({ ...p, filters: { ...p.filters, [k]: v === '' || v === false ? undefined : v } }))
+  const setFilter = (k: keyof Filters, v: string | boolean | number[]) =>
+    setForm(p => ({ ...p, filters: { ...p.filters, [k]: v === '' || v === false || (Array.isArray(v) && v.length === 0) ? undefined : v } }))
+  const toggleLabel = (id: number) => setFilter('label_ids', (form.filters.label_ids ?? []).includes(id) ? (form.filters.label_ids ?? []).filter(x => x !== id) : [...(form.filters.label_ids ?? []), id])
+  const [sources, setSources] = useState<Record<string, { label: string; icon: string }>>({})
+  useEffect(() => { api.get('/leads/sources').then(r => setSources(r.data.sources ?? {})).catch(() => undefined) }, [])
 
   const openCreate = () => { setEditId(null); setForm(emptyForm()); setPreview(null); setModal(true) }
   const openEdit = (s: Segment) => {
     setEditId(s.id)
-    setForm({ name: s.name, description: s.description ?? '', is_shared: s.is_shared, filters: s.filters ?? {} })
+    setForm({ name: s.name, description: s.description ?? '', is_shared: s.is_shared,
+      // an older segment with the single "label" filter opens as that one label in the new multi-label picker
+      filters: { ...(s.filters ?? {}), label_id: undefined, label_ids: s.filters?.label_ids ?? (s.filters?.label_id ? [Number(s.filters.label_id)] : undefined) } })
     setPreview(null); setModal(true)
   }
 
@@ -196,20 +206,40 @@ export default function SegmentsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs text-gray-500">Lead stage
                   <input list="seg-stages" value={form.filters.lead_stage ?? ''} onChange={e => setFilter('lead_stage', e.target.value)} placeholder="any" className={`mt-1 ${inp}`} />
-                  <datalist id="seg-stages">{['new', 'contacted', 'interested', 'qualified', 'converted', 'lost'].map(x => <option key={x} value={x} />)}</datalist>
+                  <datalist id="seg-stages">{['new', 'converted'].map(x => <option key={x} value={x} />)}</datalist>
                 </label>
                 <label className="text-xs text-gray-500">Min lead score
                   <input type="number" value={form.filters.score_min ?? ''} onChange={e => setFilter('score_min', e.target.value)} placeholder="any" className={`mt-1 ${inp}`} />
                 </label>
-                <label className="text-xs text-gray-500">Label
-                  <select value={form.filters.label_id ?? ''} onChange={e => setFilter('label_id', e.target.value)} className={`mt-1 ${inp}`}>
+                <div className="text-xs text-gray-500 col-span-2">
+                  <div className="flex items-center justify-between">
+                    <span>Labels</span>
+                    <select value={form.filters.label_match ?? 'any'} onChange={e => setFilter('label_match', e.target.value)} className="border border-gray-200 rounded px-1.5 py-0.5 text-[11px]">
+                      <option value="any">has any of these</option><option value="all">has all of these</option>
+                    </select>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                    {labels.length === 0 && <span className="text-gray-400">No labels yet.</span>}
+                    {labels.map(l => { const on = (form.filters.label_ids ?? []).includes(l.id); return (
+                      <button key={l.id} type="button" onClick={() => toggleLabel(l.id)} className={`rounded-full border px-2.5 py-0.5 ${on ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>{l.name}</button>) })}
+                  </div>
+                </div>
+                <label className="text-xs text-gray-500">Lead source
+                  <select value={form.filters.source ?? ''} onChange={e => setFilter('source', e.target.value)} className={`mt-1 ${inp}`}>
                     <option value="">any</option>
-                    {labels.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    {Object.entries(sources).map(([k, s]) => <option key={k} value={k}>{s.icon} {s.label}</option>)}
                   </select>
                 </label>
-                <label className="text-xs text-gray-500">Opted in
+                <div />
+                <label className="text-xs text-gray-500">Added from
+                  <input type="date" value={form.filters.created_from ?? ''} onChange={e => setFilter('created_from', e.target.value)} className={`mt-1 ${inp}`} />
+                </label>
+                <label className="text-xs text-gray-500">Added to
+                  <input type="date" value={form.filters.created_to ?? ''} onChange={e => setFilter('created_to', e.target.value)} className={`mt-1 ${inp}`} />
+                </label>
+                <label className="text-xs text-gray-500">Messaging consent
                   <select value={form.filters.opted_in ?? ''} onChange={e => setFilter('opted_in', e.target.value)} className={`mt-1 ${inp}`}>
-                    <option value="">any</option><option value="1">Yes</option><option value="0">No</option>
+                    <option value="">any</option><option value="1">Opted in</option><option value="0">Opted out</option>
                   </select>
                 </label>
                 <label className="text-xs text-gray-500">Messaged in last (days)

@@ -38,6 +38,10 @@ type Draft = {
   center_bottom: string
   side_offset: string
   launcher_text: string
+  launcher_style: 'button' | 'image' | 'image_text'
+  launcher_image_url: string
+  launcher_image_width: string
+  launcher_image_meta: string   // e.g. "480×480 · 312 KB" — display only, not saved
   allowed_origins: string
   notify_emails: string
   notify_whatsapp: string
@@ -48,8 +52,96 @@ type Draft = {
 const emptyDraft = (): Draft => ({
   name: 'Website chat', is_active: true, live_chat_enabled: false, live_wait_seconds: '90', ai_fallback_enabled: true, live_max_per_staff: '5', agent_name: 'Assistant',
   greeting: 'Hi! 👋 How can I help you today?', url_mode: 'all', url_patterns: '', primary_color: '#4f46e5', text_color: '#ffffff', chat_bg: '#f6f7f9', chat_text_color: '#1f2937', position: 'right', bottom_offset: '20', center_top: '20', center_bottom: '20', side_offset: '20',
-  launcher_text: 'Chat with us', allowed_origins: '', notify_emails: '', notify_whatsapp: '', wa_session_id: '', flow_builder_id: '',
+  launcher_text: 'Chat with us', launcher_style: 'button', launcher_image_url: '', launcher_image_width: '64', launcher_image_meta: '', allowed_origins: '', notify_emails: '', notify_whatsapp: '', wa_session_id: '', flow_builder_id: '',
 })
+
+const MAX_LAUNCHER_KB = 2048
+const kb = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`)
+
+/** Launcher look: text button, GIF / image only, or both together — with the upload area and a live preview. */
+function LauncherLook({ editor, setEditor }: { editor: Draft; setEditor: (d: Draft) => void }) {
+  const [uploading, setUploading] = useState(false)
+  const hasImg = !!editor.launcher_image_url
+  const width = Math.min(240, Math.max(32, Number(editor.launcher_image_width) || 64))
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return
+    if (!/^image\/(gif|png|jpe?g|webp)$/.test(file.type)) return toast.error('Use a GIF, PNG, JPG or WebP image.')
+    if (file.size > MAX_LAUNCHER_KB * 1024) return toast.error(`Image is ${kb(file.size)} — the limit is ${kb(MAX_LAUNCHER_KB * 1024)}.`)
+    setUploading(true)
+    try {
+      const fd = new FormData(); fd.append('image', file)
+      const { data } = await api.post('/widgets/launcher-image', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      setEditor({ ...editor, launcher_image_url: data.url, launcher_image_meta: `${data.width ?? '?'}×${data.height ?? '?'} px · ${kb(data.bytes ?? file.size)}`, launcher_style: editor.launcher_style === 'button' ? 'image' : editor.launcher_style })
+      toast.success('Image uploaded — save the widget to apply it.')
+    } catch (e) { toast.error(getError(e)) } finally { setUploading(false) }
+  }
+
+  const STYLES: { id: Draft['launcher_style']; label: string; hint: string }[] = [
+    { id: 'button', label: 'Text button', hint: 'Icon + text' },
+    { id: 'image', label: 'GIF / image', hint: 'Image only' },
+    { id: 'image_text', label: 'Image + text', hint: 'Both together' },
+  ]
+  const style = hasImg ? editor.launcher_style : 'button'
+  const textShown = style !== 'image'
+
+  return (
+    <div className="rounded-lg border border-gray-200 p-3 space-y-3">
+      <label className="label">Launcher look (the button visitors click)</label>
+      <div className="grid grid-cols-3 gap-2">
+        {STYLES.map((o) => {
+          const disabled = o.id !== 'button' && !hasImg
+          return (
+            <button key={o.id} type="button" disabled={disabled} onClick={() => setEditor({ ...editor, launcher_style: o.id })}
+              className={`rounded-lg border px-2 py-2 text-left text-xs transition-colors ${style === o.id ? 'border-brand-600 bg-brand-50' : 'border-gray-200 hover:bg-gray-50'} ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}>
+              <span className="block font-semibold text-gray-800">{o.label}</span><span className="text-gray-500">{o.hint}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
+        <div className="flex items-start gap-3">
+          {hasImg ? <img src={editor.launcher_image_url} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-gray-200 bg-white object-contain" /> : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-xl">🖼️</div>}
+          <div className="min-w-0 flex-1 text-xs text-gray-600">
+            <p className="font-medium text-gray-800">{hasImg ? 'GIF / image uploaded' : 'Upload a GIF or image'}</p>
+            {hasImg && editor.launcher_image_meta && <p className="text-gray-500">{editor.launcher_image_meta}</p>}
+            <p className="mt-1 text-[11px] text-gray-500">Recommended: square or wide, about <b>200×200 px</b> (up to 480 px). GIF, PNG, JPG or WebP · max <b>2 MB</b>. A transparent background looks best.</p>
+          </div>
+        </div>
+        <div className="mt-2 flex items-center gap-3">
+          <label className="btn-secondary cursor-pointer !px-3 !py-1.5 text-xs">
+            {uploading ? 'Uploading…' : hasImg ? 'Replace' : 'Choose file'}
+            <input type="file" accept="image/gif,image/png,image/jpeg,image/webp" className="hidden" disabled={uploading} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          {hasImg && <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setEditor({ ...editor, launcher_image_url: '', launcher_image_meta: '', launcher_style: 'button' })}>Remove</button>}
+        </div>
+      </div>
+
+      {hasImg && style !== 'button' && (
+        <div>
+          <label className="label">Image display width: {width}px</label>
+          <input type="range" min={32} max={240} step={4} value={width} className="w-full" onChange={(e) => setEditor({ ...editor, launcher_image_width: e.target.value })} />
+          <p className="text-[11px] text-gray-400">Height follows the image's own proportions.</p>
+        </div>
+      )}
+
+      <div>
+        <p className="text-[11px] text-gray-500 mb-1">Preview</p>
+        <div className="flex min-h-[88px] items-center justify-end rounded-lg bg-gray-100 p-4">
+          {style === 'image' ? (
+            <img src={editor.launcher_image_url} alt="" style={{ width, height: 'auto' }} className="rounded-xl drop-shadow-lg" />
+          ) : (
+            <span className="inline-flex items-center gap-2 rounded-full font-semibold shadow-lg" style={{ background: editor.primary_color, color: editor.text_color, padding: style === 'image_text' ? '8px 18px 8px 10px' : '14px 18px', fontSize: 15 }}>
+              {style === 'image_text' ? <img src={editor.launcher_image_url} alt="" style={{ width, height: 'auto' }} className="rounded-xl" /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>}
+              {textShown && editor.launcher_text}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function WidgetPage() {
   const planLim = useLimit('website_widgets')
@@ -103,6 +195,10 @@ export default function WidgetPage() {
     center_bottom: String(w.branding?.center_bottom ?? w.branding?.center_gap ?? 20),
     side_offset: String(w.branding?.side_offset ?? 20),
     launcher_text: w.branding?.launcher_text ?? 'Chat with us',
+    launcher_style: w.branding?.launcher_style ?? 'button',
+    launcher_image_url: w.branding?.launcher_image_url ?? '',
+    launcher_image_width: String(w.branding?.launcher_image_width ?? 64),
+    launcher_image_meta: '',
     allowed_origins: (w.allowed_origins ?? []).join('\n'),
     notify_emails: (w.notify_emails ?? []).join(', '),
     notify_whatsapp: (w.notify_whatsapp ?? []).join(', '),
@@ -123,7 +219,7 @@ export default function WidgetPage() {
         live_max_per_staff: Number(editor.live_max_per_staff) || 5,
         agent_name: editor.agent_name,
         greeting: editor.greeting,
-        branding: { url_mode: editor.url_mode, url_patterns: editor.url_patterns.split(/[\n,]+/).map(x => x.trim()).filter(Boolean), primary_color: editor.primary_color, text_color: editor.text_color, chat_bg: editor.chat_bg, chat_text_color: editor.chat_text_color, position: editor.position, bottom_offset: Number(editor.bottom_offset) || 0, center_top: Number(editor.center_top) || 0, center_bottom: Number(editor.center_bottom) || 0, side_offset: Number(editor.side_offset) || 0, launcher_text: editor.launcher_text },
+        branding: { url_mode: editor.url_mode, url_patterns: editor.url_patterns.split(/[\n,]+/).map(x => x.trim()).filter(Boolean), primary_color: editor.primary_color, text_color: editor.text_color, chat_bg: editor.chat_bg, chat_text_color: editor.chat_text_color, position: editor.position, bottom_offset: Number(editor.bottom_offset) || 0, center_top: Number(editor.center_top) || 0, center_bottom: Number(editor.center_bottom) || 0, side_offset: Number(editor.side_offset) || 0, launcher_text: editor.launcher_text, launcher_style: editor.launcher_image_url ? editor.launcher_style : 'button', launcher_image_url: editor.launcher_image_url || null, launcher_image_width: Math.min(240, Math.max(32, Number(editor.launcher_image_width) || 64)) },
         allowed_origins: editor.allowed_origins.split(/[\s,]+/).map(s => s.trim()).filter(Boolean),
         notify_emails: editor.notify_emails.split(/[\s,]+/).map(s => s.trim()).filter(Boolean),
         notify_whatsapp: editor.notify_whatsapp.split(/[\s,]+/).map(s => s.trim()).filter(Boolean),
@@ -232,6 +328,7 @@ export default function WidgetPage() {
               <Input label="Agent display name" value={editor.agent_name} onChange={e => setEditor({ ...editor, agent_name: e.target.value })} />
               <Input label="Launcher button text" value={editor.launcher_text} onChange={e => setEditor({ ...editor, launcher_text: e.target.value })} />
             </div>
+            <LauncherLook editor={editor} setEditor={setEditor} />
             <div className="rounded-lg border border-gray-200 p-3 space-y-2">
               <label className="label">Which pages show the widget?</label>
               <select className="select" value={editor.url_mode} onChange={e => setEditor({ ...editor, url_mode: e.target.value as Draft['url_mode'] })}>

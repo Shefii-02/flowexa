@@ -18,7 +18,7 @@ class MetaInsight extends Model
     // upserted per object+date and pruned by date instead).
 
     protected $casts = [
-        'date'           => 'date',
+        'date'           => 'date:Y-m-d',
         'frequency'      => 'decimal:4',
         'ctr'            => 'decimal:4',
         'cpc'            => 'decimal:4',

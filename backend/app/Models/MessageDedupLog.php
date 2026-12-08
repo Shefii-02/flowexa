@@ -14,7 +14,7 @@ class MessageDedupLog extends Model
     protected $table    = 'message_dedup_log';
     protected $fillable = ['company_id','phone','wa_phone_number_id','sent_date','count'];
 
-    protected $casts = ['sent_date' => 'date'];
+    protected $casts = ['sent_date' => 'date:Y-m-d'];
 
     public function company(): BelongsTo { return $this->belongsTo(Company::class); }
 

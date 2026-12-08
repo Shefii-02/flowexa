@@ -38,7 +38,7 @@ const money = (v: number | string, c = 'INR') =>
 
 const emptyForm = () => ({
   title: '', value: '', currency: 'INR', stage: 'new', contact_id: '', owner_id: '', incentive_rule_id: '',
-  expected_close_date: '', source: '', notes: '',
+  expected_close_date: '', source: '', notes: '', lost_reason: '',
 })
 
 export default function DealsPage() {
@@ -83,12 +83,13 @@ export default function DealsPage() {
   const won = columns.find(c => c.stage === 'won')
 
   const move = async (id: number, stage: string) => {
-    // a lost deal is worth a one-line reason (kept on the deal); cancelling the prompt cancels the move
+    // a lost deal needs a one-line reason (kept on the deal, used for reporting); cancelling the prompt cancels the move
     let lost_reason: string | undefined
     if (stage === 'lost') {
-      const r = window.prompt('Why was this deal lost? (optional)')
+      let r: string | null = ''
+      while (r !== null && !r.trim()) r = window.prompt('Why was this deal lost? (required — e.g. price, competitor, budget, timing)')
       if (r === null) return
-      lost_reason = r.trim() || undefined
+      lost_reason = r.trim()
     }
     try { await api.patch(`/crm/deals/${id}/stage`, { stage, lost_reason }); load() }
     catch (e) { toast.error(getError(e)); load() }
@@ -103,7 +104,7 @@ export default function DealsPage() {
       contact_id: d.contact?.id ? String(d.contact.id) : '', owner_id: d.owner?.id ? String(d.owner.id) : '',
       incentive_rule_id: d.incentive_rule_id ? String(d.incentive_rule_id) : '',
       expected_close_date: d.expected_close_date ? String(d.expected_close_date).slice(0, 10) : '',   // the API sends a full timestamp; a date field needs YYYY-MM-DD
-      source: d.source ?? '', notes: d.notes ?? '',
+      source: d.source ?? '', notes: d.notes ?? '', lost_reason: (d as any).lost_reason ?? '',
     })
     setEditContact(d.contact ?? null)
     setModal(true)
@@ -111,6 +112,7 @@ export default function DealsPage() {
 
   const save = async () => {
     if (!form.title.trim()) { toast.error('Title is required.'); return }
+    if (form.stage === 'lost' && !form.lost_reason.trim()) { toast.error('Say why the deal was lost.'); return }
     setSaving(true)
     try {
       const payload = {
@@ -124,6 +126,7 @@ export default function DealsPage() {
         expected_close_date: form.expected_close_date || null,
         source: form.source || null,
         notes: form.notes || null,
+        lost_reason: form.stage === 'lost' ? form.lost_reason.trim() : null,
       }
       if (editId) await api.patch(`/crm/deals/${editId}`, payload)
       else await api.post('/crm/deals', payload)
@@ -232,6 +235,7 @@ export default function DealsPage() {
               <select value={form.stage} onChange={e => set('stage', e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2">
                 {STAGES.map(s => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
               </select>
+              {form.stage === 'lost' && <input value={form.lost_reason} onChange={e => set('lost_reason', e.target.value)} maxLength={200} placeholder="Why was it lost? * (price, competitor, budget, timing …)" className="w-full border border-red-300 rounded-lg px-3 py-2" />}
               <select value={form.contact_id} onChange={e => set('contact_id', e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2">
                 <option value="">No contact</option>
                 {editContact && !contacts.some(c => c.id === editContact.id) && <option value={editContact.id}>{editContact.name || editContact.phone}</option>}

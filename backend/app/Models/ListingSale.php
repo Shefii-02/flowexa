@@ -24,7 +24,7 @@ class ListingSale extends Model
 
     protected $casts = [
         'amount'  => 'decimal:2',
-        'sold_at' => 'date',
+        'sold_at' => 'date:Y-m-d',
     ];
 
     public function company(): BelongsTo  { return $this->belongsTo(Company::class); }

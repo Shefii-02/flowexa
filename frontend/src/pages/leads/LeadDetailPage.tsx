@@ -43,7 +43,9 @@ const Swatches = ({ value, onChange }: { value: string; onChange: (c: string) =>
 import { useLeadStages } from '@/hooks/useLeadStages'
 
 export default function LeadDetailPage() {
-  const { keys: STAGES } = useLeadStages()
+  const { keys: STAGES, stages: STAGE_ROWS } = useLeadStages()
+  // stages of the "lost" kind (the built-in Lost plus any custom one) sit outside the forward pipeline
+  const LOST_KEYS = ['lost', ...(STAGE_ROWS ?? []).filter((r) => r.type === 'lost').map((r) => r.key)]
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()   // the open tab lives in the URL (?tab=activity) so refresh, links and Back all work
@@ -287,10 +289,15 @@ export default function LeadDetailPage() {
     if (!lead) return
     setDeleting(true)
     try {
-      await leadApi.delete(lead.id, deleteReason.trim())
+      try { await leadApi.delete(lead.id, deleteReason.trim()) }
+      catch (e: any) {
+        // money still owed: the server asks first; only an explicit yes deletes it
+        if (e?.response?.data?.error_code !== 'unpaid_installments' || !window.confirm(e.response.data.message)) throw e
+        await leadApi.delete(lead.id, deleteReason.trim(), true)
+      }
       toast.success('Lead deleted.')
       navigate('/crm/leads')
-    } catch (e) { toast.error(getError(e)) }
+    } catch (e) { if ((e as any)?.response?.data?.error_code !== 'unpaid_installments') toast.error(getError(e)) }
     finally { setDeleting(false) }
   }
 
@@ -309,7 +316,7 @@ export default function LeadDetailPage() {
       case 'lead_assignment_completed': return 'Marked as completed/converted'
       case 'lead_assignment_restored':  return e.payload?.from === 'transfer' ? `Transfer undone — back to ${e.payload?.to_staff_name ?? 'the previous staff member'}` : 'Completion undone — lead is open again'
       case 'lead_recalled':             return e.payload?.reason === 'auto_reassign' ? 'Taken back and re-assigned by auto assign' : 'Recalled — unassigned again'
-      case 'call_logged': case 'message_logged': case 'meeting_logged': case 'visit_logged': case 'other_logged': {
+      case 'call_logged': case 'message_logged': case 'whatsapp_logged': case 'email_logged': case 'note_logged': case 'meeting_logged': case 'visit_logged': case 'other_logged': {
         const kind = e.event.replace('_logged', '')
         return `${kind[0].toUpperCase()}${kind.slice(1)} logged${e.payload?.first ? ' (new-lead call)' : ''}${e.payload?.outcome ? ` — ${String(e.payload.outcome).replace('_', ' ')}` : ''}${e.payload?.notes ? `: ${e.payload.notes}` : ''}`
       }
@@ -436,14 +443,14 @@ export default function LeadDetailPage() {
           </div>
       <div className="card p-5">
         <p className="text-sm font-semibold text-gray-800 mb-4">Pipeline</p>
-        {lead.stage === 'lost' ? (
+        {LOST_KEYS.includes(lead.stage) ? (
           <div className="flex items-center gap-3">
-            <Badge variant="red" className="text-sm px-3 py-1">Lost</Badge>
+            <Badge variant="red" className="text-sm px-3 py-1">{stageConfig[lead.stage]?.label ?? 'Lost'}</Badge>
             <button disabled={stageUpdating} onClick={() => handleStageChange('new')} className="text-xs text-brand-600 hover:underline">Reopen as New</button>
           </div>
         ) : (
           <div className="flex items-center">
-            {(() => { const forward = STAGES.filter((s) => s !== 'lost'); const currentIdx = forward.indexOf(lead.stage); return forward.map((s, i) => {
+            {(() => { const open = STAGES.filter((s) => !LOST_KEYS.includes(s)); const forward = open.includes(lead.stage) ? open : [...open, lead.stage]; /* a stage not in the list yet (still loading) is shown as the active step, never "no step" */ const currentIdx = forward.indexOf(lead.stage); return forward.map((s, i) => {
               const done = i < currentIdx
               const current = s === lead.stage
               return (
@@ -452,7 +459,7 @@ export default function LeadDetailPage() {
                     <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-colors ${
                       current ? 'bg-brand-500 text-white' : done ? 'bg-brand-100 text-brand-600' : 'bg-gray-100 text-gray-400 group-hover:bg-gray-200'
                     }`}>{done ? '✓' : i + 1}</span>
-                    <span className={`text-xs whitespace-nowrap ${current ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>{stageConfig[s].label}</span>
+                    <span className={`text-xs whitespace-nowrap ${current ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>{stageConfig[s]?.label ?? s}</span>
                   </button>
                   {i < forward.length - 1 && <div className={`h-0.5 flex-1 mx-2 ${done ? 'bg-brand-200' : 'bg-gray-100'}`} />}
                 </div>
