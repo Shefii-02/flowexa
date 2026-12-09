@@ -1,7 +1,7 @@
 // Sales Team home: one sales person's OWN overview — sales vs target, attendance, leads, follow-ups, tasks and calls — as cards, charts and tables.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import StartYourDay from '@/components/dashboard/StartYourDay'
@@ -33,6 +33,123 @@ function Kpi({ icon, label, value, sub, tone = 'indigo', to }: { icon: string; l
     </div>
   )
   return to ? <Link to={to}>{inner}</Link> : inner
+}
+
+const KIND_ICON: Record<string, string> = { followup: '🔁', task: '📋', event: '📅' }
+const dayLabel = (iso: string, i: number) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }))
+const timeOf = (iso: string) => { const t = new Date(iso); return t.getHours() === 0 && t.getMinutes() === 0 ? 'any time' : t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }
+
+/** Today first, then the next 6 days — the thing a sales person should look at before anything else. */
+function FocusStrip({ focus, fu }: { focus: any; fu: any }) {
+  const tiles = [
+    { label: 'Missed leads', v: focus.missed_count, sub: 'follow-up day passed', tone: 'from-rose-500 to-red-600', to: '/tasks/followups' },
+    { label: 'Assigned today', v: focus.assigned_today_count, sub: 'new in your list', tone: 'from-indigo-500 to-violet-600', to: '/crm/leads?mine=1' },
+    { label: 'Pending leads', v: focus.pending_count, sub: 'not contacted yet', tone: 'from-amber-400 to-orange-500', to: '/crm/leads?stage=new' },
+    { label: 'Follow-ups today', v: fu.today, sub: `${fu.overdue} overdue`, tone: 'from-emerald-500 to-teal-600', to: '/tasks/followups' },
+  ]
+  return (
+    <div className="rounded-3xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-4 shadow-md">
+      <div className="flex items-center justify-between mb-3"><h2 className="text-base font-bold text-indigo-900">🎯 Focus — today &amp; the coming days</h2><span className="text-[11px] text-indigo-500">your own work only</span></div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        {tiles.map(t => (
+          <Link key={t.label} to={t.to} className={`rounded-2xl bg-gradient-to-br ${t.tone} text-white p-3.5 shadow-sm hover:shadow-md transition-shadow`}>
+            <div className="text-[11px] font-medium text-white/85">{t.label}</div><div className="text-3xl font-extrabold leading-tight">{t.v}</div><div className="text-[11px] text-white/80">{t.sub}</div>
+          </Link>))}
+      </div>
+      <div className="grid lg:grid-cols-3 gap-3">
+        <div className="lg:col-span-1 rounded-2xl bg-white border border-indigo-100 p-3">
+          <p className="text-xs font-semibold text-indigo-700 mb-2">TODAY · {focus.agenda?.[0]?.count ?? 0} item(s)</p>
+          {focus.today_items.length === 0 ? <p className="text-xs text-gray-400 py-4 text-center">Nothing scheduled — a good day to work your pending leads.</p> : (
+            <ul className="space-y-1.5">{focus.today_items.map((x: any, i: number) => (
+              <li key={i}><Link to={x.link} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-indigo-50 text-sm"><span>{KIND_ICON[x.kind]}</span><span className="flex-1 truncate text-gray-800">{x.title}</span><span className="text-[11px] text-gray-400 whitespace-nowrap">{timeOf(x.at)}</span></Link></li>))}</ul>)}
+        </div>
+        <div className="lg:col-span-2 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
+          {focus.agenda.slice(1).map((a: any, i: number) => (
+            <div key={a.date} className={`rounded-2xl border p-2.5 ${a.count ? 'bg-white border-indigo-100' : 'bg-white/60 border-gray-100'}`}>
+              <p className="text-[11px] font-semibold text-gray-600">{dayLabel(a.date, i + 1)}</p>
+              <p className={`text-2xl font-bold ${a.count ? 'text-indigo-700' : 'text-gray-300'}`}>{a.count}</p>
+              <p className="text-[10px] text-gray-400">{a.followups ? `${a.followups} follow-up${a.followups === 1 ? '' : 's'}` : a.count ? 'tasks / bookings' : 'free'}</p>
+              {a.items.slice(0, 2).map((x: any, j: number) => <Link key={j} to={x.link} className="block truncate text-[11px] text-gray-600 hover:text-indigo-600 mt-0.5">{KIND_ICON[x.kind]} {x.title}</Link>)}
+            </div>))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Bar2({ pct, color, h = 'h-2.5' }: { pct: number; color: string; h?: string }) {
+  return <div className={`${h} rounded-full bg-gray-100 overflow-hidden`}><div className={`${h} rounded-full ${color} transition-all`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>
+}
+
+/** The month's target as a plan: progress, days left, what is needed per day, pace, a cumulative line and week-by-week bars. */
+function TargetCard({ t }: { t: any }) {
+  if (!t.target) return <Card title="🎯 My target"><Empty text="No sales target is set for you this month — ask HR to set one under Staff → Targets." /></Card>
+  const prog = t.progress ?? 0
+  const behind = t.pace_diff < 0
+  const color = prog >= 100 ? 'bg-emerald-500' : behind ? 'bg-amber-500' : 'bg-indigo-500'
+  const stat = (label: string, value: React.ReactNode, hint?: string, tone = 'text-gray-900') => (
+    <div className="rounded-xl bg-gray-50 px-3 py-2"><div className="text-[11px] text-gray-500">{label}</div><div className={`text-base font-bold ${tone}`}>{value}</div>{hint && <div className="text-[10px] text-gray-400">{hint}</div>}</div>)
+  return (
+    <div className="bg-white border border-gray-100 rounded-3xl shadow-md p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h3 className="text-base font-bold text-gray-900">🎯 My target — this month</h3>
+          <p className="text-xs text-gray-500">{t.days_done} working day(s) done · <b>{t.days_left}</b> left (today included) of {t.working_days}</p></div>
+        <div className={`px-3 py-1 rounded-full text-xs font-semibold ${prog >= 100 ? 'bg-emerald-100 text-emerald-700' : behind ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}>
+          {prog >= 100 ? '🏆 Target achieved' : behind ? `⚠ ${inr(Math.abs(t.pace_diff))} behind pace` : `✅ ${inr(t.pace_diff)} ahead of pace`}</div>
+      </div>
+
+      <div className="mt-4">
+        <div className="flex items-end justify-between mb-1"><span className="text-3xl font-extrabold text-gray-900">{inr(t.achieved)}</span><span className="text-sm text-gray-500">of {inr(t.target)} · <b>{prog}%</b></span></div>
+        <div className="relative"><Bar2 pct={prog} color={color} h="h-4" />
+          <div className="absolute top-0 h-4 border-r-2 border-gray-700/60" style={{ left: `${Math.min(100, t.target ? (t.expected_by_now / t.target) * 100 : 0)}%` }} title="where you should be by now" /></div>
+        <p className="text-[11px] text-gray-400 mt-1">The dark mark is where you should be by the end of yesterday ({inr(t.expected_by_now)}).</p>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-4">
+        {stat('Still to sell', inr(t.remaining), `${inr(t.remaining)} over ${t.days_left} day(s)`, 'text-rose-600')}
+        {stat('Needed per day (from today)', inr(t.need_per_day), t.today_sold > 0 ? `today so far ${inr(t.today_sold)}${t.today_gap > 0 ? ` · ${inr(t.today_gap)} more` : ' · done ✓'}` : 'nothing sold yet today', 'text-indigo-700')}
+        {stat('Daily target (plan)', inr(t.per_day_target), `${t.working_days} working days`)}
+        {stat('My average per day', inr(t.avg_per_day), t.avg_per_day >= t.per_day_target ? 'above the daily plan' : 'below the daily plan', t.avg_per_day >= t.per_day_target ? 'text-emerald-600' : 'text-amber-600')}
+      </div>
+
+      <div className="grid lg:grid-cols-5 gap-4 mt-5">
+        <div className="lg:col-span-3">
+          <p className="text-xs font-semibold text-gray-700 mb-1">Cumulative sales vs the plan</p>
+          <div className="h-52">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={t.days} margin={{ left: -10, right: 8, top: 6 }}>
+                <defs><linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} /><stop offset="95%" stopColor="#6366f1" stopOpacity={0} /></linearGradient></defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 10 }} interval={2} /><YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
+                <Tooltip formatter={(v: number) => inr(v)} /><Legend wrapperStyle={{ fontSize: 11 }} />
+                <Area type="monotone" dataKey="cumulative" name="Sold so far" stroke="#6366f1" strokeWidth={2.5} fill="url(#gt)" connectNulls={false} />
+                <Line type="monotone" dataKey="ideal" name="Plan" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 4" dot={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+        <div className="lg:col-span-2 space-y-2.5">
+          <p className="text-xs font-semibold text-gray-700">Week by week</p>
+          {t.weeks.map((w: any) => { const pct = w.target ? (w.achieved / w.target) * 100 : 0; return (
+            <div key={w.label} className={`rounded-xl px-3 py-2 ${w.current ? 'bg-indigo-50 ring-1 ring-indigo-200' : 'bg-gray-50'}`}>
+              <div className="flex justify-between text-[11px]"><span className="font-semibold text-gray-700">{w.label} <span className="font-normal text-gray-400">{w.range}</span>{w.current && ' · now'}</span><span className="text-gray-500">{inr(w.achieved)} / {inr(w.target)}</span></div>
+              <Bar2 pct={pct} color={pct >= 100 ? 'bg-emerald-500' : w.current ? 'bg-indigo-500' : 'bg-gray-400'} h="h-2" /></div>) })}
+          <div className="rounded-xl bg-gradient-to-r from-violet-50 to-indigo-50 px-3 py-2 text-xs text-gray-600">At your average pace you will finish the month at <b className={t.projected >= t.target ? 'text-emerald-600' : 'text-amber-600'}>{inr(t.projected)}</b> ({t.target ? Math.round((t.projected / t.target) * 100) : 0}% of target).</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function LeadList({ title, rows, empty, link, right }: { title: string; rows: any[]; empty: string; link: [string, string]; right: (r: any) => React.ReactNode }) {
+  return (
+    <Card title={title} link={link}>
+      {rows.length === 0 ? <Empty text={empty} /> : (
+        <table className="w-full text-sm"><tbody>{rows.map((l: any) => (
+          <tr key={l.id} className="border-b border-gray-50 last:border-0">
+            <td className="py-2"><Link to={`/crm/leads/${l.id}`} className="font-medium text-gray-800 hover:text-indigo-600">{l.name}</Link><div className="text-[11px] text-gray-400">{l.phone}</div></td>
+            <td className="py-2 text-right">{right(l)}</td></tr>))}</tbody></table>)}
+    </Card>
+  )
 }
 
 const Empty = ({ text }: { text: string }) => <p className="text-xs text-gray-400 py-6 text-center">{text}</p>
@@ -71,7 +188,18 @@ export default function SalesStaffDashboard() {
         </div>
       </div>
 
+      {/* Today and the next days first — the highlighted block */}
+      <FocusStrip focus={d.focus} fu={fu} />
+
       <StartYourDay name={user?.name?.split(' ')[0]} />
+
+      <TargetCard t={d.target_plan} />
+
+      <div className="grid lg:grid-cols-3 gap-4">
+        <LeadList title="⚠ Missed leads" rows={d.focus.missed} empty="No missed follow-ups. 👏" link={['/tasks/followups', 'Follow-ups']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 whitespace-nowrap">{l.days_late}d late</span>} />
+        <LeadList title="🆕 Assigned today" rows={d.focus.assigned_today} empty="No new leads assigned today yet." link={['/crm/leads?mine=1', 'My leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full text-white" style={{ background: STAGE_COLOR[l.stage] ?? '#9ca3af' }}>{String(l.stage).replace('_', ' ')}</span>} />
+        <LeadList title="⏳ Pending — not contacted yet" rows={d.focus.pending} empty="Every lead has been contacted. 🎉" link={['/crm/leads?stage=new', 'New leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">{l.waiting_hours == null ? '—' : l.waiting_hours < 24 ? `${l.waiting_hours}h waiting` : `${Math.floor(l.waiting_hours / 24)}d waiting`}</span>} />
+      </div>
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
@@ -85,7 +213,7 @@ export default function SalesStaffDashboard() {
 
       {/* Sales row */}
       <div className="grid lg:grid-cols-3 gap-4">
-        <Card title="Sales — last 6 months" className="lg:col-span-2" link={['/hr/sales-activity', 'Sales activity']}>
+        <Card title="Sales — last 6 months" className="lg:col-span-3" link={['/hr/sales-activity', 'Sales activity']}>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={sales.series} margin={{ left: -10, right: 8, top: 6 }}>
@@ -95,21 +223,6 @@ export default function SalesStaffDashboard() {
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </Card>
-        <Card title="Monthly target" link={['/hr/target', 'Details']}>
-          {sales.target > 0 ? (
-            <div className="h-56 relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <RadialBarChart innerRadius="70%" outerRadius="100%" data={[{ v: Math.min(prog, 100), fill: prog >= 100 ? '#10b981' : '#6366f1' }]} startAngle={90} endAngle={-270}>
-                  <RadialBar dataKey="v" cornerRadius={20} background={{ fill: '#eef2ff' }} />
-                </RadialBarChart>
-              </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-3xl font-bold text-gray-900">{prog}%</span><span className="text-xs text-gray-500">{inr(sales.achieved)} of {inr(sales.target)}</span>
-                <span className="text-[11px] text-gray-400 mt-1">{inr(Math.max(0, sales.target - sales.achieved))} to go</span>
-              </div>
-            </div>
-          ) : <Empty text="No target is set for you this month." />}
         </Card>
       </div>
 

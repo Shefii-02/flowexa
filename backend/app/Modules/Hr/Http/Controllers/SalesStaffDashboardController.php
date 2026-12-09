@@ -36,6 +36,8 @@ class SalesStaffDashboardController extends Controller
             'followups' => $this->followups($cid, $uid, $today),
             'tasks' => $this->tasks($cid, $uid, $today),
             'calls' => $this->calls($cid, $uid),
+            'target_plan' => $this->targetPlan($cid, $uid, $monthStart, $monthEnd),
+            'focus' => $this->focus($cid, $uid, $today),
         ]);
     }
 
@@ -131,6 +133,96 @@ class SalesStaffDashboardController extends Controller
             'rows' => $q()->orderByRaw('due_at IS NULL')->orderBy('due_at')->limit(6)->get(['id', 'title', 'type', 'priority', 'due_at'])
                 ->map(fn ($t) => ['id' => $t->id, 'title' => $t->title, 'type' => $t->type, 'priority' => $t->priority, 'due_at' => $t->due_at?->toIso8601String()])->values(),
         ];
+    }
+
+    /** This month's target as a plan: working days left, what is needed per day, the pace so far, a projection, a cumulative line and weekly bars. */
+    private function targetPlan(int $cid, int $uid, Carbon $ms, Carbon $me): array
+    {
+        $profile = $this->att->profileFor($cid, $uid);
+        $target = app(StaffCompensation::class)->monthlyTarget($cid, $uid, $ms->format('Y-m'), $profile);
+        $byDay = ListingSale::where('company_id', $cid)->where('staff_id', $uid)->whereBetween('sold_at', [$ms->toDateString(), $me->toDateString()])
+            ->selectRaw('sold_at d, SUM(amount) a, COUNT(*) n')->groupBy('d')->get()->mapWithKeys(fn ($r) => [Carbon::parse($r->d)->toDateString() => ['a' => (float) $r->a, 'n' => (int) $r->n]])->all();
+
+        $days = []; $total = 0; $elapsed = 0; $left = 0; $cum = 0.0; $cumBefore = 0.0; $today = today();
+        for ($d = $ms->copy(); $d->lte($me); $d->addDay()) {
+            $work = $this->att->isWorkingDay($profile, $d->copy());
+            $key = $d->toDateString(); $amt = $byDay[$key]['a'] ?? 0.0;
+            if ($work) { $total++; }
+            // days before today are "done"; today and the days after are still to sell in
+            if ($d->lt($today)) { if ($work) { $elapsed++; } $cumBefore += $amt; } elseif ($work) { $left++; }
+            $cum += $amt;
+            $days[] = ['date' => $key, 'label' => $d->format('d'), 'work' => $work, 'amount' => round($amt, 2), 'cumulative' => $d->lte($today) ? round($cum, 2) : null,
+                'ideal' => 0, 'today' => $d->isSameDay($today)];
+        }
+        $achieved = round($cum, 2); $remaining = max(0.0, round($target - $achieved, 2));
+        $perDayIdeal = $total > 0 ? $target / $total : 0.0; $w = 0;
+        foreach ($days as &$row) { if ($row['work']) { $w++; } $row['ideal'] = round($perDayIdeal * $w, 2); } unset($row);
+        $expectedByNow = round($perDayIdeal * $elapsed, 2);   // what should have been sold by the end of yesterday
+        $avg = $elapsed > 0 ? $cumBefore / $elapsed : 0.0;
+
+        // weekly bars: each calendar week of the month gets its share of the target (by working days) next to what was sold
+        $weeks = []; $wk = 1;
+        for ($start = $ms->copy(); $start->lte($me); $start->addDays(7), $wk++) {
+            $end = $start->copy()->addDays(6); if ($end->gt($me)) { $end = $me->copy(); }
+            $wd = collect($days)->filter(fn ($r) => $r['work'] && $r['date'] >= $start->toDateString() && $r['date'] <= $end->toDateString())->count();
+            $sold = collect($days)->filter(fn ($r) => $r['date'] >= $start->toDateString() && $r['date'] <= $end->toDateString())->sum('amount');
+            $weeks[] = ['label' => 'Week ' . $wk, 'range' => $start->format('d M') . ' – ' . $end->format('d M'), 'target' => round($perDayIdeal * $wd, 2), 'achieved' => round((float) $sold, 2), 'current' => $today->between($start, $end)];
+        }
+        $todayAmt = $byDay[$today->toDateString()]['a'] ?? 0.0;
+        $needPerDay = $left > 0 ? round($remaining / $left, 2) : $remaining;
+        return [
+            'target' => $target, 'achieved' => $achieved, 'remaining' => $remaining, 'progress' => $target > 0 ? round(min($achieved / $target * 100, 999), 1) : null,
+            'working_days' => $total, 'days_done' => $elapsed, 'days_left' => $left, 'per_day_target' => round($perDayIdeal, 2), 'need_per_day' => $needPerDay,
+            'avg_per_day' => round($avg, 2), 'expected_by_now' => $expectedByNow, 'pace_diff' => round($cumBefore - $expectedByNow, 2), 'projected' => round($avg * $total, 2),
+            'today_sold' => round($todayAmt, 2), 'today_gap' => round(max(0.0, $needPerDay - $todayAmt), 2), 'days' => $days, 'weeks' => $weeks,
+        ];
+    }
+
+    /** What needs attention now: today's work first, then the next 7 days; plus leads that were missed or are still waiting. */
+    private function focus(int $cid, int $uid, Carbon $today): array
+    {
+        $mine = fn () => Lead::where('company_id', $cid)->where('assigned_to', $uid);
+        $named = fn ($l) => $l->contact?->name ?: ($l->contact?->phone ?: 'Lead #' . $l->id);
+
+        // missed: follow-up day passed and nobody called in the grace window (same rule as the reports)
+        $missedQ = fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending', $uid)
+            ->join('leads as l', 'l.id', '=', 't.lead_id')->whereNull('l.deleted_at')->whereNotIn('l.stage', ['enrolled', 'lost']);
+        $missedCount = (int) $missedQ()->distinct()->count('t.lead_id');
+        $missed = $missedQ()->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->orderBy('t.due_at')->limit(6)
+            ->get(['t.lead_id as id', 'c.name', 'c.phone', 't.due_at', 'l.stage'])->map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name ?: ($r->phone ?: 'Lead #' . $r->id), 'phone' => $r->phone, 'due_at' => Carbon::parse($r->due_at)->toIso8601String(),
+                'days_late' => (int) Carbon::parse($r->due_at)->startOfDay()->diffInDays($today), 'stage' => $r->stage])->values();
+
+        $assignedToday = $mine()->whereDate('assigned_at', $today)->whereNotIn('stage', ['enrolled', 'lost'])->with('contact:id,name,phone')->orderByDesc('assigned_at')->limit(8)->get()
+            ->map(fn ($l) => ['id' => $l->id, 'name' => $named($l), 'phone' => $l->contact?->phone, 'stage' => $l->stage, 'priority' => $l->priority, 'at' => $l->assigned_at?->toIso8601String(), 'source' => $l->source])->values();
+        $assignedTodayCount = $mine()->whereDate('assigned_at', $today)->count();
+
+        // pending = still "New" with no call / note logged yet; oldest waiting first
+        $pendingQ = fn () => $mine()->where('stage', 'new')->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'));
+        $pending = $pendingQ()->with('contact:id,name,phone')->orderBy('assigned_at')->limit(6)->get()
+            ->map(fn ($l) => ['id' => $l->id, 'name' => $named($l), 'phone' => $l->contact?->phone, 'waiting_hours' => $l->assigned_at ? (int) $l->assigned_at->diffInHours(now()) : null, 'priority' => $l->priority])->values();
+
+        // the next 7 days (today first): follow-ups, tasks and calendar bookings, grouped by day
+        $from = $today->copy()->startOfDay(); $to = $today->copy()->addDays(6)->endOfDay();
+        $items = [];
+        foreach (CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'open')->whereBetween('due_at', [$from, $to])->with('lead.contact:id,name,phone')->orderBy('due_at')->limit(80)->get() as $t) {
+            $items[] = ['kind' => $t->type === 'followup' ? 'followup' : 'task', 'title' => $t->type === 'followup' ? ($t->lead?->contact?->name ?: ($t->lead?->contact?->phone ?: $t->title)) : $t->title,
+                'at' => $t->due_at->toIso8601String(), 'link' => $t->lead_id ? "/crm/leads/{$t->lead_id}" : ($t->type === 'followup' ? '/tasks/followups' : '/tasks')];
+        }
+        foreach (\App\Models\CalendarEvent::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'scheduled')->whereBetween('starts_at', [$from, $to])->orderBy('starts_at')->limit(40)->get() as $e) {
+            $items[] = ['kind' => 'event', 'title' => $e->title, 'at' => $e->starts_at->toIso8601String(), 'link' => '/tasks/calendar'];
+        }
+        usort($items, fn ($a, $b) => strcmp($a['at'], $b['at']));
+        $agenda = [];
+        for ($i = 0; $i < 7; $i++) {
+            $day = $today->copy()->addDays($i)->toDateString();
+            $rows = array_values(array_filter($items, fn ($x) => substr($x['at'], 0, 10) === $day));
+            $agenda[] = ['date' => $day, 'count' => count($rows), 'followups' => count(array_filter($rows, fn ($x) => $x['kind'] === 'followup')), 'items' => array_slice($rows, 0, 5)];
+        }
+        // today's own list, highlighted at the top (timed items by hour; the ones with no time of day last)
+        $todayItems = array_values(array_filter($items, fn ($x) => substr($x['at'], 0, 10) === $today->toDateString()));
+
+        return ['missed_count' => $missedCount, 'missed' => $missed, 'assigned_today_count' => $assignedTodayCount, 'assigned_today' => $assignedToday,
+            'pending_count' => (int) $pendingQ()->count(), 'pending' => $pending, 'agenda' => $agenda, 'today_items' => array_slice($todayItems, 0, 10)];
     }
 
     private function calls(int $cid, int $uid): array
