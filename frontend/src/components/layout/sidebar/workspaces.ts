@@ -1,0 +1,16 @@
+// Which menu groups each workspace (the topbar dropdown) shows. To change what a team sees, edit ONLY this file;
+// to change a group's links, edit its file next to this one (HrMenu.tsx, AccountsMenu.tsx, SalesMenu.tsx …).
+export type MenuGroup = 'channels' | 'marketing' | 'sales' | 'accounts' | 'hr' | 'workspace' | 'staff' | 'system'
+
+export const WORKSPACE_GROUPS: Record<string, MenuGroup[]> = {
+  company_admin: ['channels', 'marketing', 'sales', 'accounts', 'hr', 'workspace', 'staff', 'system'],
+  administrators: ['workspace', 'staff', 'system'],
+  sales: ['channels', 'sales', 'workspace'],
+  marketing: ['channels', 'marketing', 'sales', 'workspace'],
+  hr: ['hr', 'workspace', 'staff'],           // the HR team sees HR (and the staff list) — not Accounts
+  accounts: ['accounts', 'workspace'],        // the Accounts team sees Accounts — not HR
+}
+
+/** System (settings, billing) is always reachable; no workspace yet = everything. */
+export const showGroup = (workspace: string | null, group: MenuGroup): boolean =>
+  !workspace || (WORKSPACE_GROUPS[workspace] ?? WORKSPACE_GROUPS.company_admin).includes(group) || group === 'system'
