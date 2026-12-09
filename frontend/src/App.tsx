@@ -55,6 +55,7 @@ import InboxHubPage from '@/pages/inbox/InboxHubPage'
 import MyEarningsPage from '@/pages/hr/MyEarningsPage'
 import DayReportPage from '@/pages/hr/DayReportPage'
 import FieldVisitsPage from '@/pages/hr/FieldVisitsPage'
+import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
 import DayReportsTeamPage from '@/pages/hr/DayReportsTeamPage'
 import HrAttendanceRegisterPage from '@/pages/hr/HrAttendanceRegisterPage'
 import HrPayrollPage from '@/pages/hr/HrPayrollPage'
@@ -484,6 +485,7 @@ export default function App() {
               <Route path="tasks/dashboard" element={<TasksDashboardPage />} />
               <Route path="tasks" element={<CrmTasksPage key="tasks" mode="tasks" />} />
               <Route path="my-day" element={<MyDayPage />} />
+              <Route path="crm/team-day" element={<TeamDayOverviewPage />} />
               <Route path="inbox" element={<InboxHubPage />} />
               <Route path="tasks/followups" element={<CrmTasksPage key="followups" mode="followups" />} />
               <Route path="tasks/calendar" element={<CalendarPage />} />

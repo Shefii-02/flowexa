@@ -713,6 +713,7 @@ Route::prefix('v1')->group(function () {
             Route::get('earnings/me', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'earnings']);   // my incentives, read-only
             Route::get('day-report',  [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'mine']);
             Route::post('day-report', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'submit']);
+            Route::get('team-day',    [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'overview']);
             Route::get('day-reports', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'team']);
             Route::get('my-day', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'myDay']);   // overdue + today + tomorrow in one list
             Route::get('dashboard/sales-me', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'me']);   // a sales person's own overview

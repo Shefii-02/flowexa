@@ -59,6 +59,17 @@ export function SalesNav() {
       <QLink top to="/tasks/calendar" icon="📅" label="Calendar" />
       <QLink top to="/tasks" icon="📋" label="Tasks" badge={counts.tasks_open} />
 
+      {counts.team_day && <>
+        {/* sales head / team leader (company admin by default): the team's tabs — each link still needs its own permission */}
+        <SectionHeader label="My team" />
+        <QLink top personal to="/crm/team-day" icon="📊" label="Team Day Overview" />
+        {/* the company admin gets every team link with no permission to set up (personal = no page-permission check; the server still scopes the data); a leader / head sees the ones their role allows */}
+        <QLink top personal={!!counts.team_admin} to="/crm/leads" icon="🧲" label="Team Leads" />
+        <QLink top personal={!!counts.team_admin} to="/crm/leads/reports" icon="📈" label="Lead Reports" />
+        <QLink top personal to="/hr/admin/day-reports" icon="📝" label="Day Reports" />
+        <QLink top personal={!!counts.team_admin} to="/hr/admin/attendance-register" icon="📋" label="Attendance Register" />
+      </>}
+
       <SectionHeader label="Performance & HR" />
       <NestedAccordion id="s-perf" icon="📈" label="My Performance" basePaths={['/hr/target', '/hr/sales-activity', '/hr/earnings', '/hr/day-report', '/hr/visits']}>
         <QLink to="/hr/target" icon="🏁" label="My Target" />

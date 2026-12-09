@@ -13,6 +13,8 @@ import { useWorkspace } from '@/lib/workspace'
 import { useAppSelector, usePermission } from '@/store'
 import { fmt } from '@/utils'
 import SalesStaffDashboard from './SalesStaffDashboard'
+import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
+import { useNotificationCounts } from '@/lib/useNotificationCounts'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -718,5 +720,24 @@ function CompanyDashboard() {
 /** Home: the Sales Team workspace shows the person's OWN overview; every other workspace keeps the company dashboard. */
 export default function DashboardPage() {
   const { active: workspace } = useWorkspace()
-  return workspace === 'sales' ? <SalesStaffDashboard /> : <CompanyDashboard />
+  if (workspace !== 'sales') return <CompanyDashboard />
+  return <SalesHome />
+}
+
+/** Sales Home: everyone gets their own overview; a sales head / team leader gets extra tabs for the team (on by default for the company admin, who opens on Team). */
+function SalesHome() {
+  const { counts } = useNotificationCounts(true)
+  const head = !!counts.team_day
+  const [tab, setTab] = useState<'me' | 'team' | null>(null)
+  const cur = tab ?? (counts.team_admin ? 'team' : 'me')
+  if (!head) return <SalesStaffDashboard />
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1 border-b border-gray-200">
+        {([['me', '🙋 My dashboard'], ['team', '👥 Team today']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 text-sm border-b-2 -mb-px ${cur === k ? 'border-indigo-600 text-indigo-700 font-medium' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>{l}</button>))}
+      </div>
+      {cur === 'me' ? <SalesStaffDashboard /> : <TeamDayOverviewPage />}
+    </div>
+  )
 }
