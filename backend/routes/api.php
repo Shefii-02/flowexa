@@ -708,6 +708,7 @@ Route::prefix('v1')->group(function () {
             // Home screen aggregate (mobile app + web) — attendance + sales target + streak +
             // rank + leads/pipeline/follow-ups/tasks in one round trip. Self-scoped.
             Route::get('dashboard/me', [\App\Modules\Hr\Http\Controllers\DashboardController::class, 'me']);
+            Route::get('dashboard/sales-me', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'me']);   // a sales person's own overview
 
             // My documents (ID proof, certificates…) — self service
             Route::get('documents/me',          [\App\Modules\Hr\Http\Controllers\StaffDocumentController::class, 'index']);

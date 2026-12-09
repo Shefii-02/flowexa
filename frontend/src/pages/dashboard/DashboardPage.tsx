@@ -12,6 +12,7 @@ import PackagePanel from '@/components/dashboard/PackagePanel'
 import { useWorkspace } from '@/lib/workspace'
 import { useAppSelector, usePermission } from '@/store'
 import { fmt } from '@/utils'
+import SalesStaffDashboard from './SalesStaffDashboard'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -103,7 +104,7 @@ function SectionHeader({ title, action, onAction }: { title: string; action?: st
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function DashboardPage() {
+function CompanyDashboard() {
   const navigate    = useNavigate()
   const user        = useAppSelector((s) => s.auth.user)
   const canViewStaff = usePermission('staff.view')
@@ -712,4 +713,10 @@ export default function DashboardPage() {
 
     </div>
   )
+}
+
+/** Home: the Sales Team workspace shows the person's OWN overview; every other workspace keeps the company dashboard. */
+export default function DashboardPage() {
+  const { active: workspace } = useWorkspace()
+  return workspace === 'sales' ? <SalesStaffDashboard /> : <CompanyDashboard />
 }
