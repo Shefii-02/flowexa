@@ -25,6 +25,7 @@ readonly class CreateLeadDTO
         public ?string $originLabel  = null,
         // the item / listing the customer enquired about — the same customer asking about a DIFFERENT item is a new lead, not a duplicate
         public ?int    $listingId    = null,
+        public ?string $language     = null,   // the lead's language — lead routing can send it to staff who speak it
     ) {}
 
     public static function fromRequest(array $data): self
@@ -40,6 +41,7 @@ readonly class CreateLeadDTO
             originType:  $data['origin_type'] ?? null,
             originId:    isset($data['origin_id']) ? (int) $data['origin_id'] : null,
             listingId:   isset($data['listing_id']) ? (int) $data['listing_id'] : null,
+            language:    isset($data['language']) && trim((string) $data['language']) !== '' ? trim((string) $data['language']) : null,
         );
     }
 

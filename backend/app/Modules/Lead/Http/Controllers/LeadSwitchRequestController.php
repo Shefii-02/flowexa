@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Modules\Lead\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\Lead;
+use App\Models\LeadSwitchRequest;
+use App\Models\User;
+use App\Modules\Lead\Repositories\LeadRepository;
+use App\Services\StaffPush;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * "Switch leads" requests: someone without the right to move leads asks for some of theirs to go to a colleague; a manager
+ * (leads.manage) approves — the leads move and both people are told — or rejects it with a note.
+ */
+class LeadSwitchRequestController extends Controller
+{
+    private function cid(): int { return (int) auth()->user()->company_id; }
+    private function manager(): bool { $u = auth()->user(); return $u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('leads.manage'); }
+
+    // GET /leads/switch-requests?status=pending — managers see all, everyone else their own
+    public function index(Request $r): JsonResponse
+    {
+        $q = LeadSwitchRequest::where('company_id', $this->cid())->with('requester:id,name', 'target:id,name', 'reviewer:id,name')->latest('id')
+            ->when(! $this->manager(), fn ($q) => $q->where('requested_by', auth()->id()))
+            ->when($r->filled('status'), fn ($q) => $q->where('status', $r->query('status')));
+        $rows = $q->limit(200)->get();
+        $names = DB::table('leads')->join('contacts', 'contacts.id', '=', 'leads.contact_id')->whereIn('leads.id', $rows->pluck('lead_ids')->flatten()->unique())
+            ->pluck('contacts.name', 'leads.id');
+        return response()->json(['can_review' => $this->manager(), 'pending' => LeadSwitchRequest::where('company_id', $this->cid())->where('status', 'pending')
+            ->when(! $this->manager(), fn ($q) => $q->where('requested_by', auth()->id()))->count(),
+            'data' => $rows->map(fn ($x) => $x->toArray() + ['lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values()])]);
+    }
+
+    // POST /leads/switch-requests { lead_ids[], to_user_id, reason }
+    public function store(Request $r): JsonResponse
+    {
+        $d = $r->validate(['lead_ids' => 'required|array|min:1|max:500', 'lead_ids.*' => 'integer', 'to_user_id' => 'required|integer', 'reason' => 'required|string|max:500']);
+        $u = auth()->user();
+        $to = User::where('company_id', $this->cid())->where('is_active', true)->find($d['to_user_id']);
+        if (! $to) { throw ValidationException::withMessages(['to_user_id' => 'Pick an active employee.']); }
+        $ids = Lead::where('company_id', $this->cid())->whereIn('id', $d['lead_ids'])->whereIn('assigned_to', $u->leadOwnerIds())->pluck('id')->all();
+        if (! $ids) { throw ValidationException::withMessages(['lead_ids' => 'You can only ask to switch leads that are assigned to you.']); }
+        $ids = array_values(array_diff($ids, $this->alreadyPending()));
+        if (! $ids) { throw ValidationException::withMessages(['lead_ids' => 'Those leads already have a switch request waiting for approval.']); }
+        if ((int) $to->id === (int) $u->id) { throw ValidationException::withMessages(['to_user_id' => 'Pick someone else.']); }
+
+        $req = LeadSwitchRequest::create(['company_id' => $this->cid(), 'requested_by' => $u->id, 'to_user_id' => $to->id, 'lead_ids' => $ids, 'lead_count' => count($ids), 'reason' => $d['reason']]);
+        foreach (User::where('company_id', $this->cid())->where('is_active', true)->get(['id', 'role_id', 'company_id'])->filter(fn ($m) => $m->id !== $u->id && ($m->isOwner() || $m->hasPermission('leads.manage'))) as $m) {
+            StaffPush::toStaff($m->id, 'new_lead_alert', 'switch_request', 'Switch leads request', "{$u->name} asks to move " . count($ids) . " lead(s) to {$to->name}.", ['action' => 'open_switch_requests']);
+        }
+        return response()->json(['data' => $req, 'message' => count($ids) . ' lead(s) sent for approval.'], 201);
+    }
+
+    /** @return int[] lead ids that sit in a pending request */
+    private function alreadyPending(): array
+    {
+        return LeadSwitchRequest::where('company_id', $this->cid())->where('status', 'pending')->pluck('lead_ids')->flatten()->map(fn ($i) => (int) $i)->all();
+    }
+
+    // POST /leads/switch-requests/{id}/review { decision: approved|rejected, note }
+    public function review(Request $r, int $id, LeadRepository $repo): JsonResponse
+    {
+        abort_unless($this->manager(), 403, 'Only a lead manager can approve switch requests.');
+        $d = $r->validate(['decision' => 'required|in:approved,rejected', 'note' => 'nullable|string|max:255']);
+        $req = LeadSwitchRequest::where('company_id', $this->cid())->findOrFail($id);
+        if ($req->status !== 'pending') { throw ValidationException::withMessages(['decision' => "This request is already {$req->status}."]); }
+
+        $moved = 0;
+        if ($d['decision'] === 'approved') {
+            $to = User::where('company_id', $this->cid())->where('is_active', true)->find($req->to_user_id);
+            if (! $to) { throw ValidationException::withMessages(['decision' => 'The employee it was meant for is no longer active — reject it and ask for a new one.']); }
+            DB::transaction(function () use ($req, $to, $repo, &$moved) {
+                // only leads still with the requester and still open move — anything changed since is skipped
+                foreach (Lead::where('company_id', $this->cid())->whereIn('id', $req->lead_ids)->where('assigned_to', $req->requested_by)->whereNotIn('stage', ['enrolled', 'lost'])->get() as $lead) {
+                    $repo->assign($lead, $to->id, (int) auth()->id());
+                    \App\Models\CrmTask::where('company_id', $this->cid())->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $req->requested_by)->update(['assigned_to' => $to->id]);
+                    $moved++;
+                }
+            });
+            StaffPush::toStaff($to->id, 'new_lead_alert', 'lead_assigned', 'Leads switched to you', "{$moved} lead(s) were switched to you.", ['action' => 'open_leads']);
+        }
+        $req->update(['status' => $d['decision'], 'reviewed_by' => auth()->id(), 'reviewed_at' => now(), 'review_note' => $d['note'] ?? null, 'moved_count' => $moved]);
+        StaffPush::toStaff((int) $req->requested_by, 'new_lead_alert', 'switch_request', $d['decision'] === 'approved' ? 'Switch request approved' : 'Switch request rejected',
+            $d['decision'] === 'approved' ? "{$moved} lead(s) were moved." : ($d['note'] ?: 'Your switch request was not approved.'), ['action' => 'open_leads']);
+
+        return response()->json(['data' => $req->fresh(), 'message' => $d['decision'] === 'approved' ? "{$moved} lead(s) moved." : 'Request rejected.']);
+    }
+
+    // DELETE /leads/switch-requests/{id} — the requester withdraws a waiting one
+    public function cancel(int $id): JsonResponse
+    {
+        $req = LeadSwitchRequest::where('company_id', $this->cid())->where('requested_by', auth()->id())->where('status', 'pending')->findOrFail($id);
+        $req->update(['status' => 'cancelled']);
+        return response()->json(['message' => 'Request withdrawn.']);
+    }
+
+    // POST /leads/hand-over { from_user_id, reason? } — a manager hands everything of one person to the team now (on leave, left, …)
+    public function handOver(Request $r, \App\Services\LeadAssignment\LeadHandoverService $svc): JsonResponse
+    {
+        abort_unless($this->manager(), 403, 'Only a lead manager can hand over leads.');
+        $d = $r->validate(['from_user_id' => 'required|integer', 'reason' => 'nullable|string|max:60']);
+        abort_unless(User::where('company_id', $this->cid())->whereKey($d['from_user_id'])->exists(), 404);
+        $res = $svc->handOver($this->cid(), (int) $d['from_user_id'], $d['reason'] ?? 'manual hand-over', auth()->id());
+        $msg = "{$res['moved']} lead(s) handed over" . ($res['tasks'] ? " with {$res['tasks']} follow-up(s)" : '') . ($res['left'] ? "; {$res['left']} could not be placed (everyone is at their lead limit or away)" : '') . '.';
+        return response()->json(['message' => $msg] + $res);
+    }
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 
 type Opt = {
@@ -115,7 +116,7 @@ export default function ReplyRoutingTab() {
     } catch (e: any) { setErr(e?.response?.data?.message ?? 'Could not save.') } finally { setSaving(false) }
   }
   const toggle = async (r: Route) => { await api.post(`/wa-cloud/reply-routes/${r.id}/toggle`); load() }
-  const remove = async (r: Route) => { if (confirm(`Delete "${r.name}"?`)) { await api.delete(`/wa-cloud/reply-routes/${r.id}`); load() } }
+  const remove = async (r: Route) => { if ((await confirmDialog(`Delete "${r.name}"?`))) { await api.delete(`/wa-cloud/reply-routes/${r.id}`); load() } }
   const inp = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500'
   const [seeding, setSeeding] = useState(false)
   const seedSamples = async () => {

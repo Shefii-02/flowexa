@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { Loader2, Plus, Trash2, Check, Bot, ArrowLeft, AlertCircle } from 'lucide-react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -416,7 +417,7 @@ export default function PlaybookPage() {
   }
 
   const remove = async (p: Playbook) => {
-    if (!confirm(`Delete the agent "${p.agent_name}"?`)) return
+    if (!(await confirmDialog(`Delete the agent "${p.agent_name}"?`))) return
     try { await api.delete(`/wa-agent/playbook/${p.id}`); toast.success('Deleted'); if (selectedId === p.id) setSelectedId(null); load() }
     catch (e: any) { toast.error(e?.response?.data?.message ?? 'Failed.') }
   }

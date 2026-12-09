@@ -1,5 +1,6 @@
 // The campaigns of ONE Meta ad account, each with its own on/off switch — loaded on demand, searchable and paged, because an ad
 // account can have hundreds of them. A campaign that is off holds its new leads in Held leads until staff move them.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -64,7 +65,7 @@ export default function MetaCampaignSwitches({ source, accountId, accountOn, ava
     const n = allMatching ? total : picked.size
     if (n === 0) return
     const what = allMatching ? `ALL ${n} campaign${n === 1 ? '' : 's'}${scope ? ' ' + scope : ' of this ad account'}` : `${n} selected campaign${n === 1 ? '' : 's'}`
-    if (!window.confirm(`Switch ${what} ${enabled ? 'ON' : 'OFF'}?\n\n${enabled ? 'Their new leads will be created as they arrive.' : 'Their new leads will wait in Held leads until staff move them.'}`)) return
+    if (!(await confirmDialog(`Switch ${what} ${enabled ? 'ON' : 'OFF'}?\n\n${enabled ? 'Their new leads will be created as they arrive.' : 'Their new leads will wait in Held leads until staff move them.'}`))) return
     setBulkBusy(true)
     try {
       const res = await leadChannelApi.bulkCampaigns({ account_id: accountId, enabled, ...(allMatching ? { all_matching: true, search: debounced || undefined, state } : { ids: [...picked] }) })

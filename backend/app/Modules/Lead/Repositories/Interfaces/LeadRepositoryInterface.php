@@ -26,7 +26,7 @@ interface LeadRepositoryInterface
     public function delete(Lead $lead): void;
     public function deleteBulk(int $companyId, array $leadIds): int;
     public function logEvent(Lead $lead, string $event, array $payload): LeadEvent;
-    public function findCounsellor(int $userId, int $companyId): ?User;
+    public function findCounsellor(int $userId, int $companyId, bool $activeOnly = true): ?User;
     public function countActiveLeadsFor(int $userId): int;
     public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true, ?int $staffId = null): array;
     public function logs(int $companyId, int $userId, bool $viewAll, array $filter): LengthAwarePaginator;

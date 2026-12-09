@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { Link } from 'react-router-dom'
 import { useDecodedParams as useParams } from '@/lib/publicId'
 import { superadminApi } from '@/api'
@@ -58,7 +59,7 @@ export default function CompanyPermissionsPage() {
   }
 
   const resync = async () => {
-    if (!confirm('Re-apply the default permission set to this company\'s system roles?')) return
+    if (!(await confirmDialog('Re-apply the default permission set to this company\'s system roles?'))) return
     try { await superadminApi.resyncCompanyPermissions(companyId); toast.success('Defaults re-applied'); load() }
     catch (e) { toast.error(getError(e)) }
   }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import toast from 'react-hot-toast'
 import { contactApi, leadCategoryApi } from '@/api'
 import { getError } from '@/utils'
@@ -98,7 +99,7 @@ export default function LeadCategoryDetail({ cat, onClose, onChanged }: { cat: C
   useEffect(() => { setPickedLeads([]) }, [query, page, assignment])
 
   const remove = async (c: any) => {
-    if (!window.confirm(`Take ${c.name || c.phone} out of “${cat.name}”? Their lead stays, without this category.`)) return
+    if (!(await confirmDialog(`Take ${c.name || c.phone} out of “${cat.name}”? Their lead stays, without this category.`))) return
     try { await leadCategoryApi.removeContact(cat.id, c.id); toast.success('Removed.'); load(); onChanged() }
     catch (e) { toast.error(getError(e)) }
   }

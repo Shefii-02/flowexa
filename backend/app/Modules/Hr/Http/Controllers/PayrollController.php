@@ -33,7 +33,7 @@ class PayrollController extends Controller
         $this->guard();
 
         return response()->json(['data' => HrPayrollRun::where('company_id', $this->companyId())
-            ->withCount('items')->with('generator:id,name', 'releaser:id,name')->orderByDesc('period')->get()]);
+            ->withCount('items')->with('generator:id,name', 'releaser:id,name')->orderByDesc('period')->orderBy('seq')->get()]);
     }
 
     public function show(int $id): JsonResponse
@@ -70,6 +70,19 @@ class PayrollController extends Controller
         return response()->json(['data' => $run], 201);
     }
 
+    /** POST /hr/payroll/runs/supplementary { period, label?, people: [{ user_id, include_pay?, arrears?: [{label, amount}] }] } — new joiners / arrears after the regular run was released. */
+    public function supplementary(Request $request): JsonResponse
+    {
+        $this->guard();
+        $d = $request->validate([
+            'period' => 'required|date_format:Y-m', 'label' => 'nullable|string|max:120',
+            'people' => 'required|array|min:1|max:200', 'people.*.user_id' => 'required|integer', 'people.*.include_pay' => 'nullable|boolean', 'people.*.note' => 'nullable|string|max:255',
+            'people.*.arrears' => 'nullable|array|max:10', 'people.*.arrears.*.label' => 'required_with:people.*.arrears|string|max:80', 'people.*.arrears.*.amount' => 'required_with:people.*.arrears|numeric|between:-10000000,10000000',
+        ]);
+        $run = $this->payroll->generateSupplementary($this->companyId(), $d['period'], $d['people'], $d['label'] ?: 'Supplementary', (int) auth()->id());
+        return response()->json(['data' => $run, 'message' => 'Supplementary run created — review it, then release it.'], 201);
+    }
+
     /** PATCH /hr/payroll/runs/{id} { notes } — edit the run's own note (draft or released). */
     public function updateRun(Request $request, int $id): JsonResponse
     {
@@ -92,6 +105,7 @@ class PayrollController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use ($run) {
             \App\Modules\Hr\Models\HrIncentive::whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['payroll_item_id' => null]);
             \App\Modules\Hr\Models\HrLeaveEncashment::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'approved')->update(['payroll_item_id' => null]);
+            \App\Modules\Accounts\Models\AccExpenseClaim::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'approved')->update(['payroll_item_id' => null]);
             $run->items()->delete();
             $run->delete();
         });
@@ -110,6 +124,7 @@ class PayrollController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use ($run) {
             \App\Modules\Hr\Models\HrIncentive::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'paid')->update(['status' => 'approved']);
             \App\Modules\Hr\Models\HrLeaveEncashment::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'paid')->update(['status' => 'approved']);
+            \App\Modules\Accounts\Models\AccExpenseClaim::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'paid')->update(['status' => 'approved', 'paid_at' => null]);
             $this->payroll->removeAccountingEntry($run);   // a reopened run is a draft again — the entry it booked is taken back
             $run->update(['status' => 'draft', 'released_by' => null, 'released_at' => null]);
         });

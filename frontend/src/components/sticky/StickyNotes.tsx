@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { api as http } from '@/api/client'
 import { useAppSelector } from '@/store'
 import { stickyApi, type StickyNote, type StickySettings } from '@/api'
@@ -248,7 +249,7 @@ function NoteCard({ note, vp, paletteOpen, onPalette, onChange, onColor, onFront
           {note.minimized ? '▢' : '–'}
         </button>
         <button type="button" title="Delete this note" aria-label="Delete note"
-          onClick={() => { if (!note.content?.trim() || window.confirm('Delete this sticky note?')) onDelete() }}
+          onClick={async () => { if (!note.content?.trim() || (await confirmDialog('Delete this sticky note?'))) onDelete() }}
           style={{ color: ink, cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: '0 2px' }}>🗑</button>
       </div>
 

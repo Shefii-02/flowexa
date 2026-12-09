@@ -32,6 +32,8 @@ export const ACCOUNTS_NAV: AccountsNavItem[] = [
   { path: 'payroll/runs',      group: 'Payroll', groupIcon: '👥', icon: '🗓️', label: 'Monthly payroll',          desc: 'Open, review, post and pay a month’s salaries.', needs: 'payroll' },
   { path: 'payroll/employees', group: 'Payroll', groupIcon: '👥', icon: '👤', label: 'Employees & settlement',   desc: 'Employee salary details and final settlements.', needs: 'payroll' },
 
+  { path: 'bank-import', icon: '🏦', label: 'Bank import', desc: 'Import a bank statement and match it to your books for reconciliation.' },
+  { path: 'budgets',  icon: '🎯', label: 'Budgets',   desc: 'Set monthly budgets and compare them with actuals.' },
   { path: 'reports',  icon: '📑', label: 'Reports',   desc: 'Trial balance, profit & loss, balance sheet and more.' },
   { path: 'gst',      icon: '🏛️', label: 'GST',       desc: 'GST summaries, returns and e-invoice checks.' },
   { path: 'year-end', icon: '🔒', label: 'Year-end',  desc: 'Close or reopen a financial year.' },

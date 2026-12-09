@@ -80,7 +80,7 @@ function EmployeesView() {
           <div className="table-wrapper"><table className="table">
             <thead><tr><th>Employee</th><th>Joined</th><th className="text-right">Basic</th><th className="text-right">Allowance</th><th className="text-right">End-of-service held</th><th className="text-right">Leave held</th><th className="text-right">Ticket held</th><th>Status</th><th /></tr></thead>
             <tbody>{d.rows.map((e: any) => (
-              <tr key={e.id}><td className="font-medium">{e.name}<p className="text-xs text-gray-400 font-normal">{[e.code, e.designation].filter(Boolean).join(' · ')}</p></td>
+              <tr key={e.id}><td className="font-medium">{e.name}<p className="text-xs text-gray-400 font-normal">{[e.code, e.designation].filter(Boolean).join(' · ')}</p>{e.salary_mismatch && <p className="text-xs text-amber-600 font-normal" title="HR payroll pays this person from the salary in their HR profile; Accounts payroll from the basic + allowance here.">⚠ HR salary {inr(e.hr_salary)} ≠ here {inr(e.gross_monthly)}</p>}</td>
                 <td className="text-sm">{String(e.joined_on).slice(0, 10)}{e.left_on && <p className="text-xs text-gray-400">to {String(e.left_on).slice(0, 10)}</p>}</td>
                 <td className="text-right">{inr(e.basic)}</td><td className="text-right">{inr(e.allowance)}</td>
                 <td className="text-right text-gray-500">{inr(e.accrued.eos)}</td><td className="text-right text-gray-500">{inr(e.accrued.leave)}</td><td className="text-right text-gray-500">{inr(e.accrued.ticket)}</td>
@@ -96,14 +96,16 @@ function EmployeesView() {
       {form && (
         <Modal open onClose={() => setForm(null)} size="lg" title={form.id ? 'Edit employee' : 'Add employee'} footer={<><Button variant="secondary" onClick={() => setForm(null)}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></>}>
           <div className="grid sm:grid-cols-2 gap-4">
+            {form.user_id && (() => { const hr = d.rows.find((x: any) => String(x.user_id) === String(form.user_id) && x.id !== form.id); return hr ? <p className="sm:col-span-2 text-xs text-red-600">This staff member already has an employee record ({hr.name}). Each person should have one.</p> : null })()}
             <Select label="Linked staff member (one record for HR and payroll)" value={form.user_id ?? ''} onChange={e => set('user_id', e.target.value)}
               options={[{ value: '', label: '— not linked —' }, ...staff.map(x => ({ value: String(x.id), label: x.name }))]} />
+            {form.user_id && <p className="sm:col-span-2 text-xs text-blue-700 bg-blue-50 rounded-lg px-3 py-2">💡 The salary, PF, ESI and professional tax of a linked person come from their <b>HR pay record</b> (Staff → edit → Pay) — one salary for HR and Accounts payroll. {form.salary_from_hr ? 'Those fields are read-only here.' : 'If they have a monthly salary in HR it replaces what is typed below when you save.'}</p>}
             <Input label="Name" value={form.name} onChange={e => set('name', e.target.value)} />
             <Input label="Employee code" value={form.code || ''} onChange={e => set('code', e.target.value)} />
             <Input label="Designation" value={form.designation || ''} onChange={e => set('designation', e.target.value)} />
             <Input label="Joining date" type="date" value={form.joined_on} onChange={e => set('joined_on', e.target.value)} />
-            <Input label="Monthly basic" type="number" min="0" value={form.basic} onChange={e => set('basic', e.target.value)} />
-            <Input label="Monthly allowances" type="number" min="0" value={form.allowance} onChange={e => set('allowance', e.target.value)} />
+            <Input label="Monthly basic" type="number" min="0" disabled={!!form.salary_from_hr} value={form.basic} onChange={e => set('basic', e.target.value)} />
+            <Input label="Monthly allowances" type="number" min="0" disabled={!!form.salary_from_hr} value={form.allowance} onChange={e => set('allowance', e.target.value)} />
             <Input label="Annual ticket allowance" type="number" min="0" value={form.annual_ticket} onChange={e => set('annual_ticket', e.target.value)} />
             <Input label="Paid leave days per year" type="number" min="0" value={form.leave_days_per_year} onChange={e => set('leave_days_per_year', e.target.value)} />
             <Input label="End-of-service days of basic per year" type="number" min="0" value={form.eos_days_per_year} onChange={e => set('eos_days_per_year', e.target.value)} />
@@ -112,13 +114,13 @@ function EmployeesView() {
             <div className="sm:col-span-2 rounded-lg border border-gray-200 p-3 space-y-3">
               <p className="text-sm font-semibold text-gray-800">Statutory deductions (India)</p>
               <div className="grid sm:grid-cols-2 gap-3 text-sm">
-                <label className="flex items-center gap-2"><input type="checkbox" checked={!!form.pf_applicable} onChange={e => set('pf_applicable', e.target.checked)} /> Provident fund (PF) — 12% employee + 12% employer</label>
+                <label className="flex items-center gap-2"><input type="checkbox" disabled={!!form.salary_from_hr} checked={!!form.pf_applicable} onChange={e => set('pf_applicable', e.target.checked)} /> Provident fund (PF) — 12% employee + 12% employer</label>
                 <label className="flex items-center gap-2"><input type="checkbox" disabled={!form.pf_applicable} checked={!!form.pf_cap_wage} onChange={e => set('pf_cap_wage', e.target.checked)} /> PF on wages up to ₹15,000 only</label>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={!!form.esi_applicable} onChange={e => set('esi_applicable', e.target.checked)} /> ESI — applies while monthly wages are ₹21,000 or less</label>
+                <label className="flex items-center gap-2"><input type="checkbox" disabled={!!form.salary_from_hr} checked={!!form.esi_applicable} onChange={e => set('esi_applicable', e.target.checked)} /> ESI — applies while monthly wages are ₹21,000 or less</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={!!form.gratuity_applicable} onChange={e => set('gratuity_applicable', e.target.checked)} /> Gratuity provision (15 days' basic per year, payable after 5 years)</label>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
-                <Input label="Professional tax per month (your state's slab)" type="number" min="0" value={form.professional_tax ?? ''} onChange={e => set('professional_tax', e.target.value)} />
+                <Input label="Professional tax per month (your state's slab)" type="number" min="0" disabled={!!form.salary_from_hr} value={form.professional_tax ?? ''} onChange={e => set('professional_tax', e.target.value)} />
                 <div className="flex items-end gap-2"><div className="flex-1"><Input label="TDS on salary per month" type="number" min="0" value={form.tds_monthly ?? ''} onChange={e => set('tds_monthly', e.target.value)} /></div>
                   <Button variant="secondary" onClick={estimateTds}>Estimate</Button></div>
                 <Input label="UAN" value={form.uan || ''} onChange={e => set('uan', e.target.value)} />

@@ -1,9 +1,8 @@
-import { thisMonth } from '@/utils'
+import { thisMonth, todayLocal } from '@/utils'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import type { BreakType, BreakSession, Attendance } from './hrShared'
-import { hmm } from './hrShared'
 import LeaveTab from './LeaveTab'
 import RegularizeBox from './RegularizeBox'
 
@@ -235,8 +234,8 @@ export default function AttendancePage() {
 
             {t && (t.late_minutes > 0 || t.overtime_minutes > 0 || t.early_leave_minutes > 0 || t.break_minutes > 0) && (
               <div className="flex gap-4 text-xs text-gray-500 mt-4 flex-wrap">
-                {t.late_minutes > 0 && <span>⚠️ Late {hmm(t.late_minutes)} min</span>}
-                {t.early_leave_minutes > 0 && <span>Early out {hmm(t.early_leave_minutes)} min</span>}
+                {t.late_minutes > 0 && <span>⚠️ Late {hm(t.late_minutes)}</span>}
+                {t.early_leave_minutes > 0 && <span>Early out {hm(t.early_leave_minutes)}</span>}
                 {t.overtime_minutes > 0 && <span>OT {hm(t.overtime_minutes)} ({t.overtime_status})</span>}
                 {t.break_minutes > 0 && <span>Breaks {t.break_minutes}m</span>}
               </div>
@@ -305,7 +304,7 @@ export default function AttendancePage() {
                         <td className="p-2">{time(d.clock_in_at)}</td>
                         <td className="p-2">{(d as any).missing_punch && !d.clock_out_at ? <span className="text-xs text-red-600">No clock-out</span> : time(d.clock_out_at)}
                           {(d as any).clock_out_auto && <div className="text-[10px] text-amber-600">auto clock-out</div>}
-                          {(d as any).missing_punch && d.work_date.slice(0, 10) !== new Date().toISOString().slice(0, 10) && <button onClick={() => setFixDate(d.work_date.slice(0, 10))} className="block text-[11px] text-indigo-600 hover:underline">Fix</button>}</td>
+                          {(d as any).missing_punch && d.work_date.slice(0, 10) !== todayLocal() && <button onClick={() => setFixDate(d.work_date.slice(0, 10))} className="block text-[11px] text-indigo-600 hover:underline">Fix</button>}</td>
                         <td className="p-2">
                           {d.breaks?.length ? d.breaks.map(b => (
                             <div key={b.id} className="text-xs text-gray-500 whitespace-nowrap">
@@ -314,7 +313,7 @@ export default function AttendancePage() {
                           )) : <span className="text-gray-300">—</span>}
                         </td>
                         <td className="p-2">{d.worked_minutes ? hm(d.worked_minutes) : '—'}
-                          {d.late_minutes > 0 && <div className="text-[11px] text-amber-600">Late {hmm(d.late_minutes)} min</div>}
+                          {d.late_minutes > 0 && <div className="text-[11px] text-amber-600">Late {hm(d.late_minutes)}</div>}
                           {d.overtime_minutes > 0 && <div className="text-[11px] text-indigo-500">OT {hm(d.overtime_minutes)}</div>}
                         </td>
                         <td className="p-2">

@@ -18,7 +18,7 @@ class User extends Authenticatable implements JWTSubject
     protected $fillable = [
         'company_id', 'role_id', 'name', 'email', 'phone',
         'avatar', 'department', 'password', 'is_active',
-        'max_leads', 'lead_weight', 'last_login_at', 'portal_access', 'mobile_access', 'mobile_screens', 'web_screens', 'extra_permissions', 'designation', 'joined_on', 'accessible_user_ids',
+        'max_leads', 'lead_weight', 'last_login_at', 'portal_access', 'mobile_access', 'mobile_screens', 'web_screens', 'extra_permissions', 'designation', 'joined_on', 'accessible_user_ids', 'languages',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -31,10 +31,26 @@ class User extends Authenticatable implements JWTSubject
         'web_screens'     => 'array',
         'extra_permissions' => 'array',
         'accessible_user_ids' => 'array',
+        'languages'       => 'array',
         'joined_on'       => 'date:Y-m-d',
         'last_login_at'   => 'datetime',
         'email_verified_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // deactivated → their open leads and follow-ups go to the rest of the team (never blocks the save)
+        static::updated(function (User $u) {
+            if ($u->wasChanged('is_active') && ! $u->is_active && $u->company_id) {
+                try {
+                    StaffAvailability::where('staff_id', $u->id)->update(['status' => 'offline', 'is_available' => false, 'is_online' => false]);   // nothing is routed to a deactivated person
+                    app(\App\Services\LeadAssignment\LeadHandoverService::class)->handOver((int) $u->company_id, (int) $u->id, 'deactivated', auth()->id());
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Lead hand-over on deactivation failed: ' . $e->getMessage(), ['user' => $u->id]);
+                }
+            }
+        });
+    }
 
     // ── JWT ───────────────────────────────────────────────────────────────────
     public function getJWTIdentifier(): mixed        { return $this->getKey(); }

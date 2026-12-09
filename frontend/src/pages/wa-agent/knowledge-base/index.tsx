@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import AgentScopeBar, { useAgentScope } from '@/components/ai/AgentScope'
 import { api } from '@/api/client'
 import { toast } from 'react-hot-toast'
@@ -157,7 +158,7 @@ export default function KnowledgeBasePage() {
   }
 
   const deleteKb = async (id: number) => {
-    if (!confirm('Delete this knowledge base? This will remove all chunks.')) return
+    if (!(await confirmDialog('Delete this knowledge base? This will remove all chunks.'))) return
     await api.delete(`/wa-agent/knowledge-base/${id}`)
     load()
   }

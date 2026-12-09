@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useTranslation } from 'react-i18next';
 import { localizePlugin } from '../utils/localizePlugin';
 import { configUiSafeConfig, missingRequiredConfig, sparseSessionOverride } from '../utils/pluginConfigRules';
@@ -780,7 +781,7 @@ export default function Plugins() {
   };
 
   const handleUninstall = async (plugin: Plugin) => {
-    if (!window.confirm(t('plugins.uninstallConfirm', { name: localizePlugin(plugin, i18n.language).name }))) return;
+    if (!(await confirmDialog(t('plugins.uninstallConfirm', { name: localizePlugin(plugin, i18n.language).name })))) return;
     setActionLoading(plugin.id);
     try {
       await pluginsApi.uninstall(plugin.id);

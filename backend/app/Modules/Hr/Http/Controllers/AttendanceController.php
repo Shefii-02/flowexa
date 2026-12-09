@@ -876,6 +876,17 @@ class AttendanceController extends Controller
             });
         }
 
+        // which leave type backs each "on leave" day
+        $leaveDays = $rows->getCollection()->filter(fn ($a) => in_array($a->status, ['on_leave', 'half_day'], true));
+        if ($leaveDays->isNotEmpty()) {
+            $leaves = \App\Modules\Hr\Models\HrLeaveRequest::where('company_id', $this->companyId())->whereIn('user_id', $leaveDays->pluck('user_id')->unique())->where('status', 'approved')
+                ->whereDate('start_date', '<=', $leaveDays->max('work_date'))->whereDate('end_date', '>=', $leaveDays->min('work_date'))->with('leaveType:id,name')->get();
+            $leaveDays->each(function ($a) use ($leaves) {
+                $l = $leaves->first(fn ($x) => (int) $x->user_id === (int) $a->user_id && $x->start_date->lte($a->work_date) && $x->end_date->gte($a->work_date));
+                $a->setAttribute('leave_name', $l?->leaveType?->name);
+            });
+        }
+
         return response()->json($rows);
     }
 
@@ -891,9 +902,12 @@ class AttendanceController extends Controller
             'clock_out_at' => 'nullable|date',
             'status'       => 'nullable|in:present,absent,on_leave,half_day,weekly_off',
             'note_message' => 'nullable|string|max:255',
+            'leave_type_id' => 'nullable|integer',   // the leave type a day marked "on leave" is taken from
         ]);
 
-        \App\Models\User::where('company_id', $this->companyId())->findOrFail($data['user_id']);
+        $person = \App\Models\User::where('company_id', $this->companyId())->findOrFail($data['user_id']);
+        $existing = HrAttendance::where('company_id', $this->companyId())->where('user_id', $person->id)->whereDate('work_date', \Illuminate\Support\Carbon::parse($data['work_date'])->toDateString())->first();
+        $this->assertEntryValid($person, $data['work_date'], $data['clock_in_at'] ?? $existing?->clock_in_at, $data['clock_out_at'] ?? $existing?->clock_out_at, $data['status'] ?? null, $existing);
 
         $att = HrAttendance::firstOrNew([
             'company_id' => $this->companyId(),
@@ -908,9 +922,12 @@ class AttendanceController extends Controller
             'note_color'   => $att->note_color ?? 'info',
             'source'       => 'admin',
         ]);
-        $att->save();
-        $this->syncSessionsFromDay($att);
-        $this->applyScheduleMetrics($att);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($att, $person, $existing, $data) {
+            $att->save();
+            $this->syncLeaveWithStatus($att, $person, $existing?->status, $data['leave_type_id'] ?? null);
+            $this->syncSessionsFromDay($att);
+            $this->applyScheduleMetrics($att);
+        });
 
         return response()->json(['data' => $att->fresh()->load('sessions')], 201);
     }
@@ -928,13 +945,220 @@ class AttendanceController extends Controller
             'note_message' => 'nullable|string|max:255',
             'note_color'   => 'nullable|in:danger,warning,success,info,primary',
             'overtime_status' => 'nullable|in:none,pending,approved,rejected',
+            'leave_type_id' => 'nullable|integer',
         ]);
+        // only when times or status are being changed — a note edit on an older, imperfect row still goes through
+        if (array_intersect_key($data, array_flip(['clock_in_at', 'clock_out_at', 'status']))) $this->assertEntryValid(\App\Models\User::where('company_id', $this->companyId())->findOrFail($att->user_id), $att->work_date->toDateString(),
+            array_key_exists('clock_in_at', $data) ? $data['clock_in_at'] : $att->clock_in_at, array_key_exists('clock_out_at', $data) ? $data['clock_out_at'] : $att->clock_out_at, $data['status'] ?? $att->status, $att);
         if (!empty($data['clock_out_at'])) { $data['clock_out_auto'] = false; }   // a real clock-out replaces the automatic one
-        $att->update($data);
-        $this->syncSessionsFromDay($att);
-        $this->applyScheduleMetrics($att);
+        $oldStatus = $att->status; $typeId = $data['leave_type_id'] ?? null; unset($data['leave_type_id']);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($att, $data, $oldStatus, $typeId) {
+            $att->update($data);
+            if (array_key_exists('status', $data)) {
+                $this->syncLeaveWithStatus($att, \App\Models\User::findOrFail($att->user_id), $oldStatus, $typeId);
+            }
+            $this->syncSessionsFromDay($att);
+            $this->applyScheduleMetrics($att);
+        });
 
         return response()->json(['data' => $att->fresh()->load('sessions')]);
+    }
+
+    private const LEAVE_MARK = 'Marked on leave in attendance';
+
+    /**
+     * Keeps leave and attendance one story. A day marked "on leave" is backed by an approved leave request of a chosen type (so the type is
+     * recorded and the balance goes down); one already covered by an approved leave is just linked. Moving a day away from "on leave"
+     * cancels the request this created (a multi-day request someone else entered is left alone — cancel it under Leave Requests).
+     */
+    private function syncLeaveWithStatus(HrAttendance $att, \App\Models\User $person, ?string $oldStatus, ?int $typeId): void
+    {
+        $cid = $this->companyId(); $date = $att->work_date->copy()->startOfDay();
+        $status = $att->status;
+        $cover = fn () => \App\Modules\Hr\Models\HrLeaveRequest::where('company_id', $cid)->where('user_id', $person->id)->whereIn('status', ['approved', 'pending'])
+            ->whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date)->with('leaveType')->first();
+
+        if (in_array($oldStatus, ['on_leave', 'half_day'], true) && ! in_array($status, ['on_leave', 'half_day'], true)) {
+            \App\Modules\Hr\Models\HrLeaveRequest::where('company_id', $cid)->where('user_id', $person->id)->where('status', 'approved')->where('reason', self::LEAVE_MARK)
+                ->whereDate('start_date', $date)->whereDate('end_date', $date)->update(['status' => 'cancelled']);   // the balance comes back
+            return;
+        }
+        if (! in_array($status, ['on_leave', 'half_day'], true)) { return; }
+
+        if ($c = $cover()) {
+            if ($c->status === 'pending') {
+                throw ValidationException::withMessages(['status' => "{$person->name} has a leave request for this day that is still waiting — approve it under Leave Requests instead."]);
+            }
+            $att->update(['note_message' => 'On leave: ' . ($c->leaveType?->name ?? 'Leave')]);
+            return;
+        }
+        if (! $typeId) {
+            if ($status === 'half_day') { return; }   // a half day can also be a part-day of work; leave is only booked when a type is chosen
+            throw ValidationException::withMessages(['leave_type_id' => 'Pick the leave type (e.g. Sick leave) — a day marked on leave is taken from that balance.']);
+        }
+        $type = \App\Modules\Hr\Models\HrLeaveType::where('company_id', $cid)->where('is_active', true)->find($typeId);
+        if (! $type) { throw ValidationException::withMessages(['leave_type_id' => 'That leave type is not available.']); }
+        $half = $status === 'half_day';
+        $days = $half ? 0.5 : $this->svc->leaveDays($cid, (int) $person->id, $date, $date);
+        if ($days <= 0) { throw ValidationException::withMessages(['status' => 'That day is a weekly off or a holiday — it needs no leave.']); }
+        $bal = app(\App\Modules\Hr\Support\LeaveBalanceService::class)->balance($cid, (int) $person->id, $type, $date);
+        if (! $bal['unlimited'] && $days > $bal['available'] + 0.001) {
+            throw ValidationException::withMessages(['leave_type_id' => "{$person->name} has only {$bal['available']} day(s) of {$type->name} available."]);
+        }
+        \App\Modules\Hr\Models\HrLeaveRequest::create(['company_id' => $cid, 'user_id' => $person->id, 'leave_type_id' => $type->id, 'start_date' => $date, 'end_date' => $date,
+            'days' => $days, 'half_day' => $half, 'half_day_session' => $half ? 'first_half' : null, 'reason' => self::LEAVE_MARK, 'status' => 'approved', 'reviewed_by' => auth()->id(), 'reviewed_at' => now()]);
+        $att->update(['note_message' => 'On leave: ' . $type->name . ($half ? ' (half day)' : '')]);
+    }
+
+    /**
+     * One rule set for every hand-made entry (add and edit): a real day, after the person joined, not in the future, clock-out after
+     * clock-in, times that belong to that day, and no "present" without a clock-in. Throws a 422 naming the field.
+     */
+    private function assertEntryValid(\App\Models\User $person, string $workDate, $in, $out, ?string $status, ?HrAttendance $existing = null): void
+    {
+        $day = \Illuminate\Support\Carbon::parse($workDate)->startOfDay();
+        $in = $in ? \Illuminate\Support\Carbon::parse($in) : null;
+        $out = $out ? \Illuminate\Support\Carbon::parse($out) : null;
+        $status = $status ?: ($in ? 'present' : ($existing?->status ?: 'absent'));
+        $fail = fn (string $field, string $msg) => throw ValidationException::withMessages([$field => $msg]);
+
+        if ($day->gt(today())) { $fail('work_date', 'The date is in the future — attendance can only be recorded for today or earlier.'); }
+        $joined = $person->joined_on ?: $person->created_at;
+        if ($joined && $day->lt(\Illuminate\Support\Carbon::parse($joined)->startOfDay())) {
+            $fail('work_date', "{$person->name} joined on " . \Illuminate\Support\Carbon::parse($joined)->format('d M Y') . ' — there can be no attendance before that.');
+        }
+        if ($in && $in->gt(now()->addMinutes(5))) { $fail('clock_in_at', 'Clock-in is in the future.'); }
+        if ($out && $out->gt(now()->addMinutes(5))) { $fail('clock_out_at', 'Clock-out is in the future.'); }
+        if ($in && ! $in->isSameDay($day) && ! ($in->lt($day) && $in->gte($day->copy()->subHours(6)))) { $fail('clock_in_at', 'Clock-in must be on the attendance date (' . $day->format('d M Y') . ').'); }
+        if ($out && ! $in) { $fail('clock_in_at', 'Add the clock-in time as well — a clock-out needs one.'); }
+        if ($in && $out && $out->lte($in)) { $fail('clock_out_at', 'Clock-out must be after clock-in.'); }
+        if ($in && $out && $in->diffInHours($out) > 24) { $fail('clock_out_at', 'Clock-out is more than 24 hours after clock-in — check the date.'); }
+        if (in_array($status, ['present', 'half_day'], true) && ! $in) { $fail('clock_in_at', ucfirst(str_replace('_', ' ', $status)) . ' needs a clock-in time.'); }
+        if (in_array($status, ['absent', 'on_leave', 'weekly_off'], true) && ($in || $out)) { $fail('status', 'A day marked ' . str_replace('_', ' ', $status) . ' cannot have clock times — clear them or mark it present.'); }
+    }
+
+    /** GET /hr/attendance/register?month=YYYY-MM[&format=csv] — the monthly register (muster roll). */
+    public function register(Request $request, \App\Modules\Hr\Support\AttendanceRegister $reg)
+    {
+        abort_unless($this->canManage(), 403, 'No HR permission.');
+        $month = $request->validate(['month' => 'nullable|date_format:Y-m'])['month'] ?? now()->format('Y-m');
+        $data = $reg->build($this->companyId(), $month);
+        if ($request->query('format') !== 'csv') { return response()->json($data); }
+        return response()->streamDownload(function () use ($data) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_merge(['Staff', 'Department'], array_column($data['days'], 'day'), ['Present', 'Half days', 'Leave', 'Absent', 'Weekly off', 'Holidays', 'Late days']));
+            foreach ($data['rows'] as $r) {
+                fputcsv($out, array_merge([$r['name'], $r['department']], array_values($r['cells']), [$r['totals']['P'], $r['totals']['HD'], $r['totals']['L'], $r['totals']['A'], $r['totals']['WO'], $r['totals']['H'], $r['totals']['late']]));
+            }
+            fputcsv($out, []); fputcsv($out, ['P = present, A = absent, HD = half day, L = leave, WO = weekly off, H = holiday']);
+            fclose($out);
+        }, "attendance-register-{$month}.csv", ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * POST /hr/attendance/import (multipart: file CSV, dry_run, overwrite) — backfill many days at once.
+     * Columns (header row, any order): staff (email or exact name) · date · in · out · status · note. Every row goes through the same checks as a hand-made entry.
+     */
+    public function importCsv(Request $request): JsonResponse
+    {
+        abort_unless($this->canEdit(), 403, 'No permission to edit attendance.');
+        $request->validate(['file' => 'required|file|max:5120', 'dry_run' => 'nullable|boolean', 'overwrite' => 'nullable|boolean']);
+        if (!in_array(strtolower($request->file('file')->getClientOriginalExtension()), ['csv', 'txt'], true)) {
+            throw ValidationException::withMessages(['file' => 'Upload a CSV file (in Excel: Save As → CSV).']);
+        }
+        $raw = (string) file_get_contents($request->file('file')->getRealPath());
+        if (str_starts_with($raw, "\xEF\xBB\xBF")) { $raw = substr($raw, 3); }
+        $delim = collect([',', ';', "\t"])->sortByDesc(fn ($d) => substr_count(strtok($raw, "\n") ?: '', $d))->first();
+        $fh = fopen('php://temp', 'r+'); fwrite($fh, $raw); rewind($fh);
+        $head = null; $rows = [];
+        while (($r = fgetcsv($fh, 0, $delim)) !== false) {
+            if (count(array_filter($r, fn ($c) => trim((string) $c) !== '')) === 0) { continue; }
+            if (!$head) {
+                $head = array_map(fn ($h) => preg_replace('/[^a-z]/', '', mb_strtolower((string) $h)), $r);
+                continue;
+            }
+            $rows[] = $r;
+            if (count($rows) > 2000) { throw ValidationException::withMessages(['file' => 'Too many rows (limit 2,000) — import it in parts.']); }
+        }
+        fclose($fh);
+        $col = function (array $names) use ($head) { foreach ($names as $n) { $i = array_search($n, (array) $head, true); if ($i !== false) return $i; } return null; };
+        $c = ['staff' => $col(['staff', 'email', 'employee', 'name', 'staffemail']), 'date' => $col(['date', 'workdate', 'day']), 'in' => $col(['in', 'clockin', 'intime', 'checkin']),
+              'out' => $col(['out', 'clockout', 'outtime', 'checkout']), 'status' => $col(['status']), 'note' => $col(['note', 'notes', 'remarks', 'reason'])];
+        if ($c['staff'] === null || $c['date'] === null) {
+            throw ValidationException::withMessages(['file' => 'The first row must name the columns: staff (email or name), date, in, out — status and note are optional.']);
+        }
+
+        $cid = $this->companyId(); $dry = $request->boolean('dry_run'); $over = $request->boolean('overwrite');
+        $users = \App\Models\User::where('company_id', $cid)->get(['id', 'name', 'email', 'joined_on', 'created_at']);
+        $byEmail = $users->keyBy(fn ($u) => mb_strtolower($u->email)); $byName = $users->groupBy(fn ($u) => mb_strtolower(trim($u->name)));
+        $parseDate = function (string $v): ?Carbon {
+            foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd-M-Y', 'd M Y', 'd/m/y', 'd.m.Y'] as $f) { try { $d = Carbon::createFromFormat('!' . $f, trim($v)); if ($d && $d->format($f) === trim($v) && $d->year > 2000) return $d; } catch (\Throwable) {} }
+            return null;
+        };
+        $parseTime = function (string $v, Carbon $day): ?Carbon {
+            $v = trim($v); if ($v === '') return null;
+            foreach (['H:i', 'H:i:s', 'g:i A', 'g:i a', 'h:i A'] as $f) { try { $t = Carbon::createFromFormat('!' . $f, $v); if ($t) return $day->copy()->setTime($t->hour, $t->minute); } catch (\Throwable) {} }
+            try { return Carbon::parse($v); } catch (\Throwable) { return null; }
+        };
+
+        $report = []; $saved = 0; $seen = [];
+        foreach ($rows as $n => $r) {
+            $line = $n + 2; $get = fn (?int $i) => $i === null ? '' : trim((string) ($r[$i] ?? ''));
+            $err = function (string $m) use (&$report, $line, $get, $c) { $report[] = ['line' => $line, 'staff' => $get($c['staff']), 'date' => $get($c['date']), 'ok' => false, 'message' => $m]; };
+            $who = $get($c['staff']);
+            $person = $byEmail->get(mb_strtolower($who)) ?? (($g = $byName->get(mb_strtolower($who))) && $g->count() === 1 ? $g->first() : null);
+            if (!$person) { $err($byName->get(mb_strtolower($who)) ? 'More than one staff member has that name — use the email.' : 'No staff member matches "' . $who . '".'); continue; }
+            $day = $parseDate($get($c['date']));
+            if (!$day) { $err('Date not understood (use 2026-12-08 or 08/12/2026).'); continue; }
+            $in = $parseTime($get($c['in']), $day); $out = $parseTime($get($c['out']), $day);
+            if ($get($c['in']) !== '' && !$in) { $err('Clock-in time not understood.'); continue; }
+            if ($get($c['out']) !== '' && !$out) { $err('Clock-out time not understood.'); continue; }
+            if ($in && $out && $out->lte($in) && $out->hour < 12 && $in->hour >= 12) { $out->addDay(); }   // a night shift written as 22:00 → 06:00
+            $status = mb_strtolower(str_replace([' ', '-'], '_', $get($c['status'])));
+            $status = ['p' => 'present', 'a' => 'absent', 'hd' => 'half_day', 'halfday' => 'half_day', 'wo' => 'weekly_off', 'l' => 'on_leave', 'leave' => 'on_leave'][$status] ?? $status;
+            if ($status !== '' && !in_array($status, ['present', 'absent', 'half_day', 'weekly_off', 'on_leave'], true)) { $err('Status must be present, absent, half_day or weekly_off.'); continue; }
+            if ($status === 'on_leave') { $err('Record leave under Leave Requests → Apply leave for staff (it needs a leave type and balance).'); continue; }
+            $key = $person->id . '|' . $day->toDateString();
+            if (isset($seen[$key])) { $err('The same person and date appear twice in the file.'); continue; }
+            $seen[$key] = true;
+            $existing = HrAttendance::where('company_id', $cid)->where('user_id', $person->id)->whereDate('work_date', $day)->first();
+            if ($existing && ($existing->clock_in_at || $existing->status !== 'absent') && !$over) { $err('Already has attendance for that day (tick "overwrite" to replace it).'); continue; }
+            try {
+                $this->assertEntryValid($person, $day->toDateString(), $in, $out, $status ?: null, $existing);
+            } catch (ValidationException $e) { $err((string) collect($e->errors())->flatten()->first()); continue; }
+
+            if (!$dry) {
+                \Illuminate\Support\Facades\DB::transaction(function () use ($cid, $person, $day, $in, $out, $status, $get, $c, $existing) {
+                    $att = $existing ?? new HrAttendance(['company_id' => $cid, 'user_id' => $person->id, 'work_date' => $day->toDateString()]);
+                    $att->fill(['clock_in_at' => $in, 'clock_out_at' => $out, 'status' => $status ?: ($in ? 'present' : 'absent'), 'note_message' => $get($c['note']) ?: 'Imported from CSV', 'note_color' => $att->note_color ?? 'info', 'source' => 'admin']);
+                    if (!$in && $existing) { $att->clock_in_at = null; $att->clock_out_at = null; }
+                    $att->save();
+                    $this->syncSessionsFromDay($att);
+                    $this->applyScheduleMetrics($att);
+                });
+            }
+            $saved++;
+            $report[] = ['line' => $line, 'staff' => $person->name, 'date' => $day->toDateString(), 'ok' => true, 'message' => $dry ? 'Will be saved' : 'Saved'];
+        }
+        $bad = count(array_filter($report, fn ($x) => !$x['ok']));
+        return response()->json(['dry_run' => $dry, 'saved' => $saved, 'errors' => $bad, 'total' => count($rows), 'rows' => array_slice($report, 0, 500),
+            'message' => $dry ? "{$saved} of " . count($rows) . ' row(s) are ready to import' . ($bad ? ", {$bad} need fixing." : '.') : "{$saved} day(s) imported" . ($bad ? ", {$bad} skipped." : '.')]);
+    }
+
+    /** DELETE /hr/attendance/{id} — remove a wrong entry (its sessions and breaks go with it). Not once payroll for that month is released. */
+    public function destroy(int $id): JsonResponse
+    {
+        abort_unless($this->canEdit(), 403, 'No permission to edit attendance.');
+        $att = HrAttendance::where('company_id', $this->companyId())->findOrFail($id);
+        $period = $att->work_date->format('Y-m');
+        if (\App\Modules\Hr\Models\HrPayrollRun::where('company_id', $this->companyId())->where('period', $period)->where('status', 'released')->exists()) {
+            throw ValidationException::withMessages(['attendance' => "Payroll for {$att->work_date->format('F Y')} is already released — reopen it before deleting attendance from that month."]);
+        }
+        \Illuminate\Support\Facades\Log::info('Attendance entry deleted', ['attendance_id' => $att->id, 'user_id' => $att->user_id, 'work_date' => $att->work_date->toDateString(), 'by' => auth()->id(), 'clock_in' => (string) $att->clock_in_at, 'clock_out' => (string) $att->clock_out_at]);
+        \App\Modules\Hr\Models\HrLeaveRequest::where('company_id', $this->companyId())->where('user_id', $att->user_id)->where('status', 'approved')->where('reason', self::LEAVE_MARK)
+            ->whereDate('start_date', $att->work_date)->whereDate('end_date', $att->work_date)->update(['status' => 'cancelled']);   // a leave day booked from this entry goes with it
+        $att->delete();
+        return response()->json(['message' => 'Attendance entry deleted.']);
     }
 
     /**
@@ -977,6 +1201,9 @@ class AttendanceController extends Controller
         if ($att->clock_out_at) {
             $att->early_leave_minutes = $att->clock_out_at->lt($sched['end']) ? (int) round($att->clock_out_at->diffInSeconds($sched['end']) / 60) : 0;
             $att->overtime_minutes = $att->clock_out_at->gt($sched['end']) ? (int) round($sched['end']->diffInSeconds($att->clock_out_at) / 60) : 0;
+            // overtime on a hand-made / corrected day enters the same approval flow as a live clock-out (it used to stay "none": never listed, never paid)
+            if ($att->overtime_minutes > 0 && in_array($att->overtime_status, [null, 'none'], true)) { $att->overtime_status = $settings->overtime_needs_approval ? 'pending' : 'approved'; }
+            elseif ($att->overtime_minutes <= 0 && $att->overtime_status === 'pending') { $att->overtime_status = 'none'; }
         }
         $att->save();
         $this->svc->recomputeTotals($att);

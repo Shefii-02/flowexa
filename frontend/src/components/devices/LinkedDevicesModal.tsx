@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import QRCode from 'qrcode'
 import { Modal, Button } from '@/components/ui'
 import { getError } from '@/utils'
@@ -207,7 +208,7 @@ export function LinkedDevicesPanel({ service, active = true, subtitle }: PanelPr
   }
 
   const clearHistory = async () => {
-    if (!service.clearHistory || !window.confirm('Clear the history of removed devices? This cannot be undone.')) return
+    if (!service.clearHistory || !(await confirmDialog('Clear the history of removed devices? This cannot be undone.'))) return
     setClearing(true)
     try {
       await service.clearHistory()

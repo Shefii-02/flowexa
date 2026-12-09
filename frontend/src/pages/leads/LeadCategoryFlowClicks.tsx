@@ -1,6 +1,7 @@
 // "Flow clicks" for one lead category: customers who reached the flow nodes tagged with it — their details, whether
 // they became a lead (created by the click / already one / not yet), who handles the lead, filters by date, status,
 // node and handler, convert-to-lead, and bulk assign to staff. Also exports the assign dialog for the whole category.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { leadCategoryApi } from '@/api'
@@ -194,7 +195,7 @@ export default function LeadCategoryFlowClicks({ cat, onOpenContact, onChanged }
         <button disabled={!picked.length} onClick={() => setAssigning(true)} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-40">Assign selected to…</button>
         <button disabled={!pickedNotLead.length || busy} onClick={() => convert({ ids: pickedNotLead })} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-40">Convert selected to leads{pickedNotLead.length ? ` (${pickedNotLead.length})` : ''}</button>
         <span className="ml-auto flex gap-2">
-          <button disabled={busy || sum.not_created === 0} onClick={() => { if (window.confirm('Turn every customer in this list who is not a lead yet into a lead?')) convert({ all_not_created: true, ...filters }) }} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 disabled:opacity-40">Convert all not created</button>
+          <button disabled={busy || sum.not_created === 0} onClick={async () => { if ((await confirmDialog('Turn every customer in this list who is not a lead yet into a lead?'))) convert({ all_not_created: true, ...filters }) }} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 disabled:opacity-40">Convert all not created</button>
           <button onClick={() => setAssigning(true)} className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs text-white">Assign leads…</button>
         </span>
       </div>

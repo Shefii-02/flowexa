@@ -18,7 +18,7 @@ const ALL_ROLES = [
   { value: 'owner',      label: 'Owner' },
   { value: 'admin',      label: 'Admin' },
   { value: 'team_lead',  label: 'Team Lead' },
-  { value: 'counsellor', label: 'Counsellor' },
+  { value: 'counsellor', label: 'Staff member' },
   { value: 'viewer',     label: 'Viewer' },
 ] as const
 

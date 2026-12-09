@@ -1,4 +1,5 @@
 // HR Administration → Incentives — per-category rules, plus the earned-incentive ledger.
+import { todayLocal } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -95,7 +96,7 @@ export default function HrIncentivesPage({ embedded = false }: { embedded?: bool
 }
 
 function ManualIncentive({ rules, staff, onDone }: { rules: any[]; staff: any[]; onDone: () => void }) {
-  const [f, setF] = useState({ user_id: '', incentive_rule_id: '', title: '', base_amount: '', amount: '', earned_on: new Date().toISOString().slice(0, 10) })
+  const [f, setF] = useState({ user_id: '', incentive_rule_id: '', title: '', base_amount: '', amount: '', earned_on: todayLocal() })
   const submit = async () => {
     if (!f.user_id || !f.title) { toast.error('Staff and title required'); return }
     try {

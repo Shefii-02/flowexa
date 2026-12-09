@@ -86,14 +86,20 @@ class LeadAssignmentController extends Controller
 
         $base = LeadAssignment::where('company_id', $company->id);
 
+        // one lead = one count: a lead the engine retried (AI hand-offs, re-runs, transfers) has several assignment rows but is still one lead
+        $leadKey = "COUNT(DISTINCT COALESCE(lead_id, CONCAT('c', contact_id)))";
+        $distinct = fn ($q) => (int) ($q->selectRaw("{$leadKey} n")->value('n') ?? 0);
+        $perStaff = LeadAssignment::where('company_id', $company->id)->whereNotNull('staff_id')->selectRaw("staff_id, {$leadKey} n, COUNT(DISTINCT CASE WHEN status = 'completed' THEN COALESCE(lead_id, CONCAT('c', contact_id)) END) done")
+            ->groupBy('staff_id')->get()->keyBy('staff_id');
+
         $staffPerformance = User::where('company_id', $company->id)
             ->where('is_active', true)
             ->with('availability')
             ->get()
-            ->map(function (User $staff) use ($company) {
+            ->map(function (User $staff) use ($perStaff) {
                 $avail    = $staff->availability;
-                $assigned = LeadAssignment::where('staff_id', $staff->id)->count();
-                $converted = LeadAssignment::where('staff_id', $staff->id)->where('status', 'completed')->count();
+                $assigned = (int) ($perStaff[$staff->id]->n ?? 0);
+                $converted = (int) ($perStaff[$staff->id]->done ?? 0);
                 return [
                     'staff'        => ['id' => $staff->id, 'name' => $staff->name],
                     'assigned'     => $assigned,
@@ -111,9 +117,9 @@ class LeadAssignmentController extends Controller
             ->avg(fn($a) => $a->accepted_at->diffInSeconds($a->first_reply_at));
 
         return response()->json([
-            'total_today'           => (clone $base)->whereDate('created_at', $today)->count(),
-            'auto_assigned'         => (clone $base)->where('assignment_type', 'auto')->count(),
-            'notification_assigned' => (clone $base)->where('assignment_type', 'notification')->count(),
+            'total_today'           => $distinct((clone $base)->whereDate('created_at', $today)),
+            'auto_assigned'         => $distinct((clone $base)->where('assignment_type', 'auto')),
+            'notification_assigned' => $distinct((clone $base)->where('assignment_type', 'notification')),
             'ai_handling'           => (clone $base)->where('status', 'ai_handling')->count(),
             'sla_breached'          => (clone $base)->where('sla_breached', true)->count(),
             'avg_response_time'     => $avgReply ? gmdate('i\m s\s', (int) $avgReply) : '-',
@@ -140,7 +146,7 @@ class LeadAssignmentController extends Controller
             'contact_id'  => 'required|integer',
             'source_type' => 'nullable|in:wa_chat,meta_api,campaign,organic,flow_builder,manual',
             'campaign_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('campaigns', 'id')->where('company_id', Auth::user()->company_id)],
-            'staff_id'    => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->where('company_id', Auth::user()->company_id)],
+            'staff_id'    => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->where('company_id', Auth::user()->company_id)->where('is_active', true)],
             'notes'       => 'nullable|string',
         ]);
 
@@ -347,7 +353,7 @@ class LeadAssignmentController extends Controller
     public function transfer(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'to_staff_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->where('company_id', Auth::user()->company_id)],
+            'to_staff_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->where('company_id', Auth::user()->company_id)->where('is_active', true)],
             'reason'      => 'nullable|string|max:500',
         ]);
 
@@ -552,6 +558,14 @@ class LeadAssignmentController extends Controller
     {
         \App\Models\LeadRoutingRule::where('company_id', Auth::user()->company_id)->findOrFail($id)->delete();
         return response()->json(['message' => 'Routing rule deleted.']);
+    }
+
+    // GET /api/v1/lead-assignment-rules/runs — the latest auto-assign runs with the reasons leads were left
+    public function runs(): JsonResponse
+    {
+        $rows = \App\Models\LeadAssignRun::where('company_id', Auth::user()->company_id)->latest('id')->limit(40)->get();
+        $names = User::whereIn('id', $rows->pluck('user_id')->filter())->pluck('name', 'id');
+        return response()->json(['data' => $rows->map(fn ($r) => $r->toArray() + ['by' => $r->user_id ? ($names[$r->user_id] ?? 'Someone') : 'Scheduled sweep'])]);
     }
 
     // GET /api/v1/staff/availability

@@ -622,7 +622,7 @@ GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
           <>
             <b>Catalog</b> (top of the menu). The items the agent quotes and matches customers
             against. Fields adapt to your business type. Set a per-item <b>staff incentive %</b> here
-            so a sale credits the counsellor automatically.
+            so a sale credits the staff member automatically.
           </>
         ),
       },
@@ -788,7 +788,7 @@ GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
       },
       {
         h: 'Catalog',
-        body: <><b>AI Agent → Catalog</b> — the items the agent quotes. Set a per-item staff incentive % here; a sale then credits the counsellor automatically (<b>HR → Sales</b>).</>,
+        body: <><b>AI Agent → Catalog</b> — the items the agent quotes. Set a per-item staff incentive % here; a sale then credits the staff member automatically (<b>HR → Sales</b>).</>,
       },
       {
         h: 'Templates & Campaigns',

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import toast from 'react-hot-toast'
 import { api as http } from '@/api/client'
 import { errMsg, getInfo, listUsers, tcPost, type ChatInfo, type Member } from './teamChatApi'
@@ -184,7 +185,7 @@ export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, on
                 {admin && m.id !== myId && (
                   <div className="flex gap-1 text-xs">
                     <button className="rounded-lg px-2 py-1 text-sky-700 hover:bg-sky-100" onClick={() => act(() => http.post(`/team-chat/chats/${chatId}/members/${m.id}/role`, { role: m.role === 'admin' ? 'member' : 'admin' }))}>{m.role === 'admin' ? 'Remove admin' : 'Make admin'}</button>
-                    <button className="rounded-lg px-2 py-1 text-red-600 hover:bg-red-50" onClick={() => window.confirm(`Remove ${m.name}?`) && act(() => http.delete(`/team-chat/chats/${chatId}/members/${m.id}`))}>Remove</button>
+                    <button className="rounded-lg px-2 py-1 text-red-600 hover:bg-red-50" onClick={async () => (await confirmDialog(`Remove ${m.name}?`)) && act(() => http.delete(`/team-chat/chats/${chatId}/members/${m.id}`))}>Remove</button>
                   </div>)}
               </div>
             ))}
@@ -193,7 +194,7 @@ export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, on
                 {info.former_members.map(m => <div key={m.id} className="flex items-center gap-3 px-2 py-1 text-sm text-gray-400"><Av n={m.name} />{m.name}</div>)}</div>
             )}
             <div className="mt-4 space-y-1 border-t border-sky-100 pt-3">
-              <button onClick={() => window.confirm('Leave this group?') && act(() => http.delete(`/team-chat/chats/${chatId}/members/${myId}`), onLeft)} className="w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50">⎋ Leave group</button>
+              <button onClick={async () => (await confirmDialog('Leave this group?')) && act(() => http.delete(`/team-chat/chats/${chatId}/members/${myId}`), onLeft)} className="w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50">⎋ Leave group</button>
               <button onClick={() => setDeleting(true)} className="w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50">🗑 Delete / clear chat…</button>
             </div>
           </>

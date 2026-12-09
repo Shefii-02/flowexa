@@ -98,6 +98,21 @@ class Lead extends Model
             }
         });
 
+        // whoever owns the lead is who its open assignment (the Assignment Queue row) names, and both people's open-lead counters follow
+        static::updated(function (Lead $lead) {
+            if (! $lead->wasChanged('assigned_to')) { return; }
+            try {
+                $new = $lead->assigned_to ? (int) $lead->assigned_to : null;
+                if ($new) {
+                    LeadAssignment::where('lead_id', $lead->id)->whereIn('status', ['assigned', 'accepted'])->where(fn ($q) => $q->whereNull('staff_id')->orWhere('staff_id', '!=', $new))
+                        ->update(['staff_id' => $new]);
+                }
+                foreach (array_filter([(int) $lead->getOriginal('assigned_to'), $new]) as $uid) { StaffAvailability::recountFor((int) $lead->company_id, (int) $uid); }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Lead owner sync failed: ' . $e->getMessage(), ['lead' => $lead->id]);
+            }
+        });
+
         static::saved(function (Lead $lead) {
             $created = $lead->wasRecentlyCreated;
             if (!self::linksAvailable() || (!$created && !$lead->wasChanged('category'))) {

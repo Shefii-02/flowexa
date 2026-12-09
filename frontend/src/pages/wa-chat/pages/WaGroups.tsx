@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { waChatApi } from '../api/client'
 import { useSessionsQuery } from '../hooks/queries'
@@ -292,7 +293,7 @@ function GroupDetail({ group, sessionId, onClose }: { group: WaGroup; sessionId:
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 10 }}>
               <button
-                onClick={() => { if (window.confirm('Leave this group?')) leaveMut.mutate() }}
+                onClick={async () => { if ((await confirmDialog('Leave this group?'))) leaveMut.mutate() }}
                 disabled={leaveMut.isPending}
                 style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, cursor: 'pointer', fontSize: 12, color: '#ef4444', fontWeight: 500 }}
               >
@@ -368,7 +369,7 @@ function GroupDetail({ group, sessionId, onClose }: { group: WaGroup; sessionId:
                                 <ShieldOff size={12} />
                               </button>
                             )}
-                            <button onClick={() => { if (window.confirm(`Remove ${phone(p.id)}?`)) removeMut.mutate(p) }} disabled={removeMut.isPending} title="Remove"
+                            <button onClick={async () => { if ((await confirmDialog(`Remove ${phone(p.id)}?`))) removeMut.mutate(p) }} disabled={removeMut.isPending} title="Remove"
                               style={{ padding: '4px 8px', border: '1px solid #fecaca', borderRadius: 6, cursor: 'pointer', background: '#fef2f2', color: '#ef4444' }}>
                               <UserMinus size={12} />
                             </button>
@@ -453,7 +454,7 @@ function GroupDetail({ group, sessionId, onClose }: { group: WaGroup; sessionId:
                     )}
                   </div>
                   {group.isAdmin && (
-                    <button onClick={() => { if (window.confirm('Revoke invite link? Everyone holding the old link will no longer be able to join.')) revokeMut.mutate() }} disabled={revokeMut.isPending}
+                    <button onClick={async () => { if ((await confirmDialog('Revoke invite link? Everyone holding the old link will no longer be able to join.'))) revokeMut.mutate() }} disabled={revokeMut.isPending}
                       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: '#ef4444', fontWeight: 500, alignSelf: 'flex-start' }}>
                       {revokeMut.isPending && <Loader2 size={13} className="animate-spin" />} Revoke & Generate New Link
                     </button>

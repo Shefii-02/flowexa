@@ -367,6 +367,7 @@ const SidebarInner = () => {
   const canMonitorSales = usePermission('hr.sales_activity.view')
   const canViewDash = usePermission('dashboard.view')
   const canAccManage = usePermission('accounts.manage')
+  const canHrManage = usePermission('hr.manage')
   const canAccPayroll = usePermission('accounts.payroll')
   const canViewAccounts = usePermission('accounts.read') || canAccManage
 
@@ -802,6 +803,7 @@ const SidebarInner = () => {
                 {canManageLeads && <SubLink to="/crm/leads/api" icon="🔌" label="API Integration" />}
                 {canManageLeads && <SubLink to="/crm/leads/priorities" icon="🚩" label="Lead Priorities" />}
                 {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
+                <SubLink to="/crm/leads/switch-requests" icon="🔁" label="Switch Requests" />
                 <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
                 <SubLink to="/crm/leads/sources" icon="🧭" label="Lead Sources" />
 
@@ -848,15 +850,19 @@ const SidebarInner = () => {
                 <SubLink to="/hr/dashboard" icon="📊" label="Dashboard" />
                 <SubLink to="/hr/attendance" icon="🕒" label="My Attendance" />
                 <SubLink to="/hr/leave-calendar" icon="🗓️" label="Leave Calendar" />
+                <SubLink to="/hr/expense-claims" icon="🧾" label="Expense Claims" />
                 <SubLink to="/hr/target" icon="🎯" label="My Target" />
                 <SubLink to="/hr/sales-activity" icon="📞" label={canMonitorSales ? 'Sales Activity' : 'My Sales Activity'} />
                 <SubLink to="/hr/payroll" icon="💰" label="My Payroll" />
 
-                <NestedAccordion icon="🛠️" label="Administration" basePaths={['/hr/admin']}>
+                <NestedAccordion icon="🛠️" label="HR Admin" basePaths={['/hr/admin', '/hr/expense-claims']}>
                   <SubLink to="/hr/admin/attendance" icon="🗓️" label="Attendance" />
                   <SubLink to="/hr/admin/attendance-approvals" icon="✅" label="Attendance Approvals" />
+                  <SubLink to="/hr/admin/attendance-register" icon="📋" label="Attendance Register" />
                   <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
-                  <SubLink to="/hr/admin/sales" icon="🧾" label="Sales & Incentives" />
+                  <SubLink to="/hr/admin/sales" icon="🧾" label="Sales" />
+                  <SubLink to="/hr/admin/incentives" icon="🎁" label="Incentives" />
+                  {(canAccManage || canHrManage) && <SubLink to="/hr/expense-claims?scope=all" icon="🧾" label="Expense Approvals" />}
                   <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
                   <SubLink to="/hr/admin/staff-setup" icon="⚙️" label="Staff Setup" />
                   <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />

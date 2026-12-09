@@ -1,5 +1,6 @@
 // src/pages/staff/StaffDetailExtras.tsx
 // The extra tabs of the staff details page: leads, performance (with incentives), documents, activity, and the work-setup panel.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -146,7 +147,7 @@ export function DocumentsTab({ id }: { id: number }) {
               <span className="text-[10px] px-2 py-0.5 rounded bg-gray-100">{x.type}</span>
               <a href={x.url} target="_blank" rel="noreferrer" className="flex-1 truncate text-brand-600 hover:underline">{x.title}</a>
               <span className="text-xs text-gray-400">{day(x.created_at)} · {Math.round((x.size || 0) / 1024)} KB</span>
-              <button className="text-xs text-red-500" onClick={async () => { if (!window.confirm('Delete this document?')) return; try { const r = await staffExtrasApi.removeDocument(id, x.id); setDocs(r.data.data ?? []) } catch (e) { toast.error(getError(e)) } }}>Delete</button>
+              <button className="text-xs text-red-500" onClick={async () => { if (!(await confirmDialog('Delete this document?'))) return; try { const r = await staffExtrasApi.removeDocument(id, x.id); setDocs(r.data.data ?? []) } catch (e) { toast.error(getError(e)) } }}>Delete</button>
             </li>
           ))}</ul>
         )}

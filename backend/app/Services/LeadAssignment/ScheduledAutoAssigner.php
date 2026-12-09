@@ -113,6 +113,12 @@ class ScheduledAutoAssigner
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
         $closed = $waiting > 0 && !$manual && $rule && !$rule->assign_outside_hours && !$this->engine->withinWorkingHours($company, $rule);   // the cron only hands out leads in working hours
 
+        // the skip-reason report: a sweep that found work records what it placed and, for the leads it could not place, why (quiet sweeps are not logged)
+        if ($routed + $waiting + $failed > 0) {
+            $why = $waiting > 0 ? app(\App\Modules\Lead\Services\LeadService::class)->whyNoStaff((int) $company->id, false) : [];
+            \App\Models\LeadAssignRun::record((int) $company->id, null, $manual ? 'run_now' : 'schedule', null, $routed, $waiting + $failed, $why);
+        }
+
         // what is still unassigned afterwards, so "0 routed" can say how much is left
         $stillUnassigned = Lead::where('company_id', $company->id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->count();
 

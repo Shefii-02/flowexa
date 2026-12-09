@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { PageHeader, err, hm } from './hrShared'
+import { todayLocal } from '@/utils'
 
 type Tab = 'corrections' | 'overtime' | 'missed'
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—')
@@ -18,7 +19,7 @@ export default function HrAttendanceApprovalsPage() {
   const load = useCallback(() => {
     api.get('/hr/attendance/regularizations', { params: { scope: 'team', status: 'pending' } }).then(r => setRegs(r.data?.data ?? [])).catch(() => {})
     api.get('/hr/attendance/overtime', { params: { status: otStatus } }).then(r => { setOt(r.data?.data ?? []); setSel(new Set()) }).catch(() => {})
-    const to = new Date(Date.now() - 864e5).toISOString().slice(0, 10), from = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10)
+    const to = todayLocal(-1), from = todayLocal(-31)
     api.get('/hr/attendance', { params: { from, to, per_page: 1000 } }).then(r => setMissed((r.data?.data ?? []).filter((x: any) => x.missing_punch))).catch(() => {})
   }, [otStatus])
   useEffect(() => { load() }, [load])

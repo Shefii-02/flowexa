@@ -1,5 +1,6 @@
 // src/api/client.ts
 import axios, { AxiosInstance, AxiosError } from 'axios'
+import toast from 'react-hot-toast'
 import { store } from '@/store'
 import { getDeviceId, getDeviceName } from '@/lib/deviceId'
 import { setToken, setForbidden, setSessionExpired, setConnectionError } from '@/store/slices'
@@ -133,6 +134,8 @@ const markSessionExpired = (message: string) => {
 api.interceptors.response.use(
   (res) => {
     // Any successful create / update / delete may change what the plan has used — tell the usage badges to refresh.
+    // a task / follow-up saved on someone's leave day: the server says so, we pass it on (the task is still saved)
+    if ((res.data as any)?.leave_warning) toast((res.data as any).leave_warning, { icon: '🌴', duration: 8000 })
     const m = String(res.config?.method ?? 'get').toLowerCase()
     if (m !== 'get' && m !== 'head' && m !== 'options' && !/\/auth\/|\/plan\/usage/.test(res.config?.url || '')) {
       window.dispatchEvent(new Event('plan-usage-stale'))
@@ -198,6 +201,11 @@ api.interceptors.response.use(
     // ── 403 → surface an Access Denied screen (not just a toast) ──────────────
     // A request marked `_quiet403` (a dashboard widget the person's role may not include) fails on its own
     // instead of replacing the whole page.
+    // "View as" is read-only: a refused write is a short notice, not a full-page Access Denied
+    if (error.response?.status === 403 && (error.response.data as any)?.error_code === 'view_as_read_only') {
+      toast('Read-only view — switch back to your own account to make changes.', { icon: '👁️', id: 'view-as-ro' })
+      return Promise.reject(error)
+    }
     if (error.response?.status === 403 && !(error.config as any)?._quiet403) {
       const data = error.response.data as
         | { message?: string; required_permission?: string | string[]; code?: string }

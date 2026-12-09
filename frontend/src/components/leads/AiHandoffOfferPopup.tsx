@@ -111,7 +111,7 @@ function OfferCard({ offer, waiting, onDone }: { offer: AiHandoffOffer; waiting:
         )}
 
         <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span>🤖 AI handled {offer.ai_message_count} messages</span>
+          <span>🤖 AI sent {offer.ai_message_count} message{Number(offer.ai_message_count) === 1 ? '' : 's'}{(offer as any).messages_channel ? ` on ${(offer as any).messages_channel}` : ''}</span>
         </div>
 
         <p className="text-sm text-gray-600 font-medium">Want to take over this conversation?</p>

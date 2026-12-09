@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
-import { PageHeader, err, inp } from './hrShared'
+import { PageHeader, Modal, err, inp } from './hrShared'
+import { todayLocal } from '@/utils'
 
 /** Comp-off claims and leave-encashment requests waiting for a decision (the same review step as leave). */
 function Approvals() {
@@ -34,7 +35,51 @@ function Approvals() {
   )
 }
 
+/** HR enters leave for a staff member (sick leave called in by phone, a backdated day …) — approved straight away, taken from that person's balance. */
+function ApplyForStaff({ staff, onClose, onDone }: { staff: any[]; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ user_id: '', leave_type_id: '', start_date: todayLocal(), end_date: todayLocal(), half_day: false, half_day_session: 'first_half', reason: '' })
+  const [types, setTypes] = useState<any[]>([])
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!f.user_id) { setTypes([]); return }
+    api.get('/hr/leave/types', { params: { user_id: f.user_id } }).then(r => setTypes(r.data?.data ?? [])).catch(() => setTypes([]))
+  }, [f.user_id])
+  const type = types.find(t => String(t.id) === f.leave_type_id)
+  const submit = async () => {
+    if (!f.user_id || !f.leave_type_id) { toast.error('Pick the staff member and the leave type.'); return }
+    setBusy(true)
+    try {
+      await api.post('/hr/leave', { user_id: Number(f.user_id), leave_type_id: Number(f.leave_type_id), start_date: f.start_date, end_date: f.half_day ? f.start_date : f.end_date,
+        half_day: f.half_day, half_day_session: f.half_day ? f.half_day_session : undefined, reason: f.reason || undefined })
+      toast.success('Leave recorded for ' + (staff.find(s => String(s.id) === f.user_id)?.name ?? 'staff')); onDone()
+    } catch (e) { toast.error(err(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Modal title="Apply leave for a staff member" onClose={onClose}>
+      <select value={f.user_id} onChange={e => setF(p => ({ ...p, user_id: e.target.value, leave_type_id: '' }))} className={`w-full ${inp}`}>
+        <option value="">Select staff *</option>{staff.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+      <select value={f.leave_type_id} disabled={!f.user_id} onChange={e => setF(p => ({ ...p, leave_type_id: e.target.value }))} className={`w-full ${inp}`}>
+        <option value="">{f.user_id ? 'Leave type *' : 'Pick the staff member first'}</option>
+        {types.map(t => <option key={t.id} value={t.id}>{t.name}{t.available != null && !t.unlimited ? ` — ${t.available} left` : ''}</option>)}
+      </select>
+      {type && !type.unlimited && <p className="text-xs text-gray-500">{type.available} day(s) of {type.name} available for this person.</p>}
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.half_day} onChange={e => setF(p => ({ ...p, half_day: e.target.checked }))} /> Half day</label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="text-xs text-gray-500">{f.half_day ? 'Date' : 'From'}<input type="date" value={f.start_date} onChange={e => setF(p => ({ ...p, start_date: e.target.value, end_date: p.end_date < e.target.value ? e.target.value : p.end_date }))} className={`block mt-1 w-full ${inp}`} /></label>
+        {!f.half_day
+          ? <label className="text-xs text-gray-500">To<input type="date" min={f.start_date} value={f.end_date} onChange={e => setF(p => ({ ...p, end_date: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
+          : <label className="text-xs text-gray-500">Which half<select value={f.half_day_session} onChange={e => setF(p => ({ ...p, half_day_session: e.target.value }))} className={`block mt-1 w-full ${inp}`}><option value="first_half">Morning</option><option value="second_half">Afternoon</option></select></label>}
+      </div>
+      <input value={f.reason} onChange={e => setF(p => ({ ...p, reason: e.target.value }))} placeholder="Reason (optional)" className={`w-full ${inp}`} />
+      <p className="text-[11px] text-gray-400">It is approved immediately, shown in their attendance as on leave and taken from their balance. Weekly offs and holidays are not counted.</p>
+      <button onClick={submit} disabled={busy} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm disabled:opacity-50">Record leave</button>
+    </Modal>
+  )
+}
+
 export default function HrLeaveRequestsPage() {
+  const [applying, setApplying] = useState(false)
   const [rows, setRows] = useState<any[]>([])
   const [staff, setStaff] = useState<any[]>([])
   const [f, setF] = useState({ status: '', user_id: '', date: '' })
@@ -54,7 +99,11 @@ export default function HrLeaveRequestsPage() {
   }
   return (
     <div className="p-6 mx-auto space-y-3">
-      <PageHeader icon="🌴" title="Leave Requests" sub="Review and approve or reject the team's leave, day by day or staff by staff" />
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <PageHeader icon="🌴" title="Leave Requests" sub="Review and approve or reject the team's leave, day by day or staff by staff" />
+        <button onClick={() => setApplying(true)} className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm">+ Apply leave for staff</button>
+      </div>
+      {applying && <ApplyForStaff staff={staff} onClose={() => setApplying(false)} onDone={() => { setApplying(false); load() }} />}
 
       <Approvals />
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { accountsApi } from '@/api'
 import { Button, ConfirmModal, EmptyState, Input, Modal, Select, TableSkeleton } from '@/components/ui'
 import { getError } from '@/utils'
@@ -80,7 +81,7 @@ function QuotationsView() {
       const { data } = await accountsApi.convertQuotation(convert.id, { date: convert.date, due_date: convert.due_date || undefined, credit_override: override })
       toast.success(data.message); setConvert(null); load()
     } catch (e: any) {
-      if (e?.response?.data?.errors?.credit_limit && window.confirm(`${getError(e)}\n\nRaise the invoice anyway?`)) return doConvert(true)
+      if (e?.response?.data?.errors?.credit_limit && (await confirmDialog(`${getError(e)}\n\nRaise the invoice anyway?`))) return doConvert(true)
       toast.error(getError(e))
     }
   }

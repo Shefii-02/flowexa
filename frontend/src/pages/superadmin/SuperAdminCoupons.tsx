@@ -1,4 +1,5 @@
 // Superadmin: coupon codes — create, restrict, switch off, and see exactly how each one is being used.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { planApi } from '@/api'
@@ -84,7 +85,7 @@ export default function SuperAdminCoupons() {
     catch (e) { toast.error(getError(e)) }
   }
   const remove = async (c: Coupon) => {
-    if (!confirm(`Delete coupon ${c.code}? Its usage history is kept.`)) return
+    if (!(await confirmDialog(`Delete coupon ${c.code}? Its usage history is kept.`))) return
     try { await planApi.saDeleteCoupon(c.id); toast.success('Deleted'); load() } catch (e) { toast.error(getError(e)) }
   }
   const showUsage = (c: Coupon) => planApi.saCouponUsage(c.id).then(r => setUsage(r.data)).catch(e => toast.error(getError(e)))

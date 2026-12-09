@@ -1,5 +1,6 @@
 // HR Administration → Sales — record a catalog-item sale, which auto-posts the staff incentive.
-import { thisMonth } from '@/utils'
+import { confirmDialog } from '@/lib/confirmDialog'
+import { thisMonth, todayLocal } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -12,7 +13,7 @@ export default function HrSalesPage({ embedded = false }: { embedded?: boolean }
   const [staff, setStaff] = useState<any[]>([])
   const [listings, setListings] = useState<any[]>([])
   const [showForm, setShowForm] = useState(false)
-  const [f, setF] = useState({ listing_id: '', staff_id: '', amount: '', sold_at: new Date().toISOString().slice(0, 10), item_label: '', note: '' })
+  const [f, setF] = useState({ listing_id: '', staff_id: '', amount: '', sold_at: todayLocal(), item_label: '', note: '' })
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(() => {
@@ -40,14 +41,14 @@ export default function HrSalesPage({ embedded = false }: { embedded?: boolean }
       })
       toast.success('Sale recorded — incentive posted.')
       setShowForm(false)
-      setF({ listing_id: '', staff_id: '', amount: '', sold_at: new Date().toISOString().slice(0, 10), item_label: '', note: '' })
+      setF({ listing_id: '', staff_id: '', amount: '', sold_at: todayLocal(), item_label: '', note: '' })
       load()
     } catch (e) { toast.error(err(e)) }
     finally { setSaving(false) }
   }
 
   const voidSale = async (id: number) => {
-    if (!confirm('Void this sale? Its unpaid incentive is removed too.')) return
+    if (!(await confirmDialog('Void this sale? Its unpaid incentive is removed too.'))) return
     try { await api.delete(`/hr/sales/${id}`); load() } catch (e) { toast.error(err(e)) }
   }
 

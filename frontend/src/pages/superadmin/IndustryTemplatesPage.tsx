@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 import { toast } from 'react-hot-toast'
 
@@ -63,7 +64,7 @@ export default function IndustryTemplatesPage() {
   }
 
   const remove = async (t: IndustryTemplate) => {
-    if (!confirm(`Delete "${t.name}"? Companies already using it keep their own copy of the catalog schema.`)) return
+    if (!(await confirmDialog(`Delete "${t.name}"? Companies already using it keep their own copy of the catalog schema.`))) return
     try {
       await api.delete(`/superadmin/industry-templates/${t.id}`)
       toast.success('Deleted.')

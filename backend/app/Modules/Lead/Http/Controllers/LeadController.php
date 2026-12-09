@@ -94,7 +94,7 @@ class LeadController extends Controller
             throw $e;
         }
         if (count($cats) > 0) { app(\App\Services\LeadCategorizer::class)->replace($lead, $cats); }
-        return response()->json(['message' => 'Lead created.', 'lead' => new LeadResource($lead)], 201);
+        return response()->json(['message' => 'Lead created.', 'assign_note' => $lead->getAttribute('assign_note'), 'lead' => new LeadResource($lead)], 201);
     }
 
     /** The contact's open lead as the duplicate warning needs it: id, stage, owner, whether it is this user's, and whether this user may open it. */
@@ -193,7 +193,8 @@ class LeadController extends Controller
             return response()->json(['message' => '"' . \App\Support\Modules::ASSIGN_METHODS[$d['strategy']] . '" assignment is not part of your plan.', 'error_code' => 'plan_feature_disabled'], 403);
         }
         $r = $this->leadService->autoAssign($company->id, $d['lead_ids'] ?? [], $d['strategy'], $d['staff_scope'] ?? null, $d['staff_ids'] ?? null, array_key_exists('notify', $d) ? $d['notify'] : null);
-        $why = $r['skipped'] > 0 && $r['reasons'] ? ' Why: ' . implode('; ', $r['reasons']) : '';   // also when some were assigned: the rest usually ran into lead limits
+        \App\Models\LeadAssignRun::record((int) $company->id, (int) auth()->id(), 'button', $d['strategy'], (int) $r['assigned'], (int) $r['skipped'], $r['reasons']);
+        $why = $r['reasons'] ? ' Why: ' . implode('; ', $r['reasons']) : '';   // also when some were assigned: the rest usually ran into lead limits
         return response()->json(['message' => "{$r['assigned']} lead(s) auto-assigned" . ($r['skipped'] ? ", {$r['skipped']} left unassigned (no staff could take them)." : '.') . $why, ...$r]);
     }
 

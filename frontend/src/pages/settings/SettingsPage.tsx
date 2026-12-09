@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { storageUrl } from '@/lib/apiBase'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { settingsApi, roleApi, staffApi, deviceApi, stickyApi, type StickySettings } from '@/api'
@@ -26,7 +27,7 @@ const TABS = [
   { id: 'company',     icon: '🏢', label: 'Company',        desc: 'Business name, logo and details' },
   { id: 'profile',     icon: '👤', label: 'My Profile',     desc: 'Your name, email and password' },
   { id: 'display',     icon: '🖥️', label: 'Display',        desc: 'Look and floating widgets' },
-  { id: 'hours',       icon: '🕒', label: 'Working Hours',  desc: 'Open days, timezone and holidays' },
+  { id: 'hours',       icon: '🕒', label: 'Working Hours',  desc: 'Lead routing hours, timezone and holidays' },
   { id: 'staff',       icon: '👥', label: 'Staff',          desc: 'Team members and access' },
   { id: 'devices',     icon: '📱', label: 'Linked Devices', desc: 'Phones and browsers signed in' },
   { id: 'permissions', icon: '🛡️', label: 'Permissions',    desc: 'Roles and what each can do' },
@@ -453,14 +454,17 @@ function StaffTab() {
   }, [])
   useEffect(() => { load() }, [load])
 
-  const toggle = async (id: number) => { try { await staffApi.toggle(id); load() } catch (e) { toast.error(getError(e)) } }
+  const toggle = async (id: number) => {
+    const who = rows.find((r: any) => r.id === id)
+    if (who?.is_active && !(await confirmDialog(`Deactivate ${who.name}?\n\nThey can no longer sign in or be given leads. Their open leads and follow-ups are handed to colleagues who are present and under their lead limit.`, { title: 'Deactivate staff member', confirmLabel: 'Deactivate' }))) return
+    try { const { data } = await staffApi.toggle(id); if (data?.message) toast.success(data.message, { duration: data?.leads_left ? 9000 : 4000 }); load() } catch (e) { toast.error(getError(e)) } }
   const resetPwd = async (id: number) => {
     const password = prompt('New password for this staff member (min 8 chars):')
     if (!password) return
     try { await staffApi.resetPwd(id, { password, password_confirmation: password }); toast.success('Password reset') }
     catch (e) { toast.error(getError(e)) }
   }
-  const remove = async (id: number) => { if (confirm('Delete this staff member?')) { try { await staffApi.delete(id); load() } catch (e) { toast.error(getError(e)) } } }
+  const remove = async (id: number) => { if ((await confirmDialog('Delete this staff member?'))) { try { await staffApi.delete(id); load() } catch (e) { toast.error(getError(e)) } } }
 
   return (
     <div className="card">
@@ -632,7 +636,7 @@ function PushTab() {
     try { await api.delete(`/push/devices/${id}`); setDevices(d => d.filter(x => x.id !== id)) } catch (e) { toast.error(getError(e)) }
   }
   const clearDevices = async () => {
-    if (!window.confirm('Remove every device from this list? A browser or phone is added back when it enables notifications or signs in again.')) return
+    if (!(await confirmDialog('Remove every device from this list? A browser or phone is added back when it enables notifications or signs in again.'))) return
     try { await api.delete('/push/devices'); forgetPushToken(); await resyncWebPush(); toast.success('List cleared — this browser stays listed'); await check() } catch (e) { toast.error(getError(e)) }
   }
 

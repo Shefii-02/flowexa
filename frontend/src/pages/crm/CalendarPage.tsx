@@ -3,6 +3,7 @@ import { useStaffAgents } from '@/hooks/useStaffAgents'
 // Books locally and, when the company has connected Google (Settings → Integrations), best-effort mirrors into Google Calendar too.
 // Visibility follows the "Calendar" permissions: without calendar.view_all you see only your own bookings; without
 // calendar.manage_all you can only book for, change and cancel your own.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { usePermission } from '@/store'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -149,7 +150,7 @@ export default function CalendarPage() {
     try { await send(false); return true }
     catch (e: any) {
       if (e?.response?.status === 409 && e.response.data?.conflict) {
-        if (window.confirm(`${e.response.data.message}\n\nBook it anyway?`)) { await send(true); return true }
+        if ((await confirmDialog(`${e.response.data.message}\n\nBook it anyway?`))) { await send(true); return true }
         return false
       }
       throw e

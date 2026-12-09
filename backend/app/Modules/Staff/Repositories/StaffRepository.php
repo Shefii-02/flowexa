@@ -72,6 +72,7 @@ class StaffRepository implements StaffRepositoryInterface
             'phone'      => $dto->phone,
             'department' => $dto->department,
             'max_leads'  => $dto->maxLeads,
+            'lead_weight' => max(1, min(10, $dto->leadWeight)),
             'is_active'  => true,
         ]);
 
@@ -87,6 +88,7 @@ class StaffRepository implements StaffRepositoryInterface
             'phone'      => $dto->phone,
             'department' => $dto->department,
             'max_leads'  => $dto->maxLeads,
+            'lead_weight' => $dto->leadWeight !== null ? max(1, min(10, $dto->leadWeight)) : null,
             'is_active'  => $dto->isActive,
         ], fn($v) => !is_null($v));
 

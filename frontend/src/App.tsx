@@ -49,6 +49,8 @@ import SegmentsPage from '@/pages/crm/SegmentsPage'
 import AttendancePage from '@/pages/hr/AttendancePage'
 import HrAttendanceAdminPage from '@/pages/hr/HrAttendanceAdminPage'
 import HrAttendanceApprovalsPage from '@/pages/hr/HrAttendanceApprovalsPage'
+import ExpenseClaimsPage from '@/pages/hr/ExpenseClaimsPage'
+import HrAttendanceRegisterPage from '@/pages/hr/HrAttendanceRegisterPage'
 import HrPayrollPage from '@/pages/hr/HrPayrollPage'
 import HrSalesActivityPage from '@/pages/hr/HrSalesActivityPage'
 import MyTargetPage from '@/pages/hr/MyTargetPage'
@@ -123,6 +125,7 @@ import GoPage from '@/pages/GoPage'
 import LeadApiIntegrationPage from '@/pages/leads/LeadApiIntegrationPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
+import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
 import InstallmentRulesPage from '@/pages/hr/InstallmentRulesPage'
 import { TasksDashboardPage, MetaAdsDashboardPage, InstagramDashboardPage, MessengerDashboardPage, AiAgentDashboardPage, CrmDashboardPage, LeadsDashboardPage, HrDashboardPage } from '@/pages/section-dashboards'
@@ -148,7 +151,7 @@ import {
   AccountsLayout, AccountsDashboardPage, QuotationsPage, InvoicesPage, CustomerCreditPage, VouchersPage,
   ReceivablePage, ReceivableAgeingPage, PayablePage, PayableAgeingPage, CustomerAdvancesPage, SupplierAdvancesPage, PaymentReportPage,
   ChartOfAccountsPage, ItemsPage, FixedAssetsPage, AdjustingEntriesPage, PettyCashPage, MonthlyPayrollPage, EmployeesPage,
-  AccountsReportsPage, GstPage, YearEndPage, AccountSettingsPage,
+  AccountsReportsPage, GstPage, YearEndPage, AccountSettingsPage, BankImportPage, BudgetsPage,
 } from '@/pages/accounts'
 import LabelsPage from './pages/contacts/LabelsPage'
 import FlowBuildersPage from './pages/flow/FlowBuildersPage'
@@ -368,6 +371,7 @@ export default function App() {
               <Route path="crm/leads/api/leads" element={<LeadApiIntegrationPage />} />
               <Route path="crm/leads/priorities" element={<LeadPrioritiesPage />} />
               <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
+              <Route path="crm/leads/switch-requests" element={<SwitchRequestsPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />
               <Route path="crm/labels" element={<LabelsPage />} />
@@ -451,6 +455,8 @@ export default function App() {
 
                 <Route path="reports" element={<AccountsReportsPage />} />
                 <Route path="gst" element={<GstPage />} />
+                <Route path="bank-import" element={<BankImportPage />} />
+                <Route path="budgets" element={<BudgetsPage />} />
                 <Route path="year-end" element={<YearEndPage />} />
                 <Route path="settings" element={<AccountSettingsPage />} />
 
@@ -481,10 +487,12 @@ export default function App() {
 
               {/* HR */}
               <Route path="hr/attendance" element={<AttendancePage />} />
+              <Route path="hr/expense-claims" element={<ExpenseClaimsPage />} />
               <Route path="hr/target" element={<MyTargetPage />} />
               <Route path="hr/payroll" element={<MyPayrollPage />} />
               <Route path="hr/admin" element={<Navigate to="/hr/admin/attendance" replace />} />
               <Route path="hr/admin/attendance" element={<HrAttendanceAdminPage />} />
+              <Route path="hr/admin/attendance-register" element={<HrAttendanceRegisterPage />} />
               <Route path="hr/admin/attendance-approvals" element={<HrAttendanceApprovalsPage />} />
               <Route path="hr/admin/payroll" element={<HrPayrollPage />} />
               <Route path="hr/admin/sales" element={<HrSalesIncentivesPage />} />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { accountsApi } from '@/api'
 import { Button, Input, Select, Modal } from '@/components/ui'
 import { getError } from '@/utils'
@@ -115,9 +116,9 @@ export default function VoucherForm({ form, setForm, ledgers, items: catalog = [
       toast.success('Saved.'); onSaved()
     } catch (e: any) {
       // the server refuses a sale that breaches the customer's credit limit; the user may knowingly override it
-      if (e?.response?.data?.errors?.credit_limit && !override && window.confirm(`${getError(e)}\n\nSave this invoice anyway?`)) { setSaving(false); return save(true) }
+      if (e?.response?.data?.errors?.credit_limit && !override && (await confirmDialog(`${getError(e)}\n\nSave this invoice anyway?`))) { setSaving(false); return save(true) }
       // a receipt / payment far above what is owed is almost always a typo — ask once, then it can be saved knowingly
-      if (e?.response?.data?.errors?.excess_amount && !confirmExcess && window.confirm(`${e.response.data.errors.amount?.[0]}\n\nSave it anyway?`)) { setSaving(false); return save(override, true) }
+      if (e?.response?.data?.errors?.excess_amount && !confirmExcess && (await confirmDialog(`${e.response.data.errors.amount?.[0]}\n\nSave it anyway?`))) { setSaving(false); return save(override, true) }
       toast.error(getError(e))
     } finally { setSaving(false) }
   }

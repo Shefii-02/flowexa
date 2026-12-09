@@ -1,5 +1,6 @@
 // Verify (approve) converted and closed leads — for people with the "leads.verify" permission.
 // Filter by outcome, staff member and one start/end calendar, then approve many at once.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -127,7 +128,7 @@ export default function LeadVerificationPage() {
           <Button size="sm" variant="secondary" onClick={() => setRejecting(rows.filter(r => picked.has(r.id)))} disabled={picked.size === 0}>↩ Reject selected</Button>
           {summary && summary.pending > 0 && status !== 'verified' && (
             <Button size="sm" variant="secondary" loading={busy}
-              onClick={() => { if (confirm(`Approve all ${summary.pending} waiting lead(s) that match these filters?`)) run('approve', { all_matching: true, ...filters() }) }}>
+              onClick={async () => { if ((await confirmDialog(`Approve all ${summary.pending} waiting lead(s) that match these filters?`))) run('approve', { all_matching: true, ...filters() }) }}>
               Approve all {fmt.number(summary.pending)} matching
             </Button>
           )}

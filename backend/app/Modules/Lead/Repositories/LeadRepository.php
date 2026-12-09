@@ -172,6 +172,7 @@ class LeadRepository implements LeadRepositoryInterface
             'flow_node_id' => $dto->flowNodeId,
             'campaign_id'  => $dto->campaignId,
             'category'     => $dto->category,
+            'language'     => $dto->language,
             'source'       => $dto->source,
             'origin_type'  => $dto->originType,
             'origin_id'    => $dto->originId,
@@ -196,6 +197,7 @@ class LeadRepository implements LeadRepositoryInterface
             'stage'         => $dto->stage,
             'priority'      => $dto->priority,
             'category'      => $dto->category,
+            'language'      => $dto->language,
             'notes'         => $dto->notes,
             'followed_up_at'=> $dto->followedUpAt,
             'listing_id'    => $dto->listingId,
@@ -319,9 +321,9 @@ class LeadRepository implements LeadRepositoryInterface
         ]);
     }
 
-    public function findCounsellor(int $userId, int $companyId): ?User
+    public function findCounsellor(int $userId, int $companyId, bool $activeOnly = true): ?User
     {
-        return User::where('id', $userId)->where('company_id', $companyId)->first();
+        return User::where('id', $userId)->where('company_id', $companyId)->when($activeOnly, fn ($q) => $q->where('is_active', true))->first();   // a deactivated person cannot be given leads
     }
 
     public function countActiveLeadsFor(int $userId): int

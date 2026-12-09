@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { accountsApi } from '@/api'
 import { Button, Modal, TableSkeleton } from '@/components/ui'
 import { getError } from '@/utils'
@@ -20,7 +21,7 @@ function YearEndView() {
     try { const { data } = await accountsApi.closeFiscalYear(prev.year.id); toast.success(data.message); setPrev(null); load() } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
   const reopen = async (y: any) => {
-    if (!window.confirm(`Reopen ${y.name}? The closing entry is removed and the books unlock.`)) return
+    if (!(await confirmDialog(`Reopen ${y.name}? The closing entry is removed and the books unlock.`))) return
     try { const { data } = await accountsApi.reopenFiscalYear(y.id); toast.success(data.message); load() } catch (e) { toast.error(getError(e)) }
   }
   if (!d) return <TableSkeleton rows={4} cols={5} />

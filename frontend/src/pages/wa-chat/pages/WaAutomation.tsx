@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import {
   Plus, Save, Trash2, Loader2, X, GripVertical,
   MessageSquare, Clock, Zap, Bot, Database, GitBranch,
@@ -629,7 +630,7 @@ function SourcesTab() {
   }
 
   const deleteDoc = async (id: number) => {
-    if (!confirm('Delete this source?')) return
+    if (!(await confirmDialog('Delete this source?'))) return
     try { await api.delete(`/wa-agent/knowledge-base/${id}`); setDocs(p => p.filter(d => d.id !== id)); toast.success('Deleted') }
     catch { toast.error('Delete failed') }
   }
@@ -1065,7 +1066,7 @@ function FlowsTab() {
   }
 
   const deleteFlow = async (f: AutoFlow) => {
-    if (!f.id || !confirm('Delete this flow?')) return
+    if (!f.id || !(await confirmDialog('Delete this flow?'))) return
     try { await api.delete(`/wa-agent/automations/${f.id}`); setFlows(prev => prev.filter(x => x.id !== f.id)); toast.success('Deleted') }
     catch { toast.error('Delete failed') }
   }

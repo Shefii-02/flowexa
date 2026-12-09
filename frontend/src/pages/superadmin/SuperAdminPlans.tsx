@@ -1,5 +1,6 @@
 // src/pages/superadmin/SuperAdminPlans.tsx
 // Plan builder: basics → which features are included (on/off) → the limits of each feature. Blank limit = unlimited, 0 = none.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { planApi, type ModuleInfo } from '@/api'
 import { Button, Modal, Input, Badge, EmptyState, Spinner } from '@/components/ui'
@@ -154,7 +155,7 @@ export default function SuperAdminPlans() {
 
   const remove = async (p: any) => {
     const n = p.companies_count ?? 0
-    if (!confirm(n ? `Remove "${p.name}" from sale? ${n} compan${n === 1 ? 'y' : 'ies'} on it will keep it until they change plan.` : `Delete "${p.name}"?`)) return
+    if (!(await confirmDialog(n ? `Remove "${p.name}" from sale? ${n} compan${n === 1 ? 'y' : 'ies'} on it will keep it until they change plan.` : `Delete "${p.name}"?`))) return
     try { const r = await planApi.saDeletePlan(p.id); toast.success(r.data.message); load() } catch (e) { toast.error(getError(e)) }
   }
   const restore = async (p: any) => { try { await planApi.saRestorePlan(p.id); toast.success('Plan restored'); load() } catch (e) { toast.error(getError(e)) } }

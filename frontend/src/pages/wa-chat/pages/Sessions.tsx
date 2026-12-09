@@ -1,4 +1,5 @@
 import { useLimit } from '@/lib/planUsage'
+import { confirmDialog } from '@/lib/confirmDialog'
 import LimitBadge from '@/components/plan/LimitBadge'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -327,7 +328,7 @@ export function Sessions() {
       console.error('Failed to delete:', err);
       toast.error(t('sessions.delete.errorTitle'), msg);
       // the gateway refused: offer to remove just the local record (the session may then come back from the gateway)
-      if (data?.can_force && !force && window.confirm(`${msg}\n\nRemove only the local record anyway?`)) {
+      if (data?.can_force && !force && (await confirmDialog(`${msg}\n\nRemove only the local record anyway?`))) {
         await handleDelete(id, true);
         return;
       }

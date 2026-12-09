@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { accountsApi } from '@/api'
 import { Button, ConfirmModal, EmptyState, Input, Modal, Select, TableSkeleton } from '@/components/ui'
 import { getError } from '@/utils'
@@ -46,7 +47,7 @@ function AssetsView() {
   }
   const undoLast = async () => {
     const last = d.rows.reduce((m: string, a: any) => (a.last_depreciated_to && String(a.last_depreciated_to).slice(0, 10) > m ? String(a.last_depreciated_to).slice(0, 10) : m), '')
-    if (!last || !window.confirm(`Remove the depreciation posted for the month ending ${last}?`)) return
+    if (!last || !(await confirmDialog(`Remove the depreciation posted for the month ending ${last}?`))) return
     try { await accountsApi.undoDepreciation(last); toast.success('Removed.'); load() } catch (e) { toast.error(getError(e)) }
   }
   const doDispose = async () => {

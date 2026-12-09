@@ -1,4 +1,5 @@
 // HR Administration → Staff Setup — per-staff duty time, work mode, pay rate and monthly target.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -22,7 +23,7 @@ export default function HrStaffSetupPage() {
   }
   const patchShift = async (id: number, patch: Record<string, unknown>) => { try { await api.patch(`/hr/shifts/${id}`, patch); loadShifts(); load() } catch (e) { toast.error(err(e)) } }
   const delShift = async (sh: any) => {
-    if (!window.confirm(`Delete the "${sh.name}" shift?${sh.staff_count ? ` ${sh.staff_count} staff on it will fall back to their own / the company hours.` : ''}`)) return
+    if (!(await confirmDialog(`Delete the "${sh.name}" shift?${sh.staff_count ? ` ${sh.staff_count} staff on it will fall back to their own / the company hours.` : ''}`))) return
     try { await api.delete(`/hr/shifts/${sh.id}`); loadShifts(); load() } catch (e) { toast.error(err(e)) }
   }
   const save = async (userId: number, patch: Record<string, unknown>) => {

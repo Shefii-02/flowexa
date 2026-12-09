@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { confirmDialog } from '@/lib/confirmDialog'
 import { shouldOfferStopOrphansRetry } from '../utils/importRefusal';
 import { useTranslation } from 'react-i18next';
 import { infraApi } from '../api/api';
@@ -88,7 +89,7 @@ export function useDataBackup(): DataBackup {
         // The confirm doubles as the refusal display: OK retries with stopOrphans=true, Cancel
         // leaves the engines (and the current data) untouched. A 409 on the retry itself (an
         // engine started mid-import) falls through to the plain error toast — no confirm loop.
-        if (window.confirm(err.message)) await runImport(tables, true);
+        if ((await confirmDialog(err.message))) await runImport(tables, true);
         else toast.error(t('infrastructure.migration.importFailed'), err.message);
         return;
       }
@@ -119,7 +120,7 @@ export function useDataBackup(): DataBackup {
       return;
     }
     const rows = Object.values(parsed.tables).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0);
-    if (!window.confirm(t('infrastructure.migration.importConfirm', { rows }))) return;
+    if (!(await confirmDialog(t('infrastructure.migration.importConfirm', { rows })))) return;
     setMigrating(true);
     try {
       await runImport(parsed.tables);

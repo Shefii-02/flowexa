@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 import ConversationFlowTab from '@/pages/wa-chat/pages/ConversationFlowTab'
 import LeadQuestionsTab from '@/pages/wa-chat/pages/LeadQuestionsTab'
@@ -154,7 +155,7 @@ export default function AutomationsPage() {
   }
 
   const deleteRule = async (id: number) => {
-    if (!confirm('Delete this rule?')) return
+    if (!(await confirmDialog('Delete this rule?'))) return
     await api.delete(`/wa-agent/automations/${id}`)
     load()
   }

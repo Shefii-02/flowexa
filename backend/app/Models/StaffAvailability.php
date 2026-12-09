@@ -50,6 +50,19 @@ class StaffAvailability extends Model
         }
     }
 
+    /** One person's open-lead counter, put back in line with the leads they really hold (see recountWorkload). */
+    public static function recountFor(int $companyId, int $staffId): void
+    {
+        $a = self::where('staff_id', $staffId)->first();
+        if (! $a) { return; }
+        $n = (int) DB::table('leads')->where('company_id', $companyId)->whereNull('deleted_at')->where('assigned_to', $staffId)->whereNotIn('stage', ['enrolled', 'lost'])->count();
+        $cap = (int) User::where('id', $staffId)->value('max_leads');
+        $patch = [];
+        if ((int) $a->current_leads_count !== $n) { $patch['current_leads_count'] = $n; }
+        if ($a->status === 'busy' && $n < max(1, $cap)) { $patch += ['status' => 'online', 'is_available' => true]; }   // no longer at the cap
+        if ($patch) { $a->update($patch); }
+    }
+
     public function isAvailableForLead(): bool
     {
         return $this->is_available && $this->status !== 'busy' && $this->status !== 'offline';
@@ -70,8 +83,7 @@ class StaffAvailability extends Model
     {
         try {
             if (Schema::hasTable('hr_settings') && Schema::hasTable('hr_attendance')
-                && DB::table('hr_settings')->where('company_id', $companyId)->where('auto_availability', true)->exists()
-                && DB::table('hr_attendance')->where('company_id', $companyId)->exists()) {
+                && DB::table('hr_settings')->where('company_id', $companyId)->where('auto_availability', true)->exists()) {
                 return 'offline';
             }
         } catch (\Throwable) {

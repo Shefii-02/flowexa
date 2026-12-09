@@ -22,13 +22,13 @@ export const SUGGESTED_QUESTIONS: { label: string; items: Question[] }[] = [
     makeQuestion('qualification', 'What is your highest qualification, and the year you completed it?', 'admission', 'new'),
     makeQuestion('preferred_mode', 'Do you prefer online or offline classes?', 'admission', 'new', { type: 'choice', options: ['Online', 'Offline'] }),
     makeQuestion('start_when', 'When would you like to start?', 'admission', 'new', { required: false }),
-    makeQuestion('preferred_call_time', 'What is a good time for our counsellor to call you?', 'admission', 'new', { required: false }),
+    makeQuestion('preferred_call_time', 'What is a good time for our team to call you?', 'admission', 'new', { required: false }),
   ] },
   { label: 'Admission enquiry — existing customer', items: [
     makeQuestion('student_id', 'Please share your student / enrolment number or registered phone number.', 'admission', 'existing'),
     makeQuestion('new_course_interest', 'Which new course or batch would you like to join?', 'admission', 'existing'),
     makeQuestion('fee_or_batch_query', 'Is your question about the fee, the batch timing or the syllabus?', 'admission', 'existing', { type: 'choice', options: ['Fee', 'Batch timing', 'Syllabus', 'Other'] }),
-    makeQuestion('preferred_call_time', 'What is a good time for our counsellor to call you?', 'admission', 'existing', { required: false }),
+    makeQuestion('preferred_call_time', 'What is a good time for our team to call you?', 'admission', 'existing', { required: false }),
   ] },
   { label: 'Technical support — new customer', items: [
     makeQuestion('full_name', 'May I know your name?', 'technical_support', 'new'),

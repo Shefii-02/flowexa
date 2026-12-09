@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 import { toast } from 'react-hot-toast'
 
@@ -73,7 +74,7 @@ export default function AgentPlaybookTemplatesPage() {
   }
 
   const remove = async (t: PlaybookTemplate) => {
-    if (!confirm(`Delete "${t.name}"? Companies that already cloned it keep their own independent copy.`)) return
+    if (!(await confirmDialog(`Delete "${t.name}"? Companies that already cloned it keep their own independent copy.`))) return
     await api.delete(`/superadmin/agent-playbook-templates/${t.id}`)
     toast.success('Deleted.')
     load()

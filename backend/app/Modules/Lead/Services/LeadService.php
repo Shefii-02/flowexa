@@ -72,9 +72,11 @@ class LeadService
                 $contact = $lead->contact ? \App\Models\Contact::find($lead->contact->id) : null;
                 $company = \App\Models\Company::find($companyId);
                 if ($contact && $company) {
-                    app(\App\Services\LeadAssignment\LeadAssignmentEngine::class)
+                    $a = app(\App\Services\LeadAssignment\LeadAssignmentEngine::class)
                         ->assign($company, $contact, $lead->source ?: 'organic', $lead->campaign_id, null, 'auto', $lead);
                     $lead = $lead->fresh(['contact:id,name,phone', 'assignedTo:id,name']) ?? $lead;
+                    // tell the person why a new lead is still ownerless (instead of leaving them to wonder)
+                    if (!$lead->assigned_to) { $lead->setAttribute('assign_note', $a->transfer_reason ?: 'Waiting for staff to accept it.'); }
                 }
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Lead auto-assign failed: ' . $e->getMessage(), ['lead_id' => $lead->id]);
@@ -177,15 +179,15 @@ class LeadService
             ->whereNotIn('stage', ['enrolled', 'lost'])
             ->with('contact')->get();
 
-        $assigned = 0; $skipped = 0; $noOne = false;
+        $assigned = 0; $skipped = 0; $noOne = false; $got = [];
         foreach ($leads as $i => $lead) {
             if (!$lead->contact) { $skipped++; continue; }
             try {
                 // release + assign are ONE step: if nobody can take the lead, its current owner keeps it
-                \Illuminate\Support\Facades\DB::transaction(function () use ($lead, $engine, $company, $strategy, $pool, $notify, &$assigned, &$skipped) {
+                \Illuminate\Support\Facades\DB::transaction(function () use ($lead, $engine, $company, $strategy, $pool, $notify, &$assigned, &$skipped, &$got) {
                     if ($lead->assigned_to) { $this->releaseLead($lead, 'auto_reassign'); $lead->refresh(); }
                     $a = $engine->assign($company, $lead->contact, $lead->source ?: 'organic', $lead->campaign_id, null, 'manual', $lead, null, $strategy, $pool, $notify);
-                    $a->staff_id ? $assigned++ : $skipped++;
+                    if ($a->staff_id) { $assigned++; $got[(int) $a->staff_id] = true; } else { $skipped++; }
                 });
             } catch (\App\Services\LeadAssignment\NoEligibleStaffException) {
                 $skipped++; $noOne = true;
@@ -199,40 +201,65 @@ class LeadService
             }
         }
 
-        return ['assigned' => $assigned, 'skipped' => $skipped, 'reasons' => $noOne ? $this->whyNoStaff($companyId, $pool) : []];
+        // why leads were left over — and, when some were handed out, why other people in the pool got none
+        $reasons = [];
+        if ($noOne || $skipped > 0) { $reasons = $this->whyNoStaff($companyId, $pool); }
+        elseif ($assigned > 0 && count($leads) > 1) {
+            $pooled = is_array($pool) ? array_values(array_diff($pool, [\App\Services\LeadAssignment\StaffPoolResolver::NOBODY])) : null;
+            $pick = \App\Models\User::where('company_id', $companyId)->where('is_active', true)->when($pooled, fn ($q) => $q->whereIn('id', $pooled))->pluck('id')->map(fn ($i) => (int) $i)->all();
+            $idle = array_values(array_diff($pick, array_keys($got)));
+            if ($idle) { $reasons = array_map(fn ($r) => 'Not given any: ' . $r, $this->whyNoStaff($companyId, $pool, $idle)); }
+        }
+        return ['assigned' => $assigned, 'skipped' => $skipped, 'reasons' => $reasons];
     }
 
     /**
-     * Plain-language reasons the people in this pool could not take a lead — shown when an Auto assign run finds nobody.
+     * Plain-language reasons the people in this pool could not take a lead — shown when an Auto assign run finds nobody, and for the
+     * people who were left without any lead in a run that did assign some.
      * @param array|false|null $pool false = the routing rules decide (availability applies), null = everyone, array = exactly these
+     * @param int[]|null $only limit the explanation to these people (those who got nothing)
      * @return string[]
      */
-    public function whyNoStaff(int $companyId, array|bool|null $pool): array
+    public function whyNoStaff(int $companyId, array|bool|null $pool, ?array $only = null): array
     {
+        $resolver = app(\App\Services\LeadAssignment\StaffPoolResolver::class);
         if (is_array($pool) && $pool === [\App\Services\LeadAssignment\StaffPoolResolver::NOBODY]) {
             return ['Nobody in the chosen pool is clocked in right now (attendance-based). Choose "All staff" or "Selected staff", or ask them to clock in.'];
         }
         $users = \App\Models\User::where('company_id', $companyId)->where('is_active', true)->with('role')
-            ->when(is_array($pool), fn ($q) => $q->whereIn('id', $pool))->orderBy('name')->limit(60)->get();
+            ->when(is_array($pool), fn ($q) => $q->whereIn('id', $pool))->when($only !== null, fn ($q) => $q->whereIn('id', $only ?: [0]))->orderBy('name')->limit(60)->get();
         if ($users->isEmpty()) {
             return ['No active staff match the chosen pool.'];
         }
         $avail = \App\Models\StaffAvailability::whereIn('staff_id', $users->pluck('id'))->get()->keyBy('staff_id');
         // "All staff" / "Selected staff — without checking attendance" never ask whether someone is online, so offline is not a reason
         $scope = $pool === false ? \App\Models\LeadAssignmentRule::where('company_id', $companyId)->value('staff_scope') : null;
-        $asksAvailability = $pool === false && !app(\App\Services\LeadAssignment\StaffPoolResolver::class)->ignoresAvailability($scope);
+        $gated = $resolver->attendanceGated($companyId);
+        $asksAvailability = $pool === false && (!$resolver->ignoresAvailability($scope) || ($gated && $scope !== 'selected_any'));
+        $online = $gated ? $resolver->onlineIds($companyId) : [];
+        $onLeave = app(\App\Services\LeadAssignment\LeadHandoverService::class)->onLeaveToday($companyId);
+        $open = \App\Models\Lead::where('company_id', $companyId)->whereNull('deleted_at')->whereNotIn('stage', ['enrolled', 'lost'])->whereIn('assigned_to', $users->pluck('id'))
+            ->selectRaw('assigned_to, COUNT(*) n')->groupBy('assigned_to')->pluck('n', 'assigned_to');
         $out = [];
         foreach ($users as $u) {
-            $a = $avail[$u->id] ?? null;
+            $a = $avail[$u->id] ?? null; $held = (int) ($open[$u->id] ?? 0);
             if (!$u->hasAnyPermission(['leads.view', 'leads.manage'])) {
                 $out[] = "{$u->name} — their role cannot open leads (add the Leads permission)";
-            } elseif ($u->max_leads > 0 && $a && $a->current_leads_count >= $u->max_leads) {
-                $out[] = "{$u->name} — already at their lead limit ({$a->current_leads_count}/{$u->max_leads})";
+            } elseif ((int) $u->max_leads <= 0) {
+                $out[] = "{$u->name} — Max leads is 0, so they take no leads (raise it in Staff)";
+            } elseif ($held >= $u->max_leads) {
+                $out[] = "{$u->name} — already at their lead limit ({$held}/{$u->max_leads})";
+            } elseif (in_array($u->id, $onLeave, true)) {
+                $out[] = "{$u->name} — on approved leave today";
+            } elseif ($gated && $asksAvailability && !in_array($u->id, $online, true)) {
+                $out[] = "{$u->name} — not clocked in (or on a break); attendance controls lead availability";
             } elseif ($asksAvailability && $a && !$a->isEffectivelyAvailable()) {
                 $out[] = "{$u->name} — marked " . ($a->status !== 'online' ? $a->status : 'unavailable') . ' (not available)';
+            } elseif ($only !== null) {
+                $out[] = "{$u->name} — no blocker found; round robin gave the leads to people with fewer leads today";
             }
         }
-        return array_slice($out, 0, 8) ?: ['Nobody in the pool could take the leads.'];
+        return array_slice($out, 0, 12) ?: ['Nobody in the pool could take the leads.'];
     }
 
     /** Open leads that are assigned to someone but nobody has touched yet (still "New", no follow-up, no logged activity). */
@@ -310,7 +337,7 @@ class LeadService
     /** Bulk-switch every (open, unless includeClosed) lead from one employee to another. No capacity gate — this is a deliberate administrative transfer, not a new assignment. */
     public function bulkReassign(int $companyId, \App\Modules\Lead\DTOs\BulkReassignDTO $dto): int
     {
-        $from = $this->leadRepository->findCounsellor($dto->fromUserId, $companyId);
+        $from = $this->leadRepository->findCounsellor($dto->fromUserId, $companyId, false);   // the person leaving may already be deactivated
         $to   = $this->leadRepository->findCounsellor($dto->toUserId, $companyId);
         if (!$from || !$to) throw LeadException::counsellorNotFound();
 
@@ -457,6 +484,9 @@ class LeadService
         $user = $this->leadRepository->findCounsellor($userId, $companyId);
         if (!$user) throw LeadException::counsellorNotFound();
 
+        if ((int) $user->max_leads <= 0) {
+            throw new LeadException("{$user->name} is not set up to take leads (Max leads is 0) — raise it in Staff.", 422, 'staff_at_capacity');
+        }
         $active = $this->leadRepository->countActiveLeadsFor($userId);
         if ($active >= $user->max_leads) {
             throw LeadException::counsellorAtCapacity($user->name, $user->max_leads);

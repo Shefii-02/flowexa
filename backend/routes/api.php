@@ -737,7 +737,12 @@ Route::prefix('v1')->group(function () {
                     ->middleware('permission:hr.manage,hr.attendance.edit');
                 Route::patch('attendance/{id}',      [AttendanceController::class, 'update'])
                     ->middleware('permission:hr.manage,hr.attendance.edit');
+                Route::delete('attendance/{id}',     [AttendanceController::class, 'destroy'])->whereNumber('id')
+                    ->middleware('permission:hr.manage,hr.attendance.edit');
                 Route::get('attendance/export',      [AttendanceController::class, 'export']);
+                Route::get('attendance/register',    [AttendanceController::class, 'register']);
+                Route::post('attendance/import',     [AttendanceController::class, 'importCsv'])
+                    ->middleware('permission:hr.manage,hr.attendance.edit');
                 Route::get('attendance/overtime',    [AttendanceController::class, 'overtimeList']);
                 Route::get('attendance/reopen-requests', [AttendanceController::class, 'reopenRequests']);
                 Route::post('attendance/{id}/reopen', [AttendanceController::class, 'reviewReopen']);
@@ -762,6 +767,7 @@ Route::prefix('v1')->group(function () {
                 // Payroll
                 Route::get('payroll/runs',              [PayrollController::class, 'runs']);
                 Route::post('payroll/runs',             [PayrollController::class, 'generate']);
+                Route::post('payroll/runs/supplementary', [PayrollController::class, 'supplementary']);
                 Route::get('payroll/runs/{id}',         [PayrollController::class, 'show']);
                 Route::patch('payroll/runs/{id}',       [PayrollController::class, 'updateRun'])->whereNumber('id');
                 Route::delete('payroll/runs/{id}',      [PayrollController::class, 'destroyRun'])->whereNumber('id');
@@ -890,6 +896,11 @@ Route::prefix('v1')->group(function () {
 
             // Reads — every action below requires at least leads.view (previously ungated).
             Route::get('/dashboard',  [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'leads'])->middleware('permission:leads.view');   // Leads section dashboard
+            Route::get('/switch-requests',          [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'index'])->middleware('permission:leads.view');
+            Route::post('/switch-requests',         [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'store'])->middleware('permission:leads.view');
+            Route::post('/switch-requests/{id}/review', [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'review'])->middleware('permission:leads.manage');
+            Route::delete('/switch-requests/{id}',  [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'cancel'])->middleware('permission:leads.view');
+            Route::post('/hand-over',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'handOver'])->middleware('permission:leads.manage');
             Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');
             // company-managed lead stages — fixed paths, registered before any /{lead} route
@@ -1027,6 +1038,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/',  [LeadAssignmentController::class, 'getRule'])->name('show');
             Route::post('/', [LeadAssignmentController::class, 'saveRule'])->name('save');
             Route::post('/run-now',        [LeadAssignmentController::class, 'runNow'])->name('run-now');
+            Route::get('/runs',            [LeadAssignmentController::class, 'runs'])->name('runs');
             Route::patch('/staff/{staff}/limits', [LeadAssignmentController::class, 'updateStaffLimits'])->whereNumber('staff')->name('staff-limits');
             Route::get('/sheet',           [\App\Modules\Lead\Http\Controllers\LeadSourceController::class, 'sheet'])->name('sheet.show');
             Route::put('/sheet',           [\App\Modules\Lead\Http\Controllers\LeadSourceController::class, 'updateSheet'])->name('sheet.update');
@@ -1060,6 +1072,15 @@ Route::prefix('v1')->group(function () {
         Route::get('plan/notices', [\App\Http\Controllers\PlanUsageController::class, 'notices']);
 
         // ── Accounts: double-entry books, vouchers, GST, reports ────────────────
+        // Staff expense claims — open to every signed-in staff member (their own); reviewing needs accounts.manage / hr.manage (checked inside)
+        Route::prefix('expense-claims')->middleware(['company.active'])->group(function () {
+            Route::get('/',                      [\App\Modules\Accounts\Http\Controllers\ExpenseClaimController::class, 'index']);
+            Route::post('/',                     [\App\Modules\Accounts\Http\Controllers\ExpenseClaimController::class, 'store']);
+            Route::get('/{id}/receipts/{n}',   [\App\Modules\Accounts\Http\Controllers\ExpenseClaimController::class, 'receipt'])->whereNumber(['id', 'n']);
+            Route::post('/{id}/review',         [\App\Modules\Accounts\Http\Controllers\ExpenseClaimController::class, 'review']);
+            Route::post('/{id}/cancel',         [\App\Modules\Accounts\Http\Controllers\ExpenseClaimController::class, 'cancel']);
+        });
+
         Route::prefix('accounts')->middleware(['company.active'])->group(function () {
             $read   = 'permission:accounts.read,accounts.manage';
             $manage = 'permission:accounts.manage';
@@ -1081,6 +1102,19 @@ Route::prefix('v1')->group(function () {
             Route::get('reports/{name}',   [AccountsController::class, 'report'])->middleware($read);
             Route::get('gst',              [AccountsController::class, 'gst'])->middleware([$read, 'permission:accounts.manage']);   // GST is for accounts managers
             Route::post('reconcile',       [AccountsController::class, 'reconcile'])->middleware($manage);
+            Route::get('gst/returns/{which}', [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'gstReturn'])->middleware([$read, 'permission:accounts.manage'])->where('which', 'gstr1|gstr3b');
+            Route::post('bank/import',     [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankImport'])->middleware($manage);
+            Route::get('bank/lines',       [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankLines'])->middleware($read);
+            Route::get('bank/candidates',  [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankCandidates'])->middleware($read);
+            Route::post('bank/accept',     [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankAccept'])->middleware($manage);
+            Route::post('bank/suggest',    [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankSuggest'])->middleware($manage);
+            Route::post('bank/lines/{id}/match',   [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankMatch'])->middleware($manage);
+            Route::post('bank/lines/{id}/unmatch', [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankUnmatch'])->middleware($manage);
+            Route::post('bank/lines/{id}/ignore',  [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankIgnore'])->middleware($manage);
+            Route::delete('bank/batches/{batch}',  [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankDeleteBatch'])->middleware($manage);
+            Route::get('budgets',          [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'budgets'])->middleware($read);
+            Route::put('budgets',          [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'saveBudgets'])->middleware($manage);
+            Route::get('budget-report',    [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'budgetReport'])->middleware($read);
             Route::get('einvoice',         [AccountsController::class, 'einvoice'])->middleware([$read, 'permission:accounts.manage']);
             Route::get('items',            [AccountsController::class, 'items'])->middleware($read);
             Route::post('items',           [AccountsController::class, 'storeItem'])->middleware($manage);

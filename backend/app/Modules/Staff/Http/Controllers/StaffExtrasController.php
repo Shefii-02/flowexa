@@ -25,8 +25,19 @@ class StaffExtrasController extends Controller
     private function person(int $id): User { return User::where('company_id', $this->cid())->findOrFail($id); }
 
     // ── designations ────────────────────────────────────────────────────────────
+    /** Starter designations a new company begins with — it can add its own or delete these. */
+    public const STARTER_DESIGNATIONS = ['Director', 'General Manager', 'Manager', 'Team Lead', 'Sales Executive', 'Business Development Executive', 'Customer Support Executive',
+        'Marketing Executive', 'Accountant', 'HR Executive', 'Operations Executive', 'Receptionist', 'Intern'];
+
     public function designations(): JsonResponse
     {
+        // first look at an empty list: start it with the usual designations plus any already typed on a staff profile, once
+        if (! DB::table('staff_designations')->where('company_id', $this->cid())->exists() && \Illuminate\Support\Facades\Cache::add('staff_designations_seeded:' . $this->cid(), 1, now()->addYears(5))) {
+            $used = User::where('company_id', $this->cid())->whereNotNull('designation')->where('designation', '!=', '')->distinct()->pluck('designation')->all();
+            foreach (array_unique(array_merge($used, self::STARTER_DESIGNATIONS)) as $n) {
+                DB::table('staff_designations')->updateOrInsert(['company_id' => $this->cid(), 'name' => mb_substr(trim($n), 0, 100)], ['updated_at' => now(), 'created_at' => now()]);
+            }
+        }
         return response()->json(['data' => DB::table('staff_designations')->where('company_id', $this->cid())->orderBy('name')->get(['id', 'name'])]);
     }
 
@@ -118,7 +129,7 @@ class StaffExtrasController extends Controller
     {
         $u = $this->person($staff);
 
-        return response()->json(['designation' => $u->designation, 'joined_on' => $u->joined_on?->toDateString(), 'accessible_user_ids' => array_values((array) ($u->accessible_user_ids ?? []))]);
+        return response()->json(['designation' => $u->designation, 'joined_on' => $u->joined_on?->toDateString(), 'accessible_user_ids' => array_values((array) ($u->accessible_user_ids ?? [])), 'languages' => array_values((array) ($u->languages ?? []))]);
     }
 
     public function update(Request $r, int $staff): JsonResponse
@@ -129,9 +140,11 @@ class StaffExtrasController extends Controller
             'joined_on' => ['nullable', 'date'],
             'accessible_user_ids' => ['nullable', 'array', 'max:200'],
             'accessible_user_ids.*' => ['integer'],
+            'languages' => ['nullable', 'array', 'max:20'],   // the languages this person can handle leads in (lead routing by language)
+            'languages.*' => ['string', 'max:30'],
         ]);
         $ids = User::where('company_id', $this->cid())->whereIn('id', $d['accessible_user_ids'] ?? [])->where('id', '!=', $u->id)->pluck('id')->all();
-        $u->update(['designation' => $d['designation'] ?? null, 'joined_on' => $d['joined_on'] ?? null, 'accessible_user_ids' => $ids]);
+        $u->update(['designation' => $d['designation'] ?? null, 'joined_on' => $d['joined_on'] ?? null, 'accessible_user_ids' => $ids] + (array_key_exists('languages', $d) ? ['languages' => array_values(array_unique(array_map(fn ($l) => trim($l), $d['languages'] ?? [])))] : []));
         if (! empty($d['designation'])) {   // a designation typed in once joins the company's list
             DB::table('staff_designations')->updateOrInsert(['company_id' => $this->cid(), 'name' => trim($d['designation'])], ['updated_at' => now(), 'created_at' => now()]);
         }
@@ -150,7 +163,8 @@ class StaffExtrasController extends Controller
         $profile = \App\Modules\Hr\Models\HrStaffProfile::forUser($this->cid(), $u->id);
         $now = $this->comp()->salaryFor($profile, now());
 
-        return ['current' => $now, 'history' => $this->comp()->salaryHistory($this->cid(), $u->id)];
+        return ['current' => $now, 'statutory' => ['pf_applicable' => (bool) $profile->pf_applicable, 'pf_cap_wage' => (bool) ($profile->pf_cap_wage ?? true), 'esi_applicable' => (bool) $profile->esi_applicable,
+            'professional_tax' => (float) $profile->professional_tax, 'basic_percent' => (int) ($profile->basic_percent ?: 50)], 'history' => $this->comp()->salaryHistory($this->cid(), $u->id)];
     }
 
     public function salary(int $staff): JsonResponse { return response()->json($this->salaryPayload($staff)); }
@@ -163,9 +177,15 @@ class StaffExtrasController extends Controller
             'hourly_rate'    => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'effective_from' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
             'note'           => ['nullable', 'string', 'max:255'],
+            'pf_applicable'  => ['nullable', 'boolean'], 'pf_cap_wage' => ['nullable', 'boolean'], 'esi_applicable' => ['nullable', 'boolean'],
+            'professional_tax' => ['nullable', 'numeric', 'min:0', 'max:100000'], 'basic_percent' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
         $this->comp()->setSalary($this->cid(), $u->id, isset($d['monthly_salary']) ? (float) $d['monthly_salary'] : null, isset($d['hourly_rate']) ? (float) $d['hourly_rate'] : null,
             $d['effective_from'] ?? null, auth()->id(), $d['note'] ?? null, 'staff');
+        // PF / ESI / professional tax live on the same pay record
+        $stat = array_intersect_key($d, array_flip(['pf_applicable', 'pf_cap_wage', 'esi_applicable', 'professional_tax', 'basic_percent']));
+        if ($stat) { \App\Modules\Hr\Models\HrStaffProfile::forUser($this->cid(), $u->id)->update($stat); }
+        \App\Modules\Accounts\Support\PayrollService::syncLinkedEmployee($this->cid(), $u->id);   // a linked Accounts payroll employee follows
 
         return response()->json($this->salaryPayload($staff));
     }
@@ -494,10 +514,13 @@ class StaffExtrasController extends Controller
         // no climbing the ladder: someone who can sign in as staff can't sign in as another person who can
         if (!$me->isOwner() && $target->hasPermission('staff.login_as')) return response()->json(['message' => 'You cannot sign in as this person.'], 403);
 
-        Log::info('staff.login_as', ['by' => $me->id, 'as' => $target->id, 'company' => $me->company_id]);
+        // read-only by default: the token is marked, and every write is refused (see ViewAsReadOnly). `read_only=false` is the full sign-in.
+        $readOnly = $request->boolean('read_only', true);
+        Log::info('staff.login_as', ['by' => $me->id, 'as' => $target->id, 'company' => $me->company_id, 'read_only' => $readOnly]);
         return response()->json([
-            'message'      => "Signed in as {$target->name}.",
-            'access_token' => JWTAuth::fromUser($target),
+            'message'      => ($readOnly ? "Viewing as {$target->name} (read-only)." : "Signed in as {$target->name}."),
+            'read_only'    => $readOnly,
+            'access_token' => $readOnly ? JWTAuth::claims(['view_as' => $me->id])->fromUser($target) : JWTAuth::fromUser($target),
             'name'         => $target->name,
         ]);
     }

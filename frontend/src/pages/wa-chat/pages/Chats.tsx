@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo, useLayoutEffect } from 'react';
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { nextReconnectState } from '../utils/reconnectState';
@@ -750,7 +751,7 @@ export function Chats() {
     }
     const msgId = msg.waMessageId || msg.id;
 
-    if (!window.confirm(t('chats.deleteConfirm'))) return;
+    if (!(await confirmDialog(t('chats.deleteConfirm')))) return;
 
     try {
       await messageApi.delete(selectedSessionId, {

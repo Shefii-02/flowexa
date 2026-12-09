@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
-import { getError } from '@/utils'
+import { getError, todayLocal } from '@/utils'
 
 type Reg = { id: number; work_date: string; clock_in_time: string | null; clock_out_time: string | null; reason: string; status: string; review_note: string | null }
 const pill = (s: string) => s === 'approved' ? 'bg-green-100 text-green-700' : s === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
@@ -35,7 +35,7 @@ export default function RegularizeBox({ date, onClose }: { date?: string | null;
       {open && (
         <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
           <div className="grid sm:grid-cols-3 gap-3">
-            <label className="text-xs text-gray-500">Day<input type="date" value={f.work_date} max={new Date(Date.now() - 864e5).toISOString().slice(0, 10)} onChange={e => setF(p => ({ ...p, work_date: e.target.value }))} className={`${inp} mt-1`} /></label>
+            <label className="text-xs text-gray-500">Day<input type="date" value={f.work_date} max={todayLocal(-1)} onChange={e => setF(p => ({ ...p, work_date: e.target.value }))} className={`${inp} mt-1`} /></label>
             <label className="text-xs text-gray-500">Correct clock-in<input type="time" value={f.clock_in_time} onChange={e => setF(p => ({ ...p, clock_in_time: e.target.value }))} className={`${inp} mt-1`} /></label>
             <label className="text-xs text-gray-500">Correct clock-out<input type="time" value={f.clock_out_time} onChange={e => setF(p => ({ ...p, clock_out_time: e.target.value }))} className={`${inp} mt-1`} /></label>
           </div>

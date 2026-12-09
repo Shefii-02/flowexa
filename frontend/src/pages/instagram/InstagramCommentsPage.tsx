@@ -1,4 +1,5 @@
 // Comment moderation: pick a post, read its comments, reply to / hide / delete any of them.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Textarea, Badge, EmptyState, Spinner } from '@/components/ui'
@@ -80,7 +81,7 @@ export default function InstagramCommentsPage() {
 
   const remove = async (c: IgComment) => {
     if (!accountId) return
-    if (!confirm('Delete this comment? This cannot be undone.')) return
+    if (!(await confirmDialog('Delete this comment? This cannot be undone.'))) return
     setBusy(`del-${c.id}`)
     try {
       await instagramApi.deleteComment(accountId, c.id)

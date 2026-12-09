@@ -27,6 +27,7 @@ class CreateStaffRequest extends FormRequest
             )],
             'phone'      => ['nullable', 'string', 'max:20'],
             'department' => ['nullable', 'string', 'max:100'],
+            'lead_weight' => ['nullable', 'integer', 'min:1', 'max:10'],   // share of the leads: a weight-2 person gets twice as many as weight 1
             'max_leads'  => ['nullable', 'integer', 'min:0', 'max:4294967295'],   // 0 = not a lead-handling account; no practical cap
         ];
     }

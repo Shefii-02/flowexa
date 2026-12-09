@@ -13,6 +13,7 @@ readonly class CreateStaffDTO
         public ?string $phone      = null,
         public ?string $department = null,
         public int     $maxLeads   = 50,
+        public int     $leadWeight = 1,
     ) {}
 
     public static function fromRequest(array $data): self
@@ -25,6 +26,7 @@ readonly class CreateStaffDTO
             phone:      $data['phone']      ?? null,
             department: $data['department'] ?? null,
             maxLeads:   $data['max_leads']  ?? 50,
+            leadWeight: (int) ($data['lead_weight'] ?? 1),
         );
     }
 }

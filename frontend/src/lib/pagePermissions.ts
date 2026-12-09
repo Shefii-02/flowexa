@@ -60,7 +60,7 @@ export const PAGE_SECTIONS: PageSection[] = [
   { section: 'Leads', pages: [
     p('/crm/leads/dashboard', 'Dashboard', 'leads.view'), p('/crm/leads', 'All Leads', 'leads.view'), p('/crm/leads/categories', 'Lead Categories', 'leads.view'),
     p('/crm/leads/by-staff', 'Leads by Staff', 'leads.manage', 'staff.view'), p('/crm/installments', 'Installments', 'leads.view'), p('/crm/leads/logs', 'Lead Logs', 'leads.manage'), p('/crm/leads/verification', 'Verify Leads', 'leads.verify'),
-    p('/crm/leads/held', 'Held Leads', 'leads.manage'), p('/crm/leads/deleted', 'Deleted Leads', 'leads.manage'), p('/crm/leads/reports', 'Lead Reports', 'leads.view'), p('/crm/leads/sources', 'Lead Sources', 'leads.view'), p('/crm/leads/summary', 'Leads Summary', 'leads.view'),
+    p('/crm/leads/held', 'Held Leads', 'leads.manage'), p('/crm/leads/deleted', 'Deleted Leads', 'leads.manage'), p('/crm/leads/reports', 'Lead Reports', 'leads.view'), p('/crm/leads/switch-requests', 'Switch Requests', 'leads.view'), p('/crm/leads/sources', 'Lead Sources', 'leads.view'), p('/crm/leads/summary', 'Leads Summary', 'leads.view'),
     p('/crm/leads/api', 'API Integration', 'leads.manage'), p('/crm/leads/assignments', 'Assignment Queues', 'leads.view'), p('/crm/leads/assignment-rules', 'Assignment Rules', 'lead_assignment.manage'),
   ] },
   { section: 'Accounts', pages: [
@@ -72,12 +72,12 @@ export const PAGE_SECTIONS: PageSection[] = [
     p('/accounts/ledgers', 'Chart of accounts', 'accounts.read'), p('/accounts/items', 'Items', 'accounts.read'), p('/accounts/assets', 'Fixed assets', 'accounts.read'),
     p('/accounts/adjusting', 'Adjusting entries', 'accounts.read'), p('/accounts/petty-cash', 'Petty cash', 'accounts.read'),
     p('/accounts/payroll/runs', 'Monthly payroll', 'accounts.read'), p('/accounts/payroll/employees', 'Employees & settlement', 'accounts.read'),
-    p('/accounts/reports', 'Reports', 'accounts.read'), p('/accounts/gst', 'GST', 'accounts.manage'), p('/accounts/year-end', 'Year-end', 'accounts.manage'), p('/accounts/settings', 'Settings', 'accounts.manage'),
+    p('/accounts/reports', 'Reports', 'accounts.read'), p('/accounts/gst', 'GST', 'accounts.manage'), p('/accounts/bank-import', 'Bank import', 'accounts.read'), p('/accounts/budgets', 'Budgets', 'accounts.read'), p('/accounts/year-end', 'Year-end', 'accounts.manage'), p('/accounts/settings', 'Settings', 'accounts.manage'),
   ] },
   { section: 'HR', pages: [
-    p('/hr/dashboard', 'Dashboard', 'pages.hr_dashboard'), p('/hr/attendance', 'My Attendance', 'pages.my_attendance'), p('/hr/target', 'My Target', 'pages.my_target'),
+    p('/hr/dashboard', 'Dashboard', 'pages.hr_dashboard'), p('/hr/attendance', 'My Attendance', 'pages.my_attendance'), p('/hr/expense-claims', 'Expense Claims'), p('/hr/target', 'My Target', 'pages.my_target'),
     p('/hr/sales-activity', 'Sales Activity', 'pages.sales_activity'), p('/hr/payroll', 'My Payroll', 'pages.my_payroll'),
-    p('/hr/admin/attendance', 'Attendance (admin)', 'hr.attendance.view_all', 'hr.manage'), p('/hr/admin/attendance-approvals', 'Attendance Approvals', 'hr.attendance.edit', 'hr.leave.approve', 'hr.manage'), p('/hr/admin/payroll', 'Payroll (admin)', 'hr.manage'), p('/hr/admin/sales', 'Sales (admin)', 'hr.manage'),
+    p('/hr/admin/attendance', 'Attendance (admin)', 'hr.attendance.view_all', 'hr.manage'), p('/hr/admin/attendance-register', 'Attendance Register', 'hr.attendance.view_all', 'hr.manage'), p('/hr/admin/attendance-approvals', 'Attendance Approvals', 'hr.attendance.edit', 'hr.leave.approve', 'hr.manage'), p('/hr/admin/payroll', 'Payroll (admin)', 'hr.manage'), p('/hr/admin/sales', 'Sales (admin)', 'hr.manage'),
     p('/hr/admin/incentives', 'Incentives', 'hr.manage'), p('/hr/admin/leave', 'Leave Requests', 'hr.leave.approve', 'hr.manage'), p('/hr/admin/staff-setup', 'Staff Setup', 'hr.manage'),
     p('/hr/admin/staff-availability', 'Staff Availability', 'staff.view'), p('/hr/admin/installment-rules', 'Installment Rules', 'hr.manage'), p('/hr/admin/break-types', 'Break Types', 'hr.manage'), p('/hr/admin/leave-types', 'Leave Types', 'hr.manage'),
     p('/hr/admin/office', 'Office Details', 'hr.manage'),

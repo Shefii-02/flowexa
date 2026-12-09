@@ -46,11 +46,14 @@ class LeaveController extends Controller
     }
 
     /** Active leave types, each with this person's balance: entitled, carried over, used, waiting, encashed and what is available (left; null = no limit). */
-    public function types(): JsonResponse
+    public function types(Request $request): JsonResponse
     {
         $uid = (int) auth()->id(); $cid = $this->companyId();
+        // an approver entering leave for someone sees that person's balances
+        if ($request->filled('user_id') && $this->canApprove() && \App\Models\User::where('company_id', $cid)->whereKey($request->integer('user_id'))->exists()) { $uid = $request->integer('user_id'); }
         // the Comp Off type appears once the person has any credit (or the company already uses it)
         $rows = HrLeaveType::where('company_id', $cid)->where('is_active', true)->orderBy('sort_order')->get()
+            ->filter(fn ($t) => $this->balances->ineligibleReason($t, $uid) === null)   // a type for the other gender is not offered
             ->map(function ($t) use ($uid, $cid) {
                 $b = $this->balances->balance($cid, $uid, $t);
                 return $t->toArray() + $b + ['used' => $b['used'] + $b['pending'], 'left' => $b['available']];
@@ -83,7 +86,7 @@ class LeaveController extends Controller
         return response()->json($q->paginate(50));
     }
 
-    /** POST /hr/leave */
+    /** POST /hr/leave — your own leave, or (with user_id, for HR / leave approvers) leave entered on behalf of a staff member: approved straight away. */
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -93,12 +96,23 @@ class LeaveController extends Controller
             'half_day'      => 'boolean',
             'half_day_session' => 'nullable|in:first_half,second_half',
             'reason'        => 'nullable|string|max:1000',
+            'user_id'       => 'nullable|integer',
         ]);
+
+        // who the leave is for: the caller, unless an approver names a staff member of this company
+        $uid = (int) auth()->id();
+        $onBehalf = false;
+        if (!empty($data['user_id']) && (int) $data['user_id'] !== $uid) {
+            abort_unless($this->canApprove(), 403, 'Only HR / leave approvers can apply leave for someone else.');
+            $person = \App\Models\User::where('company_id', $this->companyId())->where('is_active', true)->find($data['user_id']);
+            if (!$person) { throw ValidationException::withMessages(['user_id' => 'Pick an active staff member of your company.']); }
+            $uid = (int) $person->id; $onBehalf = true;
+        }
 
         $start = Carbon::parse($data['start_date'])->startOfDay();
         $end = Carbon::parse($data['end_date'])->startOfDay();
         // only working days count: weekly offs and company holidays inside the range are not leave
-        $days = $this->svc->leaveDays($this->companyId(), (int) auth()->id(), $start, $end);
+        $days = $this->svc->leaveDays($this->companyId(), $uid, $start, $end);
         if ($days <= 0) {
             throw ValidationException::withMessages(['start_date' => 'Those dates are a weekly off or a holiday — no leave is needed.']);
         }
@@ -108,29 +122,32 @@ class LeaveController extends Controller
         if (!$type->is_active) {
             throw ValidationException::withMessages(['leave_type_id' => "{$type->name} is not available right now."]);
         }
+        if ($why = $this->balances->ineligibleReason($type, $uid)) {
+            throw ValidationException::withMessages(['leave_type_id' => $why]);
+        }
         if (($data['half_day'] ?? false) && !$start->equalTo($end)) {
             throw ValidationException::withMessages(['half_day' => 'A half day is a single date — choose the same start and end date.']);
         }
         // no second request over days already covered by an approved / waiting one
         $session = ($data['half_day'] ?? false) ? ($data['half_day_session'] ?? 'first_half') : null;
-        $clash = HrLeaveRequest::where('company_id', $this->companyId())->where('user_id', auth()->id())->whereIn('status', ['approved', 'pending'])
+        $clash = HrLeaveRequest::where('company_id', $this->companyId())->where('user_id', $uid)->whereIn('status', ['approved', 'pending'])
             ->whereDate('start_date', '<=', $end)->whereDate('end_date', '>=', $start)
             // a morning half day and an afternoon half day on the same date are two different halves, not a clash
             ->when($session, fn ($q) => $q->where(fn ($w) => $w->where('half_day', false)->orWhereNull('half_day_session')->orWhere('half_day_session', $session)))->first();
         if ($clash) {
-            throw ValidationException::withMessages(['start_date' => 'You already have leave on ' . Carbon::parse($clash->start_date)->format('d M') . ' → ' . Carbon::parse($clash->end_date)->format('d M') . ' (' . $clash->status . ').']);
+            throw ValidationException::withMessages(['start_date' => ($onBehalf ? 'They already have' : 'You already have') . ' leave on ' . Carbon::parse($clash->start_date)->format('d M') . ' → ' . Carbon::parse($clash->end_date)->format('d M') . ' (' . $clash->status . ').']);
         }
         // what is really available: allowance (all at once or accrued to the leave date) + carried forward − taken − encashed; comp-off is its approved credits
-        $bal = $this->balances->balance($this->companyId(), (int) auth()->id(), $type, $start);
+        $bal = $this->balances->balance($this->companyId(), $uid, $type, $start);
         if (!$bal['unlimited'] && $days > $bal['available'] + 0.001) {
             throw ValidationException::withMessages(['leave_type_id' => "Only " . $bal['available'] . " day(s) of {$type->name} available" . ($type->is_comp_off ? '' : ($type->accrual === 'monthly' ? ' by then (it accrues monthly)' : ' this year')) . " — you asked for {$days}."]);
         }
         $settings = HrSetting::forCompany($this->companyId());
-        $autoApprove = !$type->requires_approval || $settings->leave_auto_approve;
+        $autoApprove = $onBehalf || !$type->requires_approval || $settings->leave_auto_approve;   // leave an approver enters for someone is already approved
 
         $leave = HrLeaveRequest::create([
             'company_id'    => $this->companyId(),
-            'user_id'       => auth()->id(),
+            'user_id'       => $uid,
             'leave_type_id' => $type->id,
             'start_date'    => $start,
             'end_date'      => $end,
@@ -145,17 +162,21 @@ class LeaveController extends Controller
 
         if ($autoApprove) {
             $this->applyToAttendance($leave);
+            $this->handOverIfAway($leave);
         }
 
         $this->notifier->notify(
             $settings->leave_request_notify_user_ids,
             'hr_leave_request',
             $autoApprove ? '🏖️ Leave request (auto-approved)' : '🏖️ New leave request',
-            auth()->user()->name . " requested {$type->name}: "
+            ($onBehalf ? auth()->user()->name . ' applied for ' . $person->name . ' — ' : auth()->user()->name . ' requested ') . "{$type->name}: "
                 . $start->format('d M') . ' → ' . $end->format('d M')
                 . ($autoApprove ? ' (auto-approved)' : ' — needs review'),
-            ['leave_id' => $leave->id, 'user_id' => auth()->id()],
+            ['leave_id' => $leave->id, 'user_id' => $uid],
         );
+        if ($onBehalf) {
+            \App\Services\StaffPush::toStaff($uid, 'leave_request_updates', 'leave_applied', 'Leave recorded for you', "{$type->name}: " . $start->format('d M') . ($start->equalTo($end) ? '' : ' → ' . $end->format('d M')) . ' (entered by ' . auth()->user()->name . ')', ['action' => 'open_leave']);
+        }
 
         return response()->json(['data' => $leave->load('leaveType')], 201);
     }
@@ -209,6 +230,7 @@ class LeaveController extends Controller
 
         if ($data['decision'] === 'approved') {
             $this->applyToAttendance($leave);
+            $this->handOverIfAway($leave);
         } else {
             $this->clearFromAttendance($leave);
         }
@@ -345,6 +367,18 @@ class LeaveController extends Controller
     // ── helpers ────────────────────────────────────────────────────────────
 
     /** Mark each day of the leave as on_leave in hr_attendance. */
+    /** When the company hands leads over on leave, do it the moment leave covering today is approved (the hourly job covers the rest). */
+    private function handOverIfAway(HrLeaveRequest $leave): void
+    {
+        try {
+            if ($leave->half_day || !$leave->start_date->lte(today()) || !$leave->end_date->gte(today())) { return; }
+            if (!HrSetting::forCompany((int) $leave->company_id)->auto_handover_on_leave) { return; }
+            app(\App\Services\LeadAssignment\LeadHandoverService::class)->handOver((int) $leave->company_id, (int) $leave->user_id, 'on leave', (int) auth()->id());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Lead hand-over on leave failed: ' . $e->getMessage(), ['leave' => $leave->id]);
+        }
+    }
+
     private function applyToAttendance(HrLeaveRequest $leave): void
     {
         $profile = $this->svc->profileFor((int) $leave->company_id, (int) $leave->user_id);

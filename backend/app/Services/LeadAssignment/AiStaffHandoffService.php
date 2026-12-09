@@ -48,6 +48,19 @@ class AiStaffHandoffService
         }
     }
 
+    /** Why this AI-held row should not be offered to anyone any more (null = it still should). */
+    private function noLongerOffered(LeadAssignment $assignment): ?string
+    {
+        $lead = ($id = $this->leadIdFor($assignment)) ? \App\Models\Lead::withTrashed()->find($id) : null;
+        if ($lead?->trashed()) { return 'The lead was deleted — no AI hand-off offer.'; }
+        if ($lead && $lead->assigned_to) { return 'The lead already has an owner — no AI hand-off offer.'; }
+        if ($lead && in_array($lead->stage, ['enrolled', 'lost'], true)) { return 'The lead is closed — no AI hand-off offer.'; }
+        // another assignment for the same person is already with staff
+        $owned = LeadAssignment::where('company_id', $assignment->company_id)->where('contact_id', $assignment->contact_id)->where('id', '!=', $assignment->id)
+            ->whereIn('status', ['assigned', 'accepted'])->whereNotNull('staff_id')->exists();
+        return $owned ? 'Another assignment for this person is already with staff — no AI hand-off offer.' : null;
+    }
+
     public function offerTimeout(?LeadAssignmentRule $rule): int
     {
         return max(10, (int) ($rule?->notification_timeout_seconds ?: 60));
@@ -58,6 +71,12 @@ class AiStaffHandoffService
     {
         $rule ??= LeadAssignmentRule::where('company_id', $company->id)->first();
         if (!$rule) return false;
+
+        // a lead that has an owner already (assigned by hand, by a rule, or switched meanwhile), was closed or was deleted is nobody's to "take over from the AI"
+        if ($why = $this->noLongerOffered($assignment)) {
+            $assignment->update(['status' => 'dropped', 'transfer_reason' => $why]);
+            return false;
+        }
 
         // "Take over from the AI?" only makes sense once the AI has actually said something. A chat where it has handled 0 messages is not offered
         // (it is looked at again on the next run, after the AI replies). If the messages cannot be read at all the offer still goes out.
@@ -209,14 +228,18 @@ class AiStaffHandoffService
      * Looks in the website-widget chat first, then WhatsApp Cloud, then the WA Chat gateway; empty when none can be read.
      * @return array<int,array{from:string,text:string}>  from = customer | ai | staff
      */
+    /** Where the last recentMessages() read its conversation from, so the offer can say so. */
+    private ?string $channel = null;
+
     private function recentMessages(LeadAssignment $assignment, int $limit = 6): array
     {
+        $this->channel = null;
         $clip = fn (string $t) => mb_strimwidth(trim($t), 0, 140, '…');
         try {
             if ($wid = $this->widgetConversationId($assignment)) {
                 $rows = \App\Models\WidgetMessage::where('widget_conversation_id', $wid)->whereIn('role', ['visitor', 'agent', 'staff'])->orderByDesc('id')->limit($limit)->get(['role', 'text'])->reverse();
                 $out = $rows->filter(fn ($m) => trim((string) $m->text) !== '')->map(fn ($m) => ['from' => $m->role === 'visitor' ? 'customer' : ($m->role === 'agent' ? 'ai' : 'staff'), 'text' => $clip((string) $m->text)])->values()->all();
-                if ($out) { return $out; }
+                if ($out) { $this->channel = 'Website chat'; return $out; }
             }
             $contact = $assignment->contact;
             if (!$contact) { return []; }
@@ -228,12 +251,12 @@ class AiStaffHandoffService
                 $t = (string) ($a['body'] ?? $a['text']['body'] ?? '');
                 return $t === '' ? null : ['from' => $m->direction === 'inbound' ? 'customer' : ($m->sender_type === 'bot' ? 'ai' : 'staff'), 'text' => $clip($t)];
             })->filter()->values()->all();
-            if ($out) { return $out; }
+            if ($out) { $this->channel = 'WhatsApp Cloud'; return $out; }
             $session = \App\Modules\WaChat\Models\WahaSession::where('company_id', $assignment->company_id)->first();
             if ($session) {
                 $chatId = $contact->wa_id ?: preg_replace('/\D+/', '', (string) $contact->phone) . '@c.us';
                 $hist = \App\Services\Topics\GatewayChatHistory::recent($assignment->company, $session, (string) $chatId, $limit);
-                if ($hist) { return array_map(fn ($m) => ['from' => $m['from'] === 'us' ? 'ai' : 'customer', 'text' => $clip($m['text'])], $hist); }
+                if ($hist) { $this->channel = 'WhatsApp'; return array_map(fn ($m) => ['from' => $m['from'] === 'us' ? 'staff' : 'customer', 'text' => $clip($m['text'])], $hist); }   // the gateway cannot say who wrote an outgoing message (the AI, a person, or the phone itself) — never counted as AI
             }
         } catch (\Throwable) {
             // the preview is a nicety — the offer goes out without it
@@ -281,6 +304,7 @@ class AiStaffHandoffService
                         'contact_phone'  => $contact?->phone ?? '',
                         'conversation_summary' => $contact?->conversation_summary ?? 'AI is handling this conversation.',
                         'ai_message_count' => $aiCount,
+                        'messages_channel' => $this->channel,
                         'widget_conversation_id' => $widgetChat,
                         'lead_id' => $leadId,
                         'messages' => $messages,
@@ -297,7 +321,7 @@ class AiStaffHandoffService
             ($contact?->name ?: 'A customer') . ' — AI is handling this chat. Want to take over?', [
                 'action' => 'ai_handoff_offer', 'assignment_id' => $assignment->id,
                 'contact_name' => $contact?->name ?? 'Unknown', 'contact_phone' => $contact?->phone ?? '',
-                'conversation_summary' => $contact?->conversation_summary ?? 'AI is handling this conversation.', 'ai_message_count' => $aiCount,
+                'conversation_summary' => $contact?->conversation_summary ?? 'AI is handling this conversation.', 'ai_message_count' => $aiCount, 'messages_channel' => $this->channel ?? '',
                 'widget_conversation_id' => $widgetChat, 'lead_id' => $leadId,
                 'timeout_seconds' => $timeout, 'source_label' => $source['source_label'], 'origin_label' => $source['origin_label'], 'campaign_name' => $source['campaign_name'],
                 'messages' => json_encode(array_slice($messages, -5), JSON_UNESCAPED_UNICODE),   // FCM data is text: the bubbles travel as JSON (kept short)

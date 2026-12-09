@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { accountsApi } from '@/api'
 import { Button, ConfirmModal, EmptyState, Input, Modal, Select, TableSkeleton } from '@/components/ui'
 import { downloadBlob, getError } from '@/utils'
@@ -74,8 +75,8 @@ function RunDetail({ id, onBack }: { id: number; onBack: () => void }) {
           <Button variant="secondary" onClick={register}>Salary register (CSV)</Button>
           {draft && <><Button variant="secondary" onClick={() => act(() => accountsApi.refreshPayrollRun(id))}>Refresh from employees</Button>
             <Button variant="secondary" onClick={() => setDel(true)}>Delete</Button>
-            <Button loading={busy} onClick={() => act(() => accountsApi.postPayrollRun(id))}>Post payroll</Button></>}
-          {run.status === 'posted' && <><Button variant="secondary" loading={busy} onClick={() => act(() => accountsApi.unpostPayrollRun(id))}>Take back to draft</Button>
+            <Button loading={busy} onClick={async () => { if (await confirmDialog('Post this payroll to the books? It books the salary expense and payables, and the amounts can no longer be edited (you can take it back to draft later).', { title: 'Post payroll', confirmLabel: 'Post payroll', danger: false })) act(() => accountsApi.postPayrollRun(id)) }}>Post payroll</Button></>}
+          {run.status === 'posted' && <><Button variant="secondary" loading={busy} onClick={async () => { if (await confirmDialog('Take this payroll back to draft? The entry it booked is removed.', { title: 'Back to draft', confirmLabel: 'Take back' })) act(() => accountsApi.unpostPayrollRun(id)) }}>Take back to draft</Button>
             <Button onClick={() => setPay({ account_ledger_id: '', date: today() })}>Pay salaries</Button></>}
           {run.status === 'paid' && <Button variant="secondary" loading={busy} onClick={() => act(() => accountsApi.unpayPayrollRun(id))}>Reverse payment</Button>}
         </div>

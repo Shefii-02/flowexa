@@ -1,4 +1,5 @@
 // Leads → API Integration. Two tabs: the bearer tokens another system uses to push / read leads, and the documentation for the calls.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -92,8 +93,8 @@ export default function LeadApiIntegrationPage() {
                   <div className="flex flex-wrap gap-2 text-xs">
                     <button className="rounded-lg border border-gray-200 px-2.5 py-1 hover:bg-gray-50" onClick={() => openLogs(t)}>Recent calls</button>
                     <button className="rounded-lg border border-gray-200 px-2.5 py-1 hover:bg-gray-50" onClick={() => act(() => leadApiTokenApi.update(t.id, { is_active: !t.is_active }), t.is_active ? 'Token disabled.' : 'Token enabled.')}>{t.is_active ? 'Disable' : 'Enable'}</button>
-                    <button className="rounded-lg border border-amber-200 px-2.5 py-1 text-amber-700 hover:bg-amber-50" onClick={() => confirm(`Make a new token for “${t.name}”? The old one stops working immediately.`) && act(async () => { const r = await leadApiTokenApi.regenerate(t.id); setSecret({ token: r.data.token, name: t.name }); return r }, 'New token created.')}>New token</button>
-                    <button className="rounded-lg border border-red-200 px-2.5 py-1 text-red-600 hover:bg-red-50" onClick={() => confirm(`Revoke “${t.name}”? Systems using it stop working.`) && act(() => leadApiTokenApi.remove(t.id), 'Token revoked.')}>Revoke</button>
+                    <button className="rounded-lg border border-amber-200 px-2.5 py-1 text-amber-700 hover:bg-amber-50" onClick={async () => (await confirmDialog(`Make a new token for “${t.name}”? The old one stops working immediately.`)) && act(async () => { const r = await leadApiTokenApi.regenerate(t.id); setSecret({ token: r.data.token, name: t.name }); return r }, 'New token created.')}>New token</button>
+                    <button className="rounded-lg border border-red-200 px-2.5 py-1 text-red-600 hover:bg-red-50" onClick={async () => (await confirmDialog(`Revoke “${t.name}”? Systems using it stop working.`)) && act(() => leadApiTokenApi.remove(t.id), 'Token revoked.')}>Revoke</button>
                   </div>
                 </div>
               ))}

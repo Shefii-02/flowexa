@@ -13,10 +13,11 @@ class HrStaffProfile extends Model
     protected $fillable = [
         'company_id', 'user_id', 'attendance_type', 'work_mode',
         'duty_start', 'duty_end', 'shift_id', 'weekly_off',
-        'monthly_salary', 'hourly_rate', 'monthly_target', 'is_active',
+        'monthly_salary', 'hourly_rate', 'monthly_target', 'is_active', 'pf_applicable', 'pf_cap_wage', 'esi_applicable', 'professional_tax', 'basic_percent',
     ];
 
     protected $casts = [
+        'pf_applicable' => 'boolean', 'pf_cap_wage' => 'boolean', 'esi_applicable' => 'boolean', 'professional_tax' => 'float',
         'weekly_off'     => 'array',
         'monthly_salary' => 'float',
         'hourly_rate'    => 'float',

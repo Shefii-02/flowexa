@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useNavigate } from 'react-router-dom'
 import { notificationTarget } from '@/lib/notificationTarget'
 import toast from 'react-hot-toast'
@@ -57,7 +58,7 @@ export default function NotificationBell() {
     if (to) { setOpen(false); navigate(to) }
   }
   const clearTab = async () => {
-    if (!window.confirm(`Clear all ${tab === 'lead' ? 'lead ' : tab === 'other' ? 'other ' : ''}notifications? They are removed from your list.`)) return
+    if (!(await confirmDialog(`Clear all ${tab === 'lead' ? 'lead ' : tab === 'other' ? 'other ' : ''}notifications? They are removed from your list.`))) return
     try { await notificationApi.clear({ category: tab }); setItems([]); refresh() } catch (e) { toast.error(getError(e)) }
   }
   const markAll = async () => { try { await notificationApi.read(); setItems(l => l.map(x => ({ ...x, read_at: x.read_at ?? new Date().toISOString() }))); refresh() } catch (e) { toast.error(getError(e)) } }

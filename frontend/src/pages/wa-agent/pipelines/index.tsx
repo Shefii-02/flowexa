@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import AgentScopeBar, { useAgentScope } from '@/components/ai/AgentScope'
 import { api } from '@/api/client'
 
@@ -113,7 +114,7 @@ export default function PipelinesPage() {
   }
 
   const deletePipeline = async (id: number) => {
-    if (!confirm('Delete this pipeline?')) return
+    if (!(await confirmDialog('Delete this pipeline?'))) return
     await api.delete(`/wa-agent/pipelines/${id}`)
     load()
   }

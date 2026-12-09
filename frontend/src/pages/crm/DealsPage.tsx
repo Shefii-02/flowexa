@@ -1,4 +1,5 @@
 import { useStaffAgents } from '@/hooks/useStaffAgents'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -70,7 +71,7 @@ export default function DealsPage() {
   const hasSample = columns.some(c => c.deals.some(d => d.source === 'sample'))
   const hasAnyDeal = columns.some(c => c.count > 0)
   const sample = async (add: boolean) => {
-    if (!add && !confirm('Remove the sample deals? Your own deals are not touched.')) return
+    if (!add && !(await confirmDialog('Remove the sample deals? Your own deals are not touched.'))) return
     setSampleBusy(true)
     try {
       const r = add ? await api.post('/crm/deals/sample') : await api.delete('/crm/deals/sample')
@@ -136,7 +137,7 @@ export default function DealsPage() {
   }
 
   const remove = async (id: number) => {
-    if (!confirm('Delete this deal?')) return
+    if (!(await confirmDialog('Delete this deal?'))) return
     try { await api.delete(`/crm/deals/${id}`); load() } catch (e) { toast.error(getError(e)) }
   }
 

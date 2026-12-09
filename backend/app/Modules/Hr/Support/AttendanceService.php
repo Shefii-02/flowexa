@@ -238,7 +238,8 @@ class AttendanceService
         $joined = ($user?->joined_on ?? $user?->created_at)?->copy()->startOfDay();
         $start = $joined && $joined->gt($from) ? $joined : $from->copy()->startOfDay();
         $yesterday = today()->subDay();
-        $stop = $to->copy()->startOfDay()->gt($yesterday) ? $yesterday : $to->copy()->startOfDay();
+        // today is never counted for a day with no record (it is not over) — but a day an admin explicitly marked absent counts straight away
+        $stop = $to->copy()->startOfDay()->gt(today()) ? today() : $to->copy()->startOfDay();
         if ($start->gt($stop)) { return []; }
 
         $rows = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)->whereBetween('work_date', [$start->toDateString(), $stop->toDateString()])
@@ -256,10 +257,44 @@ class AttendanceService
             $k = $d->toDateString();
             if (!$this->isWorkingDay($profile, $d) || $holidays->has($k) || isset($onLeave[$k])) { continue; }
             $row = $rows->get($k);
+            if ($d->gt($yesterday) && !($row && $row->status === 'absent' && !$row->clock_in_at)) { continue; }
             if ($row && ($row->clock_in_at || in_array($row->status, ['present', 'on_leave', 'half_day', 'weekly_off'], true))) { continue; }
             $out[] = $k;
         }
         return $out;
+    }
+
+    /**
+     * Half-days to pay as half: days marked half_day (no clock-in needed) that are NOT already a half-day of approved leave
+     * (a leave request carries its own 0.5 and is paid / deducted by its leave type).
+     * @return string[] dates
+     */
+    public function halfDayDates(int $companyId, int $userId, Carbon $from, Carbon $to): array
+    {
+        $profile = $this->profileFor($companyId, $userId);
+        $stop = $to->copy()->startOfDay()->gt(today()) ? today() : $to->copy()->startOfDay();
+        if ($from->copy()->startOfDay()->gt($stop)) { return []; }
+        $holidays = \App\Models\CompanyHoliday::where('company_id', $companyId)->whereBetween('date', [$from->toDateString(), $stop->toDateString()])->get()->map(fn ($h) => $h->date->toDateString())->flip();
+        $leaves = HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')
+            ->whereDate('start_date', '<=', $stop)->whereDate('end_date', '>=', $from)->get();
+        $out = [];
+        foreach (HrAttendance::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'half_day')->whereBetween('work_date', [$from->toDateString(), $stop->toDateString()])->get(['work_date']) as $r) {
+            $d = $r->work_date->copy();
+            if (!$this->isWorkingDay($profile, $d) || $holidays->has($d->toDateString())) { continue; }
+            if ($leaves->contains(fn ($l) => $l->start_date->lte($d) && $l->end_date->gte($d))) { continue; }
+            $out[] = $d->toDateString();
+        }
+        return $out;
+    }
+
+    /** "Anjali is on Sick leave on 12 Dec" when the person has approved or waiting leave covering the date (a task due then may not get done), else null. */
+    public function leaveWarning(int $companyId, int $userId, Carbon $date): ?string
+    {
+        $lv = HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)->whereIn('status', ['approved', 'pending'])
+            ->whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date)->with('leaveType:id,name')->orderBy('status')->first();
+        if (!$lv) { return null; }
+        $name = \App\Models\User::whereKey($userId)->value('name') ?: 'The assignee';
+        return "{$name} " . ($lv->status === 'pending' ? 'has requested' : 'is on') . ' ' . ($lv->leaveType?->name ?? 'leave') . ($lv->half_day ? ' (half day)' : '') . ' on ' . $date->format('d M') . ' — this may not get done that day.';
     }
 
     /** Whether the staff member has an approved leave covering the date. */

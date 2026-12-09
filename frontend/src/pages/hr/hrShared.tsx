@@ -54,13 +54,14 @@ export type DashboardMe = {
 }
 
 export const hm = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`
-/** Late / early minutes as hours:minutes — 687 → "11:27" */
+/** Minutes as h:mm (clock style) — 687 → "11:27". Not for a value that is then labelled "min": use hm() for that. */
 export const hmm = (m: number) => `${Math.floor(Math.max(0, m) / 60)}:${String(Math.max(0, m) % 60).padStart(2, '0')}`
 export const err = (e: any) => e.response?.data?.message ?? (Object.values(e.response?.data?.errors ?? {})[0] as string[] | undefined)?.[0] ?? 'Failed'
 export const inp = 'border border-gray-300 rounded-lg px-3 py-2 text-sm'
 export const money = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Number(v)))
 export const hhmm = (s: string | null) => (s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')
-export const forInput = (s: string | null) => (s ? new Date(s).toISOString().slice(0, 16) : '')
+/** A stored time for a datetime-local box, in the viewer's own zone (toISOString() gave UTC — the edit form showed, and saved back, times shifted by the zone offset, so a clock-in could slip to the previous day). */
+export const forInput = (s: string | null) => { if (!s) return ''; const d = new Date(s); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}` }
 
 export function PageHeader({ icon, title, sub }: { icon: string; title: string; sub: string }) {
   return (
@@ -186,7 +187,7 @@ function validateType(kind: TypeKind, f: any, rows: any[], ignoreId?: number): R
 const payloadFor = (kind: TypeKind, f: any) => {
   const p: any = { ...f, name: String(f.name).trim() }
   if (kind === 'break') { p.max_minutes = intOrNull(f.max_minutes); p.daily_limit = intOrNull(f.daily_limit) }
-  else { p.max_days_per_year = intOrNull(f.max_days_per_year); p.accrual = f.accrual || 'yearly'; p.carry_forward_days = Number(f.carry_forward_days) || 0; p.encashable = !!f.encashable }
+  else { p.max_days_per_year = intOrNull(f.max_days_per_year); p.accrual = f.accrual || 'yearly'; p.carry_forward_days = Number(f.carry_forward_days) || 0; p.encashable = !!f.encashable; p.prorate_joiners = f.prorate_joiners !== false; p.eligible_gender = f.eligible_gender || null }
   return p
 }
 
@@ -199,7 +200,7 @@ export function TypeCrud({ kind }: { kind: TypeKind }) {
   const base = kind === 'break' ? '/hr/break-types' : '/hr/leave-types'
   const blank = kind === 'break'
     ? { name: '', max_minutes: '', daily_limit: '', is_paid: true, requires_gps: true }
-    : { name: '', is_paid: true, max_days_per_year: '', requires_approval: true, color: 'info', accrual: 'yearly', carry_forward_days: '', encashable: false }
+    : { name: '', is_paid: true, max_days_per_year: '', requires_approval: true, color: 'info', accrual: 'yearly', carry_forward_days: '', encashable: false, prorate_joiners: true, eligible_gender: '' }
   const samples: any[] = kind === 'break' ? BREAK_SAMPLES : LEAVE_SAMPLES
 
   const [rows, setRows] = useState<any[]>([])
@@ -273,6 +274,8 @@ export function TypeCrud({ kind }: { kind: TypeKind }) {
             <Field label="Accrual"><select value={form.accrual} onChange={e => setF('accrual', e.target.value)} className={inp}><option value="yearly">All at the start of the year</option><option value="monthly">1/12 each month</option></select></Field>
             <Field label="Carry forward (days)"><input type="number" min={0} max={365} value={form.carry_forward_days} onChange={e => setF('carry_forward_days', e.target.value)} placeholder="0 = none" className={`${inp} w-28`} /></Field>
             <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!form.encashable} onChange={e => setF('encashable', e.target.checked)} /> Encashable</label>
+            <label className="text-xs flex items-center gap-1 mt-6" title="Someone who joins mid-year gets the allowance for the months left, not the whole year"><input type="checkbox" checked={form.prorate_joiners !== false} onChange={e => setF('prorate_joiners', e.target.checked)} /> Pro-rate for joiners</label>
+            <Field label="For"><select value={form.eligible_gender ?? ''} onChange={e => setF('eligible_gender', e.target.value)} className={inp}><option value="">Everyone</option><option value="female">Women only (maternity)</option><option value="male">Men only (paternity)</option></select></Field>
           </>}
           <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={form.is_paid} onChange={e => setF('is_paid', e.target.checked)} /> Paid</label>
           <button onClick={add} className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm mt-5">Add</button>
@@ -298,6 +301,8 @@ export function TypeCrud({ kind }: { kind: TypeKind }) {
               <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!edit.requires_approval} onChange={e => setE('requires_approval', e.target.checked)} /> Approval</label>
               <Field label="Accrual"><select value={edit.accrual ?? 'yearly'} onChange={e => setE('accrual', e.target.value)} className={inp}><option value="yearly">All at the start of the year</option><option value="monthly">1/12 each month</option></select></Field>
               <Field label="Carry forward (days)"><input type="number" min={0} max={365} value={edit.carry_forward_days ?? 0} onChange={e => setE('carry_forward_days', e.target.value)} className={`${inp} w-28`} /></Field>
+              <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={edit.prorate_joiners !== false} onChange={e => setE('prorate_joiners', e.target.checked)} /> Pro-rate for joiners</label>
+              <Field label="For"><select value={edit.eligible_gender ?? ''} onChange={e => setE('eligible_gender', e.target.value || null)} className={inp}><option value="">Everyone</option><option value="female">Women only (maternity)</option><option value="male">Men only (paternity)</option></select></Field>
               <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!edit.encashable} onChange={e => setE('encashable', e.target.checked)} /> Encashable</label>
             </>}
             <label className="text-xs flex items-center gap-1 mt-6"><input type="checkbox" checked={!!edit.is_paid} onChange={e => setE('is_paid', e.target.checked)} /> Paid</label>

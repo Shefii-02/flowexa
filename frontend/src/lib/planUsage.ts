@@ -25,12 +25,13 @@ let inflight: Promise<void> | null = null
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach(l => l())
 
+let again = false   // a change arrived while a read was in flight: that read may predate it, so read once more
 export function refreshPlanUsage(): Promise<void> {
-  if (inflight) return inflight
+  if (inflight) { again = true; return inflight }
   inflight = api.get('/plan/usage', { _quiet403: true } as any)
     .then(({ data }) => { state = { loaded: true, failed: false, resources: data.resources || {}, plan: data.plan || null, features: data.features || null, perItem: data.per_item || null }; emit() })
     .catch(() => { if (!state.loaded) { state = { ...state, loaded: true, failed: true }; emit() } })   // never block the UI on a failed read; the server still enforces
-    .finally(() => { inflight = null })
+    .finally(() => { inflight = null; if (again) { again = false; refreshPlanUsage() } })
   return inflight
 }
 

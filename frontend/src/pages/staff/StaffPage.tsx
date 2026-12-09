@@ -13,6 +13,7 @@ import {
 } from '@/components/ui'
 import LinkedDevicesModal, { type DeviceService } from '@/components/devices/LinkedDevicesModal'
 import { fmt, getError } from '@/utils'
+import { confirmDialog } from '@/lib/confirmDialog'
 import toast from 'react-hot-toast'
 import { pid } from '@/lib/publicId'
 import StaffFormDrawer from './StaffFormDrawer'
@@ -67,14 +68,14 @@ export default function StaffPage() {
   const me = useAppSelector((s) => s.auth.user)
   const canLoginAs = usePermission('staff.login_as') || me?.role?.name === 'owner'   // the owner always passes; others need the "Sign in as staff" permission
   // Owner / permitted: switch into a staff member's account. Their own token is kept so the banner can switch back.
-  const loginAs = async (u: any) => {
+  const loginAs = async (u: any, readOnly = true) => {
     try {
-      const { data } = await staffExtrasApi.loginAs(u.id)
+      const { data } = await staffExtrasApi.loginAs(u.id, readOnly)
       const current = localStorage.getItem('wa_token')
       if (current && !localStorage.getItem('wa_original_token')) localStorage.setItem('wa_original_token', current)
       localStorage.setItem('wa_token', data.access_token)
-      localStorage.setItem('wa_impersonation', JSON.stringify({ label: data.name, back: '/staff/index' }))
-      toast.success(`Signing in as ${data.name}…`)
+      localStorage.setItem('wa_impersonation', JSON.stringify({ label: data.name + (readOnly ? ' (read-only)' : ''), back: '/staff/index' }))
+      toast.success(readOnly ? `Viewing as ${data.name} (read-only)…` : `Signing in as ${data.name}…`)
       setTimeout(() => { window.location.href = '/dashboard' }, 800)
     } catch (e) { toast.error(getError(e)) }
   }
@@ -127,9 +128,10 @@ export default function StaffPage() {
   const openEdit = (u: any) => { setEditUser(u); setShowModal(true) }
 
   const handleToggle = async (u: any) => {
+    if (u.is_active && !(await confirmDialog(`Deactivate ${u.name}?\n\nThey can no longer sign in or be given leads. Their open leads and follow-ups are handed to colleagues who are present and under their lead limit.`, { title: 'Deactivate staff member', confirmLabel: 'Deactivate' }))) return
     try {
-      await staffApi.toggle(u.id)
-      toast.success(u.is_active ? 'Staff deactivated.' : 'Staff activated.')
+      const { data } = await staffApi.toggle(u.id)
+      toast.success(data?.message ?? (u.is_active ? 'Staff deactivated.' : 'Staff activated.'), { duration: data?.leads_left ? 9000 : 4000 })
       dispatch(fetchStaffThunk({ page, search, per_page: 20 }))
     } catch (e) { toast.error(getError(e)) }
   }
@@ -212,7 +214,8 @@ export default function StaffPage() {
                       <ActionsMenu items={[
                         canManage && { label: 'View details', to: `/staff/view/${pid(u.id)}` },
                         { label: 'Devices', onClick: () => setDeviceUser(u) },
-                        canLoginAs && u.id !== me?.id && u.role?.name !== 'owner' && u.is_active && { label: 'Login as', onClick: () => loginAs(u) },
+                        canLoginAs && u.id !== me?.id && u.role?.name !== 'owner' && u.is_active && { label: 'View as (read-only)', onClick: () => loginAs(u, true) },
+                        canLoginAs && u.id !== me?.id && u.role?.name !== 'owner' && u.is_active && { label: 'Sign in as (can edit)', onClick: () => loginAs(u, false) },
                         canEdit && { label: 'Edit', onClick: () => openEdit(u) },
                         canEdit && canManageAccess && { label: 'Access', to: `/staff/access?staff=${pid(u.id)}` },
                         canEdit && { label: u.is_active ? 'Deactivate' : 'Activate', onClick: () => handleToggle(u) },

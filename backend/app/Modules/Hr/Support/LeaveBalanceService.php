@@ -52,11 +52,27 @@ class LeaveBalanceService
         return ['unlimited' => false, 'entitled' => 0.0, 'carried' => 0.0, 'used' => 0.0, 'pending' => 0.0, 'encashed' => 0.0, 'available' => 0.0, 'year' => $year];
     }
 
+    /** Why this person may not take this leave type (a maternity / paternity type is for one gender), or null when they may. */
+    public function ineligibleReason(HrLeaveType $type, int $userId): ?string
+    {
+        $g = mb_strtolower(trim((string) $type->eligible_gender));
+        if ($g === '') { return null; }
+        $have = mb_strtolower(trim((string) \Illuminate\Support\Facades\DB::table('staff_personal_details')->where('user_id', $userId)->value('gender')));
+        if ($have === '') { return "{$type->name} is for " . ($g === 'female' ? 'women' : 'men') . " — set the gender in the staff profile first."; }
+        return str_starts_with($have, $g === 'female' ? 'f' : 'm') ? null : "{$type->name} is only for " . ($g === 'female' ? 'women' : 'men') . '.';
+    }
+
     /** The year's allowance: all of it for "yearly"; 1/12 per month elapsed for "monthly" (from the joining month in the joining year). */
     private function entitled(HrLeaveType $type, int $year, Carbon $joined, ?Carbon $asOf): float
     {
         $cap = (float) $type->max_days_per_year;
-        if ($type->accrual !== 'monthly') { return $cap; }
+        if ($type->accrual !== 'monthly') {
+            // someone who joined mid-year gets the part of the allowance for the months left (joining month included) — not the whole year's
+            if ($type->prorate_joiners && (int) $joined->year === $year && (int) $joined->month > 1) {
+                return round($cap * (13 - (int) $joined->month) / 12 * 2) / 2;
+            }
+            return $cap;
+        }
         $fromMonth = ((int) $joined->year === $year) ? (int) $joined->month : 1;
         $toMonth = $asOf ? (int) $asOf->month : 12;
         $months = max(0, $toMonth - $fromMonth + 1);

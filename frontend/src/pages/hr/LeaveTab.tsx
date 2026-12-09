@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
-import { getError } from '@/utils'
+import { getError, todayLocal } from '@/utils'
 
 type Bal = {
   id: number; name: string; is_paid: boolean; color: string; is_comp_off?: boolean; encashable?: boolean; accrual?: string; carry_forward_days?: number
@@ -97,7 +97,7 @@ export default function LeaveTab() {
         <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
           <p className="text-xs text-gray-500">Worked on a weekly off or a holiday? Claim a day off in return — within 60 days, and you must have clocked in that day. Once approved it appears as “Comp Off” days you can take as leave.</p>
           <div className="grid grid-cols-2 gap-3">
-            <input type="date" value={cf.worked_on} max={new Date().toISOString().slice(0, 10)} onChange={e => setCf(p => ({ ...p, worked_on: e.target.value }))} className={inp} />
+            <input type="date" value={cf.worked_on} max={todayLocal()} onChange={e => setCf(p => ({ ...p, worked_on: e.target.value }))} className={inp} />
             <select value={cf.days} onChange={e => setCf(p => ({ ...p, days: e.target.value }))} className={inp}><option value="1">Full day</option><option value="0.5">Half day</option></select>
           </div>
           <input value={cf.reason} onChange={e => setCf(p => ({ ...p, reason: e.target.value }))} placeholder="What did you work on? (optional)" className={inp} />

@@ -1,4 +1,5 @@
 // Held leads — contacts captured while their source was switched off. Staff move them into Leads (one or many) or discard them.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -113,8 +114,8 @@ export default function HeldLeadsPage() {
             {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <Button size="sm" onClick={() => run('move', { ids: [...picked] })} loading={busy} disabled={picked.size === 0}>→ Move to Leads</Button>
-          <Button size="sm" variant="secondary" disabled={picked.size === 0 || busy} onClick={() => { if (confirm(`Discard ${picked.size} held lead(s)? No lead will be created.`)) run('discard', { ids: [...picked] }) }}>Discard</Button>
-          {total > 0 && <Button size="sm" variant="secondary" disabled={busy} onClick={() => { if (confirm(`Move all ${total} waiting contact(s) that match these filters into Leads?`)) run('move', matching) }}>Move all {fmt.number(total)} matching</Button>}
+          <Button size="sm" variant="secondary" disabled={picked.size === 0 || busy} onClick={async () => { if ((await confirmDialog(`Discard ${picked.size} held lead(s)? No lead will be created.`))) run('discard', { ids: [...picked] }) }}>Discard</Button>
+          {total > 0 && <Button size="sm" variant="secondary" disabled={busy} onClick={async () => { if ((await confirmDialog(`Move all ${total} waiting contact(s) that match these filters into Leads?`))) run('move', matching) }}>Move all {fmt.number(total)} matching</Button>}
           {picked.size > 0 && <button className="text-xs text-gray-400 hover:underline ml-auto" onClick={() => setPicked(new Set())}>Clear selection</button>}
         </div>
       )}

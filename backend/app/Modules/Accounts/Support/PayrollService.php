@@ -26,6 +26,32 @@ class PayrollService
         throw ValidationException::withMessages([$field => [$msg]]);
     }
 
+    // ─── One salary master ───────────────────────────────────────────────────
+    /**
+     * For an employee linked to a staff login the salary is NOT kept here: it is the staff member's HR pay record (the month's salary, the basic share,
+     * and PF / ESI / professional tax). Returns those terms as employee fields, or null when there is nothing to follow (not linked / no HR salary).
+     * @return array{basic:float,allowance:float,pf_applicable:bool,pf_cap_wage:bool,esi_applicable:bool,professional_tax:float}|null
+     */
+    public static function hrTerms(int $cid, ?int $userId, ?Carbon $month = null): ?array
+    {
+        if (!$userId) { return null; }
+        $profile = \App\Modules\Hr\Models\HrStaffProfile::where('company_id', $cid)->where('user_id', $userId)->first();
+        if (!$profile) { return null; }
+        $sal = app(\App\Modules\Hr\Support\StaffCompensation::class)->salaryFor($profile, ($month ?? now())->copy()->startOfMonth())['monthly_salary'] ?? null;
+        if (!$sal || $sal <= 0) { return null; }
+        $basic = round($sal * max(1, min(100, (int) ($profile->basic_percent ?: 50))) / 100, 2);
+        return ['basic' => $basic, 'allowance' => round($sal - $basic, 2), 'pf_applicable' => (bool) $profile->pf_applicable, 'pf_cap_wage' => (bool) $profile->pf_cap_wage,
+                'esi_applicable' => (bool) $profile->esi_applicable, 'professional_tax' => (float) $profile->professional_tax];
+    }
+
+    /** Copies the HR terms onto the linked employee's stored fields (so lists and reports show the same numbers). Called when HR pay changes. */
+    public static function syncLinkedEmployee(int $cid, int $userId): void
+    {
+        $e = AccEmployee::where('company_id', $cid)->where('user_id', $userId)->where('status', 'active')->whereNull('settled_on')->first();
+        $t = $e ? self::hrTerms($cid, $userId) : null;
+        if ($e && $t) { $e->update($t); }
+    }
+
     // ─── Employees ────────────────────────────────────────────────────────────
     public function employee(int $cid, int $id): AccEmployee
     {
@@ -44,6 +70,8 @@ class PayrollService
                 $this->fail('user_id', 'That staff member is already linked to another payroll employee.');
             }
         }
+        // a linked employee follows the HR pay record — what was typed for the salary here is replaced by it
+        if (!empty($d['user_id']) && ($t = self::hrTerms($cid, (int) $d['user_id']))) { $d = array_merge($d, $t); }
         if ($e && $e->status === 'left' && $e->settled_on) { $this->fail('employee', 'This employee has been settled and can no longer be edited.'); }
         if ($e && AccPayrollLine::where('employee_id', $e->id)->exists()) {
             // pay terms of past months are history — only change them going forward via a new run, not by rewriting joining date
@@ -107,7 +135,24 @@ class PayrollService
 
     public function employees(int $cid): array
     {
-        $rows = AccEmployee::where('company_id', $cid)->orderBy('status')->orderBy('name')->get()->map(fn ($e) => $e->toArray() + ['accrued' => $this->accrued($e->id), 'gross_monthly' => round($e->basic + $e->allowance, 2)]);
+        $rows = AccEmployee::where('company_id', $cid)->orderBy('status')->orderBy('name')->get()->map(function ($e) use ($cid) {
+            $t = $e->status === 'active' ? self::hrTerms($cid, $e->user_id ? (int) $e->user_id : null) : null;
+            if ($t) { $e->forceFill($t); }   // shown as it will be paid: from the HR record
+            return tap($e, fn ($x) => $x->setAttribute('salary_from_hr', (bool) $t));
+        })->map(fn ($e) => $e->toArray() + ['accrued' => $this->accrued($e->id), 'gross_monthly' => round($e->basic + $e->allowance, 2)]);
+        // a person linked to a staff login has a salary in HR too — flag it when the two differ (two salaries for one person)
+        $comp = app(\App\Modules\Hr\Support\StaffCompensation::class);
+        $rows = $rows->map(function ($r) use ($cid, $comp) {
+            $r['hr_salary'] = null; $r['salary_mismatch'] = false;
+            if (!empty($r['user_id']) && ($r['status'] ?? '') === 'active' && empty($r['salary_from_hr'])) {
+                try {
+                    $hr = $comp->salaryFor(\App\Modules\Hr\Models\HrStaffProfile::forUser($cid, (int) $r['user_id']), now()->startOfMonth())['monthly_salary'] ?? null;
+                    $r['hr_salary'] = $hr !== null ? round((float) $hr, 2) : null;
+                    $r['salary_mismatch'] = $hr !== null && (float) $hr > 0 && abs((float) $hr - (float) $r['gross_monthly']) > 0.5;
+                } catch (\Throwable) {}
+            }
+            return $r;
+        });
         $active = $rows->where('status', 'active');
         return ['rows' => $rows->values(), 'active' => $active->count(), 'monthly_gross' => round($active->sum('gross_monthly'), 2),
                 'provisions_held' => round($active->sum(fn ($r) => array_sum($r['accrued'])), 2)];
@@ -124,6 +169,7 @@ class PayrollService
     public function calc(AccEmployee $e, string $period, float $commission = 0, float $unpaidDays = 0, float $other = 0): ?array
     {
         [$start, $end] = $this->bounds($period);
+        if ($t = self::hrTerms((int) $e->company_id, $e->user_id ? (int) $e->user_id : null, $start)) { $e = clone $e; $e->forceFill($t); }   // linked: the HR pay record for that month is the master
         $from = $e->joined_on->gt($start) ? $e->joined_on : $start;
         $to = $e->left_on && $e->left_on->lt($end) ? $e->left_on : $end;
         if ($from->gt($to)) { return null; }

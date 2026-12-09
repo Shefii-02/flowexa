@@ -1,5 +1,6 @@
 // Follow-up tasks on one lead: a date, a priority and a note. A lead has ONE live follow-up — adding a new one cancels the earlier open one
 // (it stays in the list, struck through, with the reason) and a warning says so before and after saving.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '@/api/client'
@@ -103,7 +104,7 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
             actions: t.status === 'open' ? (
               <div className="flex gap-1.5">
                 <button className="text-xs text-green-700 hover:underline" onClick={() => act(t, 'done')}>Done</button>
-                <button className="text-xs text-red-600 hover:underline" onClick={() => confirm('Cancel this follow-up?') && act(t, 'cancelled')}>Cancel</button>
+                <button className="text-xs text-red-600 hover:underline" onClick={async () => (await confirmDialog('Cancel this follow-up?')) && act(t, 'cancelled')}>Cancel</button>
               </div>) : undefined,
           }))} />
         )}

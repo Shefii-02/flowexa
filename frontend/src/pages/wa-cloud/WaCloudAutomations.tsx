@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 
 const RULE_TYPES = [
@@ -198,7 +199,7 @@ export function RulesTab() {
 
   const toggleActive = async (r: Rule) => { await api.post(`/wa-cloud/automations/${r.id}/toggle`); load() }
   const deleteRule = async (id: number) => {
-    if (!confirm('Delete this rule?')) return
+    if (!(await confirmDialog('Delete this rule?'))) return
     await api.delete(`/wa-cloud/automations/${id}`)
     load()
   }

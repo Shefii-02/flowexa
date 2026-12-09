@@ -1,18 +1,21 @@
 // HR Administration → Attendance — every staff member's daily clock in/out, editable, plus
 // adding a missed entry. (Personal self-service attendance lives at /hr/attendance.)
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
-import { PageHeader, Modal, hm, hmm, err, inp, hhmm, forInput } from './hrShared'
-import { downloadBlob } from '@/utils'
+import { PageHeader, Modal, hm, err, inp, hhmm, forInput } from './hrShared'
+import { downloadBlob, todayLocal } from '@/utils'
 
 export default function HrAttendanceAdminPage() {
   const [rows, setRows] = useState<any[]>([])
   const [staff, setStaff] = useState<any[]>([])
   const [reopenRequests, setReopenRequests] = useState<any[]>([])
-  const [filter, setFilter] = useState({ date: new Date().toISOString().slice(0, 10), user_id: '', status: '' })
+  const [filter, setFilter] = useState({ date: todayLocal(), user_id: '', status: '' })
   const [editing, setEditing] = useState<any | null>(null)
   const [adding, setAdding] = useState(false)
+  const [leaveTypes, setLeaveTypes] = useState<any[]>([])
+  useEffect(() => { api.get('/hr/leave/types').then(r => setLeaveTypes(r.data?.data ?? [])).catch(() => {}) }, [])
 
   const load = useCallback(() => {
     const params: Record<string, string> = {}
@@ -36,7 +39,22 @@ export default function HrAttendanceAdminPage() {
     } catch (e) { toast.error(err(e)) }
   }
 
+  const remove = async (r: any) => {
+    if (!(await confirmDialog(`Delete ${r.user?.name}'s attendance for ${r.work_date?.slice(0, 10)}? Its clock times and breaks are removed. This cannot be undone.`))) return
+    try { await api.delete(`/hr/attendance/${r.id}`); toast.success('Entry deleted'); load() } catch (e) { toast.error(err(e)) }
+  }
+  // quick checks before asking the server (which enforces the same rules and more: joining date, future dates, status vs times)
+  const timesProblem = (inAt?: string, outAt?: string, status?: string): string | null => {
+    if (outAt && !inAt) return 'Add the clock-in time as well.'
+    if (inAt && outAt && new Date(outAt) <= new Date(inAt)) return 'Clock-out must be after clock-in.'
+    if ((inAt && new Date(inAt) > new Date()) || (outAt && new Date(outAt) > new Date())) return 'A time is in the future.'
+    if ((status === 'present' || status === 'half_day') && !inAt) return 'Present needs a clock-in time.'
+    return null
+  }
+
   const saveEdit = async () => {
+    const bad = timesProblem(editing.clock_in_at, editing.clock_out_at, editing.status)
+    if (bad) { toast.error(bad); return }
     try {
       await api.patch(`/hr/attendance/${editing.id}`, {
         clock_in_at: editing.clock_in_at || null,
@@ -44,6 +62,7 @@ export default function HrAttendanceAdminPage() {
         status: editing.status,
         note_message: editing.note_message || null,
         overtime_status: editing.overtime_status,
+        leave_type_id: editing.status === 'on_leave' || editing.status === 'half_day' ? (editing.leave_type_id ? Number(editing.leave_type_id) : undefined) : undefined,
       })
       setEditing(null); load(); toast.success('Updated')
     } catch (e) { toast.error(err(e)) }
@@ -61,7 +80,7 @@ export default function HrAttendanceAdminPage() {
       <PageHeader icon="🗓️" title="Attendance" sub="Every staff member's daily clock in/out — fix or backfill an entry" />
       <div className="flex justify-end -mt-3">
         <button onClick={async () => {
-          const month = (filter.date || new Date().toISOString().slice(0, 10)).slice(0, 7)
+          const month = (filter.date || todayLocal()).slice(0, 7)
           try { const r = await api.get('/hr/attendance/export', { params: { month, user_id: filter.user_id || undefined }, responseType: 'blob' }); downloadBlob(new Blob([r.data]), `attendance-${month}.xlsx`) }
           catch (e) { toast.error(err(e)) }
         }} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50">⬇ Export month to Excel</button>
@@ -111,12 +130,12 @@ export default function HrAttendanceAdminPage() {
                   <td className="p-2 text-gray-500">{r.work_date?.slice(0, 10)}</td>
                   <td className="p-2">{hhmm(r.clock_in_at)}</td>
                   <td className="p-2">{hhmm(r.clock_out_at)}{r.missing_punch && <span className="ml-1 text-[10px] px-1 rounded bg-amber-100 text-amber-700">{r.clock_out_auto ? 'auto' : 'no out'}</span>}</td>
-                  <td className="p-2"><span className={`text-xs px-1.5 py-0.5 rounded ${r.status === 'present' ? 'bg-green-100 text-green-700' : r.status === 'on_leave' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>{r.status}</span></td>
-                  <td className="p-2 text-amber-600">{r.late_minutes ? `${hmm(r.late_minutes)} min` : ''}</td>
+                  <td className="p-2"><span className={`text-xs px-1.5 py-0.5 rounded ${r.status === 'present' ? 'bg-green-100 text-green-700' : r.status === 'on_leave' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>{r.status === 'on_leave' || r.status === 'half_day' ? `${r.status}${r.leave_name ? ` · ${r.leave_name}` : ''}` : r.status}</span></td>
+                  <td className="p-2 text-amber-600">{r.late_minutes ? `${hm(r.late_minutes)}` : ''}</td>
                   <td className="p-2">{r.overtime_minutes ? `${hm(r.overtime_minutes)} (${r.overtime_status})` : ''}</td>
                   <td className="p-2">{r.worked_minutes ? hm(r.worked_minutes) : ''}</td>
                   <td className="p-2 text-xs text-gray-400 max-w-[180px] truncate">{r.note_message}</td>
-                  <td className="p-2"><button onClick={() => setEditing({ ...r, clock_in_at: forInput(r.clock_in_at), clock_out_at: forInput(r.clock_out_at) })} className="text-xs text-indigo-600 hover:underline">Edit</button></td>
+                  <td className="p-2 whitespace-nowrap"><button onClick={() => setEditing({ ...r, clock_in_at: forInput(r.clock_in_at), clock_out_at: forInput(r.clock_out_at) })} className="text-xs text-indigo-600 hover:underline">Edit</button> <button onClick={() => remove(r)} className="ml-2 text-xs text-red-600 hover:underline">Delete</button></td>
                 </tr>
               ))}
               {rows.length === 0 && <tr><td colSpan={10} className="p-4 text-center text-gray-400">No records.</td></tr>}
@@ -133,6 +152,7 @@ export default function HrAttendanceAdminPage() {
                 {['present', 'absent', 'on_leave', 'half_day', 'weekly_off'].map(s => <option key={s}>{s}</option>)}
               </select>
             </label>
+            {(editing.status === 'on_leave' || editing.status === 'half_day') && <LeaveTypePick types={leaveTypes} value={editing.leave_type_id ?? ''} onChange={v => setEditing((p: any) => ({ ...p, leave_type_id: v }))} required={editing.status === 'on_leave'} />}
             <label className="text-xs text-gray-500">Overtime
               <select value={editing.overtime_status} onChange={e => setEditing((p: any) => ({ ...p, overtime_status: e.target.value }))} className={`block mt-1 w-full ${inp}`}>
                 {['none', 'pending', 'approved', 'rejected'].map(s => <option key={s}>{s}</option>)}
@@ -142,28 +162,42 @@ export default function HrAttendanceAdminPage() {
             <button onClick={saveEdit} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
           </Modal>
         )}
-        {adding && <AddEntryModal staff={staff} onClose={() => setAdding(false)} onSave={addEntry} defaultDate={filter.date} />}
+        {adding && <AddEntryModal leaveTypes={leaveTypes} staff={staff} onClose={() => setAdding(false)} onSave={addEntry} defaultDate={filter.date} check={timesProblem} />}
       </div>
     </div>
   )
 }
 
-function AddEntryModal({ staff, onClose, onSave, defaultDate }: { staff: any[]; onClose: () => void; onSave: (f: any) => void; defaultDate: string }) {
-  const [f, setF] = useState({ user_id: '', work_date: defaultDate, clock_in_at: '', clock_out_at: '', status: 'present', note_message: '' })
+/** The leave type a day marked on leave is taken from (the balance goes down by it). */
+function LeaveTypePick({ types, value, onChange, required }: { types: any[]; value: string; onChange: (v: string) => void; required: boolean }) {
+  return (
+    <label className="block text-xs text-gray-500">Leave type{required ? ' *' : ' (optional for a half day)'}
+      <select value={value} onChange={e => onChange(e.target.value)} className={`block mt-1 w-full ${inp}`}>
+        <option value="">{required ? 'Select leave type…' : 'No leave booked'}</option>
+        {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+      </select>
+      <span className="text-[11px] text-gray-400">Skipped if the day is already covered by approved leave. Booked as an approved leave request, so the balance reduces.</span>
+    </label>
+  )
+}
+
+function AddEntryModal({ leaveTypes, staff, onClose, onSave, defaultDate, check }: { leaveTypes: any[]; staff: any[]; onClose: () => void; onSave: (f: any) => void; defaultDate: string; check: (i?: string, o?: string, s?: string) => string | null }) {
+  const [f, setF] = useState<any>({ user_id: '', work_date: defaultDate, clock_in_at: '', clock_out_at: '', status: 'present', note_message: '', leave_type_id: '' })
   return (
     <Modal title="Add / fix attendance" onClose={onClose}>
-      <select value={f.user_id} onChange={e => setF(p => ({ ...p, user_id: e.target.value }))} className={`w-full ${inp}`}>
+      <select value={f.user_id} onChange={e => setF((p: any) => ({ ...p, user_id: e.target.value }))} className={`w-full ${inp}`}>
         <option value="">Select staff *</option>
         {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
-      <label className="text-xs text-gray-500">Date<input type="date" value={f.work_date} onChange={e => setF(p => ({ ...p, work_date: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
-      <label className="text-xs text-gray-500">Clock in<input type="datetime-local" value={f.clock_in_at} onChange={e => setF(p => ({ ...p, clock_in_at: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
-      <label className="text-xs text-gray-500">Clock out<input type="datetime-local" value={f.clock_out_at} onChange={e => setF(p => ({ ...p, clock_out_at: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
-      <select value={f.status} onChange={e => setF(p => ({ ...p, status: e.target.value }))} className={`w-full ${inp}`}>
+      <label className="text-xs text-gray-500">Date<input type="date" max={todayLocal()} value={f.work_date} onChange={e => setF((p: any) => ({ ...p, work_date: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
+      <label className="text-xs text-gray-500">Clock in<input type="datetime-local" value={f.clock_in_at} onChange={e => setF((p: any) => ({ ...p, clock_in_at: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
+      <label className="text-xs text-gray-500">Clock out<input type="datetime-local" value={f.clock_out_at} onChange={e => setF((p: any) => ({ ...p, clock_out_at: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
+      <select value={f.status} onChange={e => setF((p: any) => ({ ...p, status: e.target.value }))} className={`w-full ${inp}`}>
         {['present', 'absent', 'on_leave', 'half_day', 'weekly_off'].map(s => <option key={s}>{s}</option>)}
       </select>
-      <input value={f.note_message} onChange={e => setF(p => ({ ...p, note_message: e.target.value }))} placeholder="Note" className={`w-full ${inp}`} />
-      <button onClick={() => f.user_id ? onSave({ ...f, clock_in_at: f.clock_in_at || undefined, clock_out_at: f.clock_out_at || undefined }) : toast.error('Pick a staff member')} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
+      {(f.status === 'on_leave' || f.status === 'half_day') && <LeaveTypePick types={leaveTypes} value={f.leave_type_id ?? ''} onChange={v => setF((p: any) => ({ ...p, leave_type_id: v }))} required={f.status === 'on_leave'} />}
+      <input value={f.note_message} onChange={e => setF((p: any) => ({ ...p, note_message: e.target.value }))} placeholder="Note" className={`w-full ${inp}`} />
+      <button onClick={() => { const bad = !f.user_id ? 'Pick a staff member' : !f.work_date ? 'Pick the date' : check(f.clock_in_at || undefined, f.clock_out_at || undefined, f.status); bad ? toast.error(bad) : onSave({ ...f, leave_type_id: (f.status === 'on_leave' || f.status === 'half_day') && f.leave_type_id ? Number(f.leave_type_id) : undefined, clock_in_at: f.clock_in_at || undefined, clock_out_at: f.clock_out_at || undefined }) }} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
     </Modal>
   )
 }

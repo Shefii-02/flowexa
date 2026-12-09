@@ -8,6 +8,8 @@ export const cn = (...inputs: ClassValue[]) => clsx(inputs)
 const asDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d)); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(d) }
 
 /** This month as YYYY-MM in the viewer's own zone (toISOString() is UTC, which is the previous month for the first hours of the 1st in India). */
+/** Today as YYYY-MM-DD in the viewer's own zone (toISOString() is UTC, which is yesterday for the first hours of the day in India). */
+export const todayLocal = (offsetDays = 0) => { const d = new Date(); d.setDate(d.getDate() + offsetDays); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 export const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
 
 export const fmt = {

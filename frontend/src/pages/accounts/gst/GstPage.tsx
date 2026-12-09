@@ -12,6 +12,7 @@ function GstView() {
   const [range, setRange] = useRange()
   const [part, setPart] = useState('b2b')
   const [d, setD] = useState<any>(null)
+  const [retMonth, setRetMonth] = useState(() => { const n = new Date(); n.setMonth(n.getMonth() - 1); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}` })   // returns are filed for one month
 
   useEffect(() => {
     setD(null)
@@ -39,6 +40,18 @@ function GstView() {
             if (data.skipped?.length) toast(`${data.count} exported, ${data.skipped.length} skipped (missing customer GSTIN/address). Fix them and export again.`)
           } catch (e) { toast.error(getError(e)) }
         }}>⬇ e-Invoice JSON (B2B)</Button>
+        <input type="month" className="input w-40" value={retMonth} onChange={e => setRetMonth(e.target.value)} title="Month of the GST return" />
+        {(['gstr1', 'gstr3b'] as const).map(w => (
+          <Button key={w} variant="secondary" size="sm" disabled={!retMonth} onClick={async () => {
+            try {
+              const [y, m] = retMonth.split('-').map(Number)
+              const p = { from: `${retMonth}-01`, to: `${retMonth}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}` }
+              const { data } = await accountsApi.gstReturn(w, p)
+              if (data.warnings?.length) toast(data.warnings.slice(0, 3).join('\n'), { duration: 9000 })
+              await accountsApi.gstReturnDownload(w, p, `${w.toUpperCase()}_${retMonth}.json`)
+            } catch (e) { toast.error(getError(e)) }
+          }}>⬇ {w === 'gstr1' ? 'GSTR-1' : 'GSTR-3B'} JSON</Button>
+        ))}
         {d && !d.gstin && <span className="text-xs text-amber-600">Add your GSTIN in Settings to use these for filing.</span>}
       </div>
       {!d ? <Skeleton className="h-40 w-full" /> : (

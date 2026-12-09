@@ -18,8 +18,8 @@ class StaffScorer
         bool $ignoreAvailability = false   // an admin picked this person by hand: online / away / offline is not asked
     ): float {
         // Hard disqualification — at max leads or offline
-        $maxLeads = $staff->max_leads ?? 0;
-        if ($maxLeads > 0 && $availability->current_leads_count >= $maxLeads) {
+        $maxLeads = (int) ($staff->max_leads ?? 0);
+        if ($maxLeads <= 0 || $availability->current_leads_count >= $maxLeads) {   // 0 = an account that does not take leads
             return 0;
         }
 
@@ -92,11 +92,10 @@ class StaffScorer
             ->where('is_active', true)
             ->whereNotIn('id', $excludeStaffIds)
             ->when($onlyStaffIds, fn ($q) => $q->whereIn('id', $onlyStaffIds))
-            // normally: roles that can manage leads. A hand-picked pool only needs people who can open leads.
-            ->when(!$ignoreAvailability, fn ($q) => $q->whereHas('role', fn ($r) => $r->whereJsonContains('permissions', 'leads.manage')))
-            ->when($ignoreAvailability, fn ($q) => $q->with('role'))
+            ->with('role')
             ->get()
-            ->when($ignoreAvailability, fn ($c) => $c->filter(fn (User $u) => $u->hasAnyPermission(['leads.view', 'leads.manage'])));
+            // anyone who can open leads — judged on the permissions the person really has (role + access sections + extras), not the role's stored list
+            ->filter(fn (User $u) => $u->hasAnyPermission(['leads.view', 'leads.manage']));
 
         return $staffList->map(function (User $staff) use ($rule, $previousAssignment, $company, $ignoreAvailability) {
             $availability = StaffAvailability::ensureExists($company->id, $staff->id);

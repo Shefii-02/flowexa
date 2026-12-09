@@ -97,8 +97,15 @@ class StaffController extends Controller
             companyId: auth()->user()->company_id,
         );
 
+        $h = $user->is_active ? null : \App\Services\LeadAssignment\LeadHandoverService::lastResult((int) $user->id);
+        $open = $user->is_active ? 0 : \App\Models\Lead::where('company_id', $user->company_id)->where('assigned_to', $user->id)->whereNotIn('stage', ['enrolled', 'lost'])->count();
+        $note = $h && ($h['moved'] || $h['left'] || $open)
+            ? " {$h['moved']} open lead(s)" . ($h['tasks'] ? " and {$h['tasks']} follow-up(s)" : '') . ' handed to colleagues.' . ($open ? " {$open} still with them — nobody could take them (everyone is at their lead limit or away); use Switch leads to move them." : '')
+            : ($open ? " {$open} open lead(s) are still with them — use Switch leads to move them." : '');
+
         return response()->json([
-            'message'   => $user->is_active ? 'Staff activated.' : 'Staff deactivated.',
+            'message'   => ($user->is_active ? 'Staff activated.' : 'Staff deactivated.') . $note,
+            'leads_handed_over' => $h['moved'] ?? 0, 'leads_left' => $open,
             'is_active' => $user->is_active,
             'staff'     => new StaffResource($user),
         ]);

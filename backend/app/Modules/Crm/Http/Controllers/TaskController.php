@@ -97,7 +97,7 @@ class TaskController extends Controller
             return $task;
         });
 
-        return response()->json(['data' => $task->fresh()->load($this->with()), 'cancelled' => $cancelled], 201);
+        return response()->json(['data' => $task->fresh()->load($this->with()), 'cancelled' => $cancelled, 'leave_warning' => $this->leaveWarning($task)], 201);
     }
 
     public function update(Request $request, int $id): JsonResponse
@@ -115,7 +115,14 @@ class TaskController extends Controller
         $task->update($data);
         $this->mirror($task, array_intersect_key($data, array_flip(['status', 'completed_at', 'title', 'due_at'])));
 
-        return response()->json(['data' => $task->fresh()->load('contact:id,name,phone', 'assignee:id,name', 'creator:id,name')]);
+        return response()->json(['data' => $task->fresh()->load('contact:id,name,phone', 'assignee:id,name', 'creator:id,name')] + (array_intersect_key($data, array_flip(['due_at', 'assigned_to'])) ? ['leave_warning' => $this->leaveWarning($task->fresh())] : []));
+    }
+
+    /** The task falls on a day its assignee is on (or has asked for) leave — says so, without blocking it. */
+    private function leaveWarning(CrmTask $task): ?string
+    {
+        if (!$task->due_at || !$task->assigned_to || $task->status === 'done') { return null; }
+        try { return app(\App\Modules\Hr\Support\AttendanceService::class)->leaveWarning($this->companyId(), (int) $task->assigned_to, \Illuminate\Support\Carbon::parse($task->due_at)->startOfDay()); } catch (\Throwable) { return null; }
     }
 
     /** POST /crm/tasks/{id}/toggle — flip open ⇄ done. */

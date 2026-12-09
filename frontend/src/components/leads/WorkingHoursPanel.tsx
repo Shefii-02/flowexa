@@ -1,6 +1,7 @@
 // Settings → Working hours: open days, timezone and holidays. Used by lead assignment (outside these hours leads go to the AI agent).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { leadAssignmentApi } from '@/api'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
@@ -70,6 +71,11 @@ export default function WorkingHoursPanel() {
         <button role="tab" aria-selected={view === 'holidays'} className={tabBtn(view === 'holidays')} onClick={() => setView('holidays')}>
           Holidays <span className="ml-1 rounded-full bg-gray-100 px-1.5 text-[11px] text-gray-500">{holidays.length}</span>
         </button>
+      </div>
+
+      <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+        <b>Lead routing hours.</b> Outside these hours new leads go to the AI agent instead of staff. The open days and times are the same ones HR uses as the default
+        attendance schedule (<Link to="/hr/admin/office" className="underline">HR → Office Details</Link>), so changing them here changes both; a person's own duty hours or shift still win for attendance. Holidays apply to leads, attendance, leave and payroll.
       </div>
 
       {view === 'hours' && (

@@ -23,6 +23,8 @@ interface Props {
   onSaved: (r: { created: boolean; id?: number }) => void
 }
 
+const langList = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
+
 export default function StaffFormDrawer({ open, onClose, editUser = null, canManageAccess = false, onSaved }: Props) {
   const [roles, setRoles] = useState<Role[]>([])
   const [sections, setSections] = useState<AccessSection[]>([])
@@ -34,18 +36,13 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
 
   const [form, setForm] = useState({
     name: '', email: '', password: '', password_confirmation: '',
-    role_id: '', department: '', max_leads: '50',
+    role_id: '', department: '', max_leads: '50', lead_weight: '1',
   })
 
-  // Lead capacity only matters for accounts that handle leads (Sales, admins …) — hidden otherwise. Judged from the chosen role's sections
-  // plus any the person already has.
+  const leadWeightValue = Math.max(1, Math.min(10, Math.floor(+form.lead_weight) || 1))
   const pickedRole = roles.find((r) => String(r.id) === String(form.role_id))
-  const accessKeys = [pickedRole?.access_main, ...(pickedRole?.access_subs ?? []), ...(editUser?.access_sections ?? [])].filter(Boolean) as string[]
-  const handlesLeads = accessKeys.some((k) => {
-    const perms = sections.find((s) => s.key === k)?.permissions ?? []
-    return perms.includes('*') || perms.includes('leads.view')
-  })
-  const maxLeadsValue = handlesLeads ? Math.max(1, +form.max_leads || 50) : 0
+  // never save 0 by accident: 0 means "takes no leads", and a new person must be able to receive them
+  const maxLeadsValue = Math.max(1, Math.floor(+form.max_leads) || 50)
 
   useEffect(() => {
     // Only this company's own roles — the platform's built-in system roles
@@ -56,14 +53,14 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
 
 
   // Profile extras: designation (a list the company grows), joining date, accessible users, documents
-  const [extras, setExtras] = useState<{ designation: string; joined_on: string; accessible: number[] }>({ designation: '', joined_on: '', accessible: [] })
+  const [extras, setExtras] = useState<{ designation: string; joined_on: string; accessible: number[]; languages: string }>({ designation: '', joined_on: '', accessible: [], languages: '' })
   const [designations, setDesignations] = useState<{ id: number; name: string }[]>([])
   const [docTypes, setDocTypes] = useState<{ id: number; name: string }[]>([])
   const [allStaff, setAllStaff] = useState<{ id: number; name: string }[]>([])
   const [personal, setPersonal] = useState<PersonalForm>(blankPersonal())
   // Salary — every change is logged with the month it starts from (see the staff's Salary tab)
   const thisMonthStr = thisMonth()
-  const blankPay = { monthly_salary: '', hourly_rate: '', effective_from: thisMonthStr, note: '' }
+  const blankPay = { monthly_salary: '', hourly_rate: '', effective_from: thisMonthStr, note: '', pf_applicable: false, pf_cap_wage: true, esi_applicable: false, professional_tax: '', basic_percent: '50' }
   const [pay, setPay] = useState(blankPay)
   const [payLoaded, setPayLoaded] = useState(false)   // never send a blank salary just because the real one has not arrived yet
   const [docs, setDocs] = useState<any[]>([])
@@ -77,9 +74,9 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     staffApi.list({ per_page: 200 }).then((r) => setAllStaff((r.data.data ?? r.data.staff ?? []).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {})
   }, [open])
   const loadExtras = (id: number) => {
-    staffExtrasApi.show(id).then((r) => setExtras({ designation: r.data.designation ?? '', joined_on: r.data.joined_on ?? '', accessible: r.data.accessible_user_ids ?? [] })).catch(() => {})
+    staffExtrasApi.show(id).then((r) => setExtras({ designation: r.data.designation ?? '', joined_on: r.data.joined_on ?? '', accessible: r.data.accessible_user_ids ?? [], languages: (r.data.languages ?? []).join(', ') })).catch(() => {})
     staffExtrasApi.documents(id).then((r) => setDocs(r.data.data ?? [])).catch(() => {})
-    staffExtrasApi.salary(id).then((r) => { setPay({ ...blankPay, monthly_salary: r.data.current?.monthly_salary ?? '', hourly_rate: r.data.current?.hourly_rate ?? '' }); setPayLoaded(true) }).catch(() => {})
+    staffExtrasApi.salary(id).then((r) => { setPay({ ...blankPay, monthly_salary: r.data.current?.monthly_salary ?? '', hourly_rate: r.data.current?.hourly_rate ?? '', pf_applicable: !!r.data.statutory?.pf_applicable, pf_cap_wage: r.data.statutory?.pf_cap_wage !== false, esi_applicable: !!r.data.statutory?.esi_applicable, professional_tax: r.data.statutory?.professional_tax ? String(r.data.statutory.professional_tax) : '', basic_percent: String(r.data.statutory?.basic_percent ?? 50) }); setPayLoaded(true) }).catch(() => {})
     staffExtrasApi.personal(id).then((r) => setPersonal(personalFromApi(r.data))).catch(() => { toast.error('Could not load personal details — try again.') })
   }
   const addDocument = async () => {
@@ -99,7 +96,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     try { const r = await staffExtrasApi.addDocumentType(name); setDocTypes(r.data.data ?? []); setDocType(name) } catch (e) { toast.error(getError(e)) }
   }
 
-  const blankForm = () => ({ name: '', email: '', password: '', password_confirmation: '', role_id: roles[0]?.id?.toString() || '', department: '', max_leads: '50' })
+  const blankForm = () => ({ name: '', email: '', password: '', password_confirmation: '', role_id: roles[0]?.id?.toString() || '', department: '', max_leads: '50', lead_weight: '1' })
 
   // each time the drawer opens: a blank form for a new member, or the person's own details
   useEffect(() => {
@@ -108,9 +105,9 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
       setPayLoaded(false)
       setPersonal({ ...blankPersonal(), phone: editUser.phone ?? '' })   // the list row already has the phone; the full details load on top
       loadExtras(editUser.id)
-      setForm({ name: editUser.name, email: editUser.email, password: '', password_confirmation: '', role_id: editUser.role?.id?.toString() || '', department: editUser.department || '', max_leads: editUser.max_leads?.toString() || '50' })
+      setForm({ name: editUser.name, email: editUser.email, password: '', password_confirmation: '', role_id: editUser.role?.id?.toString() || '', department: editUser.department || '', max_leads: editUser.max_leads?.toString() || '50', lead_weight: String(editUser.lead_weight ?? 1) })
     } else {
-      setExtras({ designation: '', joined_on: '', accessible: [] }); setDocs([]); setPersonal(blankPersonal()); setPay(blankPay); setPayLoaded(true)
+      setExtras({ designation: '', joined_on: '', accessible: [], languages: '' }); setDocs([]); setPersonal(blankPersonal()); setPay(blankPay); setPayLoaded(true)
       setForm(blankForm())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,24 +123,26 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     hourly_rate: pay.hourly_rate === '' ? null : Number(pay.hourly_rate),
     effective_from: pay.effective_from || thisMonthStr,
     note: pay.note || undefined,
+    pf_applicable: pay.pf_applicable, pf_cap_wage: pay.pf_cap_wage, esi_applicable: pay.esi_applicable,
+    professional_tax: pay.professional_tax === '' ? 0 : Number(pay.professional_tax), basic_percent: Math.max(1, Math.min(100, Math.floor(Number(pay.basic_percent)) || 50)),
   })
 
   const handleSave = async () => {
     setSaving(true)
     try {
       if (editUser) {
-        const payload: any = { name: form.name, role_id: +form.role_id, phone: personal.phone || null, department: form.department, max_leads: maxLeadsValue }
+        const payload: any = { name: form.name, role_id: +form.role_id, phone: personal.phone || null, department: form.department, max_leads: maxLeadsValue, lead_weight: leadWeightValue }
         if (form.password) { payload.password = form.password; payload.password_confirmation = form.password_confirmation }
         await staffApi.update(editUser.id, payload)
-        await staffExtrasApi.update(editUser.id, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible })
+        await staffExtrasApi.update(editUser.id, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible, languages: langList(extras.languages) })
         await staffExtrasApi.updatePersonal(editUser.id, personal)
         if (payLoaded) await staffExtrasApi.updateSalary(editUser.id, payBody())
         if (photo) await staffApi.avatar(editUser.id, photo).catch((e) => toast.error(getError(e)))
         toast.success('Staff updated.')
       } else {
-        const { data } = await staffApi.create({ ...form, phone: personal.phone || undefined, role_id: +form.role_id, max_leads: maxLeadsValue })
+        const { data } = await staffApi.create({ ...form, phone: personal.phone || undefined, role_id: +form.role_id, max_leads: maxLeadsValue, lead_weight: leadWeightValue })
         const newId = data?.staff?.id ?? data?.data?.id
-        if (newId) await staffExtrasApi.update(newId, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible }).catch(() => {})
+        if (newId) await staffExtrasApi.update(newId, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible, languages: langList(extras.languages) }).catch(() => {})
         if (newId) await staffExtrasApi.updatePersonal(newId, personal).catch(() => {})
         if (newId && (pay.monthly_salary !== '' || pay.hourly_rate !== '')) await staffExtrasApi.updateSalary(newId, payBody()).catch(() => {})
         if (newId && photo) await staffApi.avatar(newId, photo).catch((e) => toast.error(getError(e)))
@@ -185,9 +184,8 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
         <PasswordInput label="Confirm password" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required={!editUser} />
         <Select label="Role" value={form.role_id} onChange={(e) => set('role_id', e.target.value)} options={roleOptions} />
         <Input label="Department" placeholder="Sales, Support..." value={form.department} onChange={(e) => set('department', e.target.value)} />
-        {handlesLeads && (
-          <Input label="Max leads" type="number" min={1} value={form.max_leads} onChange={(e) => set('max_leads', e.target.value)} />
-        )}
+        <Input label="Max leads (open at a time)" type="number" min={1} value={form.max_leads} onChange={(e) => set('max_leads', e.target.value)} />
+        <Input label="Lead weight (1–10)" type="number" min={1} max={10} value={form.lead_weight} onChange={(e) => set('lead_weight', e.target.value)} />
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-4" data-testid="staff-extras">
@@ -202,6 +200,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
             <button type="button" onClick={addDesignation} className="px-3 rounded-lg bg-brand-600 text-white text-sm" title="Add a designation">+</button>
           </div>
         </div>
+        <Input label="Languages spoken (comma separated)" placeholder="e.g. English, Malayalam" value={extras.languages} onChange={(e) => setExtras({ ...extras, languages: e.target.value })} />
         <Input label="Joining date" type="date" value={extras.joined_on} onChange={(e) => setExtras({ ...extras, joined_on: e.target.value })} />
         <div className="col-span-2">
           <label className="block text-xs font-medium text-gray-600 mb-1">Accessible users <span className="font-normal text-gray-400">— whose leads {editUser?.name ?? 'this person'} can also see (besides their own)</span></label>
@@ -225,6 +224,16 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
           <Input label="Hourly rate (₹)" type="number" min={0} value={pay.hourly_rate as any} onChange={(e) => setPay({ ...pay, hourly_rate: e.target.value })} />
           <Input label="Applies from month" type="month" value={pay.effective_from} onChange={(e) => setPay({ ...pay, effective_from: e.target.value })} />
           <Input label="Note (optional)" placeholder="Increment, probation over…" value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} />
+          <div className="col-span-2 rounded-lg border border-gray-200 p-3 space-y-2">
+            <p className="text-xs font-medium text-gray-600">Statutory deductions <span className="font-normal text-gray-400">— used by HR payroll and by Accounts payroll for this person</span></p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pay.pf_applicable} onChange={(e) => setPay({ ...pay, pf_applicable: e.target.checked })} /> Provident fund (PF)</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pay.esi_applicable} onChange={(e) => setPay({ ...pay, esi_applicable: e.target.checked })} /> ESI</label>
+              {pay.pf_applicable && <label className="flex items-center gap-2 text-sm col-span-2"><input type="checkbox" checked={pay.pf_cap_wage} onChange={(e) => setPay({ ...pay, pf_cap_wage: e.target.checked })} /> PF on wages up to the ₹15,000 ceiling only</label>}
+              <Input label="Professional tax per month (₹)" type="number" min={0} value={pay.professional_tax as any} onChange={(e) => setPay({ ...pay, professional_tax: e.target.value })} />
+              <Input label="Basic is … % of salary" type="number" min={1} max={100} value={pay.basic_percent as any} onChange={(e) => setPay({ ...pay, basic_percent: e.target.value })} />
+            </div>
+          </div>
         </div>
         <p className="text-[11px] text-gray-400 mt-1">Payroll for a month uses the salary that applies from that month. Every change is saved in the staff's Salary history.</p>
       </div>

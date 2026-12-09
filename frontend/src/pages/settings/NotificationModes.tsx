@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import toast from 'react-hot-toast'
 import api from '@/api/client'
 import { getError } from '@/utils'
@@ -71,7 +72,7 @@ export default function NotificationModes() {
 
   if (!ready) return null
   const clearAll = async () => {
-    if (!window.confirm('Remove every phone and browser from this list? A device is added back when it enables notifications or signs in again.')) return
+    if (!(await confirmDialog('Remove every phone and browser from this list? A device is added back when it enables notifications or signs in again.'))) return
     try { await api.delete('/push/devices'); forgetPushToken(); await resyncWebPush(); toast.success('List cleared — this browser stays listed'); await load() } catch (e) { toast.error(getError(e)) }
   }
 

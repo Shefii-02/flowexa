@@ -21,6 +21,7 @@ class StaffResource extends JsonResource
             'department'      => $this->department,
             'is_active'       => $this->is_active,
             'max_leads'       => $this->max_leads,
+            'lead_weight'     => (int) ($this->lead_weight ?? 1),
             'last_login'      => $this->last_login_at?->toIso8601String(),
             'access_sections' => $this->accessSectionKeys(),   // main first
             'portal_access'   => (bool) $this->portal_access,

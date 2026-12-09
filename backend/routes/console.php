@@ -34,6 +34,7 @@ Schedule::command('accounts:post-reversals')->dailyAt('00:10')->withoutOverlappi
 Schedule::command('subscriptions:sweep')->dailyAt('00:30')->withoutOverlapping();
 
 // Lead Assignment
+Schedule::command('leads:handover-on-leave')->hourly()->withoutOverlapping();   // companies that turned it on: leads of people on approved leave go to colleagues
 Schedule::command('attendance:auto-clock-out')->everyFifteenMinutes()->withoutOverlapping();   // close days left open past the scheduled end (companies that enabled it)
 Schedule::command('leads:check-sla')->everyMinute();
 // Catches leads that never went through the routing engine (manual/CSV-created) — sweeps

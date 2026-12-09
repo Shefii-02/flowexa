@@ -6,6 +6,7 @@ import { useAssignMethods } from '@/store'
 import StaffScopePicker, { needsStaff, type StaffOpt, type StaffScope } from './components/StaffScopePicker'
 import toast from 'react-hot-toast'
 import RoutingRulesPanel from './components/RoutingRulesPanel'
+import AutoAssignRunsPanel from './components/AutoAssignRunsPanel'
 import LeadSourcesPanel from './components/LeadSourcesPanel'
 import LeadSheetPanel from './components/LeadSheetPanel'
 import VerticalTabs, { type VTab } from '@/components/layout/VerticalTabs'
@@ -71,6 +72,7 @@ export default function AssignmentRulesPage() {
   const tabs: VTab[] = [
     { id: 'routing',    icon: '🧭', label: 'Routing',                   desc: 'How the next lead picks its staff member' },
     { id: 'sources',    icon: '🔌', label: 'Lead sources',              desc: 'Switch incoming channels on or off' },
+    { id: 'run-report', icon: '📋', label: 'Auto-assign report', desc: 'What each run placed, and why the rest were left' },
     { id: 'routing-rules', icon: '🎯', label: 'Category & campaign routing', desc: 'Send chosen leads only to chosen staff' },
     { id: 'weights',    icon: '⚖️', label: 'Algorithm weights',         desc: 'How agents are scored', hidden: !algo, badge: totalWeight === 100 ? undefined : '⚠' },
     { id: 'sla',        icon: '⏱️', label: 'Response SLA & AI handoff', desc: 'Reply time limits and when AI takes over' },
@@ -193,6 +195,7 @@ export default function AssignmentRulesPage() {
             )}
             {id === 'sources' && <><LeadSourcesPanel /><LeadSheetPanel /></>}
             {id === 'routing-rules' && <RoutingRulesPanel />}
+            {id === 'run-report' && <AutoAssignRunsPanel />}
             {id === 'weights' && algo && (
               <section className={card}>
           <div className="flex items-center justify-between">

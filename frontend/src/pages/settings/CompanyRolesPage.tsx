@@ -151,7 +151,7 @@ export default function CompanyRolesPage() {
         <div className="space-y-5">
           <Input
             label="Role name *"
-            placeholder="e.g. Senior Counsellor"
+            placeholder="e.g. Senior Executive"
             value={form.label}
             onChange={e => setForm(f => ({...f, label: e.target.value}))}
           />

@@ -6,6 +6,7 @@ use App\Models\CompanyHoliday;
 use App\Models\CompanyWorkingHour;
 use App\Modules\Hr\Models\HrAttendance;
 use App\Modules\Hr\Models\HrIncentive;
+use App\Modules\Accounts\Models\AccExpenseClaim;
 use App\Modules\Hr\Models\HrLeaveEncashment;
 use App\Modules\Hr\Models\HrLeaveRequest;
 use App\Modules\Hr\Models\HrPayrollItem;
@@ -28,7 +29,7 @@ class PayrollService
         $settings = HrSetting::forCompany($companyId);
 
         $run = HrPayrollRun::firstOrCreate(
-            ['company_id' => $companyId, 'period' => $period],
+            ['company_id' => $companyId, 'period' => $period, 'seq' => 0],
             ['status' => 'draft', 'generated_by' => $generatedBy],
         );
 
@@ -41,6 +42,7 @@ class PayrollService
         $kept = $run->items()->get()->keyBy('user_id');
         HrIncentive::whereIn('payroll_item_id', $kept->pluck('id'))->update(['payroll_item_id' => null]);   // free the incentives this draft held, so the rebuild (and any rolled-forward ones) pick them up again
         HrLeaveEncashment::whereIn('payroll_item_id', $kept->pluck('id'))->where('status', 'approved')->update(['payroll_item_id' => null]);   // same for approved leave encashments
+        AccExpenseClaim::whereIn('payroll_item_id', $kept->pluck('id'))->where('status', 'approved')->update(['payroll_item_id' => null]);   // and approved expense claims
         $run->items()->delete();
 
         foreach (HrStaffProfile::where('company_id', $companyId)->where('is_active', true)->with('user:id,name,department,created_at')->get() as $profile) {
@@ -51,7 +53,7 @@ class PayrollService
             $item = $run->items()->create($attrs);
             if ($old = $kept->get($profile->user_id)) {
                 $overrides = (array) ($old->computed['overrides'] ?? []);
-                $manualAdj = array_values(array_filter((array) $old->adjustments, fn ($a) => ($a['source'] ?? null) !== 'encashment'));   // typed-in lines stay; encashment lines are rebuilt below
+                $manualAdj = array_values(array_filter((array) $old->adjustments, fn ($a) => !in_array($a['source'] ?? null, ['encashment', 'expense_claim'], true)));   // typed-in lines stay; encashment / claim lines are rebuilt below
                 $item->fill(array_filter(['allowances' => $old->allowances, 'note' => $old->note], fn ($v) => $v !== null && $v !== []) + []);
                 $item->adjustments = array_merge($manualAdj, (array) ($attrs['adjustments'] ?? []));
                 foreach ($overrides as $field => $value) { $item->{$field} = $value; }
@@ -60,6 +62,9 @@ class PayrollService
                 $item->save();
             }
 
+            if ($claimIds = $attrs['computed']['claim_ids'] ?? []) {
+                AccExpenseClaim::whereIn('id', $claimIds)->update(['payroll_item_id' => $item->id]);
+            }
             if ($encIds = $attrs['computed']['encashment_ids'] ?? []) {
                 HrLeaveEncashment::whereIn('id', $encIds)->update(['payroll_item_id' => $item->id]);
             }
@@ -76,6 +81,56 @@ class PayrollService
         return $run->fresh()->load('items.user:id,name,department');
     }
 
+    /**
+     * A supplementary run for a month whose regular payroll is already released: pays someone the regular run did not include (a new joiner
+     * added after release — `include_pay` computes their month the normal way) and/or arrears lines for people who were paid.
+     * @param array<int, array{user_id:int, include_pay?:bool, arrears?:array<int,array{label:string,amount:float}>, note?:?string}> $people
+     */
+    public function generateSupplementary(int $companyId, string $period, array $people, string $label, ?int $by = null): HrPayrollRun
+    {
+        $regular = HrPayrollRun::where('company_id', $companyId)->where('period', $period)->where('seq', 0)->first();
+        if (!$regular || !$regular->isReleased()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['period' => 'A supplementary run follows a released payroll — release the regular ' . $period . ' payroll first (or just re-generate it while it is still a draft).']);
+        }
+        $paid = $regular->items()->pluck('user_id')->map(fn ($i) => (int) $i)->all();
+        $month = Carbon::createFromFormat('Y-m', $period)->startOfMonth(); $end = $month->copy()->endOfMonth();
+        $settings = HrSetting::forCompany($companyId);
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($companyId, $period, $people, $label, $by, $paid, $month, $end, $settings) {
+            $seq = (int) HrPayrollRun::where('company_id', $companyId)->where('period', $period)->max('seq') + 1;
+            $run = HrPayrollRun::create(['company_id' => $companyId, 'period' => $period, 'seq' => $seq, 'label' => $label, 'status' => 'draft', 'generated_by' => $by]);
+            $seen = [];
+            foreach ($people as $p) {
+                $uid = (int) $p['user_id'];
+                if (isset($seen[$uid])) { continue; } $seen[$uid] = true;
+                if (!\App\Models\User::where('company_id', $companyId)->whereKey($uid)->exists()) { continue; }
+                $arrears = collect($p['arrears'] ?? [])->filter(fn ($a) => trim((string) ($a['label'] ?? '')) !== '' && (float) ($a['amount'] ?? 0) != 0)
+                    ->map(fn ($a) => ['label' => mb_substr(trim($a['label']), 0, 80), 'amount' => round((float) $a['amount'], 2), 'source' => 'arrears'])->values()->all();
+                if (!empty($p['include_pay'])) {
+                    if (in_array($uid, $paid, true)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['people' => 'That person was already paid in the regular run — add arrears lines instead of the full month.']);
+                    }
+                    $profile = HrStaffProfile::forUser($companyId, $uid);
+                    $from = $profile->user?->created_at && $profile->user->created_at->greaterThan($month) ? $profile->user->created_at->copy()->startOfDay() : $month;
+                    $attrs = $this->computeItem($profile, $month, $end, $settings, $this->workingDaysElapsed($companyId, $from, $end, $settings), $run->id);
+                    $item = $run->items()->create($attrs);
+                    if ($arrears) { $item->adjustments = array_merge((array) $item->adjustments, $arrears); $item->recompute(); $item->save(); }
+                    if ($ids = $attrs['computed']['claim_ids'] ?? []) { AccExpenseClaim::whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); }
+                    if ($ids = $attrs['computed']['encashment_ids'] ?? []) { HrLeaveEncashment::whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); }
+                    if ($ids = $attrs['computed']['incentive_ids'] ?? []) { HrIncentive::whereIn('id', $ids)->update(['payroll_item_id' => $item->id, 'status' => 'approved']); }
+                } elseif ($arrears) {
+                    $item = $run->items()->create(['company_id' => $companyId, 'user_id' => $uid, 'adjustments' => $arrears, 'computed' => ['supplementary' => true], 'note' => $p['note'] ?? null, 'status' => 'draft']);
+                    $item->recompute(); $item->save();
+                }
+            }
+            if (!$run->items()->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['people' => 'Nothing to pay — pick someone with their full month, or add at least one arrears line.']);
+            }
+            $run->update(['totals' => $this->totals($run)]);
+            return $run->fresh()->load('items.user:id,name,department');
+        });
+    }
+
     public function release(HrPayrollRun $run, ?int $releasedBy = null): HrPayrollRun
     {
         $run->update(['status' => 'released', 'released_by' => $releasedBy, 'released_at' => now()]);
@@ -83,6 +138,7 @@ class PayrollService
         // Freeze the incentives that fed this run.
         HrIncentive::whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['status' => 'paid']);
         HrLeaveEncashment::whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['status' => 'paid']);
+        AccExpenseClaim::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'approved')->update(['status' => 'paid', 'paid_at' => now()]);   // reimbursed with this pay
 
         $this->accountingNote = $this->postToAccounts($run, $releasedBy);
 
@@ -106,6 +162,8 @@ class PayrollService
         }
         $items = $run->items()->get();
         $gross = round($items->sum('gross_pay'), 2); $incentive = round($items->sum('incentive_pay'), 2); $net = round($items->sum('net_pay'), 2);
+        // expense reimbursements are not salary: they are booked against the expense account the approver chose
+        $claims = AccExpenseClaim::whereIn('payroll_item_id', $items->pluck('id'))->get();
         $deductions = round($gross - $net, 2);
         if ($gross <= 0) { return null; }
 
@@ -115,6 +173,12 @@ class PayrollService
             $end = Carbon::createFromFormat('Y-m', $run->period)->endOfMonth()->startOfDay();
             $date = $end->gt(today()) ? today() : $end;
             $entries = [];
+            $booked = 0.0;   // claims booked against their own expense account; any without one stay in salaries
+            foreach ($claims->whereNotNull('expense_ledger_id')->groupBy('expense_ledger_id') as $lid => $group) {
+                $amt = round($group->sum(fn ($c) => $c->payable()), 2);
+                $entries[] = ['ledger_id' => (int) $lid, 'debit' => $amt]; $booked += $amt;
+            }
+            $gross = round($gross - $booked, 2);
             foreach ([['salaries', round($gross - $incentive, 2), 'debit'], ['commission', $incentive, 'debit'], ['salary_payable', $net, 'credit'], ['payroll_deductions', $deductions, 'credit']] as [$key, $amt, $side]) {
                 if ($amt > 0) { $entries[] = ['ledger_id' => $acc->sys($cid, $key), $side => $amt]; }
             }
@@ -164,7 +228,12 @@ class PayrollService
             $lv->leaveType?->is_paid ? $paidLeave += $days : $unpaidLeave += $days;
         }
 
-        $absent = app(AttendanceService::class)->absentDays($companyId, $userId, $month, $end);   // the same count every attendance screen shows
+        $absentDates = app(AttendanceService::class)->absentDates($companyId, $userId, $month, $end);   // the same days every attendance screen shows
+        $absent = count($absentDates);
+        $halfDates = app(AttendanceService::class)->halfDayDates($companyId, $userId, $month, $end);   // a half day is paid as a half day
+        $halfDays = count($halfDates) * 0.5;
+        // overtime that was worked but not approved yet is not paid — say so, so it is not a surprise
+        $otPending = (int) $att->where('overtime_status', 'pending')->sum('overtime_minutes');
 
         $wd = max(1, $settings->payroll_working_days);
         // The salary that applies IN THIS MONTH (a raise that starts next month does not change this month's payroll).
@@ -190,15 +259,27 @@ class PayrollService
         $incentivePay = round($incentives->sum('amount'), 2);
 
         $deductions = round($lateDays * (float) $settings->late_penalty_amount, 2);
+        $absenceCut = 0.0;   // pay lost to unpaid leave / absent days — PF and ESI are on what was actually earned
         if ($settings->deduct_unpaid_leave && $dayRate) {
-            $deductions += round($unpaidLeave * $dayRate, 2);
+            $absenceCut += round($unpaidLeave * $dayRate, 2);
         }
         if ($settings->deduct_absent_days && $dayRate) {
-            $deductions += round($absent * $dayRate, 2);
+            $absenceCut += round(($absent + $halfDays) * $dayRate, 2);   // each half day costs half a day of pay
         }
+        $deductions += $absenceCut;
         // hourly staff already lose absent/leave pay via worked hours
         if ($monthlySalary === null) {
             $deductions = round($lateDays * (float) $settings->late_penalty_amount, 2);
+        }
+
+        // PF / ESI / professional tax from the staff member's pay record (the one salary master — Accounts payroll reads the same settings)
+        $stat = null;
+        if ($monthlySalary !== null && ($profile->pf_applicable || $profile->esi_applicable || (float) $profile->professional_tax > 0)) {
+            $earned = max(0.0, $basePay - $absenceCut);
+            $basicShare = max(1, min(100, (int) ($profile->basic_percent ?: 50))) / 100;
+            $stat = \App\Support\IndiaStatutory::monthly($earned * $basicShare, $earned + $otPay + $incentivePay, (float) $monthlySalary,
+                (bool) $profile->pf_applicable, (bool) $profile->pf_cap_wage, (bool) $profile->esi_applicable, (float) $profile->professional_tax);
+            $deductions = round($deductions + $stat['total_employee'], 2);
         }
 
         // approved leave encashments not yet paid out: a "Leave encashment" line on this month's pay
@@ -206,7 +287,12 @@ class PayrollService
         $encashLines = $encashments->map(fn ($e) => ['label' => 'Leave encashment (' . rtrim(rtrim(number_format($e->days, 1), '0'), '.') . ' days)', 'amount' => (float) $e->amount, 'source' => 'encashment'])->values()->all();
         $encashTotal = round($encashments->sum('amount'), 2);
 
-        $gross = round($basePay + $otPay + $incentivePay + $encashTotal, 2);
+        // approved expense claims not yet reimbursed: an "Expense reimbursement" line (not salary — kept separate for the books)
+        $claims = AccExpenseClaim::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')->whereNull('payroll_item_id')->get();
+        $claimLines = $claims->map(fn ($c) => ['label' => 'Expense reimbursement: ' . $c->title, 'amount' => $c->payable(), 'source' => 'expense_claim'])->values()->all();
+        $claimTotal = round($claims->sum(fn ($c) => $c->payable()), 2);
+
+        $gross = round($basePay + $otPay + $incentivePay + $encashTotal + $claimTotal, 2);
         $net   = round($gross - $deductions, 2);
 
         return [
@@ -226,13 +312,18 @@ class PayrollService
             'deductions'        => $deductions,
             'gross_pay'         => $gross,
             'net_pay'           => $net,
-            'adjustments'       => $encashLines,
+            'adjustments'       => array_merge($encashLines, $claimLines),
             'computed'          => [
                 'working_days_elapsed' => $workingDaysElapsed,
                 'day_rate'             => $dayRate,
                 'hour_rate'            => $hourRate,
+                'statutory'            => $stat,   // employee PF / ESI / PT already inside the deductions; employer shares shown for cost
+                'absent_dates'         => $absentDates,
+                'half_day_dates'       => $halfDates,
+                'ot_pending_minutes'   => $otPending,
                 'incentive_ids'        => $incentives->pluck('id')->all(),
                 'encashment_ids'       => $encashments->pluck('id')->all(),
+                'claim_ids'            => $claims->pluck('id')->all(),
                 'carried_incentive'    => round($incentives->filter(fn ($i) => $i->earned_on->lt($month))->sum('amount'), 2),   // earned in an earlier month, paid now
                 'late_penalty_each'    => (float) $settings->late_penalty_amount,
             ],

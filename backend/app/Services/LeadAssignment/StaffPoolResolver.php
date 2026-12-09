@@ -52,7 +52,40 @@ class StaffPoolResolver
     /** @var array<int,array{0:int,1:bool}> */
     private static array $hrMemo = [];
 
-    public static function forgetMemo(): void { self::$hrMemo = []; }
+    public static function forgetMemo(): void { self::$hrMemo = []; self::$gateMemo = []; }
+
+    /**
+     * "Attendance controls lead-assignment availability" is on (HR → Office Details) and HR is in the plan: then a person only receives leads
+     * while clocked in (and not on a break / leave). Memoised for a minute like attendanceAvailable().
+     */
+    public function attendanceGated(int $companyId): bool
+    {
+        $hit = self::$gateMemo[$companyId] ?? null;
+        if ($hit && time() - $hit[0] < 60) { return $hit[1]; }
+        $on = false;
+        try {
+            $on = $this->attendanceAvailable($companyId) && Schema::hasTable('hr_settings')
+                && DB::table('hr_settings')->where('company_id', $companyId)->where('auto_availability', true)->exists();
+        } catch (\Throwable) {}
+        self::$gateMemo[$companyId] = [time(), $on];
+        return $on;
+    }
+
+    /** @var array<int,array{0:int,1:bool}> */
+    private static array $gateMemo = [];
+
+    /**
+     * Narrows a pool (null = everyone) to the people clocked in right now when attendance controls availability. `selected_any` ("online or not")
+     * and a pool an admin picked for one click are the admin's explicit choice and are left alone by the callers.
+     * @param int[]|null $pool @return int[]|null
+     */
+    public function gate(int $companyId, ?array $pool): ?array
+    {
+        if (! $this->attendanceGated($companyId)) { return $pool; }
+        $online = $this->onlineIds($companyId);
+        $narrowed = $pool === null ? $online : array_values(array_intersect($pool, $online));
+        return $narrowed ?: [self::NOBODY];
+    }
 
     public function ignoresAvailability(?string $scope): bool
     {

@@ -1,4 +1,5 @@
 import { useOtpSessions } from '../hooks/useOtpSessions';
+import { confirmDialog } from '@/lib/confirmDialog'
 import { API_ROOT } from '@/lib/apiBase'
 import { useState } from 'react';
 import { Copy, Loader2, RefreshCw, Shield, Activity, Send, CheckCircle, XCircle, Book, Download } from 'lucide-react';
@@ -909,7 +910,7 @@ curl -X POST ${baseUrl}/api-service/utility-send \\
                     : <span style={{ flex: 1, fontSize: 12, color: '#6b7280' }}>A signing secret is created when you save.</span>}
                   {service?.signing_secret && <button type="button" onClick={() => navigator.clipboard.writeText(service.signing_secret!)}
                     style={{ padding: '3px 9px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 11 }}>Copy</button>}
-                  {service?.signing_secret && <button type="button" data-testid="regen-secret" onClick={() => { if (window.confirm('Generate a new signing secret? Integrations using the old one stop working until you update them.')) newSigningSecret.mutate(); }}
+                  {service?.signing_secret && <button type="button" data-testid="regen-secret" onClick={async () => { if ((await confirmDialog('Generate a new signing secret? Integrations using the old one stop working until you update them.'))) newSigningSecret.mutate(); }}
                     style={{ padding: '3px 9px', background: 'none', border: '1px solid #bfdbfe', borderRadius: 6, cursor: 'pointer', fontSize: 11, color: '#2563eb' }}>Regenerate</button>}
                 </div>
               )}

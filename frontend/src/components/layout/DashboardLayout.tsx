@@ -2,6 +2,7 @@ import StickyNotes from '@/components/sticky/StickyNotes'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import PlanLimitModal from '@/components/plan/PlanLimitModal'
 import { Toaster } from 'react-hot-toast'
+import { ConfirmHost } from '@/lib/confirmDialog'
 import { useEffect } from 'react'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
 import LockedFeature from '@/components/plan/LockedFeature'
@@ -90,6 +91,7 @@ export const DashboardLayout = () => {
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
+      <ConfirmHost />
       <Toaster position="top-right" toastOptions={{
         style: { fontSize: '13px', borderRadius: '10px', padding: '10px 14px', whiteSpace: 'pre-line' },
         success: { iconTheme: { primary: '#1D9E75', secondary: '#fff' } },

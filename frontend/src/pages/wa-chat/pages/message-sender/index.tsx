@@ -1,4 +1,5 @@
 import MessagePreview, { PreviewBubble } from './MessagePreview'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Picker from '@emoji-mart/react'
@@ -1597,7 +1598,7 @@ export function MessageSender() {
   // Re-sends only the numbers that failed, as a new campaign. The server cleans each number
   // first (a "+" or stray spaces/dashes were the usual cause) and skips ones that aren't valid.
   const handleResendFailed = async (h: ServerJob, items?: { log_id: number; phone?: string }[]) => {
-    if (!items && !confirm(`Resend to the ${h.resendable_failed ?? h.failed} failed number(s) of this campaign?\n\nNumbers are cleaned first (e.g. "+91…" becomes "91…"). Anyone already delivered to is not messaged again.`)) return
+    if (!items && !(await confirmDialog(`Resend to the ${h.resendable_failed ?? h.failed} failed number(s) of this campaign?\n\nNumbers are cleaned first (e.g. "+91…" becomes "91…"). Anyone already delivered to is not messaged again.`))) return
     setHistoryActionLoading(h.id)
     try {
       const { data } = await api.post(`/message-sender/${h.id}/resend-failed`, items ? { items } : {})
@@ -1659,7 +1660,7 @@ export function MessageSender() {
   }
 
   const handleHistoryDelete = async (id: number) => {
-    if (!confirm('Delete this job from history?')) return
+    if (!(await confirmDialog('Delete this job from history?'))) return
     setHistoryActionLoading(id)
     try {
       await api.delete(`/message-sender/${id}`)

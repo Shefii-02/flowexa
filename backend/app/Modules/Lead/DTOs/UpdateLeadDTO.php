@@ -14,6 +14,7 @@ readonly class UpdateLeadDTO
         public ?int    $listingId    = null,
         public ?float  $saleValue    = null,
         public ?string $reason       = null,   // the note given when closing / reopening
+        public ?string $language     = null,
     ) {}
 
     public static function fromRequest(array $data): self
@@ -26,6 +27,7 @@ readonly class UpdateLeadDTO
             followedUpAt:$data['followed_up_at']?? null,
             listingId:   isset($data['listing_id']) ? (int) $data['listing_id'] : null,
             saleValue:   isset($data['sale_value']) ? (float) $data['sale_value'] : null,
+            language:    isset($data['language']) && trim((string) $data['language']) !== '' ? trim((string) $data['language']) : null,
             reason:      isset($data['reason']) && trim((string) $data['reason']) !== '' ? trim((string) $data['reason']) : null,
         );
     }

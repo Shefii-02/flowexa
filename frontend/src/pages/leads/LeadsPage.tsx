@@ -1,4 +1,5 @@
 // src/pages/leads/LeadsPage.tsx
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
 import { useEffect, useState, useCallback, useMemo } from 'react'
@@ -6,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, useDraggable, useDroppable, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { fetchLeadsThunk, fetchLeadAnalyticsThunk, updateLeadInList } from '@/store/slices'
-import { leadApi, staffApi, leadImportExportApi, contactApi, leadCategoryApi } from '@/api'
+import { leadApi, leadSwitchApi, staffApi, leadImportExportApi, contactApi, leadCategoryApi } from '@/api'
 import { catalogApi } from '@/pages/wa-agent/catalog/api'
 import StaffPicker from './components/StaffPicker'
 import { useWorkspace } from '@/lib/workspace'
@@ -93,7 +94,7 @@ export default function LeadsPage() {
   const [phoneCheck, setPhoneCheck] = useState<'idle' | 'checking' | 'pick' | 'none' | 'existing' | 'new'>('idle')
   const [addToMine, setAddToMine] = useState(true)   // new leads go to "My leads" unless another staff member is picked
   const [dup, setDup] = useState<{ lead: ExistingLead; customer: string; note: string } | null>(null)   // the customer already has an open lead
-  const [createForm, setCreateForm] = useState({ category: '', priority: 'medium', notes: '', assigned_to: '', source: 'manual', origin_label: '' })
+  const [createForm, setCreateForm] = useState({ category: '', language: '', priority: 'medium', notes: '', assigned_to: '', source: 'manual', origin_label: '' })
   // Lead origin = which number / account / campaign the lead came from (picked from what is connected; "not listed" = typed)
   // Item = what the customer enquired about. The same customer on a different item is a new lead; the same item is a duplicate.
   const [items, setItems] = useState<any[]>([])
@@ -310,7 +311,7 @@ export default function LeadsPage() {
   const resetCreate = () => {
     setShowCreate(false); setContactQuery(''); setContactResults([]); setSelectedContact(null)
     setNewContact(false); setNewContactPhone(''); setNewContactName(''); setNewContactEmail(''); setPhoneCheck('idle')
-    setCreateForm({ category: '', priority: 'medium', notes: '', assigned_to: '', source: 'manual', origin_label: '' })
+    setCreateForm({ category: '', language: '', priority: 'medium', notes: '', assigned_to: '', source: 'manual', origin_label: '' })
     setAddToMine(true); setOrigin(null); setOriginOther(false); setItemId(''); setItemType(''); setItemQ('')
   }
 
@@ -331,9 +332,10 @@ export default function LeadsPage() {
       }
       if (!contactId) { toast.error('Could not save the contact.'); setCreating(false); return }
 
-      await leadApi.create({
+      const { data: made } = await leadApi.create({
         contact_id: contactId,
         category: createForm.category || undefined,
+        language: createForm.language.trim() || undefined,
         priority: createForm.priority,
         notes: createForm.notes || undefined,
         listing_id: itemId ? +itemId : undefined,
@@ -341,6 +343,7 @@ export default function LeadsPage() {
         ...(origin ? { origin_type: origin.type, origin_id: origin.id } : { source: createForm.source || undefined, origin_label: createForm.origin_label || undefined }),
       })
       toast.success('Lead created.')
+      if (made?.assign_note) toast(`Not assigned yet: ${made.assign_note}`, { icon: 'ℹ️', duration: 7000 })
       resetCreate(); load()
     } catch (e: any) {
       const d = e?.response?.data
@@ -437,8 +440,10 @@ export default function LeadsPage() {
     finally { setBulkUpdating(false) }
   }
 
+  const [switchReason, setSwitchReason] = useState<string | null>(null)   // non-null = asking for the reason of a switch request
   const handleBulkSwitch = async () => {
     if (!switchTarget) { toast.error('Pick an employee to move them to.'); return }
+    if (!canAssignAll) { setSwitchReason(''); return }   // no right to move leads: it goes to a manager for approval
     setSwitching(true)
     try {
       const { data } = await leadApi.bulkAssign([...selectedIds], [+switchTarget])
@@ -448,14 +453,28 @@ export default function LeadsPage() {
     finally { setSwitching(false) }
   }
 
+  const sendSwitchRequest = async () => {
+    if (!switchReason?.trim()) { toast.error('Say why the leads should move.'); return }
+    setSwitching(true)
+    try {
+      const { data } = await leadSwitchApi.request({ lead_ids: [...selectedIds], to_user_id: +switchTarget, reason: switchReason.trim() })
+      toast.success(data.message ?? 'Sent for approval.')
+      setSwitchReason(null); setSwitchTarget(''); setSelectedIds(new Set())
+    } catch (e) { toast.error(getError(e)) }
+    finally { setSwitching(false) }
+  }
+
+  const [autoReport, setAutoReport] = useState<{ assigned: number; skipped: number; reasons: string[] } | null>(null)
   const handleAutoAssign = async () => {
     setAutoAssigning(true)
     try {
       if (!poolRules && needsStaff(poolScope) && poolIds.length === 0) { toast.error('Pick at least one employee.'); setAutoAssigning(false); return }
       const { data } = await leadApi.autoAssign(autoStrategy, [...selectedIds], poolRules ? undefined : { staff_scope: poolScope, staff_ids: needsStaff(poolScope) ? poolIds : [] }, autoNotify)
       // a run that placed nobody is a failure the admin needs to read (the reasons are in the message), not a green tick
-      if (data.assigned === 0) { toast.error(data.message ?? 'No leads were assigned.', { duration: 10000 }); load() }
-      else { toast.success(data.message ?? 'Leads auto-assigned.', { duration: data.skipped ? 8000 : 4000 }); setShowAutoAssign(false); setSelectedIds(new Set()); load() }
+      // the full skip-reason report opens whenever something was left over or someone got nothing; a clean run is just a toast
+      if (data.assigned === 0 || (data.reasons ?? []).length > 0) setAutoReport({ assigned: data.assigned, skipped: data.skipped, reasons: data.reasons ?? [] })
+      if (data.assigned === 0) { toast.error(data.message ?? 'No leads were assigned.', { duration: 6000 }); load() }
+      else { toast.success(`${data.assigned} lead(s) auto-assigned.`); setShowAutoAssign(false); setSelectedIds(new Set()); load() }
     } catch (e) { toast.error(getError(e)) }
     finally { setAutoAssigning(false) }
   }
@@ -485,7 +504,7 @@ export default function LeadsPage() {
       try { res = await leadApi.bulkDelete([...selectedIds]) }
       catch (e: any) {
         if (e?.response?.data?.error_code !== 'unpaid_installments') throw e
-        if (!window.confirm(e.response.data.message)) { setBulkDeleting(false); return }
+        if (!(await confirmDialog(e.response.data.message))) { setBulkDeleting(false); return }
         res = await leadApi.bulkDelete([...selectedIds], true)
       }
       const data = res.data
@@ -722,6 +741,16 @@ export default function LeadsPage() {
         </div>
       </Modal>
 
+      <Modal open={!!autoReport} onClose={() => setAutoReport(null)} title="Auto-assign report">
+        {autoReport && (
+          <div className="space-y-3">
+            <p className="text-sm"><b className="text-green-700">{autoReport.assigned}</b> lead(s) placed{autoReport.skipped > 0 && <> · <b className="text-amber-600">{autoReport.skipped}</b> left unassigned</>}.</p>
+            {autoReport.reasons.length > 0 ? <ul className="text-sm text-gray-700 list-disc pl-5 space-y-1">{autoReport.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul> : <p className="text-sm text-gray-500">No reason was found — check the staff pool and their lead limits.</p>}
+            <p className="text-xs text-gray-400">This report is also kept under Assignment Rules → Auto-assign report.</p>
+            <div className="flex justify-end"><Button onClick={() => setAutoReport(null)}>Close</Button></div>
+          </div>)}
+      </Modal>
+
       <Modal open={showRecall} onClose={() => setShowRecall(false)} title="Recall pending leads">
         <div className="space-y-3">
           <p className="text-sm text-gray-500">Take leads back from staff so they become <b>unassigned</b> again. Open assignments are cancelled and each person's open-lead count goes down.</p>
@@ -754,6 +783,14 @@ export default function LeadsPage() {
         confirmLabel="Recall" confirmVariant="danger" loading={recalling}
         onConfirm={() => doRecall([...selectedIds])} onCancel={() => setShowRecallSelected(false)} />
 
+      <Modal open={switchReason !== null} onClose={() => setSwitchReason(null)} title="Request to switch leads" size="sm">
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">{selectedIds.size} lead(s) will move to the chosen employee once a manager approves.</p>
+          <textarea className="input w-full" rows={3} maxLength={500} autoFocus placeholder="Why should these leads move? (e.g. different language, on leave)" value={switchReason ?? ''} onChange={(e) => setSwitchReason(e.target.value)} />
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setSwitchReason(null)}>Cancel</Button><Button onClick={sendSwitchRequest} loading={switching}>Send for approval</Button></div>
+        </div>
+      </Modal>
+
       {/* Table view */}
       {view === 'table' && (
         <div className="space-y-3">
@@ -762,7 +799,7 @@ export default function LeadsPage() {
             <div className="flex flex-wrap items-center gap-3 bg-brand-50 border border-brand-200 rounded-xl px-4 py-2.5">
               <span className="text-sm font-medium text-brand-800 shrink-0">{selectedIds.size} selected</span>
               <div className="w-56"><StaffPicker staff={counsellors} value={switchTarget} onChange={setSwitchTarget} placeholder="Switch to employee…" /></div>
-              <Button size="sm" onClick={handleBulkSwitch} loading={switching} disabled={!switchTarget}>Move selected</Button>
+              <Button size="sm" onClick={handleBulkSwitch} loading={switching} disabled={!switchTarget}>{canAssignAll ? 'Move selected' : 'Request switch'}</Button>
               <select className="text-sm border border-gray-200 rounded-lg px-2 py-1.5 bg-white" value={bulkStage} onChange={(e) => setBulkStage(e.target.value)}>
                 <option value="">Set stage…</option>
                 {STAGES.map((st) => <option key={st} value={st}>{stageConfig[st].label}</option>)}
@@ -931,7 +968,7 @@ export default function LeadsPage() {
       <Modal open={!!showAssign} onClose={() => setShowAssign(null)} title="Assign lead" size="sm"
         footer={<><Button variant="secondary" onClick={() => setShowAssign(null)}>Cancel</Button><Button onClick={handleAssign} loading={assigning}>Assign</Button></>}>
         <select className="select w-full" value={assignUserId} onChange={(e) => setAssignUserId(e.target.value)}>
-          <option value="">— Select counsellor —</option>
+          <option value="">— Select staff member —</option>
           {counsellors.map((c) => (
             <option key={c.id} value={c.id}>{c.name} ({c.capacity?.active}/{c.capacity?.max} leads)</option>
           ))}
@@ -1056,6 +1093,10 @@ export default function LeadsPage() {
                 <option value="">— None —</option>
                 {categories.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
+            </div>
+            <div>
+              <span className="label">Language</span>
+              <input className="input w-full mt-1" maxLength={30} placeholder="Optional — e.g. Malayalam" value={createForm.language} onChange={(e) => setCreateForm(f => ({ ...f, language: e.target.value }))} />
             </div>
           </div>
           <label className="flex items-start gap-2 text-sm text-gray-700">

@@ -7,7 +7,7 @@ import { PageHeader, StaffMultiSelect, err, inp } from './hrShared'
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 const TABS = [
-  { key: 'hours', label: 'Working hours' },
+  { key: 'hours', label: 'Attendance office hours' },
   { key: 'geofence', label: 'Geofence & timing' },
   { key: 'selfie', label: 'Selfie verification' },
   { key: 'storage', label: 'Storage & Sheets' },
@@ -46,7 +46,7 @@ export default function HrOfficeDetailsPage() {
         payroll_working_days: Number(s.payroll_working_days ?? 26),
         late_note_mode: s.late_note_mode ?? (s.require_late_note === false ? 'off' : 'required'), require_early_leave_note: s.require_early_leave_note,
         overtime_needs_approval: s.overtime_needs_approval, auto_availability: s.auto_availability,
-        leave_auto_approve: s.leave_auto_approve, reopen_auto_approve: s.reopen_auto_approve, deduct_unpaid_leave: s.deduct_unpaid_leave, deduct_absent_days: s.deduct_absent_days, post_payroll_to_accounts: !!s.post_payroll_to_accounts, auto_clock_out_enabled: !!s.auto_clock_out_enabled, auto_clock_out_after_minutes: Number(s.auto_clock_out_after_minutes || 120),
+        leave_auto_approve: s.leave_auto_approve, reopen_auto_approve: s.reopen_auto_approve, deduct_unpaid_leave: s.deduct_unpaid_leave, deduct_absent_days: s.deduct_absent_days, post_payroll_to_accounts: !!s.post_payroll_to_accounts, auto_clock_out_enabled: !!s.auto_clock_out_enabled, auto_handover_on_leave: !!s.auto_handover_on_leave, auto_clock_out_after_minutes: Number(s.auto_clock_out_after_minutes || 120),
         timezone: s.timezone,
         geofence_mandatory: !!s.geofence_mandatory,
         selfie_required_clock_in: !!s.selfie_required_clock_in,
@@ -84,7 +84,8 @@ export default function HrOfficeDetailsPage() {
 
           {tab === 'hours' && (
             <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2">
-              <h3 className="text-sm font-semibold text-gray-700">Working hours — per day</h3>
+              <h3 className="text-sm font-semibold text-gray-700">Attendance office hours — per day</h3>
+              <p className="text-xs text-gray-500">The default schedule for attendance (late / early marks, overtime, auto clock-out). A person's own duty hours or shift override it. These are the same open days and times as <a href="/settings?tab=hours" className="text-indigo-600 underline">Settings → Working Hours</a>, where leads are routed to the AI agent outside them — change them in either place and both follow.</p>
               {hours.sort((a, b) => a.weekday - b.weekday).map(h => (
                 <div key={h.weekday} className="flex items-center gap-3 text-sm">
                   <label className="flex items-center gap-2 w-28"><input type="checkbox" checked={h.is_open} onChange={e => setHour(h.weekday, { is_open: e.target.checked })} />{DAYS[h.weekday]}</label>
@@ -107,8 +108,8 @@ export default function HrOfficeDetailsPage() {
               <button onClick={useMyLocation} className="text-xs text-indigo-600 hover:underline">📍 Use my location</button>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!s.geofence_mandatory} onChange={e => setF('geofence_mandatory', e.target.checked)} /> Mandatory for WFO staff — block clock in/out/break outside the radius unless a reason is given (WFH staff are never checked)</label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-xs text-gray-500">Default start (fallback)<input type="time" value={String(s.office_start).slice(0, 5)} onChange={e => setF('office_start', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
-                <label className="text-xs text-gray-500">Default end (fallback)<input type="time" value={String(s.office_end).slice(0, 5)} onChange={e => setF('office_end', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
+                <label className="text-xs text-gray-500">Default start (when a day has no hours above)<input type="time" value={String(s.office_start).slice(0, 5)} onChange={e => setF('office_start', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
+                <label className="text-xs text-gray-500">Default end (when a day has no hours above)<input type="time" value={String(s.office_end).slice(0, 5)} onChange={e => setF('office_end', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
                 <label className="text-xs text-gray-500">Clock-in early "success" window (min)<input type="number" value={s.early_window_minutes} onChange={e => setF('early_window_minutes', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
                 <label className="text-xs text-gray-500">Clock-in grace / "late" (min)<input type="number" value={s.grace_minutes} onChange={e => setF('grace_minutes', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
                 <label className="text-xs text-gray-500">Clock-out early-leave window (min)<input type="number" value={s.clock_out_early_window_minutes ?? 15} onChange={e => setF('clock_out_early_window_minutes', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
@@ -200,6 +201,7 @@ export default function HrOfficeDetailsPage() {
               {[
                 ['deduct_unpaid_leave', 'Deduct pay for unpaid leave'],
                 ['deduct_absent_days', 'Deduct pay for absent days'],
+                ['auto_handover_on_leave', 'When someone is on approved leave, hand their open leads and follow-ups to colleagues (checked hourly)'],
                 ['auto_clock_out_enabled', 'Clock staff out automatically (at the scheduled end) when they forget — the day is flagged for correction'],
                 ['post_payroll_to_accounts', 'Book released payroll in Accounts (salary expense / payable) — leave off if you run payroll in Accounts too'],
                 ['require_early_leave_note', 'Require a note when leaving early'],

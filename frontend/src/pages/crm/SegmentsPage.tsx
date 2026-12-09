@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { getError } from '@/utils'
@@ -55,7 +56,7 @@ export default function SegmentsPage() {
   // sample data: a few example smart lists (named "Sample — …"); removing them never touches your own segments
   const hasSample = segments.some(s => s.name.startsWith('Sample — '))
   const sample = async (add: boolean) => {
-    if (!add && !confirm('Remove the sample segments? Your own segments are not touched.')) return
+    if (!add && !(await confirmDialog('Remove the sample segments? Your own segments are not touched.'))) return
     setSampleBusy(true)
     try {
       const r = add ? await api.post('/crm/segments/sample') : await api.delete('/crm/segments/sample')
@@ -96,7 +97,7 @@ export default function SegmentsPage() {
   }
 
   const remove = async (id: number) => {
-    if (!confirm('Delete this segment?')) return
+    if (!(await confirmDialog('Delete this segment?'))) return
     try { await api.delete(`/crm/segments/${id}`); load() } catch (e) { toast.error(getError(e)) }
   }
 

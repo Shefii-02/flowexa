@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, CornerUpLeft, Loader2, MessageSquare, Smile, Trash2 } from 'lucide-react';
 import { messageApi, sessionApi, type Chat } from '../../api/api';
@@ -139,7 +140,7 @@ function ChatThread({
     const key = message.waMessageId;
     if (!sessionId || !key) return;
     const text = resendText(message.type);
-    if (!window.confirm(`Send this to the customer?\n\n"${text}"`)) return;
+    if (!(await confirmDialog(`Send this to the customer?\n\n"${text}"`))) return;
     setResendState(prev => ({ ...prev, [key]: 'sending' }));
     try {
       await messageApi.sendText(sessionId, activeChat.id, text);

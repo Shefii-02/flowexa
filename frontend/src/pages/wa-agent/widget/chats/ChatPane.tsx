@@ -1,4 +1,5 @@
 // One live-chat screen. Loads once, then stays current from socket pushes — no polling.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import Picker from '@emoji-mart/react'
@@ -109,7 +110,7 @@ export default function ChatPane({ id, expanded, onClose, onToggleExpand, onChan
     try { await nodeChatApi.accept(id); void load(false); onChanged() } catch (e) { toast.error(getError(e)); void load(false); onChanged() }
   }
   const end = async () => {
-    if (!window.confirm('End this chat?')) return
+    if (!(await confirmDialog('End this chat?'))) return
     try { await nodeChatApi.end(id); onChanged() } catch (e) { toast.error(getError(e)) }
   }
   const sendText = async () => {
@@ -147,7 +148,7 @@ export default function ChatPane({ id, expanded, onClose, onToggleExpand, onChan
   const canDelete = usePermission('widget_chat.delete') || me?.role?.name === 'owner'
   const closeChat = async () => {
     setMenuOpen(false)
-    if (!window.confirm('Close this chat? It moves to Closed and can be reopened later.')) return
+    if (!(await confirmDialog('Close this chat? It moves to Closed and can be reopened later.'))) return
     try { if (convo?.live_status === 'live') await nodeChatApi.end(id); else await liveChatApi.close(id); void load(false); onChanged() } catch (e) { toast.error(getError(e)) }
   }
   const reopenChat = async () => {
@@ -157,7 +158,7 @@ export default function ChatPane({ id, expanded, onClose, onToggleExpand, onChan
   const flag = async () => { setMenuOpen(false); try { await liveChatApi.flag(id); toast.success('Marked as not satisfied — admin will review it.'); void load(false) } catch (e) { toast.error(getError(e)) } }
   const remove = async () => {
     setMenuOpen(false)
-    if (!window.confirm('Delete this conversation and all its files permanently?')) return
+    if (!(await confirmDialog('Delete this conversation and all its files permanently?'))) return
     try { await liveChatApi.remove(id); onClose(); onChanged() } catch (e) { toast.error(getError(e)) }
   }
 

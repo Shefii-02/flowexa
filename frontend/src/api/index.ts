@@ -858,6 +858,7 @@ export const leadAssignmentApi = {
   saveRule: (d: Record<string, unknown>) => api.post('/lead-assignment-rules', d),
   runNow: () => api.post('/lead-assignment-rules/run-now'),
   staffLimits: (staffId: number, d: { max_leads?: number; lead_weight?: number }) => api.patch(`/lead-assignment-rules/staff/${staffId}/limits`, d),
+  runs: () => api.get('/lead-assignment-rules/runs'),
   routingList: () => api.get('/lead-assignment-rules/routing'),
   routingSave: (d: Record<string, unknown>, id?: number) => id ? api.put(`/lead-assignment-rules/routing/${id}`, d) : api.post('/lead-assignment-rules/routing', d),
   routingDelete: (id: number) => api.delete(`/lead-assignment-rules/routing/${id}`),
@@ -907,6 +908,27 @@ export const accountsApi = {
   deleteItem: (id: number) => api.delete(`/accounts/items/${id}`),
   /** e-invoice JSON for the government portal: one voucher, or every B2B sale in a date range. */
   einvoiceCheck: (p: Record<string, unknown>) => api.get('/accounts/einvoice', { params: p }),
+  gstReturn: (which: 'gstr1' | 'gstr3b', p: Record<string, unknown>) => api.get(`/accounts/gst/returns/${which}`, { params: p }),
+  gstReturnDownload: async (which: 'gstr1' | 'gstr3b', p: Record<string, unknown>, filename: string) => {
+    const r = await api.get(`/accounts/gst/returns/${which}`, { params: { ...p, download: 1 }, responseType: 'blob' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(r.data); a.download = filename; a.click(); URL.revokeObjectURL(a.href)
+  },
+  bankImport: (ledgerId: number, file: File, map?: Record<string, number>) => {
+    const f = new FormData(); f.append('ledger_id', String(ledgerId)); f.append('file', file); if (map) f.append('map', JSON.stringify(map))
+    return api.post('/accounts/bank/import', f)
+  },
+  bankLines: (p: Record<string, unknown>) => api.get('/accounts/bank/lines', { params: p }),
+  bankCandidates: (ledger_id: number) => api.get('/accounts/bank/candidates', { params: { ledger_id } }),
+  bankAccept: (ledger_id: number, line_ids?: number[]) => api.post('/accounts/bank/accept', { ledger_id, line_ids }),
+  bankSuggest: (ledger_id: number) => api.post('/accounts/bank/suggest', { ledger_id }),
+  bankMatch: (id: number, entry_id: number) => api.post(`/accounts/bank/lines/${id}/match`, { entry_id }),
+  bankUnmatch: (id: number) => api.post(`/accounts/bank/lines/${id}/unmatch`),
+  bankIgnore: (id: number, ignore = true) => api.post(`/accounts/bank/lines/${id}/ignore`, { ignore }),
+  bankDeleteBatch: (batch: string) => api.delete(`/accounts/bank/batches/${batch}`),
+  budgets: (p?: Record<string, unknown>) => api.get('/accounts/budgets', { params: p }),
+  saveBudgets: (d: { from: string; rows: { ledger_id: number; amounts: number[] }[] }) => api.put('/accounts/budgets', d),
+  budgetReport: (p?: Record<string, unknown>) => api.get('/accounts/budget-report', { params: p }),
   einvoiceDownload: async (params: Record<string, unknown>, filename: string) => {
     const r = await api.get('/accounts/einvoice', { params, responseType: 'blob' })
     const a = document.createElement('a')
@@ -1057,6 +1079,20 @@ export const leadDeletedApi = {
   restore: (ids: number[]) => api.post('/leads/deleted/restore', { ids }),
   purge: (ids: number[]) => api.post('/leads/deleted/purge', { ids }),
 }
+export const expenseClaimApi = {
+  list: (p?: Record<string, unknown>) => api.get('/expense-claims', { params: p }),
+  create: (d: FormData) => api.post('/expense-claims', d),
+  review: (id: number, d: { decision: 'approved' | 'rejected'; approved_amount?: number; expense_ledger_id?: number | null; note?: string }) => api.post(`/expense-claims/${id}/review`, d),
+  cancel: (id: number) => api.post(`/expense-claims/${id}/cancel`),
+  receiptBlob: (id: number, n: number) => api.get(`/expense-claims/${id}/receipts/${n}`, { responseType: 'blob' }),
+}
+export const leadSwitchApi = {
+  list: (status?: string) => api.get('/leads/switch-requests', { params: status ? { status } : {} }),
+  request: (d: { lead_ids: number[]; to_user_id: number; reason: string }) => api.post('/leads/switch-requests', d),
+  review: (id: number, decision: 'approved' | 'rejected', note?: string) => api.post(`/leads/switch-requests/${id}/review`, { decision, note }),
+  cancel: (id: number) => api.delete(`/leads/switch-requests/${id}`),
+  handOver: (from_user_id: number, reason?: string) => api.post('/leads/hand-over', { from_user_id, reason }),
+}
 export const leadReportApi = {
   scheduled: (p?: Record<string, unknown>) => api.get('/leads/reports/scheduled', { params: p }),
   sources: (p?: Record<string, unknown>) => api.get('/leads/reports/sources', { params: p }),
@@ -1080,7 +1116,7 @@ export const staffExtrasApi = {
   documentTypes: () => api.get('/staff/extras/document-types'),
   addDocumentType: (name: string) => api.post('/staff/extras/document-types', { name }),
   show: (id: number) => api.get(`/staff/${id}/extras`),
-  update: (id: number, d: { designation?: string | null; joined_on?: string | null; accessible_user_ids?: number[] }) => api.put(`/staff/${id}/extras`, d),
+  update: (id: number, d: { designation?: string | null; joined_on?: string | null; accessible_user_ids?: number[]; languages?: string[] }) => api.put(`/staff/${id}/extras`, d),
   documents: (id: number) => api.get(`/staff/${id}/documents`),
   upload: (id: number, type: string, file: File, title?: string) => {
     const fd = new FormData(); fd.append('type', type); fd.append('file', file); if (title) fd.append('title', title)
@@ -1090,7 +1126,7 @@ export const staffExtrasApi = {
   performance: (id: number, months = 6) => api.get(`/staff/${id}/performance`, { params: { months } }),
   activity: (id: number) => api.get(`/staff/${id}/activity`),
   salary: (id: number) => api.get(`/staff/${id}/salary`),
-  updateSalary: (id: number, d: { monthly_salary: number | null; hourly_rate: number | null; effective_from?: string; note?: string }) => api.put(`/staff/${id}/salary`, d),
+  updateSalary: (id: number, d: { monthly_salary: number | null; hourly_rate: number | null; effective_from?: string; note?: string; pf_applicable?: boolean; pf_cap_wage?: boolean; esi_applicable?: boolean; professional_tax?: number; basic_percent?: number }) => api.put(`/staff/${id}/salary`, d),
   targets: (id: number, month?: string) => api.get(`/staff/${id}/targets`, { params: { month } }),
   setTarget: (id: number, d: { month: string | null; monthly_target: number }) => api.put(`/staff/${id}/targets`, d),
   removeTarget: (id: number, rowId: number) => api.delete(`/staff/${id}/targets/${rowId}`),
@@ -1099,7 +1135,7 @@ export const staffExtrasApi = {
   personal: (id: number) => api.get(`/staff/${id}/personal`),
   updatePersonal: (id: number, d: Record<string, any>) => api.put(`/staff/${id}/personal`, d),
   overview: (id: number, month?: string) => api.get(`/staff/${id}/overview`, { params: { month } }),
-  loginAs: (id: number) => api.post(`/staff/${id}/login-as`),
+  loginAs: (id: number, readOnly = true) => api.post(`/staff/${id}/login-as`, { read_only: readOnly }),
   removeDocument: (id: number, docId: number) => api.delete(`/staff/${id}/documents/${docId}`),
 }
 export const notificationApi = {

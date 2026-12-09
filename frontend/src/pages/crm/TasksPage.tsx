@@ -1,4 +1,5 @@
 import { useStaffAgents } from '@/hooks/useStaffAgents'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
@@ -98,7 +99,7 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
     try { await api.post(`/tasks/${id}/toggle`); load() } catch { toast.error('Could not update the task.') }
   }
   const remove = async (id: number) => {
-    if (!confirm('Delete this task?')) return
+    if (!(await confirmDialog('Delete this task?'))) return
     try { await api.delete(`/tasks/${id}`); toast.success('Task deleted.'); load() }
     catch (e: any) { toast.error(e?.response?.data?.message ?? 'Could not delete the task.') }
   }

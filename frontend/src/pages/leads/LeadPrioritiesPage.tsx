@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import toast from 'react-hot-toast'
 import { api } from '@/api/client'
 import { Button, Spinner } from '@/components/ui'
@@ -50,7 +51,7 @@ export default function LeadPrioritiesPage() {
                 </div>
                 {p.is_default ? <span className="w-8" /> : (
                   <button className="text-red-500 hover:text-red-700 text-sm w-8" title="Delete priority"
-                    onClick={() => confirm(`Delete the “${p.label}” priority?`) && run(() => api.delete(`/leads/priorities/${p.id}`), 'Priority deleted')}>🗑️</button>
+                    onClick={async () => (await confirmDialog(`Delete the “${p.label}” priority?`)) && run(() => api.delete(`/leads/priorities/${p.id}`), 'Priority deleted')}>🗑️</button>
                 )}
               </li>
             ))}

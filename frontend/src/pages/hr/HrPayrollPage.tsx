@@ -3,6 +3,7 @@ import { thisMonth } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
 import { ConfirmModal } from '@/components/ui'
 import { PageHeader, Modal, err, inp, money } from './hrShared'
 
@@ -16,7 +17,45 @@ const RunTimes = ({ r }: { r: any }) => (
   </span>
 )
 
+/** A supplementary run: someone the regular (released) run left out, or arrears for people already paid. */
+function SupplementaryModal({ periods, onClose, onDone }: { periods: string[]; onClose: () => void; onDone: (run: any) => void }) {
+  const [period, setPeriod] = useState(periods[0] ?? '')
+  const [label, setLabel] = useState('Supplementary')
+  const [staff, setStaff] = useState<any[]>([])
+  const [rows, setRows] = useState<{ user_id: string; include_pay: boolean; arrears_label: string; arrears_amount: string }[]>([{ user_id: '', include_pay: false, arrears_label: '', arrears_amount: '' }])
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { api.get('/staff').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [])
+  const set = (i: number, patch: any) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const submit = async () => {
+    const people = rows.filter(r => r.user_id).map(r => ({ user_id: Number(r.user_id), include_pay: r.include_pay,
+      arrears: r.arrears_label.trim() && Number(r.arrears_amount) ? [{ label: r.arrears_label.trim(), amount: Number(r.arrears_amount) }] : [] }))
+    if (!people.length) { toast.error('Pick at least one person.'); return }
+    setBusy(true)
+    try { const r = await api.post('/hr/payroll/runs/supplementary', { period, label: label.trim() || 'Supplementary', people }); toast.success(r.data.message); onDone(r.data.data) } catch (e) { toast.error(err(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Modal title="Supplementary payroll run" onClose={onClose}>
+      <p className="text-xs text-gray-500">For a month whose payroll is already released: pay someone who was added afterwards (their full month, worked out as usual) and/or arrears — a raise back-pay, a missed bonus. It is a separate run you review and release.</p>
+      {periods.length === 0 ? <p className="text-sm text-amber-700">No month has a released payroll yet.</p> : <>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-xs text-gray-500">Month<select value={period} onChange={e => setPeriod(e.target.value)} className={`block mt-1 w-full ${inp}`}>{periods.map(p => <option key={p}>{p}</option>)}</select></label>
+          <label className="text-xs text-gray-500">Name of the run<input value={label} onChange={e => setLabel(e.target.value)} maxLength={120} className={`block mt-1 w-full ${inp}`} /></label>
+        </div>
+        {rows.map((r, i) => (
+          <div key={i} className="border border-gray-200 rounded-lg p-2 space-y-2">
+            <select value={r.user_id} onChange={e => set(i, { user_id: e.target.value })} className={`w-full ${inp}`}><option value="">Select staff…</option>{staff.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={r.include_pay} onChange={e => set(i, { include_pay: e.target.checked })} /> Pay their full month (they were not in the regular run)</label>
+            <div className="grid grid-cols-3 gap-2"><input placeholder="Arrears for… (optional)" value={r.arrears_label} onChange={e => set(i, { arrears_label: e.target.value })} className={`col-span-2 ${inp}`} /><input type="number" placeholder="₹ amount" value={r.arrears_amount} onChange={e => set(i, { arrears_amount: e.target.value })} className={inp} /></div>
+          </div>))}
+        <button onClick={() => setRows(rs => [...rs, { user_id: '', include_pay: false, arrears_label: '', arrears_amount: '' }])} className="text-xs text-indigo-600 text-left">+ Add another person</button>
+        <button onClick={submit} disabled={busy} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm disabled:opacity-50">Create supplementary run</button>
+      </>}
+    </Modal>
+  )
+}
+
 export default function HrPayrollPage() {
+  const [suppl, setSuppl] = useState(false)
   const [runs, setRuns] = useState<any[]>([])
   const [month, setMonth] = useState(thisMonth())
   const [open, setOpen] = useState<any | null>(null)
@@ -89,7 +128,7 @@ export default function HrPayrollPage() {
           <button onClick={() => setOpen(null)} className="text-sm text-indigo-600">← All runs</button>
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div>
-              <h3 className="font-semibold text-gray-800">Payroll {open.period} · <span className={open.status === 'released' ? 'text-green-600' : 'text-amber-600'}>{open.status}</span></h3>
+              <h3 className="font-semibold text-gray-800">Payroll {open.period}{open.seq > 0 ? ` · ${open.label || 'Supplementary'}` : ''} · <span className={open.status === 'released' ? 'text-green-600' : 'text-amber-600'}>{open.status}</span></h3>
               <RunTimes r={open} />
               {open.notes && <p className="text-xs text-gray-600 mt-0.5">Note: {open.notes}</p>}
             </div>
@@ -100,7 +139,7 @@ export default function HrPayrollPage() {
                 : <button onClick={() => deleteRun(open)} className="text-sm border border-red-200 text-red-600 rounded-lg px-3 py-1.5">Delete payroll</button>}
               <button onClick={() => exportCsv(open.id)} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Export CSV</button>
               {open.status !== 'released' && <>
-                <button onClick={() => generate()} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Re-generate</button>
+                {!(open.seq > 0) && <button onClick={() => generate()} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Re-generate</button>}
                 <button onClick={() => release(open.id)} className="text-sm bg-green-600 text-white rounded-lg px-3 py-1.5">Release payroll</button>
               </>}
             </div>
@@ -110,6 +149,16 @@ export default function HrPayrollPage() {
               <div key={k as string} className="bg-white border border-gray-200 rounded-xl px-3 py-2"><div className="text-lg font-bold">{v}</div><div className="text-[11px] text-gray-400">{k}</div></div>
             ))}
           </div>
+          {(() => {
+            const waiting = (open.items ?? []).filter((i: any) => Number(i.computed?.ot_pending_minutes) > 0)
+            if (!waiting.length) return null
+            return (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                <span>⏱️ Overtime is waiting for approval and is <b>not paid</b> in this run: {waiting.map((i: any) => `${i.user?.name} ${i.computed.ot_pending_minutes} min`).join(', ')}.</span>
+                <Link to="/hr/admin/attendance-approvals" className="underline font-medium">Approve overtime →</Link>
+              </div>
+            )
+          })()}
           <div className="bg-white border border-gray-200 rounded-xl overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-gray-400 border-b border-gray-100">
@@ -121,7 +170,7 @@ export default function HrPayrollPage() {
                     <td className="p-2">{i.user?.name}</td>
                     <td className="p-2">{i.present_days}</td>
                     <td className="p-2">{Number(i.paid_leave_days) + Number(i.unpaid_leave_days)}</td>
-                    <td className="p-2">{i.absent_days}</td>
+                    <td className="p-2" title={[...(i.computed?.absent_dates ?? []).map((d: string) => `Absent ${d}`), ...(i.computed?.half_day_dates ?? []).map((d: string) => `Half day ${d}`)].join('\n') || undefined}>{i.absent_days}{(i.computed?.half_day_dates?.length ?? 0) > 0 && <span className="text-[11px] text-gray-400"> +{i.computed.half_day_dates.length}½</span>}</td>
                     <td className="p-2 text-amber-600">{i.late_days}</td>
                     <td className="p-2">{i.worked_hours}</td>
                     <td className="p-2">{money(i.base_pay)}</td>
@@ -153,12 +202,13 @@ export default function HrPayrollPage() {
           <div className="flex items-end gap-2">
             <label className="text-xs text-gray-500">Month<input type="month" value={month} onChange={e => setMonth(e.target.value)} className={`block mt-1 ${inp}`} /></label>
             <button onClick={() => generate()} className="text-sm bg-indigo-600 text-white rounded-lg px-3 py-2">Generate payroll</button>
+            <button onClick={() => setSuppl(true)} className="text-sm border border-gray-200 rounded-lg px-3 py-2">+ Supplementary run</button>
           </div>
           <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-50">
             {runs.map(r => (
               <div key={r.id} className="flex items-center justify-between p-3">
                 <div>
-                  <span className="font-medium">{r.period}</span>
+                  <span className="font-medium">{r.period}{r.seq > 0 && <span className="ml-1 text-xs text-indigo-600 font-normal">· {r.label || 'Supplementary'}</span>}</span>
                   <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${r.status === 'released' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{r.status}</span>
                   <span className="ml-2 text-xs text-gray-400">{r.items_count} staff · net {money(r.totals?.net_pay)}</span>
                   <div><RunTimes r={r} />{r.notes && <span className="text-xs text-gray-500"> · {r.notes}</span>}</div>
@@ -176,6 +226,7 @@ export default function HrPayrollPage() {
           </div>
         </div>
       )}
+      {suppl && <SupplementaryModal periods={[...new Set(runs.filter(r => r.seq === 0 && r.status === 'released').map(r => r.period))] as string[]} onClose={() => setSuppl(false)} onDone={run => { setSuppl(false); load(); setOpen(run) }} />}
       {editRun && (
         <Modal title={`Edit payroll — ${editRun.period}`} onClose={() => setEditRun(null)}>
           <label className="text-xs text-gray-500">Note <span className="text-gray-400">(shown on the run — e.g. why it was regenerated or corrected)</span>

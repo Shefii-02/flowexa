@@ -1,4 +1,5 @@
 // Superadmin: list and edit add-ons, with separate monthly and yearly prices.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { planApi, type ModuleInfo } from '@/api'
@@ -56,7 +57,7 @@ export default function SuperAdminAddons() {
   }
 
   const remove = async (r: Row) => {
-    if (!confirm(`Remove "${r.name}" from sale? Companies that already bought it keep it until it expires.`)) return
+    if (!(await confirmDialog(`Remove "${r.name}" from sale? Companies that already bought it keep it until it expires.`))) return
     try { await planApi.saDeleteAddon(r.id); toast.success('Add-on removed'); load() } catch (e) { toast.error(getError(e)) }
   }
 

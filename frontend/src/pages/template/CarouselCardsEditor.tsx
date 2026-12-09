@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { Input } from '@/components/ui'
 import { useMediaGate } from '@/hooks/useMediaGate'
 import { MEDIA_RULES } from '@/utils/mediaRules'
@@ -110,9 +111,9 @@ export default function CarouselCardsEditor({ cards, onCards, format, onFormat, 
     onMedia(uid, null)
   }
 
-  const changeFormat = (f: CarouselMediaFormat) => {
+  const changeFormat = async (f: CarouselMediaFormat) => {
     if (f === format) return
-    if (Object.keys(media).length && !window.confirm(`Switching to ${f.toLowerCase()} removes the sample media on every card. Continue?`)) return
+    if (Object.keys(media).length && !(await confirmDialog(`Switching to ${f.toLowerCase()} removes the sample media on every card. Continue?`))) return
     cards.forEach(c => onMedia(c.uid, null))
     onFormat(f)
   }

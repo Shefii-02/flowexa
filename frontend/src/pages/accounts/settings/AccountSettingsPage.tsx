@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { confirmDialog } from '@/lib/confirmDialog'
 import { accountsApi } from '@/api'
 import { Button, Input, Select, Skeleton } from '@/components/ui'
 import { getError } from '@/utils'
@@ -13,7 +14,7 @@ function SampleData() {
   const load = () => accountsApi.demoStatus().then(r => setSt(r.data)).catch(() => {})
   useEffect(() => { load() }, [])
   const act = async (fn: () => Promise<any>, ask?: string) => {
-    if (ask && !window.confirm(ask)) return
+    if (ask && !(await confirmDialog(ask))) return
     setBusy(true)
     try { const { data } = await fn(); toast.success(data.message); await load(); setTimeout(() => window.location.reload(), 600) }
     catch (e) { toast.error(getError(e)) } finally { setBusy(false) }

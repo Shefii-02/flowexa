@@ -1,4 +1,5 @@
 // One lead, on its own page — pipeline progress, activity feed, and a full edit form.
+import { confirmDialog } from '@/lib/confirmDialog'
 import { usePermission } from '@/store'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import LeadCallLog from './components/LeadCallLog'
@@ -292,7 +293,7 @@ export default function LeadDetailPage() {
       try { await leadApi.delete(lead.id, deleteReason.trim()) }
       catch (e: any) {
         // money still owed: the server asks first; only an explicit yes deletes it
-        if (e?.response?.data?.error_code !== 'unpaid_installments' || !window.confirm(e.response.data.message)) throw e
+        if (e?.response?.data?.error_code !== 'unpaid_installments' || !(await confirmDialog(e.response.data.message))) throw e
         await leadApi.delete(lead.id, deleteReason.trim(), true)
       }
       toast.success('Lead deleted.')
