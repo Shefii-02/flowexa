@@ -211,14 +211,16 @@ class AttendanceController extends Controller
 
             if ($row) {
                 $status = $row->status;
-            } elseif (!$this->svc->isWorkingDay($profile, $d) || $this->svc->isHoliday($companyId, $d)) {
-                $status = 'weekly_off';   // a weekly off or a company holiday — also in the future (25 Dec is a holiday, not an "upcoming" working day)
+            } elseif ($this->svc->isHoliday($companyId, $d)) {
+                $status = 'holiday';      // a company holiday — also in the future (25 Dec is a holiday, not an "upcoming" working day)
+            } elseif (!$this->svc->isWorkingDay($profile, $d)) {
+                $status = 'weekly_off';
             } elseif ($d->gt($today)) {
                 $status = 'upcoming';
             } else {
                 $status = isset($absent[$key]) ? 'absent' : 'on_leave';
             }
-            if ($status === 'absent' && !isset($absent[$key])) { $status = 'weekly_off'; }   // an "absent" row on a holiday / before joining / today is not an absence
+            if ($status === 'absent' && !isset($absent[$key])) { $status = $this->svc->isHoliday($companyId, $d) ? 'holiday' : 'weekly_off'; }   // an "absent" row on a holiday / before joining / today is not an absence
 
             if ($status === 'present') {
                 $counts['present']++;
@@ -519,8 +521,9 @@ class AttendanceController extends Controller
 
         $sched = $this->svc->schedule($settings, $profile, $now);
         $earlyLeave = $now->lt($sched['end']) ? (int) round($now->diffInSeconds($sched['end']) / 60) : 0;
-        $overtime = $now->gt($sched['end']) ? (int) round($sched['end']->diffInSeconds($now) / 60) : 0;
-        $overtimeWorked = $overtime;
+        // overtime is time worked AFTER the shift end — and never from before the person clocked in (in 23:00, out 23:59 is 59 minutes, not 359)
+        $otFrom = $att->clock_in_at && $att->clock_in_at->gt($sched['end']) ? $att->clock_in_at : $sched['end'];
+        $overtime = $now->gt($otFrom) ? (int) round($otFrom->diffInSeconds($now) / 60) : 0;
         if ($overtime < (int) $settings->overtime_min_minutes) { $overtime = 0; }   // below the company's minimum: not overtime
         $isEarly = $earlyLeave > $settings->clock_out_early_window_minutes;
         $isLate = $overtime > $settings->clock_out_grace_minutes;
@@ -910,7 +913,11 @@ class AttendanceController extends Controller
 
         $person = \App\Models\User::where('company_id', $this->companyId())->findOrFail($data['user_id']);
         $existing = HrAttendance::where('company_id', $this->companyId())->where('user_id', $person->id)->whereDate('work_date', \Illuminate\Support\Carbon::parse($data['work_date'])->toDateString())->first();
-        $this->assertEntryValid($person, $data['work_date'], $data['clock_in_at'] ?? $existing?->clock_in_at, $data['clock_out_at'] ?? $existing?->clock_out_at, $data['status'] ?? null, $existing);
+        // a day marked absent / on leave / weekly off carries no clock times: the ones already on the day are cleared, not carried along
+        $noTimes = in_array($data['status'] ?? null, ['absent', 'on_leave', 'weekly_off'], true);
+        if ($noTimes) { $data['clock_in_at'] = null; $data['clock_out_at'] = null; }
+        $keepIn = $noTimes ? null : ($data['clock_in_at'] ?? $existing?->clock_in_at); $keepOut = $noTimes ? null : ($data['clock_out_at'] ?? $existing?->clock_out_at);
+        $this->assertEntryValid($person, $data['work_date'], $keepIn, $keepOut, $data['status'] ?? null, $existing);
 
         $att = HrAttendance::firstOrNew([
             'company_id' => $this->companyId(),
@@ -918,14 +925,18 @@ class AttendanceController extends Controller
             'work_date'  => \Illuminate\Support\Carbon::parse($data['work_date'])->toDateString(),
         ]);
         $att->fill([
-            'clock_in_at'  => $data['clock_in_at'] ?? $att->clock_in_at,
-            'clock_out_at' => $data['clock_out_at'] ?? $att->clock_out_at,
+            'clock_in_at'  => $noTimes ? null : ($data['clock_in_at'] ?? $att->clock_in_at),
+            'clock_out_at' => $noTimes ? null : ($data['clock_out_at'] ?? $att->clock_out_at),
             'status'       => $data['status'] ?? ($data['clock_in_at'] ?? $att->clock_in_at ? 'present' : ($att->status ?: 'absent')),
             'note_message' => $data['note_message'] ?? $att->note_message ?? 'Manual entry',
             'note_color'   => $att->note_color ?? 'info',
             'source'       => 'admin',
         ]);
-        \Illuminate\Support\Facades\DB::transaction(function () use ($att, $person, $existing, $data) {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($att, $person, $existing, $data, $noTimes) {
+            if ($noTimes && $existing) {   // the day's old sessions / breaks / lateness / overtime go with its clock times
+                $existing->sessions()->delete(); $existing->breaks()->delete();
+                $att->fill(['late_minutes' => 0, 'early_leave_minutes' => 0, 'overtime_minutes' => 0, 'overtime_status' => 'none', 'worked_minutes' => 0, 'break_minutes' => 0, 'clock_in_status' => null]);
+            }
             $att->save();
             $this->syncLeaveWithStatus($att, $person, $existing?->status, $data['leave_type_id'] ?? null);
             $this->syncSessionsFromDay($att);
@@ -1203,7 +1214,8 @@ class AttendanceController extends Controller
         }
         if ($att->clock_out_at) {
             $att->early_leave_minutes = $att->clock_out_at->lt($sched['end']) ? (int) round($att->clock_out_at->diffInSeconds($sched['end']) / 60) : 0;
-            $att->overtime_minutes = $att->clock_out_at->gt($sched['end']) ? (int) round($sched['end']->diffInSeconds($att->clock_out_at) / 60) : 0;
+            $otFrom = $att->clock_in_at && $att->clock_in_at->gt($sched['end']) ? $att->clock_in_at : $sched['end'];
+            $att->overtime_minutes = $att->clock_out_at->gt($otFrom) ? (int) round($otFrom->diffInSeconds($att->clock_out_at) / 60) : 0;
             if ($att->overtime_minutes < (int) $settings->overtime_min_minutes) { $att->overtime_minutes = 0; }   // below the minimum: not overtime
             // overtime on a hand-made / corrected day enters the same approval flow as a live clock-out (it used to stay "none": never listed, never paid)
             if ($att->overtime_minutes > 0 && in_array($att->overtime_status, [null, 'none'], true)) { $att->overtime_status = $settings->overtime_needs_approval ? 'pending' : 'approved'; }
@@ -1300,7 +1312,8 @@ class AttendanceController extends Controller
     {
         abort_unless($this->canManage(), 403, 'No HR permission.');
         $status = in_array($request->query('status'), ['pending', 'approved', 'rejected'], true) ? $request->query('status') : 'pending';
-        $rows = HrAttendance::where('company_id', $this->companyId())->where('overtime_minutes', '>', 0)->where('overtime_status', $status)
+        $min = max(1, (int) HrSetting::forCompany($this->companyId())->overtime_min_minutes);   // entries under the company's minimum are not overtime
+        $rows = HrAttendance::where('company_id', $this->companyId())->where('overtime_minutes', '>=', $min)->where('overtime_status', $status)
             ->when(preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')), fn ($q) => $q->whereYear('work_date', substr($request->query('month'), 0, 4))->whereMonth('work_date', substr($request->query('month'), 5, 2)))
             ->with('user:id,name,department')->orderByDesc('work_date')->limit(500)
             ->get(['id', 'user_id', 'work_date', 'clock_in_at', 'clock_out_at', 'overtime_minutes', 'overtime_note', 'overtime_status']);
@@ -1313,7 +1326,7 @@ class AttendanceController extends Controller
         $u = auth()->user();
         abort_unless($u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.leave.approve', 'hr.manage']), 403, 'No approval permission.');
         $d = $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'integer', 'decision' => 'required|in:approved,rejected', 'note' => 'nullable|string|max:255']);
-        $n = HrAttendance::where('company_id', $this->companyId())->whereIn('id', $d['ids'])->where('overtime_status', 'pending')
+        $n = HrAttendance::where('company_id', $this->companyId())->whereIn('id', $d['ids'])->where('overtime_status', 'pending')->where('overtime_minutes', '>=', max(1, (int) HrSetting::forCompany($this->companyId())->overtime_min_minutes))
             ->update(['overtime_status' => $d['decision'], 'overtime_approved_by' => auth()->id(), 'overtime_reviewed_at' => now()]);
         return response()->json(['message' => "{$n} overtime entr" . ($n === 1 ? 'y' : 'ies') . " {$d['decision']}.", 'count' => $n]);
     }

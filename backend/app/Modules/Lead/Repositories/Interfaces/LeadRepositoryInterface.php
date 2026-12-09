@@ -22,7 +22,7 @@ interface LeadRepositoryInterface
     public function create(int $companyId, CreateLeadDTO $dto): Lead;
     public function update(Lead $lead, UpdateLeadDTO $dto): Lead;
     public function assign(Lead $lead, int $assignedTo, int $assignedBy): Lead;
-    public function reassignBulk(int $companyId, int $fromUserId, int $toUserId, bool $includeClosed): int;
+    public function reassignBulk(int $companyId, int $fromUserId, int $toUserId, bool $includeClosed, ?int $room = null): array;
     public function delete(Lead $lead): void;
     public function deleteBulk(int $companyId, array $leadIds): int;
     public function logEvent(Lead $lead, string $event, array $payload): LeadEvent;

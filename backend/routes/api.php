@@ -903,6 +903,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/switch-requests',         [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'store'])->middleware('permission:leads.view');
             Route::post('/switch-requests/{id}/review', [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'review'])->middleware('permission:leads.manage');
             Route::delete('/switch-requests/{id}',  [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'cancel'])->middleware('permission:leads.view');
+            Route::post('/rebalance',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'rebalance'])->middleware('permission:leads.manage');
             Route::post('/hand-over',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'handOver'])->middleware('permission:leads.manage');
             Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');

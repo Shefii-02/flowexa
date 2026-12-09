@@ -1097,6 +1097,7 @@ export const leadSwitchApi = {
   request: (d: { lead_ids: number[]; to_user_id: number; reason: string }) => api.post('/leads/switch-requests', d),
   review: (id: number, decision: 'approved' | 'rejected', note?: string) => api.post(`/leads/switch-requests/${id}/review`, { decision, note }),
   cancel: (id: number) => api.delete(`/leads/switch-requests/${id}`),
+  rebalance: (user_id: number) => api.post('/leads/rebalance', { user_id }),
   handOver: (from_user_id: number, reason?: string) => api.post('/leads/hand-over', { from_user_id, reason }),
 }
 export const leadReportApi = {

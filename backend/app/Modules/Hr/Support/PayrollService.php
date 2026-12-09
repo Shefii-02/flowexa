@@ -213,7 +213,9 @@ class PayrollService
         $present   = $att->where('status', 'present')->count();
         $lateDays  = $att->where('late_minutes', '>', 0)->count();
         $worked    = app(AttendanceService::class)->workedHours($att);   // a day with a clock-in and no clock-out is estimated, not 0
-        $otHours   = round($att->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 2);
+        // only approved overtime of at least the company's minimum is paid (an approved 5-minute entry from before the minimum was set is not)
+        $otMin = max(1, (int) $settings->overtime_min_minutes);
+        $otHours   = round($att->where('overtime_status', 'approved')->where('overtime_minutes', '>=', $otMin)->sum('overtime_minutes') / 60, 2);
 
         // Leave days for the month, split paid / unpaid by leave type.
         $leaves = HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)
@@ -235,7 +237,7 @@ class PayrollService
         $halfDates = app(AttendanceService::class)->halfDayDates($companyId, $userId, $month, $end);   // a half day is paid as a half day
         $halfDays = count($halfDates) * 0.5;
         // overtime that was worked but not approved yet is not paid — say so, so it is not a surprise
-        $otPending = (int) $att->where('overtime_status', 'pending')->sum('overtime_minutes');
+        $otPending = (int) $att->where('overtime_status', 'pending')->where('overtime_minutes', '>=', $otMin)->sum('overtime_minutes');
 
         $wd = max(1, $settings->payroll_working_days);
         // The salary that applies IN THIS MONTH (a raise that starts next month does not change this month's payroll).

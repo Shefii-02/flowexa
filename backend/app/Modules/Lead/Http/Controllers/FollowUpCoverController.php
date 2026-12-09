@@ -114,7 +114,10 @@ class FollowUpCoverController extends Controller
             }
             // a call-back with no task has nothing to hand over except the lead itself; otherwise the lead moves only when asked
             $leadIds = collect($callLeadIds)->when(!empty($d['move_lead']), fn ($c) => $c->merge($tasks->pluck('lead_id')))->unique();
+            $cap = (int) \App\Models\User::whereKey($d['to_user_id'])->value('max_leads');
+            $room = max(0, $cap - Lead::where('company_id', $cid)->where('assigned_to', $d['to_user_id'])->whereNotIn('stage', ['enrolled', 'lost'])->count());
             foreach (Lead::where('company_id', $cid)->whereIn('id', $leadIds)->get() as $lead) {
+                if ((int) $lead->assigned_to !== (int) $d['to_user_id']) { if ($room <= 0) { continue; } $room--; }   // the new owner's lead limit holds
                 $lead->update(['assigned_to' => $d['to_user_id'], 'assigned_by' => auth()->id(), 'assigned_at' => now()]);
                 $repo->logEvent($lead, 'follow_up_switched', ['from' => (int) $d['from_user_id'], 'to' => (int) $d['to_user_id'], 'date' => $d['date']]);
                 $movedLeads++;

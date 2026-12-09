@@ -342,14 +342,17 @@ class LeadService
         });
     }
 
-    /** Bulk-switch every (open, unless includeClosed) lead from one employee to another. No capacity gate — this is a deliberate administrative transfer, not a new assignment. */
-    public function bulkReassign(int $companyId, \App\Modules\Lead\DTOs\BulkReassignDTO $dto): int
+    /** Bulk-switch every (open, unless includeClosed) lead from one employee to another — as many as the new owner's lead limit allows; the rest stay put and are reported. @return array{moved:int,left:int,limit:int} */
+    public function bulkReassign(int $companyId, \App\Modules\Lead\DTOs\BulkReassignDTO $dto): array
     {
         $from = $this->leadRepository->findCounsellor($dto->fromUserId, $companyId, false);   // the person leaving may already be deactivated
         $to   = $this->leadRepository->findCounsellor($dto->toUserId, $companyId);
         if (!$from || !$to) throw LeadException::counsellorNotFound();
 
-        return $this->leadRepository->reassignBulk($companyId, $dto->fromUserId, $dto->toUserId, $dto->includeClosed);
+        $this->assertCanTakeLeads($to);
+        $cap = (int) $to->max_leads;
+        $room = max(0, $cap - $this->leadRepository->countActiveLeadsFor((int) $to->id));
+        return $this->leadRepository->reassignBulk($companyId, $dto->fromUserId, $dto->toUserId, $dto->includeClosed, $room) + ['limit' => $cap];
     }
 
     public function addNote(int $leadId, int $companyId, int $userId, bool $viewAll, CreateNoteDTO $dto): void
@@ -485,6 +488,17 @@ class LeadService
 
         fclose($handle);
         return $path;
+    }
+
+    /** The role must be able to open leads and the account must take leads (limit above 0). */
+    private function assertCanTakeLeads(\App\Models\User $user): void
+    {
+        if (!$user->loadMissing('role')->hasAnyPermission(['leads.view', 'leads.manage'])) {
+            throw new LeadException("{$user->name}'s role cannot open leads — give them the Leads permission first.", 422, 'staff_cannot_open_leads');
+        }
+        if ((int) $user->max_leads <= 0) {
+            throw new LeadException("{$user->name} is not set up to take leads (Max leads is 0) — raise it in Staff.", 422, 'staff_at_capacity');
+        }
     }
 
     private function validateCounsellor(int $userId, int $companyId)

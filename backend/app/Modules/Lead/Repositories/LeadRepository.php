@@ -284,20 +284,26 @@ class LeadRepository implements LeadRepositoryInterface
     }
 
     /** Bulk-switch every lead assigned to one employee over to another — e.g. when someone goes on leave or leaves the team. */
-    public function reassignBulk(int $companyId, int $fromUserId, int $toUserId, bool $includeClosed): int
+    public function reassignBulk(int $companyId, int $fromUserId, int $toUserId, bool $includeClosed, ?int $room = null): array
     {
         $leads = Lead::where('company_id', $companyId)
             ->where('assigned_to', $fromUserId)
             ->when(!$includeClosed, fn($q) => $q->whereNotIn('stage', ['enrolled', 'lost']))
+            ->orderByRaw("stage IN ('enrolled', 'lost')")->orderBy('id')   // open leads first: only they count against the new owner's limit
             ->get();
 
         $assignedBy = auth()->id();
+        $moved = 0; $left = 0;
         foreach ($leads as $lead) {
+            $open = !in_array($lead->stage, ['enrolled', 'lost'], true);
+            if ($open && $room !== null && $room <= 0) { $left++; continue; }   // the new owner is at their lead limit
+            if ($open && $room !== null) { $room--; }
             $lead->update(['assigned_to' => $toUserId, 'assigned_by' => $assignedBy, 'assigned_at' => now()]);
             $this->logEvent($lead, 'reassigned_bulk', ['from' => $fromUserId, 'to' => $toUserId]);
+            $moved++;
         }
 
-        return $leads->count();
+        return ['moved' => $moved, 'left' => $left];
     }
 
     public function delete(Lead $lead): void

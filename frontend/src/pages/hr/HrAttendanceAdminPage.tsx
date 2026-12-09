@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { PageHeader, Modal, hm, err, inp, hhmm, forInput } from './hrShared'
-import { downloadBlob, todayLocal } from '@/utils'
+import { downloadBlob, todayLocal, fmt } from '@/utils'
 
 export default function HrAttendanceAdminPage() {
   const [rows, setRows] = useState<any[]>([])
@@ -40,7 +40,7 @@ export default function HrAttendanceAdminPage() {
   }
 
   const remove = async (r: any) => {
-    if (!(await confirmDialog(`Delete ${r.user?.name}'s attendance for ${r.work_date?.slice(0, 10)}? Its clock times and breaks are removed. This cannot be undone.`))) return
+    if (!(await confirmDialog(`Delete ${r.user?.name}'s attendance for ${fmt.date(String(r.work_date).slice(0, 10))}? Its clock times and breaks are removed. This cannot be undone.`))) return
     try { await api.delete(`/hr/attendance/${r.id}`); toast.success('Entry deleted'); load() } catch (e) { toast.error(err(e)) }
   }
   // quick checks before asking the server (which enforces the same rules and more: joining date, future dates, status vs times)
@@ -127,7 +127,7 @@ export default function HrAttendanceAdminPage() {
               {rows.map(r => (
                 <tr key={r.id} className="border-b border-gray-50">
                   <td className="p-2">{r.user?.name}</td>
-                  <td className="p-2 text-gray-500">{r.work_date?.slice(0, 10)}</td>
+                  <td className="p-2 text-gray-500">{fmt.date(String(r.work_date).slice(0, 10))}</td>
                   <td className="p-2">{hhmm(r.clock_in_at)}</td>
                   <td className="p-2">{hhmm(r.clock_out_at)}{r.missing_punch && <span className="ml-1 text-[10px] px-1 rounded bg-amber-100 text-amber-700">{r.clock_out_auto ? 'auto' : 'no out'}</span>}</td>
                   <td className="p-2"><span className={`text-xs px-1.5 py-0.5 rounded ${r.status === 'present' ? 'bg-green-100 text-green-700' : r.status === 'on_leave' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>{r.status === 'on_leave' || r.status === 'half_day' ? `${r.status}${r.leave_name ? ` · ${r.leave_name}` : r.status === 'on_leave' ? ' · no leave type — Edit to link' : ''}` : r.status}</span></td>

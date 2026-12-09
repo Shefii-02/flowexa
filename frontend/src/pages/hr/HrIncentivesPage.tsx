@@ -1,5 +1,5 @@
 // HR Administration → Incentives — per-category rules, plus the earned-incentive ledger.
-import { todayLocal } from '@/utils'
+import { todayLocal, fmt } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -79,7 +79,7 @@ export default function HrIncentivesPage({ embedded = false }: { embedded?: bool
                 <td className="py-1.5 text-gray-500">{i.title}</td>
                 <td className="py-1.5">{money(i.base_amount)}</td>
                 <td className="py-1.5 font-medium">{money(i.amount)}</td>
-                <td className="py-1.5 text-gray-400">{String(i.earned_on).slice(0, 10)}</td>
+                <td className="py-1.5 text-gray-400">{fmt.date(String(i.earned_on).slice(0, 10))}</td>
                 <td className="py-1.5"><span className={`text-xs px-2 py-0.5 rounded-full ${i.status === 'paid' ? 'bg-green-100 text-green-700' : i.status === 'approved' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>{i.status}</span></td>
                 <td className="py-1.5 text-right space-x-2">
                   {i.status === 'pending' && <button onClick={() => approve(i.id)} className="text-xs text-blue-600 hover:underline">Approve</button>}

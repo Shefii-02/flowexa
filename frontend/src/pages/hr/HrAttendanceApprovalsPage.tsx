@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { PageHeader, err, hm } from './hrShared'
-import { todayLocal } from '@/utils'
+import { todayLocal, fmt } from '@/utils'
 
 type Tab = 'corrections' | 'overtime' | 'missed'
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—')
@@ -51,7 +51,7 @@ export default function HrAttendanceApprovalsPage() {
           {regs.map(r => (
             <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-3 flex items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-medium">{r.user?.name} · {String(r.work_date).slice(0, 10)}</div>
+                <div className="text-sm font-medium">{r.user?.name} · {fmt.date(String(r.work_date).slice(0, 10))}</div>
                 <div className="text-xs text-gray-500">{[r.clock_in_time && `Clock-in ${r.clock_in_time.slice(0, 5)}`, r.clock_out_time && `Clock-out ${r.clock_out_time.slice(0, 5)}`].filter(Boolean).join(' · ')}</div>
                 <div className="text-xs text-gray-400">“{r.reason}”</div>
               </div>
@@ -85,7 +85,7 @@ export default function HrAttendanceApprovalsPage() {
                 {ot.map(r => (
                   <tr key={r.id} className="border-b border-gray-50">
                     {otStatus === 'pending' && <td className="p-2"><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>}
-                    <td className="p-2">{r.user?.name}</td><td className="p-2 text-gray-500">{String(r.work_date).slice(0, 10)}</td>
+                    <td className="p-2">{r.user?.name}</td><td className="p-2 text-gray-500">{fmt.date(String(r.work_date).slice(0, 10))}</td>
                     <td className="p-2 text-xs">{when(r.clock_in_at)} → {when(r.clock_out_at)}</td><td className="p-2 font-medium">{hm(r.overtime_minutes)}</td>
                     <td className="p-2 text-xs text-gray-400 max-w-[260px] truncate">{r.overtime_note}</td>
                   </tr>))}
@@ -101,7 +101,7 @@ export default function HrAttendanceApprovalsPage() {
           <p className="text-xs text-gray-500">Days in the last 31 with a clock-in but no clock-out (or closed automatically). Staff can request a correction themselves, or fix the entry from <b>Attendance</b>.</p>
           {missed.map(r => (
             <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-3 flex items-center justify-between">
-              <div><div className="text-sm font-medium">{r.user?.name} · {String(r.work_date).slice(0, 10)}</div>
+              <div><div className="text-sm font-medium">{r.user?.name} · {fmt.date(String(r.work_date).slice(0, 10))}</div>
                 <div className="text-xs text-gray-500">In {when(r.clock_in_at)} · {r.clock_out_auto ? `auto clock-out ${when(r.clock_out_at)}` : 'no clock-out'}</div></div>
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">{r.clock_out_auto ? 'auto-closed' : 'open'}</span>
             </div>))}

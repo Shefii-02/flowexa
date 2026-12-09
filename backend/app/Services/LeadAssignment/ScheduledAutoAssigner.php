@@ -94,6 +94,8 @@ class ScheduledAutoAssigner
                         continue;
                     }
                     if ($stuck) {
+                        // nobody could take it anyway: keep the AI hold as it is (releasing + re-creating it every sweep piled up a dropped row each time)
+                        if (!$manual && !$this->engine->hasCandidate($company, $lead)) { $waiting++; continue; }
                         $this->engine->releaseAiHold($stuck);   // accept / decline modes: close the AI hold, then notify staff afresh below
                     }
                     $a = $this->engine->assign($company, $lead->contact, $lead->source ?: 'organic', $lead->campaign_id, null, 'auto', $lead, null, null, false, null, $manual);

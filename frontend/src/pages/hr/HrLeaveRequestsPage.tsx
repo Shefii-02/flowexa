@@ -29,7 +29,7 @@ function Approvals() {
   return (
     <div className="space-y-2">
       <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide">Waiting for you</p>
-      {comp.map(c => <Row key={`c${c.id}`} url={`/hr/comp-off/${c.id}/review`} title={`${c.user?.name} · comp-off ${c.days === 0.5 ? '(half day)' : '(1 day)'}`} sub={`Worked on ${String(c.worked_on).slice(0, 10)}${c.reason ? ` · ${c.reason}` : ''}`} />)}
+      {comp.map(c => <Row key={`c${c.id}`} url={`/hr/comp-off/${c.id}/review`} title={`${c.user?.name} · comp-off ${c.days === 0.5 ? '(half day)' : '(1 day)'}`} sub={`Worked on ${fmt.date(String(c.worked_on).slice(0, 10))}${c.reason ? ` · ${c.reason}` : ''}`} />)}
       {enc.map(c => <Row key={`e${c.id}`} url={`/hr/leave/encashments/${c.id}/review`} title={`${c.user?.name} · encash ${c.days} day(s) of ${c.leave_type?.name}`} sub="Paid with the next payroll at the day rate" />)}
     </div>
   )

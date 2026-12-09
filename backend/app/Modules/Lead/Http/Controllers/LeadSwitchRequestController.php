@@ -77,7 +77,10 @@ class LeadSwitchRequestController extends Controller
             if (! $to) { throw ValidationException::withMessages(['decision' => 'The employee it was meant for is no longer active — reject it and ask for a new one.']); }
             DB::transaction(function () use ($req, $to, $repo, &$moved) {
                 // only leads still with the requester and still open move — anything changed since is skipped
+                $room = max(0, (int) $to->max_leads - Lead::where('company_id', $this->cid())->where('assigned_to', $to->id)->whereNotIn('stage', ['enrolled', 'lost'])->count());
                 foreach (Lead::where('company_id', $this->cid())->whereIn('id', $req->lead_ids)->where('assigned_to', $req->requested_by)->whereNotIn('stage', ['enrolled', 'lost'])->get() as $lead) {
+                    if ($room <= 0) { continue; }   // the new owner's lead limit holds — the rest stay with the requester
+                    $room--;
                     $repo->assign($lead, $to->id, (int) auth()->id());
                     \App\Models\CrmTask::where('company_id', $this->cid())->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $req->requested_by)->update(['assigned_to' => $to->id]);
                     $moved++;
@@ -89,7 +92,7 @@ class LeadSwitchRequestController extends Controller
         StaffPush::toStaff((int) $req->requested_by, 'new_lead_alert', 'switch_request', $d['decision'] === 'approved' ? 'Switch request approved' : 'Switch request rejected',
             $d['decision'] === 'approved' ? "{$moved} lead(s) were moved." : ($d['note'] ?: 'Your switch request was not approved.'), ['action' => 'open_leads']);
 
-        return response()->json(['data' => $req->fresh(), 'message' => $d['decision'] === 'approved' ? "{$moved} lead(s) moved." : 'Request rejected.']);
+        return response()->json(['data' => $req->fresh(), 'message' => $d['decision'] === 'approved' ? "{$moved} lead(s) moved." . (count($req->lead_ids) > $moved ? ' ' . (count($req->lead_ids) - $moved) . ' stayed with the requester (the new owner is at their lead limit, or the lead had changed).' : '') : 'Request rejected.']);
     }
 
     // DELETE /leads/switch-requests/{id} — the requester withdraws a waiting one
@@ -98,6 +101,22 @@ class LeadSwitchRequestController extends Controller
         $req = LeadSwitchRequest::where('company_id', $this->cid())->where('requested_by', auth()->id())->where('status', 'pending')->findOrFail($id);
         $req->update(['status' => 'cancelled']);
         return response()->json(['message' => 'Request withdrawn.']);
+    }
+
+    // POST /leads/rebalance { user_id } — someone holds more open leads than their limit: the extra ones (untouched, newest first) go to colleagues who have room
+    public function rebalance(Request $r, \App\Services\LeadAssignment\LeadHandoverService $svc): JsonResponse
+    {
+        abort_unless($this->manager(), 403, 'Only a lead manager can rebalance leads.');
+        $d = $r->validate(['user_id' => 'required|integer']);
+        $u = User::where('company_id', $this->cid())->findOrFail($d['user_id']);
+        $cap = (int) $u->max_leads;
+        abort_if($cap <= 0, 422, "{$u->name} has no lead limit set (0 means they take no leads).");
+        $open = Lead::where('company_id', $this->cid())->where('assigned_to', $u->id)->whereNotIn('stage', ['enrolled', 'lost'])
+            ->orderByRaw("(stage = 'new' AND NOT EXISTS (SELECT 1 FROM lead_activities a WHERE a.lead_id = leads.id)) DESC")->orderByDesc('id')->get(['id']);
+        $extra = $open->count() - $cap;
+        if ($extra <= 0) { return response()->json(['message' => "{$u->name} is within their limit ({$open->count()}/{$cap}).", 'moved' => 0]); }
+        $res = $svc->handOver($this->cid(), (int) $u->id, 'over their lead limit', auth()->id(), $open->take($extra)->pluck('id')->all());
+        return response()->json(['message' => "{$res['moved']} of {$extra} extra lead(s) moved to colleagues" . ($res['left'] ? "; {$res['left']} could not be placed (everyone is at their limit or away)." : '.'), 'moved' => $res['moved'], 'left' => $res['left']]);
     }
 
     // POST /leads/hand-over { from_user_id, reason? } — a manager hands everything of one person to the team now (on leave, left, …)

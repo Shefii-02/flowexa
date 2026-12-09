@@ -144,7 +144,7 @@ export default function LeaveTab() {
           {comp.length > 0 && (
             <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-1.5">
               <p className="text-xs font-medium text-gray-500">My comp-off claims</p>
-              {comp.map(c => <div key={c.id} className="flex items-center justify-between text-xs"><span>{String(c.worked_on).slice(0, 10)} · {c.days === 0.5 ? 'half day' : '1 day'}{c.status === 'approved' && c.expires_on ? ` · use by ${String(c.expires_on).slice(0, 10)}` : ''}</span><span className={`px-2 py-0.5 rounded-full ${pill(c.status)}`}>{c.status}</span></div>)}
+              {comp.map(c => <div key={c.id} className="flex items-center justify-between text-xs"><span>{fmt.date(String(c.worked_on).slice(0, 10))} · {c.days === 0.5 ? 'half day' : '1 day'}{c.status === 'approved' && c.expires_on ? ` · use by ${fmt.date(String(c.expires_on).slice(0, 10))}` : ''}</span><span className={`px-2 py-0.5 rounded-full ${pill(c.status)}`}>{c.status}</span></div>)}
             </div>)}
           {enc.length > 0 && (
             <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-1.5">

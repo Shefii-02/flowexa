@@ -112,6 +112,10 @@ class HrConfigController extends Controller
         $settings = HrSetting::forCompany($this->companyId());
         $wasAuto = (bool) $settings->auto_clock_out_enabled;
         $settings->update($data);
+        // a minimum overtime that is raised also clears what is already waiting under it (it was filling the approval queue with 5-minute entries)
+        if ((int) ($data['overtime_min_minutes'] ?? 0) > 0) {
+            \App\Modules\Hr\Models\HrAttendance::where('company_id', $this->companyId())->where('overtime_status', 'pending')->where('overtime_minutes', '<', (int) $data['overtime_min_minutes'])->update(['overtime_status' => 'none']);
+        }
         // just switched on: close the days still open from before right away instead of waiting for the next 15-minute run
         if (!$wasAuto && $settings->fresh()->auto_clock_out_enabled) { try { \Illuminate\Support\Facades\Artisan::call('attendance:auto-clock-out'); } catch (\Throwable) {} }
         if ($sheetIntegration) {

@@ -300,7 +300,7 @@ export default function AttendancePage() {
                   <tbody>
                     {history.map(d => (
                       <tr key={d.id} className="border-b border-gray-50 align-top">
-                        <td className="p-2 text-gray-500 whitespace-nowrap">{d.work_date.slice(0, 10)}</td>
+                        <td className="p-2 text-gray-500 whitespace-nowrap">{fmt.date(d.work_date.slice(0, 10))}</td>
                         <td className="p-2">{time(d.clock_in_at)}</td>
                         <td className="p-2">{(d as any).missing_punch && !d.clock_out_at ? <span className="text-xs text-red-600">No clock-out</span> : time(d.clock_out_at)}
                           {(d as any).clock_out_auto && <div className="text-[10px] text-amber-600">auto clock-out</div>}

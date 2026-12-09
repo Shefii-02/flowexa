@@ -55,6 +55,8 @@ class LeadAssignmentController extends Controller
             ->orderByDesc('created_at')->orderByDesc('id');
         $this->visibleTo($query, Auth::user());
 
+        // closed-without-staff attempts (a lead re-routed while nobody was free) are bookkeeping, not queue entries — shown only when asked for
+        if (!$request->filled('status')) { $query->where(fn ($q) => $q->where('status', '!=', 'dropped')->orWhereNotNull('staff_id')); }
         if ($request->filled('status'))      $query->where('status', $request->status);
         if ($request->filled('staff_id'))    $query->where('staff_id', $request->staff_id);
         if ($request->filled('contact_id'))  $query->where('contact_id', $request->contact_id);

@@ -1,6 +1,7 @@
 // src/components/dashboard/StartYourDay.tsx
 // "Start your day" on the dashboard: clock in / break / clock out in one place, today's status, and a leave request that shows what each
 // leave type still has (paid vs other) and refuses what cannot be taken.
+import { todayLocal } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '@/api/client'
@@ -16,7 +17,7 @@ const dayCount = (a: string, b: string, half: boolean) => (!a || !b || b < a ? 0
 
 function LeaveRequest({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const [types, setTypes] = useState<LeaveType[]>([])
-  const [f, setF] = useState({ leave_type_id: '', start_date: new Date().toISOString().slice(0, 10), end_date: new Date().toISOString().slice(0, 10), half_day: false, reason: '' })
+  const [f, setF] = useState({ leave_type_id: '', start_date: todayLocal(), end_date: todayLocal(), half_day: false, reason: '' })
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (open) api.get('/hr/leave/types').then((r) => setTypes(r.data?.data ?? [])).catch(() => {}) }, [open])
   const type = types.find((t) => String(t.id) === f.leave_type_id)

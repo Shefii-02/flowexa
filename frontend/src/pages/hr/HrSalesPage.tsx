@@ -1,6 +1,6 @@
 // HR Administration → Sales — record a catalog-item sale, which auto-posts the staff incentive.
 import { confirmDialog } from '@/lib/confirmDialog'
-import { thisMonth, todayLocal } from '@/utils'
+import { thisMonth, todayLocal, fmt } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -122,7 +122,7 @@ export default function HrSalesPage({ embedded = false }: { embedded?: boolean }
                 <td className="p-2">{r.incentive
                   ? <>{money(r.incentive.amount)} <span className="text-[10px] text-gray-400">{r.incentive.status}</span></>
                   : <span className="text-[11px] text-gray-400" title={String(r.note ?? '').startsWith('Installment payment') ? 'Counts toward the target; the incentive for this payment is recorded separately under the installment rules' : 'No incentive on this sale'}>{String(r.note ?? '').startsWith('Installment payment') ? 'via installment rules' : '—'}</span>}</td>
-                <td className="p-2 text-gray-500">{r.sold_at?.slice(0, 10)}</td>
+                <td className="p-2 text-gray-500">{fmt.date(String(r.sold_at).slice(0, 10))}</td>
                 <td className="p-2"><button onClick={() => voidSale(r.id)} className="text-xs text-red-500 hover:underline">Void</button></td>
               </tr>
             ))}

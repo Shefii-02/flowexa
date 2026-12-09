@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
-import { getError, todayLocal } from '@/utils'
+import { getError, todayLocal, fmt } from '@/utils'
 
 type Reg = { id: number; work_date: string; clock_in_time: string | null; clock_out_time: string | null; reason: string; status: string; review_note: string | null }
 const pill = (s: string) => s === 'approved' ? 'bg-green-100 text-green-700' : s === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
@@ -47,7 +47,7 @@ export default function RegularizeBox({ date, onClose }: { date?: string | null;
         <div className="space-y-1.5">
           {rows.slice(0, 6).map(r => (
             <div key={r.id} className="flex items-center justify-between text-xs bg-white border border-gray-100 rounded-lg px-3 py-2">
-              <span>{String(r.work_date).slice(0, 10)} · {[r.clock_in_time && `in ${r.clock_in_time.slice(0, 5)}`, r.clock_out_time && `out ${r.clock_out_time.slice(0, 5)}`].filter(Boolean).join(' · ')}{r.review_note ? ` · “${r.review_note}”` : ''}</span>
+              <span>{fmt.date(String(r.work_date).slice(0, 10))} · {[r.clock_in_time && `in ${r.clock_in_time.slice(0, 5)}`, r.clock_out_time && `out ${r.clock_out_time.slice(0, 5)}`].filter(Boolean).join(' · ')}{r.review_note ? ` · “${r.review_note}”` : ''}</span>
               <span className={`px-2 py-0.5 rounded-full ${pill(r.status)}`}>{r.status}</span>
             </div>
           ))}

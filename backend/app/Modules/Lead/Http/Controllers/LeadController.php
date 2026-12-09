@@ -219,11 +219,12 @@ class LeadController extends Controller
 
     public function bulkReassign(\App\Modules\Lead\Http\Requests\BulkReassignRequest $request): JsonResponse
     {
-        $count = $this->leadService->bulkReassign(
+        $r = $this->leadService->bulkReassign(
             auth()->user()->company_id,
             \App\Modules\Lead\DTOs\BulkReassignDTO::fromRequest($request->validated()),
         );
-        return response()->json(['message' => "{$count} lead(s) moved.", 'count' => $count]);
+        $msg = "{$r['moved']} lead(s) moved." . ($r['left'] ? " {$r['left']} stayed where they were — the new owner is at their limit of {$r['limit']} open leads." : '');
+        return response()->json(['message' => $msg, 'count' => $r['moved'], 'left' => $r['left']]);
     }
 
     public function destroy(\Illuminate\Http\Request $request, int $lead): JsonResponse

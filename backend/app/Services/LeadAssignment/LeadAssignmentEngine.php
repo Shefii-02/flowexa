@@ -242,6 +242,22 @@ class LeadAssignmentEngine
     }
 
     /**
+     * Could ANY staff member take this lead right now (same pool, availability and limit rules as assign())? Changes nothing — used before a held
+     * lead is released and re-routed, so a sweep that cannot place it leaves its rows alone instead of dropping one and creating another each time.
+     */
+    public function hasCandidate(Company $company, ?Lead $lead, ?int $campaignId = null): bool
+    {
+        $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
+        if (!$rule) { return false; }
+        $routing = LeadRoutingRule::matchFor($company->id, $lead?->categoryNames(), $campaignId ?? $lead?->campaign_id, $lead?->language);
+        $scope = $routing ? ($routing->staff_scope ?: 'selected') : $rule->staff_scope;
+        $pool = $routing ? $this->pools->resolve($company->id, $scope, $routing->staff_ids) : $this->pools->resolve($company->id, $rule->staff_scope, $rule->staff_ids);
+        $ignore = $this->pools->ignoresAvailability($scope);
+        if ($scope !== 'selected_any' && $this->pools->attendanceGated((int) $company->id)) { $ignore = false; $pool = $this->pools->gate((int) $company->id, $pool); }
+        return $this->scorer->rankStaff($company, $rule, null, [], $pool ?? [], $ignore)->isNotEmpty();
+    }
+
+    /**
      * Take a lead back from the AI agent so it can be routed to staff again (accept / decline modes, which have no in-place retry):
      * the AI hold is closed and its session handed off; the caller then runs a normal assign().
      */

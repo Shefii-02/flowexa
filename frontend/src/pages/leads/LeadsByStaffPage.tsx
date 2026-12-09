@@ -1,7 +1,7 @@
 // Every staff member's lead pipeline, workload and routing stats — click a name to open their page.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { leadApi, leadAssignmentApi } from '@/api'
+import { leadApi, leadAssignmentApi, leadSwitchApi } from '@/api'
 import { usePermission } from '@/store'
 import { Spinner, EmptyState, Badge, StatCard } from '@/components/ui'
 import { fmt, getError } from '@/utils'
@@ -19,6 +19,7 @@ export default function LeadsByStaffPage() {
   const [sum_, setSum] = useState<any>(null)
   const canEditLimits = usePermission('lead_assignment.manage')   // who may change a person's lead cap and routing weightage
   // the pencil in the Open / Max cell turns Max leads (or Weight) into an input: Enter / click away saves, Esc cancels
+  const usePermissionManage = usePermission('leads.manage')
   const [edit, setEdit] = useState<{ id: number; field: 'max_leads' | 'lead_weight'; value: string } | null>(null)
   const [savingId, setSavingId] = useState<number | null>(null)
   const editRef = useRef(edit)   // read synchronously, so Enter followed by the input losing focus saves once, not twice
@@ -137,7 +138,9 @@ export default function LeadsByStaffPage() {
                       <td className="text-right whitespace-nowrap">
                         <div>
                           {r.availability.open_leads} /{' '}
-                          {edit?.id === r.id && edit.field === 'max_leads' ? editor(r, 'max_leads') : <>{r.max_leads > 0 ? r.max_leads : <span className="text-gray-300">no cap</span>}<Pencil r={r} field="max_leads" label="max leads" /></>}
+                          {edit?.id === r.id && edit.field === 'max_leads' ? editor(r, 'max_leads') : <>{r.max_leads > 0 ? r.max_leads : <span className="text-gray-400" title="A limit of 0 means this person takes no leads">takes no leads</span>}<Pencil r={r} field="max_leads" label="max leads" /></>}
+                          {r.max_leads > 0 && r.availability.open_leads > r.max_leads && usePermissionManage && (
+                            <button className="ml-2 text-[11px] text-red-600 underline" onClick={async () => { try { const { data } = await leadSwitchApi.rebalance(r.id); toast.success(data.message, { duration: 7000 }); window.location.reload() } catch (e) { toast.error(getError(e)) } }}>over limit — move {r.availability.open_leads - r.max_leads} extra</button>)}
                         </div>
                         <div className="text-[11px] text-gray-500">
                           Weight{' '}
