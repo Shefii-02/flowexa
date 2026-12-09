@@ -379,11 +379,11 @@ Route::prefix('v1')->group(function () {
         Route::get('message-logs/{log}', [MessageLogController::class, 'show'])->name('message-logs.show');
         // ── Roles ─────────────────────────────────────────────────────────────────
         Route::prefix('roles')->name('roles.')->group(function () {
-            // READ — available to all authenticated users
-            Route::get('/',           [RoleController::class, 'index'])->name('index');
+            // READ — the people who manage staff / roles (a salesperson has no use for the full roles and permissions list)
+            Route::get('/',           [RoleController::class, 'index'])->middleware('permission:roles.view,roles.manage,staff.view,staff.manage')->name('index');
             // /permissions MUST come before /{role} to avoid route conflict
-            Route::get('/permissions',[RoleController::class, 'allPermissions'])->name('permissions');
-            Route::get('/{role}',     [RoleController::class, 'show'])->name('show');
+            Route::get('/permissions',[RoleController::class, 'allPermissions'])->middleware('permission:roles.view,roles.manage,staff.view,staff.manage')->name('permissions');
+            Route::get('/{role}',     [RoleController::class, 'show'])->middleware('permission:roles.view,roles.manage,staff.view,staff.manage')->name('show');
 
             // WRITE — restricted to role managers
             Route::middleware('permission:roles.manage')->group(function () {
