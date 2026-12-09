@@ -159,7 +159,9 @@ class Plan extends Model
     public function allowsPermission(string $permission): bool
     {
         if (\App\Support\Modules::permissionModule($permission) === null) return true;
-        return $this->permissions === null || in_array($permission, $this->permissions, true);
+        if ($this->permissions === null || in_array($permission, $this->permissions, true)) return true;
+        // "Delete" in an area follows the plan's "Manage" for it — plans were written before delete was its own permission
+        return str_ends_with($permission, '.delete') && in_array(substr($permission, 0, -7) . '.manage', $this->permissions, true);
     }
 
     public function companies(): HasMany

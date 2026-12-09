@@ -26,6 +26,18 @@ class CheckPermission
             return $next($request);
         }
 
+        // Deleting needs the area's own "Delete" permission, not just "Manage": a DELETE guarded by `x.manage` is checked as `x.delete`
+        // (only when that area has a delete permission). Roles that can create and edit can still be kept from deleting.
+        if ($request->isMethod('DELETE')) {
+            static $deletable = null;
+            $deletable ??= array_flip(array_column(array_filter(\Database\Seeders\PermissionsSeeder::catalogue(), fn ($p) => $p['type'] === 'delete'), 'key'));
+            $mapped = [];
+            foreach ($permissions as $p) {
+                if (str_ends_with($p, '.manage') && isset($deletable[substr($p, 0, -7) . '.delete'])) { $mapped[] = substr($p, 0, -7) . '.delete'; }
+            }
+            if ($mapped) { $permissions = $mapped; }
+        }
+
         foreach ($permissions as $permission) {
             if ($user->hasPermission($permission)) {
                 return $next($request);

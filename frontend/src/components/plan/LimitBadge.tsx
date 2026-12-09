@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLimit, refreshPlanUsage } from '@/lib/planUsage'
+import { useAppSelector, usePermissionAny } from '@/store'
 
 /**
  * The plan-limit sentence shown beside a page's create button, e.g.
@@ -11,9 +12,13 @@ import { useLimit, refreshPlanUsage } from '@/lib/planUsage'
  */
 export default function LimitBadge({ resource, label, className = '' }: { resource: string; label?: string; className?: string }) {
   const l = useLimit(resource)
+  // the company's plan numbers are for the people who run the company — a salesperson sees no "81 of 5000 used" (the server still enforces the limit)
+  const isOwner = useAppSelector((st) => st.auth.user?.role?.name) === 'owner'
+  const manager = usePermissionAny(['leads.view_all', 'hr.manage', 'staff.manage']) || isOwner
   // the numbers are cached app-wide; re-read them whenever a page showing this badge opens, so rows created elsewhere (imports, automations) are counted
   useEffect(() => { refreshPlanUsage() }, [resource])
   const name = label ?? l.label
+  if (!manager) return null
 
   let tone = 'bg-gray-50 text-gray-600 border-gray-200'
   let text: string

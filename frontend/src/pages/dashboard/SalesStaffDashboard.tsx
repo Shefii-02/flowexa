@@ -50,7 +50,7 @@ function FocusStrip({ focus, fu, reload }: { focus: any; fu: any; reload: () => 
   const digits = (p?: string | null) => String(p ?? '').replace(/\D/g, '')
   const tiles = [
     { label: 'Overdue follow-ups', v: focus.missed_count, sub: 'day passed, still open', tone: 'from-rose-500 to-red-600', to: '/tasks/followups' },
-    { label: 'Assigned today', v: focus.assigned_today_count, sub: 'new in your list', tone: 'from-indigo-500 to-violet-600', to: '/crm/leads?mine=1' },
+    { label: 'Assigned to you today', v: focus.assigned_today_count, sub: 'new in your list', tone: 'from-indigo-500 to-violet-600', to: '/crm/leads?mine=1' },
     { label: 'Pending leads', v: focus.pending_count, sub: 'not contacted yet', tone: 'from-amber-400 to-orange-500', to: '/crm/leads?stage=new' },
     { label: 'Follow-ups today', v: fu.today, sub: `${fu.overdue} overdue`, tone: 'from-emerald-500 to-teal-600', to: '/tasks/followups' },
   ]
@@ -219,7 +219,7 @@ export default function SalesStaffDashboard() {
 
       <div className="grid lg:grid-cols-3 gap-4">
         <LeadList title="⚠ Overdue follow-ups" rows={d.focus.missed} empty="Nothing overdue. 👏" link={['/tasks/followups', 'Follow-ups']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 whitespace-nowrap">{l.days_late}d late</span>} />
-        <LeadList title="🆕 Assigned today" rows={d.focus.assigned_today} empty="No new leads assigned today yet." link={['/crm/leads?mine=1', 'My leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full text-white" style={{ background: stageColor(l.stage) }}>{stageLabel(l.stage)}</span>} />
+        <LeadList title="🆕 Assigned to you today" rows={d.focus.assigned_today} empty="No new leads assigned today yet." link={['/crm/leads?mine=1', 'My leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full text-white" style={{ background: stageColor(l.stage) }}>{stageLabel(l.stage)}</span>} />
         <LeadList title="⏳ Pending — not contacted yet" rows={d.focus.pending} empty="Every lead has been contacted. 🎉" link={['/crm/leads?stage=new', 'New leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">{l.waiting_hours == null ? '—' : l.waiting_hours < 24 ? `${l.waiting_hours}h waiting` : `${Math.floor(l.waiting_hours / 24)}d waiting`}</span>} />
       </div>
 
@@ -229,7 +229,7 @@ export default function SalesStaffDashboard() {
         <Kpi icon="🎯" tone="indigo" label="My open leads" value={leads.open} sub={`${leads.new_today} new today · ${leads.untouched} untouched`} to="/crm/leads?mine=1" />
         <Kpi icon="🔁" tone={fu.overdue > 0 ? 'red' : 'amber'} label="Follow-ups today" value={fu.today} sub={fu.overdue > 0 ? `${fu.overdue} overdue` : `${fu.next7} in the next 7 days`} to="/tasks/followups" />
         <Kpi icon="📋" tone="sky" label="Tasks open" value={tasks.open} sub={`${tasks.today} today · ${tasks.overdue} overdue`} to="/tasks" />
-        <Kpi icon="🕒" tone="purple" label="Present this month" value={`${at.present} days`} sub={`${at.late} late · ${at.absent} absent · ${at.leave} leave`} to="/hr/attendance" />
+        <Kpi icon="🕒" tone="purple" label="Present this month" value={`${at.present} days`} sub={`${at.late} late · ${at.absent} absent · ${at.leave} leave${at.half_day ? ` · ${at.half_day} half-day` : ''}`} to="/hr/attendance" />
         <Kpi icon="🎁" tone="amber" label="Incentive this month" value={inr(sales.incentive_month)} sub={`${leads.won_month} converted · ${leads.conversion ?? 0}% rate`} to="/hr/payroll" />
       </div>
 

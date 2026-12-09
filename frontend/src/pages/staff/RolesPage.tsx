@@ -132,26 +132,21 @@ const PermissionMatrix = ({
   readOnly: boolean
   locked?: Set<string>   // permission keys already granted by the ticked access sections — shown ticked and not editable here
 }) => {
-  const toggle = (id: number, type: 'viewer' | 'manage', allInGroup: PermissionGroup['permissions']) => {
+  // View · Manage (create, edit) · Delete. Ticking Manage or Delete also ticks View (they need it); unticking View clears the other two. Each box can be
+  // unticked on its own — View is not forced on.
+  const toggle = (id: number, type: 'viewer' | 'manage' | 'delete', allInGroup: PermissionGroup['permissions']) => {
     if (readOnly) return
     const next = new Set(selected)
     const viewerId = allInGroup.find((p) => p.type === 'viewer')?.id
     const manageId = allInGroup.find((p) => p.type === 'manage')?.id
+    const deleteId = allInGroup.find((p) => p.type === 'delete')?.id
 
-    if (type === 'manage') {
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-        if (viewerId) next.add(viewerId) // manage → viewer auto-on
-      }
+    if (next.has(id)) {
+      next.delete(id)
+      if (type === 'viewer') { if (manageId) next.delete(manageId); if (deleteId) next.delete(deleteId) }   // view off → manage + delete off
     } else {
-      if (next.has(id)) {
-        next.delete(id)
-        if (manageId) next.delete(manageId) // viewer off → manage off
-      } else {
-        next.add(id)
-      }
+      next.add(id)
+      if (type !== 'viewer' && viewerId) next.add(viewerId)   // manage / delete → view on
     }
     onChange(next)
   }
@@ -164,6 +159,7 @@ const PermissionMatrix = ({
       {sectionGroups.map((g) => {
         const viewer = g.permissions.find((p) => p.type === 'viewer')
         const manage = g.permissions.find((p) => p.type === 'manage')
+        const del = g.permissions.find((p) => p.type === 'delete')
         return (
           <div
             key={g.group}
@@ -191,7 +187,18 @@ const PermissionMatrix = ({
                   disabled={readOnly || !manage || locked.has(manage.key)}
                   onChange={() => manage && toggle(manage.id, 'manage', g.permissions)}
                 />
-                <span className="text-xs text-gray-500">Manage</span>
+                <span className="text-xs text-gray-500" title="Create and edit">Manage</span>
+              </label>
+              {/* Delete */}
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-3.5 h-3.5 rounded accent-red-500"
+                  checked={del ? selected.has(del.id) || locked.has(del.key) : false}
+                  disabled={readOnly || !del || locked.has(del.key)}
+                  onChange={() => del && toggle(del.id, 'delete', g.permissions)}
+                />
+                <span className="text-xs text-gray-500">Delete</span>
               </label>
             </div>
           </div>
@@ -434,6 +441,7 @@ const RoleModal = ({
                     locked={Object.fromEntries([...fromSections].map((k) => [k, 'section']))}
                     granted={new Set(groups.flatMap((g) => g.permissions).filter((p) => form.permission_ids.has(p.id)).map((p) => p.key))}
                     labelOf={(k) => groups.flatMap((g) => g.permissions).find((p) => p.key === k)?.label ?? k}
+                    has={(k) => groups.some((g) => g.permissions.some((p) => p.key === k))}
                     onToggle={(keys, on) => !readOnly && setForm((f) => {
                       const next = new Set(f.permission_ids)
                       const all = groups.flatMap((g) => g.permissions)
@@ -611,10 +619,13 @@ export default function RolesPage() {
                             const hasMgmt = g.permissions.some(
                               (p) => p.type === 'manage' && r.permissions.includes(p.key)
                             )
+                            const hasDel = g.permissions.some((p) => p.type === 'delete' && r.permissions.includes(p.key))
                             return (
                               <td key={r.id} className="px-3 py-2 text-center">
                                 {hasMgmt ? (
-                                  <span className="text-green-600 text-xs font-medium">Manage</span>
+                                  <span className="text-green-600 text-xs font-medium">Manage{hasDel ? ' + Delete' : ''}</span>
+                                ) : hasDel ? (
+                                  <span className="text-red-500 text-xs font-medium">View + Delete</span>
                                 ) : hasView ? (
                                   <span className="text-blue-500 text-xs">View</span>
                                 ) : (

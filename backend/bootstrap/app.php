@@ -76,6 +76,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'superadmin.only'=> \App\Http\Middleware\SuperAdminOnly::class,
             'company.active' => \App\Modules\Auth\Http\Middleware\EnsureCompanyActive::class,
             'permission'     => \App\Modules\Auth\Http\Middleware\CheckPermission::class,
+            'company.wide'   => \App\Modules\Auth\Http\Middleware\CompanyWide::class,
             'plan.limit'      => \App\Http\Middleware\PlanLimitMiddleware::class,
             'plan.monthly_limit' => \App\Http\Middleware\PlanMonthlyLimitMiddleware::class,
             'plan.feature'    => \App\Http\Middleware\PlanFeatureMiddleware::class,

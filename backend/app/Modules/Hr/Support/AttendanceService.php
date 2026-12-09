@@ -74,7 +74,8 @@ class AttendanceService
         } elseif ($now->lt($start)) {
             $color = 'success';
         } elseif ($now->lte($start->copy()->addMinutes($grace))) {
-            $color = 'warning';
+            $color = 'success';   // inside the grace minutes: on time — not "late", and no late minutes are recorded (a 09:05 punch on a 09:00 start with 10 min grace)
+            $lateMinutes = 0;
         } else {
             $color = 'danger';
         }

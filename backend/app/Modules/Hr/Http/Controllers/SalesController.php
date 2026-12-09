@@ -28,7 +28,7 @@ class SalesController extends Controller
     {
         $u = auth()->user();
         abort_unless(
-            $u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.manage', 'leads.manage']),
+            $u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.manage', 'leads.view_all']),   // everyone's sales + incentive amounts (and booking a sale for anyone): managers only — a salesperson has My sales activity
             403,
             'Not allowed.'
         );

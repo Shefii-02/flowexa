@@ -195,13 +195,50 @@ class PermissionsSeeder extends Seeder
         ['key' => 'pages.setup_guide', 'label' => 'Open page: Setup Guide', 'group' => 'Pages open to everyone by default', 'type' => 'viewer', 'sort_order' => 415],
     ];
 
+    /** Areas where "delete" is not a separate thing (dashboard widgets, billing, plan settings …) — no .delete key is made for them. */
+    private const NO_DELETE_AREAS = ['dashboard', 'plans', 'wallet', 'settings', 'otp', 'reports', 'hr.sales_activity', 'billing'];
+
+    /** Added after the first catalogue: billing, support tickets (a live route needed a key that did not exist). */
+    private const EXTRA = [
+        ['key' => 'billing.view',           'label' => 'View Billing & Wallet',     'group' => 'Billing',         'type' => 'viewer', 'sort_order' => 900],
+        ['key' => 'billing.manage',         'label' => 'Manage Billing & Wallet',   'group' => 'Billing',         'type' => 'manage', 'sort_order' => 901],
+        ['key' => 'support_tickets.view',   'label' => 'View Support Tickets',      'group' => 'Support Tickets', 'type' => 'viewer', 'sort_order' => 910],
+        ['key' => 'support_tickets.manage', 'label' => 'Manage Support Tickets (create, reply)', 'group' => 'Support Tickets', 'type' => 'manage', 'sort_order' => 911],
+    ];
+
+    /**
+     * The full catalogue: the listed permissions + one "Delete …" permission for every "Manage …" one. So each area has View · Manage (create, edit) ·
+     * Delete — a role can create and edit without being able to delete.
+     * @return array<int, array<string, mixed>>
+     */
+    public static function catalogue(): array
+    {
+        $all = array_merge(self::PERMISSIONS, self::EXTRA);
+        $have = array_column($all, 'key');
+        foreach ($all as $p) {
+            if ($p['type'] !== 'manage' || !str_ends_with($p['key'], '.manage')) { continue; }
+            $area = substr($p['key'], 0, -7);
+            if (in_array($area, self::NO_DELETE_AREAS, true) || in_array($area . '.delete', $have, true)) { continue; }
+            $label = trim(preg_replace('/\s*\(.*?\)\s*/', ' ', preg_replace('/^Manage\s+/i', '', $p['label'])));
+            $all[] = ['key' => $area . '.delete', 'label' => 'Delete ' . $label, 'group' => $p['group'], 'type' => 'delete', 'sort_order' => $p['sort_order']];
+        }
+        return $all;
+    }
+
     // ── Role permission definitions ───────────────────────────────────────────
     public function rolePermissions(array $allKeys): array
     {
         // every system role keeps the "open to everyone" pages — they are narrowed per role / person afterwards, never switched off by default
         $pages = array_values(array_filter($allKeys, fn ($k) => str_starts_with($k, 'pages.')));
 
-        return array_map(fn ($keys) => array_values(array_unique(array_merge($keys, $pages))), $this->baseRolePermissions($allKeys));
+        $out = [];
+        foreach ($this->baseRolePermissions($allKeys) as $role => $keys) {
+            // a role that manages an area also deletes in it — except the sales-agent style ones, which get Delete only when someone ticks it
+            $del = in_array($role, ['counsellor', 'viewer'], true) ? [] : array_values(array_filter(array_map(
+                fn ($k) => str_ends_with($k, '.manage') && in_array(substr($k, 0, -7) . '.delete', $allKeys, true) ? substr($k, 0, -7) . '.delete' : null, $keys)));
+            $out[$role] = array_values(array_unique(array_merge($keys, $pages, $del)));
+        }
+        return $out;
     }
 
     private function baseRolePermissions(array $allKeys): array
@@ -265,10 +302,10 @@ class PermissionsSeeder extends Seeder
         DB::transaction(function () {
 
             // 1. Upsert all permissions (idempotent)
-            foreach (self::PERMISSIONS as $perm) {
+            foreach (self::catalogue() as $perm) {
                 Permission::updateOrCreate(['key' => $perm['key']], $perm);
             }
-            $this->command->info('✅ ' . count(self::PERMISSIONS) . ' permissions seeded.');
+            $this->command->info('✅ ' . count(self::catalogue()) . ' permissions seeded.');
 
             // Build lookup map: key → Permission record
             $permMap = Permission::pluck('id', 'key');

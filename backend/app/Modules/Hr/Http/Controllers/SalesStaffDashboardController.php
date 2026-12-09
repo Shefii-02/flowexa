@@ -127,7 +127,7 @@ class SalesStaffDashboardController extends Controller
         }
         return [
             'status' => $status, 'clock_in_at' => $todayRow?->clock_in_at?->toIso8601String(), 'worked_minutes_today' => $todayRow ? $this->att->liveWorkedMinutes($todayRow) : 0, 'break_minutes_today' => (int) ($todayRow?->break_minutes ?? 0),   // the same live figure the clock-in card shows
-            'present' => $rows->where('status', 'present')->count(), 'late' => $rows->where('late_minutes', '>', 0)->count(), 'leave' => $rows->whereIn('status', ['on_leave', 'half_day'])->count(),
+            'present' => $rows->where('status', 'present')->count(), 'late' => $rows->where('late_minutes', '>', 0)->count(), 'leave' => $rows->where('status', 'on_leave')->count(), 'half_day' => $rows->where('status', 'half_day')->count(),   // a half-day is its own thing, not a leave day
             'absent' => $this->att->absentDays($cid, $uid, $ms, $me), 'streak' => $this->att->dayStreak($cid, $uid), 'last14' => $last14,
             'worked_hours_month' => round($rows->sum(fn ($r) => $this->att->workedMinutesFor($r)) / 60, 1),
         ];

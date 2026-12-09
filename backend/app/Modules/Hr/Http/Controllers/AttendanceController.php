@@ -119,6 +119,9 @@ class AttendanceController extends Controller
         $monthRows = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)
             ->whereBetween('work_date', [now()->startOfMonth(), now()->endOfMonth()])->get();
 
+        // while someone is still clocked in the stored worked_minutes is 0 (it is only written at clock-out): show the live figure, not saved
+        if ($today && $today->clock_in_at && !$today->clock_out_at) { $today->setAttribute('worked_minutes', $this->svc->liveWorkedMinutes($today)); }
+
         return response()->json([
             'profile'  => $profile,
             'settings' => $settings->only([

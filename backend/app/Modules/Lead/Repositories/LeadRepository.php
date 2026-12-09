@@ -377,7 +377,8 @@ class LeadRepository implements LeadRepositoryInterface
 
         // ── today's work board ──
         $ids = (clone $leads)->select('leads.id');
-        $newToday = fn () => (clone $leads)->whereDate('created_at', today());
+        // "new today": for a salesperson = leads that came to THEM today (the same "Assigned today" their dashboard shows); for managers = leads created today
+        $newToday = fn () => (clone $leads)->whereDate($viewAll ? 'created_at' : 'assigned_at', today());
         $contacted = fn ($q) => $q->where(fn ($w) => $w->where('stage', '!=', 'new')->orWhereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id')));
         $tasks = fn (string $bucket) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereIn('t.lead_id', $ids), $bucket, $viewAll ? $staffId : null)->distinct()->count('t.lead_id');
         $newTotal = $newToday()->count();

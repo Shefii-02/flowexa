@@ -789,7 +789,7 @@ Route::prefix('v1')->group(function () {
             });
 
             // Sales — catalog item sold / admission taken → auto-posts an incentive
-            Route::middleware('permission:hr.manage,leads.manage')->group(function () {
+            Route::middleware('permission:hr.manage,leads.view_all')->group(function () {
                 Route::get('sales',          [\App\Modules\Hr\Http\Controllers\SalesController::class, 'index']);
                 Route::get('sales/summary',  [\App\Modules\Hr\Http\Controllers\SalesController::class, 'summary']);
                 Route::post('sales',         [\App\Modules\Hr\Http\Controllers\SalesController::class, 'store']);
@@ -848,12 +848,12 @@ Route::prefix('v1')->group(function () {
             Route::post('bulk',          [TaskController::class, 'bulk'])->middleware('permission:tasks.manage,contacts.view,leads.view');
             Route::patch('{id}',         [TaskController::class, 'update'])->middleware('permission:tasks.manage,contacts.view,leads.view');
             Route::post('{id}/toggle',   [TaskController::class, 'toggle'])->middleware('permission:tasks.manage,contacts.view,leads.view');
-            Route::delete('{id}',        [TaskController::class, 'destroy'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::delete('{id}',        [TaskController::class, 'destroy'])->middleware('permission:tasks.delete,contacts.view,leads.view');   // the controller only lets the creator / a monitor delete
         });
 
         Route::prefix('crm')->middleware(['company.active'])->group(function () {
             Route::get('dashboard', [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'crm'])->middleware('permission:contacts.view');   // before any {id} route
-            Route::middleware('permission:contacts.view')->group(function () {   // same access as the Contacts section these live under
+            Route::middleware(['permission:contacts.view', 'company.wide'])->group(function () {   // the Deals board is the company's pipeline, not one person's — managers / admins only
                 Route::post('deals/sample',      [DealController::class, 'addSample']);      // before deals/{id}
                 Route::delete('deals/sample',    [DealController::class, 'removeSample']);
                 Route::get('deals/board',        [DealController::class, 'board']);
@@ -927,13 +927,13 @@ Route::prefix('v1')->group(function () {
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');
             // company-managed lead stages — fixed paths, registered before any /{lead} route
             // API integration: bearer tokens other systems use to push / read leads (see /api/v1/public/leads)
-            Route::get('/api-tokens',               [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'index'])->middleware('permission:leads.manage');
-            Route::get('/api-tokens/leads',         [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'leads'])->middleware('permission:leads.manage');
-            Route::post('/api-tokens',              [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'store'])->middleware('permission:leads.manage');
-            Route::patch('/api-tokens/{id}',        [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'update'])->middleware('permission:leads.manage')->whereNumber('id');
-            Route::post('/api-tokens/{id}/regenerate', [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'regenerate'])->middleware('permission:leads.manage')->whereNumber('id');
-            Route::delete('/api-tokens/{id}',       [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'destroy'])->middleware('permission:leads.manage')->whereNumber('id');
-            Route::get('/api-tokens/{id}/logs',     [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'logs'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::get('/api-tokens',               [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'index'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::get('/api-tokens/leads',         [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'leads'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::post('/api-tokens',              [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'store'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::patch('/api-tokens/{id}',        [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'update'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/api-tokens/{id}/regenerate', [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'regenerate'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::delete('/api-tokens/{id}',       [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'destroy'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::get('/api-tokens/{id}/logs',     [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'logs'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::get('/priorities',         [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'index'])->middleware('permission:leads.view');
             Route::post('/priorities',        [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'store'])->middleware('permission:leads.manage');
             Route::put('/priorities/order',   [\App\Modules\Lead\Http\Controllers\LeadPriorityController::class, 'reorder'])->middleware('permission:leads.manage');
@@ -1008,9 +1008,9 @@ Route::prefix('v1')->group(function () {
 
             Route::put('/{lead}', [LeadController::class, 'update'])->middleware('permission:leads.manage')->name('update');
 
-            Route::post('/{lead}/assign', [LeadController::class, 'assign'])->middleware('permission:leads.manage')->name('assign');
+            Route::post('/{lead}/assign', [LeadController::class, 'assign'])->middleware(['permission:leads.manage', 'company.wide'])->name('assign');
 
-            Route::post('/bulk-assign', [LeadController::class, 'bulkAssign'])->middleware('permission:leads.manage')->name('bulk-assign');
+            Route::post('/bulk-assign', [LeadController::class, 'bulkAssign'])->middleware(['permission:leads.manage', 'company.wide'])->name('bulk-assign');
             Route::put('/{lead}/referrer',    [\App\Modules\Lead\Http\Controllers\LeadReferralController::class, 'set'])->middleware('permission:leads.manage')->whereNumber('lead')->name('referrer');
             Route::get('/{lead}/chats',       [\App\Modules\Lead\Http\Controllers\LeadChannelChatController::class, 'show'])->middleware('permission:leads.view')->whereNumber('lead')->name('chats');
             Route::get('/{lead}/installments',  [\App\Modules\Lead\Http\Controllers\InstallmentController::class, 'show'])->middleware('permission:leads.view')->whereNumber('lead');
@@ -1025,8 +1025,8 @@ Route::prefix('v1')->group(function () {
             Route::put('/{lead}/star',        [LeadController::class, 'star'])->middleware('permission:leads.view')->whereNumber('lead')->name('star');
             Route::put('/{lead}/cost',        [\App\Modules\Lead\Http\Controllers\LeadActivityController::class, 'cost'])->middleware('permission:leads.manage')->whereNumber('lead')->name('cost');
             Route::post('/recall', [LeadController::class, 'recall'])->middleware('permission:leads.recall')->name('recall');
-            Route::post('/auto-assign', [LeadController::class, 'autoAssign'])->middleware('permission:leads.manage')->name('auto-assign');
-            Route::post('/bulk-reassign', [LeadController::class, 'bulkReassign'])->middleware('permission:leads.manage')->name('bulk-reassign');
+            Route::post('/auto-assign', [LeadController::class, 'autoAssign'])->middleware(['permission:leads.manage', 'company.wide'])->name('auto-assign');
+            Route::post('/bulk-reassign', [LeadController::class, 'bulkReassign'])->middleware(['permission:leads.manage', 'company.wide'])->name('bulk-reassign');
 
             Route::post('/{lead}/crm-sync', [LeadController::class, 'crmSync'])->middleware('permission:lead_assignment.manage')->name('crm-sync');
 
@@ -1223,9 +1223,9 @@ Route::prefix('v1')->group(function () {
 
         Route::prefix('blacklist')->name('blacklist.')->group(function () {
             Route::get('/',        [BlacklistController::class, 'index'])->name('index');
-            Route::post('/',       [BlacklistController::class, 'store'])->name('store');
-            Route::post('/import', [BlacklistController::class, 'import'])->name('import');
-            Route::delete('/{id}', [BlacklistController::class, 'destroy'])->name('destroy');
+            Route::post('/',       [BlacklistController::class, 'store'])->middleware('company.wide')->name('store');   // the role only has "view" — a write is a company-wide decision
+            Route::post('/import', [BlacklistController::class, 'import'])->middleware('company.wide')->name('import');
+            Route::delete('/{id}', [BlacklistController::class, 'destroy'])->middleware('company.wide')->name('destroy');
             Route::get('/check',   [BlacklistController::class, 'check'])->name('check');
         });
 
@@ -1261,7 +1261,7 @@ Route::prefix('v1')->group(function () {
 
             Route::middleware('permission:contacts.view')->group(function () {
                 Route::get('/',               [ContactController::class, 'index'])->name('index');
-                Route::get('/export',         [ContactController::class, 'export'])->name('export');
+                Route::get('/export',         [ContactController::class, 'export'])->middleware('company.wide')->name('export');
                 Route::post('/by-labels',     [ContactController::class, 'byLabels'])->name('by-labels');
                 Route::get('/{contact}',           [ContactController::class, 'show'])->name('show');
                 Route::get('/{contact}/leads',     [ContactController::class, 'leads'])->name('leads');

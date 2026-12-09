@@ -109,6 +109,14 @@ class User extends Authenticatable implements JWTSubject
         // Individual additional access: permissions granted to this one person on top of their role and sections.
         $perms = array_merge($perms, array_values((array) ($this->extra_permissions ?? [])));
         $perms = array_values(array_unique($perms));
+        // Manage (create, edit) and Delete in an area include viewing it: whoever holds them also gets that area's View, whether or not it was ticked.
+        static $keys = null;
+        $keys ??= array_flip(array_column(\Database\Seeders\PermissionsSeeder::catalogue(), 'key'));
+        foreach ($perms as $k) {
+            if (!is_string($k) || !preg_match('/^(.+)\.(manage|delete)$/', $k, $m)) { continue; }
+            foreach ([$m[1] . '.view', $m[1] . '.read'] as $v) { if (isset($keys[$v])) { $perms[] = $v; } }
+        }
+        $perms = array_values(array_unique($perms));
         // The company's plan caps what its roles can use inside each feature (Plan → Included features → permissions).
         if (!$this->isSuperAdmin() && ($plan = $this->company?->plan) && $plan->permissions !== null) {
             // A feature that is not in the plan's own list but is switched on another way — complimentary for a while, or a bought add-on —

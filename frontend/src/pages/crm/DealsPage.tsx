@@ -64,7 +64,7 @@ export default function DealsPage() {
     api.get('/contacts', { params: { per_page: 100 } })
       .then(r => setContacts(Array.isArray(r.data?.data) ? r.data.data : Array.isArray(r.data?.contacts) ? r.data.contacts : []))
       .catch(() => {})
-    api.get('/hr/incentive-rules').then(r => setIncentiveRules(r.data?.data ?? [])).catch(() => {})
+    api.get('/hr/incentive-rules', { _quiet403: true } as any).then(r => setIncentiveRules(r.data?.data ?? [])).catch(() => {})
   }, [])
 
   // sample data: a few example deals so the pipeline can be tried before real ones exist (tagged source = "sample"; removing them never touches real deals)

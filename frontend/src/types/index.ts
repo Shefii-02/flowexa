@@ -19,7 +19,7 @@ export interface PermissionDef {
   id: number
   key: string
   label: string
-  type: 'viewer' | 'manage'
+  type: 'viewer' | 'manage' | 'delete'   // View · Manage (create, edit) · Delete
 }
 
 export interface PermissionGroup {

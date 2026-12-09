@@ -5,7 +5,7 @@ import { messageLabel } from '@/components/chat/MessageBody'
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
 import { useEffect, useState, useCallback } from 'react'
-import { useAppDispatch, useAppSelector } from '@/store'
+import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { fetchContactsThunk, fetchLabelsThunk } from '@/store/slices'
 import { contactApi, labelApi, leadApi, leadAssignmentApi } from '@/api'
 import {
@@ -50,6 +50,8 @@ function LabelManager({ labels, onRefresh, onContactsChanged }: { labels: any[],
     finally   { setDelId(null) }
   }
 
+  const canManageLabels = usePermission('labels.manage')   // creating / editing / deleting the company's labels
+  if (!canManageLabels) return null
   return (
     <>
       <Button variant="secondary" onClick={openCreate}>🏷️ Manage labels</Button>

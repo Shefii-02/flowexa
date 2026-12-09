@@ -1,4 +1,5 @@
 // src/pages/leads/LeadsPage.tsx
+import { startCall } from '@/lib/callOutcome'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
@@ -602,7 +603,7 @@ export default function LeadsPage() {
         type Part = { key: string; label: string; value: number; tone?: string }
         const cards: { title: string; icon: string; head: Part; parts: Part[]; hidden?: boolean }[] = [
           { title: 'All leads', icon: '🎯', head: { key: 'all', label: 'Total', value: tot }, parts: [{ key: 'unassigned', label: 'Unassigned', value: un, tone: 'amber' }, { key: 'assigned', label: 'Assigned', value: A.assigned ?? Math.max(0, tot - un) }], hidden: onlyMine },
-          { title: 'New today', icon: '🆕', head: { key: 'new', label: 'Total', value: nt.total }, parts: [{ key: 'new_assigned', label: 'Assigned', value: nt.assigned }, { key: 'new_unassigned', label: 'Unassigned', value: nt.unassigned, tone: 'amber' }] },
+          { title: onlyMine ? 'Assigned to you today' : 'New today', icon: '🆕', head: { key: 'new', label: 'Total', value: nt.total }, parts: [{ key: 'new_assigned', label: 'Assigned', value: nt.assigned }, { key: 'new_unassigned', label: 'Unassigned', value: nt.unassigned, tone: 'amber' }] },
           { title: "Today's contacts", icon: '📞', head: { key: 'contacts', label: 'Total', value: ct.total }, parts: [{ key: 'contacts_pending', label: 'Pending', value: ct.pending, tone: 'amber' }, { key: 'contacts_done', label: 'Completed', value: ct.completed, tone: 'green' }] },
           { title: "Today's follow-ups", icon: '🔁', head: { key: 'fu_today', label: 'Total', value: ft.total }, parts: [{ key: 'fu_today_pending', label: 'Pending', value: ft.pending, tone: 'amber' }, { key: 'fu_today_done', label: 'Completed', value: ft.completed, tone: 'green' }] },
           { title: 'Missed follow-ups', icon: '⏰', head: { key: 'fu_missed', label: 'Total', value: fm.total }, parts: [{ key: 'fu_missed_pending', label: 'Pending', value: fm.pending, tone: 'red' }, { key: 'fu_missed_done', label: 'Completed late', value: fm.completed, tone: 'green' }] },   // missed = not called on its day or within 2 days after
@@ -917,7 +918,11 @@ export default function LeadsPage() {
                             <td className="sticky right-0 z-10 bg-white shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">   {/* stays in view when the table scrolls sideways on narrower screens */}
                               <div className="flex gap-2 whitespace-nowrap">
                                 <Link to={`/crm/leads/${pid(l.id)}`} className="text-xs text-blue-600 hover:underline">View</Link>
-                                <button onClick={() => { setShowAssign(l); setAssignUserId('') }} className="text-xs text-brand-600 hover:underline">Assign</button>
+                                {(l.contact as any)?.phone && (l.contact as any)?.phone_is_real !== false && <>
+                                  <button title="Call (the outcome is asked afterwards)" onClick={() => startCall({ leadId: l.id, name: l.contact?.name || l.contact?.phone || `Lead #${l.id}`, phone: `+${String((l.contact as any).phone).replace(/\D+/g, '')}` })} className="text-sm leading-none">📞</button>
+                                  <a title="WhatsApp" href={`https://wa.me/${String((l.contact as any).phone).replace(/\D+/g, '')}`} target="_blank" rel="noreferrer" className="text-sm leading-none">💬</a>
+                                </>}
+                                {adminTools && <button onClick={() => { setShowAssign(l); setAssignUserId('') }} className="text-xs text-brand-600 hover:underline">Assign</button>}   {/* a salesperson asks for a transfer instead */}
                               </div>
                             </td>
                           </tr>

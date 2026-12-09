@@ -39,6 +39,7 @@ export default function ExtraPermissionsCard({ name, catalogue, fromRole, fromSe
             granted={extra}
             locked={Object.fromEntries([...fromSections.map(k => [k, 'section']), ...fromRole.map(k => [k, 'role'])])}
             labelOf={k => catalogue.find(p => p.key === k)?.label ?? k}
+            has={k => catalogue.some(p => p.key === k)}
             onToggle={(keys, on) => onChange(on ? [...new Set([...value, ...keys])] : value.filter(x => !keys.includes(x)))}
           />
         )}

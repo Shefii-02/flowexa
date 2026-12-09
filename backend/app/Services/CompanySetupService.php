@@ -42,6 +42,12 @@ class CompanySetupService
             fn($v) => !is_null($v)
         ));
 
+        // Manager keeps the old behaviour (manage → can also delete there); Sales Agent / Support Agent / Viewer get no Delete until a role editor ticks it
+        $withDelete = fn (array $ids) => array_values(array_unique(array_merge($ids, array_filter(array_map(function ($id) use ($allPermissions, $byKey) {
+            $k = $allPermissions->find($id)?->key;
+            return $k && str_ends_with($k, '.manage') ? ($byKey[substr($k, 0, -7) . '.delete'] ?? null) : null;
+        }, $ids)))));
+
         $roles = [
             [
                 'name'        => 'Admin',
@@ -49,7 +55,7 @@ class CompanySetupService
                 'color'       => '#6366f1',
                 'sort_order'  => 1,
                 'permissions' => array_values(array_filter($allIds, fn($id) =>
-                    !in_array($allPermissions->find($id)?->key, ['plans.manage', 'roles.manage'])
+                    !in_array($allPermissions->find($id)?->key, ['plans.manage', 'roles.manage', 'roles.delete'])
                 )),
             ],
             [
@@ -57,7 +63,7 @@ class CompanySetupService
                 'description' => 'Can view everything, manage core sections',
                 'color'       => '#3b82f6',
                 'sort_order'  => 2,
-                'permissions' => array_unique(array_merge(
+                'permissions' => $withDelete(array_unique(array_merge(
                     $allViewer,
                     $pick([
                         'contacts.manage', 'labels.manage', 'campaigns.manage',
@@ -69,7 +75,7 @@ class CompanySetupService
                         'staff.manage',
                         'instagram.manage', 'catalog.manage', 'integrations.manage', 'lead_assignment.manage',
                     ])
-                )),
+                ))),
             ],
             [
                 'name'        => 'Sales Agent',

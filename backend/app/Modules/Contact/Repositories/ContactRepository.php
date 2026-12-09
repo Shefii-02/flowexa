@@ -29,10 +29,23 @@ class ContactRepository implements ContactRepositoryInterface
             ->paginate($filter->perPage, ['*'], 'page', $filter->page);
     }
 
+    /**
+     * A salesperson (can see leads, but not everyone's) works with the contacts of THEIR leads and the ones they added — not the company's whole book.
+     * Owners, managers and roles without lead access (support, viewers) see every contact; background jobs (no signed-in user) are never limited.
+     */
+    private function mineOnly($query)
+    {
+        $u = auth()->user();
+        if (!$u || $u->isOwner() || $u->isSuperAdmin() || !$u->hasPermission('leads.view') || $u->hasAnyPermission(['leads.view_all', 'hr.manage'])) { return $query; }
+        $owners = $u->leadOwnerIds();
+        return $query->where(fn ($w) => $w->whereIn('contacts.id', \Illuminate\Support\Facades\DB::table('leads')->whereNull('deleted_at')->whereIn('assigned_to', $owners)->select('contact_id'))
+            ->orWhere('contacts.created_by', $u->id));
+    }
+
     /** The list filters, shared by the list and by "delete everything matching". */
     private function filtered($query, int $companyId, ContactFilterDTO $filter)
     {
-        return $query
+        return $this->mineOnly($query)
             ->where('company_id', $companyId)
             ->when($filter->search, function ($q) use ($filter) {
                 $term    = $filter->search;
@@ -94,8 +107,8 @@ class ContactRepository implements ContactRepositoryInterface
     // ─── Find by ID ───────────────────────────────────────────────────────────
     public function findById(int $id, int $companyId): ?Contact
     {
-        return Contact::with(['labels', 'currentAssignment.staff', 'leads.assignedTo', 'messages' => fn($q) => $q->latest()->limit(20)])
-            ->where('id', $id)
+        return $this->mineOnly(Contact::with(['labels', 'currentAssignment.staff', 'leads.assignedTo', 'messages' => fn($q) => $q->latest()->limit(20)]))
+            ->where('contacts.id', $id)
             ->where('company_id', $companyId)
             ->first();
     }
