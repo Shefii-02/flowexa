@@ -63,6 +63,9 @@ class SalesService
             }
 
             [$incentiveAmount, $rule] = $this->resolveIncentive($companyId, $listing, $amount);
+            if (round($incentiveAmount, 2) <= 0) {   // nothing earned: the sale stands, with no ₹0 incentive row
+                return $sale->fresh(['staff:id,name', 'listing:id,title']);
+            }
 
             $incentive = HrIncentive::create([
                 'company_id'        => $companyId,
@@ -90,6 +93,7 @@ class SalesService
         if ($base <= 0) { return null; }
         $listing = $listingId ? Listing::where('company_id', $companyId)->find($listingId) : null;
         [$amount, $rule] = $this->resolveIncentive($companyId, $listing, round($base, 2));
+        if (round($amount, 2) <= 0) { return null; }   // no rule / 0% for this item: there is no incentive to record (a ₹0 row only got "approved" by payroll)
 
         return HrIncentive::create([
             'company_id' => $companyId, 'user_id' => $userId, 'incentive_rule_id' => $rule?->id, 'source_type' => $sourceType, 'source_id' => $sourceId,

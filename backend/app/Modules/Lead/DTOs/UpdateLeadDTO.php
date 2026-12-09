@@ -15,6 +15,7 @@ readonly class UpdateLeadDTO
         public ?float  $saleValue    = null,
         public ?string $reason       = null,   // the note given when closing / reopening
         public ?string $language     = null,
+        public ?string $lostCategory = null,   // why it was lost, when the stage goes to lost
     ) {}
 
     public static function fromRequest(array $data): self
@@ -27,6 +28,7 @@ readonly class UpdateLeadDTO
             followedUpAt:$data['followed_up_at']?? null,
             listingId:   isset($data['listing_id']) ? (int) $data['listing_id'] : null,
             saleValue:   isset($data['sale_value']) ? (float) $data['sale_value'] : null,
+            lostCategory: $data['lost_reason_category'] ?? null,
             language:    isset($data['language']) && trim((string) $data['language']) !== '' ? trim((string) $data['language']) : null,
             reason:      isset($data['reason']) && trim((string) $data['reason']) !== '' ? trim((string) $data['reason']) : null,
         );

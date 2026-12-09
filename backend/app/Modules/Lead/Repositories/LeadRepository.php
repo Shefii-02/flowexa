@@ -216,6 +216,7 @@ class LeadRepository implements LeadRepositoryInterface
         if (isset($data['stage']) && $data['stage'] !== $oldStage) {
             // the note of the move: kept on the lead while it is closed, gone when it is reopened (the timeline keeps every one)
             $data['close_reason'] = in_array($data['stage'], ['enrolled', 'lost'], true) ? $dto->reason : null;
+            $data['lost_reason_category'] = $data['stage'] === 'lost' ? $dto->lostCategory : null;   // gone when it is reopened or converted
         }
         if (isset($data['stage']) && $data['stage'] !== $oldStage && $lead->verified_at) {
             $data['verified_at'] = null;   // converted / closed outcome changed — it has to be verified again

@@ -67,10 +67,17 @@ class PortalAssistantController extends Controller
         }
 
         if (!$this->llm->isConfigured($company)) {
+            // no AI key: answer from the built-in page guide instead of a dead end
+            $isAdmin = $user->isOwner() || $user->isSuperAdmin() || $user->hasAnyPermission(['settings.manage', 'staff.manage', 'hr.manage', 'accounts.manage']);
+            $hits = \App\Services\PortalAssistant\PortalKnowledge::search($query, $isAdmin);
+            $answer = $hits
+                ? "The AI assistant is not set up for this company yet, so here are the pages that look closest to your question:\n\n" . collect($hits)->map(fn ($h, $i) => ($i + 1) . '. **' . $h['title'] . '** — ' . $h['about'])->implode("\n") . "\n\nOpen one below. An admin can switch on full answers under AI Settings → API Keys."
+                : "The AI assistant is not set up for this company yet, and I could not match your question to a page. Try a feature name (for example *payroll*, *leave*, *leads*, *campaign*) or open the Setup Guide. An admin can switch on full answers under AI Settings → API Keys.";
             return response()->json([
-                'error' => 'No AI key is configured for this company yet. Add one under AI Settings → API Keys.',
-                'code'  => 'ai_not_configured',
-            ], 422);
+                'answer' => $answer, 'links' => $hits ?: [['path' => '/setup-guide', 'title' => 'Setup Guide', 'about' => 'Step-by-step onboarding checklist.']],
+                'suggestions' => ['How do I add a staff member?', 'How do I record leave?', 'How do I assign leads?'],
+                'transcript' => $transcript, 'audio_url' => null, 'built_in' => true,
+            ]);
         }
 
         $history = $request->input('history', []);

@@ -51,7 +51,7 @@ class LeadAssignmentController extends Controller
         $company = Auth::user()->company;
 
         $query = LeadAssignment::where('company_id', $company->id)
-            ->with(['contact', 'staff', 'campaign', 'lead:id,source,category,origin_label,created_at'])
+            ->with(['contact', 'staff', 'campaign', 'lead:id,source,category,origin_label,created_at,assigned_to', 'lead.assignedTo:id,name'])
             ->orderByDesc('created_at')->orderByDesc('id');
         $this->visibleTo($query, Auth::user());
 
@@ -72,6 +72,11 @@ class LeadAssignmentController extends Controller
         $page->getCollection()->transform(function ($a) use ($user, $manager, $offered) {
             $a->setAttribute('can_act', $manager || (int) $a->staff_id === (int) $user->id);
             $a->setAttribute('offered_to_me', in_array($a->id, $offered, true));
+            // the lead's CURRENT owner is who the queue shows: a lead handed over / switched by hand has no (or an old) staff on its assignment row
+            if ($a->lead?->assignedTo) {
+                if (!$a->staff || (int) $a->staff_id !== (int) $a->lead->assigned_to) { $a->setRelation('staff', $a->lead->assignedTo); }
+                $a->setAttribute('current_owner_id', (int) $a->lead->assigned_to);
+            }
             return $a;
         });
 

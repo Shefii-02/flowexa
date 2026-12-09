@@ -437,6 +437,8 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:staff.manage')
                 ->name('toggle-active');
 
+            Route::post('/{staff}/invite', [StaffController::class, 'invite'])->middleware('permission:staff.manage')->whereNumber('staff')->name('invite');
+
             // Reset password (admin, owner)
             Route::patch('/{staff}/reset-password', [StaffController::class, 'resetPassword'])
                 ->middleware('permission:staff.manage')
@@ -834,6 +836,7 @@ Route::prefix('v1')->group(function () {
             Route::get('dashboard',      [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'tasks'])->middleware('permission:tasks.view');   // before the {id} routes
             Route::get('/',              [TaskController::class, 'index'])->middleware('permission:tasks.view');
             Route::post('/',             [TaskController::class, 'store'])->middleware('permission:tasks.manage');
+            Route::post('bulk',          [TaskController::class, 'bulk'])->middleware('permission:tasks.manage');
             Route::patch('{id}',         [TaskController::class, 'update'])->middleware('permission:tasks.manage');
             Route::post('{id}/toggle',   [TaskController::class, 'toggle'])->middleware('permission:tasks.manage');
             Route::delete('{id}',        [TaskController::class, 'destroy'])->middleware('permission:tasks.manage');
@@ -1268,6 +1271,9 @@ Route::prefix('v1')->group(function () {
 
             Route::post('/{contact}/merge', [ContactController::class, 'merge'])
                 ->middleware('permission:contacts.manage')->whereNumber('contact')->name('merge');
+
+            Route::post('/{contact}/block', [ContactController::class, 'block'])->middleware('permission:contacts.manage')->whereNumber('contact')->name('block');
+            Route::post('/{contact}/unblock', [ContactController::class, 'unblock'])->middleware('permission:contacts.manage')->whereNumber('contact')->name('unblock');
 
             Route::patch('/{contact}/opt-out', [ContactController::class, 'optOut'])
                 ->middleware('permission:contacts.manage')

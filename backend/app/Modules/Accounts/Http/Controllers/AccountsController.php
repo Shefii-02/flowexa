@@ -51,6 +51,12 @@ class AccountsController extends Controller
             'gst_registered' => ['nullable', 'boolean'],
             'petty_cash_limit' => ['nullable', 'numeric', 'min:0'], 'quotation_validity_days' => ['nullable', 'integer', 'between:1,365'],
         ]);
+        // GST registered needs a GSTIN: the one being saved, or the one already on file
+        $gstinAfter = array_key_exists('gstin', $d) ? trim((string) $d['gstin']) : trim((string) $this->svc->settings($this->cid())->gstin);
+        $regAfter = array_key_exists('gst_registered', $d) ? (bool) $d['gst_registered'] : (bool) $this->svc->settings($this->cid())->gst_registered;
+        if ($regAfter && $gstinAfter === '') {
+            return response()->json(['message' => 'Enter your GSTIN to mark the business as GST registered.', 'errors' => ['gstin' => ['A GST-registered business needs its GSTIN.']]], 422);
+        }
         if (!empty($d['gstin'])) { $d['gstin'] = strtoupper($d['gstin']); $d['state_code'] ??= substr($d['gstin'], 0, 2); }
         if (!empty($d['pan'])) { $d['pan'] = strtoupper($d['pan']); }
         $s = $this->svc->settings($this->cid());

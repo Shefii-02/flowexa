@@ -306,8 +306,26 @@ class LeadReportsController extends Controller
             ->map(fn ($x) => ['label' => (string) $x->k, 'count' => (int) $x->n])->all();
         $total = $base()->count();
 
+        // by REASON CATEGORY (price, competitor, …), not by the free text typed with it — the typed notes are listed under their category as detail.
+        // Leads closed before categories existed are sorted by the words in their note.
+        $cfg = config('lead_lost_reasons'); $cnt = []; $notes = [];
+        foreach ($base()->limit(5000)->get(['leads.lost_reason_category as c', 'leads.close_reason as r']) as $row) {
+            $key = $row->c && isset($cfg[$row->c]) ? $row->c : null;
+            $text = trim((string) $row->r);
+            if (!$key && $text !== '') {
+                $low = mb_strtolower($text);
+                foreach ($cfg as $k => $def) { foreach ($def['words'] as $w) { if (str_contains($low, $w)) { $key = $k; break 2; } } }
+            }
+            $key ??= 'other'; $label = $cfg[$key]['label'];
+            $cnt[$label] = ($cnt[$label] ?? 0) + 1;
+            if ($text !== '') { $notes[$label][mb_substr($text, 0, 120)] = ($notes[$label][mb_substr($text, 0, 120)] ?? 0) + 1; }
+        }
+        arsort($cnt);
+        $byCategory = ['list' => collect($cnt)->map(fn ($n, $l) => ['label' => $l, 'count' => $n])->values()->all(),
+            'notes' => collect($notes)->map(fn ($m, $l) => ['label' => $l, 'notes' => collect($m)->sortDesc()->take(5)->map(fn ($n, $t) => ['text' => (string) $t, 'count' => $n])->values()->all()])->values()->all()];
+
         return response()->json(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'total' => $total,
-            'by_reason' => $group('TRIM(leads.close_reason)'), 'by_source' => $group('leads.source'), 'by_staff' => $group('u.name', 'users'), 'by_category' => $group('leads.category'),
+            'by_reason' => $byCategory['list'], 'reason_notes' => $byCategory['notes'], 'by_source' => $group('leads.source'), 'by_staff' => $group('u.name', 'users'), 'by_category' => $group('leads.category'),
             'avg_days_to_lose' => round((float) ($base()->selectRaw('AVG(TIMESTAMPDIFF(HOUR, leads.created_at, leads.lost_at)) h')->value('h') ?? 0) / 24, 1)]);
     }
 

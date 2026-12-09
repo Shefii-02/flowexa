@@ -9,6 +9,30 @@ namespace App\Services\PortalAssistant;
  */
 class PortalKnowledge
 {
+    /**
+     * Built-in help for when no AI key is set up: matches the question's words against page titles and descriptions and returns the best few pages.
+     * @return array<int,array{path:string,title:string,about:string}>
+     */
+    public static function search(string $query, bool $isAdmin, int $limit = 3): array
+    {
+        $stop = ['how', 'what', 'where', 'when', 'the', 'and', 'for', 'can', 'does', 'with', 'this', 'that', 'from', 'into', 'have', 'need', 'want', 'make', 'get', 'set', 'add', 'create', 'show', 'there', 'your', 'you', 'are', 'not', 'portal'];
+        $syn = ['salary' => 'payroll', 'salaries' => 'payroll', 'payslip' => 'payroll', 'wage' => 'payroll', 'sick' => 'leave', 'holiday' => 'leave', 'vacation' => 'leave', 'absent' => 'attendance',
+            'punch' => 'attendance', 'clock' => 'attendance', 'invoice' => 'accounts', 'bill' => 'accounts', 'gst' => 'gst', 'tax' => 'gst', 'reimburse' => 'expense', 'receipt' => 'expense',
+            'broadcast' => 'campaign', 'bulk' => 'campaign', 'qr' => 'whatsapp', 'scan' => 'whatsapp', 'employee' => 'staff', 'user' => 'staff', 'team' => 'staff', 'enquiry' => 'lead', 'enquiries' => 'lead'];
+        $words = collect(preg_split('/[^a-z0-9]+/', mb_strtolower($query)))->filter(fn ($w) => strlen($w) >= 3 && !in_array($w, $stop, true))
+            ->map(fn ($w) => $syn[$w] ?? rtrim($w, 's'))->unique()->values();
+        if ($words->isEmpty()) { return []; }
+        $scored = [];
+        foreach (self::pages() as $p) {
+            if (!empty($p['admin']) && !$isAdmin) { continue; }
+            $title = mb_strtolower($p['title']); $about = mb_strtolower($p['about']); $score = 0;
+            foreach ($words as $w) { if (str_contains($title, $w)) { $score += 3; } elseif (str_contains($about, $w)) { $score += 1; } }
+            if ($score > 0) { $scored[] = [$score, $p]; }
+        }
+        usort($scored, fn ($a, $b) => $b[0] <=> $a[0]);
+        return array_map(fn ($x) => ['path' => $x[1]['path'], 'title' => $x[1]['title'], 'about' => $x[1]['about']], array_slice($scored, 0, $limit));
+    }
+
     /** @return array<int,array{path:string,title:string,about:string,permission?:string,admin?:bool}> */
     public static function pages(): array
     {
@@ -89,6 +113,17 @@ class PortalKnowledge
             ['path' => '/plan-purchase', 'title' => 'Plans', 'admin' => true, 'about' => 'View your plan and upgrade or renew.'],
             ['path' => '/wallet', 'title' => 'Wallet', 'admin' => true, 'about' => 'Balance, top-ups and charges.'],
             ['path' => '/setup-guide', 'title' => 'Setup Guide', 'about' => 'Step-by-step onboarding checklist.'],
+            ['path' => '/hr/expense-claims', 'title' => 'Expense Claims', 'about' => 'Claim money you spent for work: add the amount and receipt photos, a manager approves, and the next payroll reimburses it.'],
+            ['path' => '/hr/admin/attendance-register', 'title' => 'Attendance Register', 'admin' => true, 'about' => 'Monthly muster roll — who was present, absent, on leave or off each day; download, print, or import attendance from a CSV file.'],
+            ['path' => '/hr/admin/leave', 'title' => 'Leave Requests', 'admin' => true, 'about' => 'Approve or reject staff leave, or apply leave for a staff member (for example someone who called in sick).'],
+            ['path' => '/hr/admin/attendance-approvals', 'title' => 'Attendance Approvals', 'admin' => true, 'about' => 'Approve attendance corrections, sign off overtime, and fix days with a missing clock-out.'],
+            ['path' => '/hr/admin/office', 'title' => 'Office Details', 'admin' => true, 'about' => 'Attendance office hours, geofence, late rules, overtime minimum, auto clock-out and payroll rules.'],
+            ['path' => '/crm/leads/switch-requests', 'title' => 'Switch Requests', 'about' => 'Ask for your leads to move to a colleague; a manager approves. Managers can also hand over all of a person\'s leads.'],
+            ['path' => '/crm/leads/assignment-rules', 'title' => 'Assignment Rules', 'admin' => true, 'about' => 'How new leads are given to staff: method, who is eligible, lead limits and weights, routing by category or language, and the auto-assign report.'],
+            ['path' => '/crm/leads/api', 'title' => 'Lead API Integration', 'admin' => true, 'about' => 'Create access tokens so a website or other system can push leads in; test a token and copy an example request.'],
+            ['path' => '/accounts/bank-import', 'title' => 'Bank Import', 'admin' => true, 'about' => 'Import a bank statement (CSV) and match its lines to your books for reconciliation.'],
+            ['path' => '/accounts/budgets', 'title' => 'Budgets', 'admin' => true, 'about' => 'Set monthly budgets per income and expense account and compare them with actuals.'],
+            ['path' => '/accounts/gst', 'title' => 'GST', 'admin' => true, 'about' => 'GST summaries, GSTR-1 and GSTR-3B JSON files for a month, and e-invoice export.'],
         ];
     }
 

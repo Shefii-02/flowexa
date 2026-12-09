@@ -211,10 +211,10 @@ class AttendanceController extends Controller
 
             if ($row) {
                 $status = $row->status;
+            } elseif (!$this->svc->isWorkingDay($profile, $d) || $this->svc->isHoliday($companyId, $d)) {
+                $status = 'weekly_off';   // a weekly off or a company holiday — also in the future (25 Dec is a holiday, not an "upcoming" working day)
             } elseif ($d->gt($today)) {
                 $status = 'upcoming';
-            } elseif (!$this->svc->isWorkingDay($profile, $d) || $this->svc->isHoliday($companyId, $d)) {
-                $status = 'weekly_off';   // a weekly off or a company holiday
             } else {
                 $status = isset($absent[$key]) ? 'absent' : 'on_leave';
             }
@@ -520,6 +520,8 @@ class AttendanceController extends Controller
         $sched = $this->svc->schedule($settings, $profile, $now);
         $earlyLeave = $now->lt($sched['end']) ? (int) round($now->diffInSeconds($sched['end']) / 60) : 0;
         $overtime = $now->gt($sched['end']) ? (int) round($sched['end']->diffInSeconds($now) / 60) : 0;
+        $overtimeWorked = $overtime;
+        if ($overtime < (int) $settings->overtime_min_minutes) { $overtime = 0; }   // below the company's minimum: not overtime
         $isEarly = $earlyLeave > $settings->clock_out_early_window_minutes;
         $isLate = $overtime > $settings->clock_out_grace_minutes;
 
@@ -884,6 +886,7 @@ class AttendanceController extends Controller
             $leaveDays->each(function ($a) use ($leaves) {
                 $l = $leaves->first(fn ($x) => (int) $x->user_id === (int) $a->user_id && $x->start_date->lte($a->work_date) && $x->end_date->gte($a->work_date));
                 $a->setAttribute('leave_name', $l?->leaveType?->name);
+                $a->setAttribute('leave_linked', (bool) $l);
             });
         }
 
@@ -1201,12 +1204,23 @@ class AttendanceController extends Controller
         if ($att->clock_out_at) {
             $att->early_leave_minutes = $att->clock_out_at->lt($sched['end']) ? (int) round($att->clock_out_at->diffInSeconds($sched['end']) / 60) : 0;
             $att->overtime_minutes = $att->clock_out_at->gt($sched['end']) ? (int) round($sched['end']->diffInSeconds($att->clock_out_at) / 60) : 0;
+            if ($att->overtime_minutes < (int) $settings->overtime_min_minutes) { $att->overtime_minutes = 0; }   // below the minimum: not overtime
             // overtime on a hand-made / corrected day enters the same approval flow as a live clock-out (it used to stay "none": never listed, never paid)
             if ($att->overtime_minutes > 0 && in_array($att->overtime_status, [null, 'none'], true)) { $att->overtime_status = $settings->overtime_needs_approval ? 'pending' : 'approved'; }
             elseif ($att->overtime_minutes <= 0 && $att->overtime_status === 'pending') { $att->overtime_status = 'none'; }
         }
         $att->save();
         $this->svc->recomputeTotals($att);
+        $this->syncAvailabilityForToday($att);
+    }
+
+    /** An admin-entered or corrected punch for TODAY changes who may receive leads, the same as a live clock-in / out would. */
+    private function syncAvailabilityForToday(HrAttendance $att): void
+    {
+        if (!$att->work_date->isToday()) { return; }
+        $state = $att->clock_in_at && !$att->clock_out_at ? 'working' : 'off';
+        if ($state === 'off' && !$att->clock_out_at) { return; }   // nothing punched: leave the availability as it is
+        $this->svc->syncAvailability(HrSetting::forCompany((int) $att->company_id), (int) $att->company_id, (int) $att->user_id, $state);
     }
 
     // ── Missed punches: regularisation, overtime approvals, export ─────────
@@ -1264,7 +1278,7 @@ class AttendanceController extends Controller
             $out = $row->clock_out_time ? Carbon::parse($date . ' ' . $row->clock_out_time) : $att->clock_out_at;
             if (!$in) { throw ValidationException::withMessages(['decision' => 'There is no clock-in on that day and none was given — it cannot be corrected.']); }
             if ($out && $out->lte($in)) { throw ValidationException::withMessages(['decision' => 'The corrected clock-out would be before the clock-in.']); }
-            $att->fill(['clock_in_at' => $in, 'clock_out_at' => $out, 'status' => 'present', 'source' => 'regularization', 'clock_out_auto' => false,
+            $att->fill(['clock_in_at' => $in, 'clock_out_at' => $out, 'status' => 'present', 'source' => 'admin', 'clock_out_auto' => false,
                 'note_color' => 'info', 'note_message' => 'Corrected on request: ' . $row->reason]);
             $att->save();
             $this->syncSessionsFromDay($att);

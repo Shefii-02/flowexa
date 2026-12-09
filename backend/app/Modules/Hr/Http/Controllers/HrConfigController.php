@@ -67,6 +67,7 @@ class HrConfigController extends Controller
             'post_payroll_to_accounts' => 'boolean',
             'auto_clock_out_enabled'  => 'boolean',
             'auto_handover_on_leave'  => 'boolean',
+            'overtime_min_minutes'    => 'nullable|integer|min:0|max:480',
             'auto_clock_out_after_minutes' => 'nullable|integer|min:15|max:720',
             'auto_availability'       => 'boolean',
             'leave_auto_approve'      => 'boolean',
@@ -109,7 +110,10 @@ class HrConfigController extends Controller
 
         foreach (['office_start', 'office_end'] as $k) { if (!empty($data[$k])) { $data[$k] = substr($data[$k], 0, 5); } }   // one stored form: HH:MM
         $settings = HrSetting::forCompany($this->companyId());
+        $wasAuto = (bool) $settings->auto_clock_out_enabled;
         $settings->update($data);
+        // just switched on: close the days still open from before right away instead of waiting for the next 15-minute run
+        if (!$wasAuto && $settings->fresh()->auto_clock_out_enabled) { try { \Illuminate\Support\Facades\Artisan::call('attendance:auto-clock-out'); } catch (\Throwable) {} }
         if ($sheetIntegration) {
             try { app(AttendanceSheet::class)->ensureSheet($settings->fresh(), $sheetIntegration); }
             catch (\Throwable $e) {

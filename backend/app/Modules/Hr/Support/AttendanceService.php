@@ -297,6 +297,20 @@ class AttendanceService
         return "{$name} " . ($lv->status === 'pending' ? 'has requested' : 'is on') . ' ' . ($lv->leaveType?->name ?? 'leave') . ($lv->half_day ? ' (half day)' : '') . ' on ' . $date->format('d M') . ' — this may not get done that day.';
     }
 
+    /**
+     * Days marked "on leave" in attendance that no approved leave request covers (marked before leave and attendance were linked, or by hand).
+     * They have no type and no balance behind them, so payroll treats them as unpaid until an admin links them (Edit the day → pick the leave type).
+     * @return string[] dates
+     */
+    public function unlinkedLeaveDates(int $companyId, int $userId, Carbon $from, Carbon $to): array
+    {
+        $rows = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'on_leave')->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])->get(['work_date']);
+        if ($rows->isEmpty()) { return []; }
+        $leaves = HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')->whereDate('start_date', '<=', $to)->whereDate('end_date', '>=', $from)->get();
+        return $rows->filter(fn ($r) => !$leaves->contains(fn ($l) => $l->start_date->lte($r->work_date) && $l->end_date->gte($r->work_date)))
+            ->map(fn ($r) => $r->work_date->toDateString())->values()->all();
+    }
+
     /** Whether the staff member has an approved leave covering the date. */
     public function onApprovedLeave(int $companyId, int $userId, Carbon $date): bool
     {

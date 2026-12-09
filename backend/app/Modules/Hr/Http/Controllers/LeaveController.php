@@ -77,7 +77,7 @@ class LeaveController extends Controller
             ->when($request->filled('to'), fn ($x) => $x->whereDate('start_date', '<=', $request->date('to')))
             ->orderByDesc('start_date');
 
-        if ($request->string('scope') === 'team' && $this->canApprove()) {
+        if ($request->query('scope') === 'team' && $this->canApprove()) {
             $q->when($request->filled('user_id'), fn ($x) => $x->where('user_id', $request->integer('user_id')));
         } else {
             $q->where('user_id', auth()->id());

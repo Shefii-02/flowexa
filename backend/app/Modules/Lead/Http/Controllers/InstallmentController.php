@@ -64,11 +64,13 @@ class InstallmentController extends Controller
             'late_fee_counts_for_target' => ['boolean'],
             'followup_mode' => ['required', 'in:owner,owner_hr,collector'],
             'collector_user_id' => ['nullable', 'integer'],
+            'party_term' => ['nullable', 'string', 'max:20'],
         ]);
         $cid = (int) auth()->user()->company_id;
         if (($d['followup_mode'] ?? '') === 'collector') {
             abort_unless(!empty($d['collector_user_id']) && \App\Models\User::where('company_id', $cid)->whereKey($d['collector_user_id'])->exists(), 422, 'Choose the collections person.');
         } else { $d['collector_user_id'] = null; }
+        $d['party_term'] = trim((string) ($d['party_term'] ?? '')) ?: 'Customer';
         $d['late_fee_value'] = (float) ($d['late_fee_value'] ?? 0);
         $d['late_fee_grace_days'] = (int) ($d['late_fee_grace_days'] ?? 0);
 

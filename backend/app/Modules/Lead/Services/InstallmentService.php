@@ -22,7 +22,7 @@ class InstallmentService
 {
     public const DEFAULTS = [
         'target_basis' => 'collected', 'incentive_basis' => 'same', 'category_follow_basis' => true, 'late_fee_mode' => 'none', 'late_fee_value' => 0, 'late_fee_grace_days' => 0,
-        'late_fee_counts_for_target' => false, 'followup_mode' => 'owner_hr', 'collector_user_id' => null,
+        'late_fee_counts_for_target' => false, 'followup_mode' => 'owner_hr', 'collector_user_id' => null, 'party_term' => 'Customer',
     ];
 
     public function __construct(private readonly SalesService $sales) {}

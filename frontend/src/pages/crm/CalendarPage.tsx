@@ -101,7 +101,11 @@ export default function CalendarPage() {
       if (who === 'mine') params.mine = 1
       else if (who !== 'all') params.staff_id = Number(who)
       const r = await api.get('/tasks/calendar-events', { params })
-      setEvents(r.data.events ?? [])
+      // open tasks / follow-ups appear as read-only chips (negative id = a task): click one to open it under Tasks
+      const taskEvents: CalEvent[] = (r.data.tasks ?? []).map((t: any) => ({ id: -t.id, title: `✔ ${t.title}`, description: null, location: null, meet_link: null, starts_at: t.due_at,
+        ends_at: new Date(new Date(t.due_at).getTime() + 15 * 60_000).toISOString(), type: t.type === 'followup' ? 'followup' : 'callback', status: 'scheduled', assigned_to: t.assigned_to,
+        created_by: null, google_event_id: null, google_sync_error: null, contact: null, lead: null, assignee: t.assignee }))
+      setEvents([...(r.data.events ?? []), ...taskEvents])
       setHolidays(Object.fromEntries((r.data.holidays ?? []).map((h: { date: string; name: string }) => [h.date, h.name])))
       setCanViewAll(!!r.data.can_view_all); setCanManageAll(!!r.data.can_manage_all); setMe(r.data.me ?? null)
     } catch (e) { toast.error(getError(e)) }
@@ -193,8 +197,9 @@ export default function CalendarPage() {
     catch (e) { toast.error(getError(e)) }
   }
 
+  const openDetail = (e: CalEvent) => { if (e.id < 0) window.location.assign('/crm/tasks'); else setDetail(e) }   // a task opens in the Tasks page
   const chip = (e: CalEvent) => (
-    <button key={e.id} onClick={ev => { ev.stopPropagation(); setDetail(e) }} title={`${timeLabel(e.starts_at)} · ${e.title}`}
+    <button key={e.id} onClick={ev => { ev.stopPropagation(); openDetail(e) }} title={`${timeLabel(e.starts_at)} · ${e.title}`}
       className={`w-full text-left truncate rounded border px-1.5 py-0.5 text-[11px] leading-4 ${TYPE_CHIP[e.type]} ${e.status === 'scheduled' ? '' : 'opacity-60'} ${e.status === 'cancelled' ? 'line-through' : ''} ${e.status === 'no_show' ? 'ring-1 ring-amber-400' : ''}`}>
       <span className="hidden sm:inline text-[10px] opacity-70 mr-1 tabular-nums">{timeLabel(e.starts_at)}</span>{e.title}
     </button>
@@ -278,7 +283,7 @@ export default function CalendarPage() {
                 {holidays[dayKey(panelDay)] && <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">🎉 Holiday — {holidays[dayKey(panelDay)]}</p>}
                 {dayEvents(panelDay).length === 0 ? <p className="text-sm text-gray-400">Nothing booked.</p> : (
                   <ul className="space-y-2">{dayEvents(panelDay).map(e => (
-                    <li key={e.id}><button onClick={() => setDetail(e)} className={`w-full text-left rounded-lg border p-2 ${TYPE_CHIP[e.type]} ${e.status === 'scheduled' ? '' : 'opacity-60'}`}>
+                    <li key={e.id}><button onClick={() => openDetail(e)} className={`w-full text-left rounded-lg border p-2 ${TYPE_CHIP[e.type]} ${e.status === 'scheduled' ? '' : 'opacity-60'}`}>
                       <div className="text-xs tabular-nums opacity-80">{timeLabel(e.starts_at)} – {timeLabel(e.ends_at)}</div>
                       <div className={`text-sm font-medium ${e.status === 'cancelled' ? 'line-through' : ''}`}>{TYPE_ICON[e.type]} {e.title}</div>
                       <div className="text-[11px] opacity-80 flex gap-2 flex-wrap">{e.contact && <span>👤 {e.contact.name || e.contact.phone}</span>}{e.assignee && canViewAll && <span>➡️ {e.assignee.name}</span>}</div>
@@ -300,7 +305,7 @@ export default function CalendarPage() {
             <div key={dayKey(d)}>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">{isToday(d) ? 'Today · ' : ''}{format(d, 'EEEE, d MMM')}</h3>
               <div className="space-y-2">{dayEvents(d).map(e => (
-                <button key={e.id} onClick={() => setDetail(e)} className="w-full text-left bg-white border border-gray-200 rounded-xl p-3 flex items-start gap-3 hover:border-brand-300">
+                <button key={e.id} onClick={() => openDetail(e)} className="w-full text-left bg-white border border-gray-200 rounded-xl p-3 flex items-start gap-3 hover:border-brand-300">
                   <div className="text-xs text-gray-400 w-16 shrink-0 pt-0.5 tabular-nums">{timeLabel(e.starts_at)}</div>
                   <div className="flex-1 min-w-0">
                     <div className="text-sm text-gray-800"><span className="mr-1.5">{TYPE_ICON[e.type]}</span>{e.title}<Badge variant={STATUS_BADGE[e.status]} className="ml-2">{e.status.replace('_', ' ')}</Badge></div>

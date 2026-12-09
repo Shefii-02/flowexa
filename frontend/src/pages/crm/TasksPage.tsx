@@ -38,6 +38,8 @@ type Agent = { id: number; name: string }
 
 const emptyForm = (type = 'todo') => ({ title: '', description: '', type, priority: 'medium', due_at: '', assigned_to: '' })
 
+// "08 Dec, 10:30 AM" — no seconds; a date with no time of day shows just the date
+const fmtDue = (iso: string) => { const d = new Date(iso); const timed = d.getHours() !== 0 || d.getMinutes() !== 0; return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', ...(timed ? { hour: '2-digit', minute: '2-digit' } : {}) }) }
 const bucketOf = (t: Task): 'overdue' | 'today' | 'upcoming' | 'nodate' | 'done' => {
   if (t.status === 'done') return 'done'
   if (!t.due_at) return 'nodate'
@@ -69,12 +71,15 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
   const [editId, setEditId] = useState<number | null>(null)
   const [form, setForm] = useState(emptyForm())
   const [syncTodo, setSyncTodo] = useState(false)
+  const [picked, setPicked] = useState<Set<number>>(new Set())   // tasks ticked for a bulk action
+  const [bulkTo, setBulkTo] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
   const [lead, setLead] = useState<LeadOpt | null>(null)
   const [leadQ, setLeadQ] = useState('')
   const [leadOpts, setLeadOpts] = useState<LeadOpt[]>([])
 
   const load = useCallback(() => {
-    setLoading(true)
+    setLoading(true); setPicked(new Set())
     api.get('/tasks', { params: { tab, ...(scope === 'all' ? {} : { [scope]: 1 }) } })
       .then(r => { setTasks(Array.isArray(r.data?.data) ? r.data.data : []); setMonitor(!!r.data?.monitor) })
       .finally(() => setLoading(false))
@@ -95,6 +100,14 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
     return g
   }, [tasks])
 
+  const bulk = async (action: 'complete' | 'reassign') => {
+    if (action === 'reassign' && !bulkTo) { toast.error('Pick who to hand them to.'); return }
+    setBulkBusy(true)
+    try { const r = await api.post('/tasks/bulk', { ids: [...picked], action, ...(action === 'reassign' ? { assigned_to: Number(bulkTo) } : {}) }); toast.success(r.data.message); setBulkTo(''); load() }
+    catch (e: any) { toast.error(e?.response?.data?.message ?? 'Could not update the tasks.') }
+    finally { setBulkBusy(false) }
+  }
+  const tick = (id: number) => setPicked(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
   const toggle = async (id: number) => {
     try { await api.post(`/tasks/${id}/toggle`); load() } catch { toast.error('Could not update the task.') }
   }
@@ -165,6 +178,15 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
         </div>
       </div>
 
+      {picked.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-2.5 text-sm">
+          <b className="text-indigo-800">{picked.size} selected</b>
+          <button onClick={() => bulk('complete')} disabled={bulkBusy} className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium disabled:opacity-50">✓ Mark done</button>
+          <select value={bulkTo} onChange={e => setBulkTo(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs bg-white"><option value="">Reassign to…</option>{agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <button onClick={() => bulk('reassign')} disabled={bulkBusy || !bulkTo} className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-medium disabled:opacity-50">Reassign</button>
+          <button onClick={() => setPicked(new Set())} className="text-xs text-gray-500 hover:underline ml-auto">Clear</button>
+        </div>)}
+
       {loading ? (
         <div className="text-center py-16 text-gray-400">Loading…</div>
       ) : tasks.length === 0 ? (
@@ -177,14 +199,15 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
               <div className="space-y-2">
                 {grouped[b.key].map(t => (
                   <div key={t.id} className="bg-white border border-gray-200 rounded-xl p-3 flex items-start gap-3">
-                    <input type="checkbox" checked={t.status === 'done'} onChange={() => toggle(t.id)} className="mt-1 w-4 h-4" />
+                    <input type="checkbox" checked={picked.has(t.id)} onChange={() => tick(t.id)} className="mt-1 w-4 h-4 accent-indigo-600" title="Select for a bulk action" />
+                    <button onClick={() => toggle(t.id)} title={t.status === 'done' ? 'Re-open' : 'Mark done'} className={`mt-0.5 w-5 h-5 rounded-full border text-[11px] leading-none ${t.status === 'done' ? 'bg-green-500 border-green-500 text-white' : 'border-gray-300 text-transparent hover:text-gray-400'}`}>✓</button>
                     <div className="flex-1 min-w-0">
                       <div className={`text-sm ${t.status === 'done' ? 'line-through text-gray-400' : 'text-gray-800'}`}>
                         <span className="mr-1.5">{TYPE_ICON[t.type]}</span>{t.title}
                         <span className={`ml-2 text-[11px] ${PRIORITY_COLOR[t.priority]}`}>● {t.priority}</span>
                       </div>
                       <div className="text-xs text-gray-400 mt-0.5 flex gap-3 flex-wrap">
-                        {t.due_at && <span>🗓️ {new Date(t.due_at).toLocaleString()}</span>}
+                        {t.due_at && <span>🗓️ {fmtDue(t.due_at)}</span>}
                         {t.lead_id
                           ? <Link to={`/crm/leads/${pid(t.lead_id)}`} className="text-indigo-500 hover:underline">🎯 Lead: {t.lead?.contact?.name || t.lead?.contact?.phone || `#${t.lead_id}`}</Link>
                           : t.contact && <span>👤 {t.contact.name || t.contact.phone}</span>}

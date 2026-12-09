@@ -21,7 +21,7 @@ class AutoClockOutAttendance extends Command
         foreach (HrSetting::where('auto_clock_out_enabled', true)->get() as $settings) {
             $grace = max(15, (int) $settings->auto_clock_out_after_minutes);
             HrAttendance::where('company_id', $settings->company_id)->whereNotNull('clock_in_at')->whereNull('clock_out_at')
-                ->whereDate('work_date', '>=', today()->subDays(7))->get()
+                ->whereDate('work_date', '>=', today()->subDays(120))->get()   // past days still open are closed too, however old (a 7-day window left earlier ones open forever)
                 ->each(function (HrAttendance $att) use ($svc, $settings, $grace, $notifier, &$closed) {
                     $profile = HrStaffProfile::forUser((int) $att->company_id, (int) $att->user_id);
                     $end = $svc->schedule($settings, $profile, $att->work_date->copy())['end'];

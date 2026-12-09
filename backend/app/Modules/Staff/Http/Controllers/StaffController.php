@@ -52,15 +52,29 @@ class StaffController extends Controller
     // ─── POST /staff ──────────────────────────────────────────────────────────
     public function store(CreateStaffRequest $request): JsonResponse
     {
+        $data = $request->validated();
+        $invite = config('features.staff_invite') && $request->boolean('send_invite') && empty($data['password']);
+        if ($invite) { $data['password'] = \Illuminate\Support\Str::random(32); }   // never known to anyone: the person sets their own
         $user = $this->staffService->create(
             companyId: auth()->user()->company_id,
-            dto:       CreateStaffDTO::fromRequest($request->validated()),
+            dto:       CreateStaffDTO::fromRequest($data),
         );
+        $res = $invite ? \App\Modules\Staff\Support\StaffInvite::send($user, auth()->user()->name) : null;
 
         return response()->json([
-            'message' => 'Staff member created successfully.',
+            'message' => $invite ? ($res['sent'] ? "Invitation emailed to {$user->email}." : 'Staff member created — email is not set up, so copy the invitation link and send it yourself.') : 'Staff member created successfully.',
             'staff'   => new StaffResource($user),
+            'invite_sent' => $res['sent'] ?? null, 'invite_link' => $invite && !$res['sent'] ? $res['link'] : null,
         ], 201);
+    }
+
+    // ─── POST /staff/{id}/invite — send (or resend) the set-your-password invitation ───
+    public function invite(int $staff): JsonResponse
+    {
+        abort_unless(config('features.staff_invite'), 404);
+        $user = User::where('company_id', auth()->user()->company_id)->findOrFail($staff);
+        $res = \App\Modules\Staff\Support\StaffInvite::send($user, auth()->user()->name);
+        return response()->json(['message' => $res['sent'] ? "Invitation emailed to {$user->email}." : 'Email is not set up — copy the link and send it yourself.', 'invite_sent' => $res['sent'], 'invite_link' => $res['sent'] ? null : $res['link']]);
     }
 
     // ─── PUT /staff/{id} ──────────────────────────────────────────────────────

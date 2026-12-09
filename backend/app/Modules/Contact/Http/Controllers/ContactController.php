@@ -39,13 +39,43 @@ class ContactController extends Controller
             filter: ContactFilterDTO::fromRequest($request->validated()),
         );
 
+        $this->markBlocked($paginator->getCollection(), (int) auth()->user()->company_id);
         return (new ContactCollection($paginator))->response();
+    }
+
+    /** Sets blocked_entry_id on contacts whose number is on the blacklist (one query for the page) so the list can show a Blocked badge. */
+    private function markBlocked($contacts, int $companyId): void
+    {
+        $digits = $contacts->mapWithKeys(fn ($c) => [$c->id => preg_replace('/\D/', '', (string) $c->phone)])->filter();
+        if ($digits->isEmpty()) { return; }
+        $hit = \App\Models\MessageBlacklist::where('company_id', $companyId)->whereIn('phone', $digits->unique()->values())->pluck('id', 'phone');
+        foreach ($contacts as $c) { $d = $digits[$c->id] ?? null; $c->setAttribute('blocked_entry_id', $d ? ($hit[$d] ?? null) : null); }
+    }
+
+    // ─── POST /contacts/{id}/block  ·  POST /contacts/{id}/unblock — one click, no retyping the number ───
+    public function block(int $contact): JsonResponse
+    {
+        $cid = (int) auth()->user()->company_id;
+        $c = Contact::where('company_id', $cid)->findOrFail($contact);
+        $digits = preg_replace('/\D/', '', (string) $c->phone);
+        if (strlen($digits) < 7) { return response()->json(['message' => 'This contact has no real phone number to block.'], 422); }
+        \App\Models\MessageBlacklist::firstOrCreate(['company_id' => $cid, 'phone' => $digits], ['reason' => 'Blocked from contact view', 'created_by' => auth()->id()]);
+        return response()->json(['message' => 'Blocked — messages from this number are ignored.']);
+    }
+
+    public function unblock(int $contact): JsonResponse
+    {
+        $cid = (int) auth()->user()->company_id;
+        $c = Contact::where('company_id', $cid)->findOrFail($contact);
+        \App\Models\MessageBlacklist::where('company_id', $cid)->where('phone', preg_replace('/\D/', '', (string) $c->phone))->delete();
+        return response()->json(['message' => 'Unblocked.']);
     }
 
     // ─── GET /contacts/{id} ───────────────────────────────────────────────────
     public function show(int $contact): JsonResponse
     {
         $c = $this->contactService->show($contact, auth()->user()->company_id);
+        $this->markBlocked(collect([$c]), (int) auth()->user()->company_id);
 
         return response()->json(['contact' => new ContactResource($c)]);
     }
@@ -192,9 +222,19 @@ class ContactController extends Controller
     }
 
     // ─── DELETE /contacts/{id} ────────────────────────────────────────────────
-    public function destroy(int $contact): JsonResponse
+    public function destroy(Request $request, int $contact): JsonResponse
     {
-        $this->contactService->delete($contact, auth()->user()->company_id);
+        $cid = (int) auth()->user()->company_id;
+        // deleting a contact leaves its deals pointing at nobody and hides its leads — say so first; only an explicit yes (confirm_linked) goes ahead
+        if (!$request->boolean('confirm_linked')) {
+            $deals = \App\Models\CrmDeal::where('company_id', $cid)->where('contact_id', $contact)->where('status', 'open')->count();
+            $leads = Lead::where('company_id', $cid)->where('contact_id', $contact)->whereNotIn('stage', ['enrolled', 'lost'])->count();
+            if ($deals || $leads) {
+                return response()->json(['message' => 'This contact has ' . implode(' and ', array_filter([$deals ? "{$deals} open deal(s)" : null, $leads ? "{$leads} open lead(s)" : null])) . '. Deleting the contact leaves them without a person. Delete anyway?',
+                    'error_code' => 'contact_has_open_work', 'open_deals' => $deals, 'open_leads' => $leads], 409);
+            }
+        }
+        $this->contactService->delete($contact, $cid);
 
         return response()->json(['message' => 'Contact deleted.']);
     }

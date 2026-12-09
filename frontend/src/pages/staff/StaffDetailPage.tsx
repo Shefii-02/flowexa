@@ -292,7 +292,7 @@ export default function StaffDetailPage() {
 
       {tab === 'Leaves' && data.leave_balance?.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {data.leave_balance.map((l: any) => <Stat key={l.name} label={`${l.name}${l.paid ? '' : ' (unpaid)'}`} value={l.left != null ? `${l.left} left` : `${l.used} used`} sub={l.allowed != null ? `${l.used} of ${l.allowed} days used this year` : 'no yearly limit'} />)}
+          {data.leave_balance.map((l: any) => <Stat key={l.name} label={`${l.name}${l.paid ? '' : ' (unpaid)'}`} value={l.left != null ? `${l.left} left` : `${l.used} used`} sub={l.allowed != null ? `${l.accrued ?? l.allowed} accrued${l.carried ? ` + ${l.carried} carried` : ''} · ${l.used} used${l.pending ? ` · ${l.pending} waiting` : ''}${l.encashed ? ` · ${l.encashed} encashed` : ''}` : 'no yearly limit'} />)}
         </div>
       )}
       {tab === 'Leaves' && (

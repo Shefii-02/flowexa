@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Button, Modal } from '@/components/ui'
 import { stageConfig } from '@/utils'
 import type { LeadStage } from '@/types'
+import { LOST_REASONS, setLostCategory } from '@/lib/lostReason'
 
 const CLOSED: string[] = ['enrolled', 'lost']
 
@@ -34,30 +35,33 @@ type Pending = { from: string; to: string; count: number; required: boolean }
 export function useStageNote() {
   const [pending, setPending] = useState<Pending | null>(null)
   const [text, setText] = useState('')
+  const [cat, setCat] = useState('')
   const resolver = useRef<((v: string | null) => void) | null>(null)
 
   const askNote = useCallback((from: string | null | undefined, to: string, count = 1): Promise<string | null | undefined> => {
     const rule = stageNoteRule(from, to)
     if (!rule) return Promise.resolve(undefined)
-    setText(''); setPending({ from: from as string, to, count, required: rule === 'required' })
+    setText(''); setCat(''); setLostCategory(null); setPending({ from: from as string, to, count, required: rule === 'required' })
     return new Promise<string | null>(res => { resolver.current = res })
   }, [])
 
   const finish = (v: string | null) => { resolver.current?.(v); resolver.current = null; setPending(null) }
   const c = pending ? copy(pending.from, pending.to, pending.count) : null
-  const blocked = !!pending?.required && text.trim() === ''
+  const isLost = pending?.to === 'lost'
+  const blocked = (!!pending?.required && text.trim() === '') || (isLost && !cat)
 
   const noteModal = (
     <Modal open={pending !== null} onClose={() => finish(null)} title={c?.title ?? ''}
       footer={<div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={() => finish(null)}>Cancel</Button>
-        <Button variant={c?.danger ? 'danger' : 'primary'} disabled={blocked} onClick={() => finish(text.trim())}>{c?.ok}</Button>
+        <Button variant={c?.danger ? 'danger' : 'primary'} disabled={blocked} onClick={() => { if (isLost) setLostCategory(cat); finish(text.trim()) }}>{c?.ok}</Button>
       </div>}>
       <div className="space-y-2 text-sm">
         <p className="text-gray-600">{c?.ask}</p>
+        {isLost && <select className="select w-full" value={cat} onChange={e => setCat(e.target.value)}><option value="">Reason category (required)…</option>{LOST_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
         <textarea autoFocus className="textarea w-full" rows={3} maxLength={500} value={text} onChange={e => setText(e.target.value)}
           placeholder={pending?.required ? 'Add a note (required)…' : 'Add a note (optional)…'}
-          onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !blocked) finish(text.trim()) }} />
+          onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !blocked) { if (isLost) setLostCategory(cat); finish(text.trim()) } }} />
         <p className="text-xs text-gray-400">{pending?.required ? 'A note is required.' : 'You can leave this empty.'} It is saved in the lead's history.</p>
       </div>
     </Modal>

@@ -50,9 +50,16 @@ export function LostReasonsTab({ data }: { data: any }) {
         <div className="card p-4"><div className="text-xs text-gray-500">Avg days to lose</div><div className="text-2xl font-bold mt-1">{data.avg_days_to_lose}</div></div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <Bars title="By reason" list={data.by_reason} /><Bars title="By source" list={data.by_source} />
+        <Bars title="By reason category" list={data.by_reason} /><Bars title="By source" list={data.by_source} />
         <Bars title="By staff" list={data.by_staff} /><Bars title="By category" list={data.by_category} />
       </div>
+      {(data.reason_notes ?? []).length > 0 && (
+        <div className="card p-4">
+          <h3 className="text-sm font-semibold mb-3">What was typed behind each reason</h3>
+          <div className="grid md:grid-cols-2 gap-4">{data.reason_notes.map((g: any) => (
+            <div key={g.label}><div className="text-xs font-medium text-gray-700 mb-1">{g.label}</div>
+              <ul className="text-xs text-gray-500 space-y-0.5 list-disc pl-4">{g.notes.map((n: any) => <li key={n.text}>{n.text}{n.count > 1 && <span className="text-gray-400"> × {n.count}</span>}</li>)}</ul></div>))}</div>
+        </div>)}
     </div>
   )
 }

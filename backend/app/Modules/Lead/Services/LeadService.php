@@ -148,12 +148,20 @@ class LeadService
         $assigned    = 0;
         $index       = 0;
 
+        // each person's lead limit holds for the whole batch, not just at its start: room left per person, people at their limit are skipped
+        $room = $counsellors->mapWithKeys(fn ($c) => [$c->id => max(0, (int) $c->max_leads - $this->leadRepository->countActiveLeadsFor($c->id))])->all();
         foreach ($dto->leadIds as $leadId) {
             $lead = $this->leadRepository->findById($leadId, $companyId);
             if (!$lead) continue;
 
-            $counsellor = $counsellors[$index % count($dto->userIds)];
-            $this->leadRepository->assign($lead, $counsellor->id, auth()->id());
+            $pick = null;
+            for ($tries = 0; $tries < count($counsellors); $tries++) {
+                $c = $counsellors[($index + $tries) % count($counsellors)];
+                if (($room[$c->id] ?? 0) > 0 || (int) $lead->assigned_to === (int) $c->id) { $pick = $c; $index += $tries; break; }
+            }
+            if (!$pick) { break; }   // everyone chosen is at their limit
+            if ((int) $lead->assigned_to !== (int) $pick->id) { $room[$pick->id]--; }
+            $this->leadRepository->assign($lead, $pick->id, auth()->id());
             $assigned++;
             $index++;
         }
@@ -484,6 +492,10 @@ class LeadService
         $user = $this->leadRepository->findCounsellor($userId, $companyId);
         if (!$user) throw LeadException::counsellorNotFound();
 
+        // a person whose role cannot open leads must not be given one (auto-assign already skips them)
+        if (!$user->loadMissing('role')->hasAnyPermission(['leads.view', 'leads.manage'])) {
+            throw new LeadException("{$user->name}'s role cannot open leads — give them the Leads permission first.", 422, 'staff_cannot_open_leads');
+        }
         if ((int) $user->max_leads <= 0) {
             throw new LeadException("{$user->name} is not set up to take leads (Max leads is 0) — raise it in Staff.", 422, 'staff_at_capacity');
         }

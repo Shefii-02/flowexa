@@ -76,6 +76,13 @@ class SectionDashboardController extends Controller
     // ─────────────────────────── Tasks ───────────────────────────
 
     /** GET /tasks/dashboard — the company's tasks for a team head / admin, only your own for everyone else. */
+    /** "whatsapp_cloud" → "WhatsApp Cloud API" (the label the rest of the app uses); an unknown key is spaced and capitalised, never shown raw. */
+    private static function sourceLabel(string $key): string
+    {
+        $cfg = config('lead_sources')[$key]['label'] ?? null;
+        return $cfg ?: ($key === '' ? '—' : ucwords(str_replace('_', ' ', $key)));
+    }
+
     public function tasks(): JsonResponse
     {
         $u = auth()->user()->loadMissing('role');
@@ -302,7 +309,13 @@ class SectionDashboardController extends Controller
         $convN = $conv()->count();
         $convCost = $costOf($conv());
         $deleted = DB::table('leads')->where('company_id', $cid)->whereBetween('deleted_at', [$F, $T])->when($owner, fn ($q) => $q->where('assigned_to', $owner))->count();
-        $dueN = (clone $acts())->whereBetween('a.next_follow_up_at', [$F, $T])->whereNotIn('l.stage', $closed)->distinct()->count('a.lead_id');
+        // follow-ups due in the period: leads with an open follow-up TASK due then, or a call that booked a call-back then — one lead counted once
+        // (this used to count call-backs only, so "Follow-ups due today 0" sat next to "Due today 4" from the tasks)
+        $dueTaskLeads = DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at')
+            ->where('t.type', 'followup')->where('t.status', 'open')->whereBetween('t.due_at', [$F, $T])->whereNotIn('l.stage', $closed)
+            ->when($owner, fn ($q) => $q->where('t.assigned_to', $owner))->pluck('t.lead_id')->all();
+        $dueCallLeads = (clone $acts())->whereBetween('a.next_follow_up_at', [$F, $T])->whereNotIn('l.stage', $closed)->pluck('a.lead_id')->all();
+        $dueN = count(array_unique(array_merge($dueTaskLeads, $dueCallLeads)));
         // missed follow-ups: open follow-up tasks whose day has passed on a lead that is still open (same rule as the list the card links to)
         $missedN = DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at')
             ->where('t.type', 'followup')->where('t.status', 'open')->where('t.due_at', '<', Carbon::today()->toDateTimeString())->whereNotIn('l.stage', $closed)
@@ -346,7 +359,7 @@ class SectionDashboardController extends Controller
                     ->where('l.company_id', $cid)->whereNull('l.deleted_at')->whereIn('l.stage', $won)->whereBetween('l.enrolled_at', [$F, $T])
                     ->when($owner, fn ($q) => $q->where('l.assigned_to', $owner))->orderByDesc('l.enrolled_at')->limit(20)
                     ->get(['c.name as n', 'l.source', 'us.name as staff', 'l.cost', 'l.sale_value'])
-                    ->map(fn ($r) => [$r->n ?: '—', ucfirst((string) $r->source), $r->staff ?: '—', '₹' . number_format((float) ($r->cost ?? $defaultCost), 2), $r->sale_value ? '₹' . number_format((float) $r->sale_value, 2) : '—'])->all()],
+                    ->map(fn ($r) => [$r->n ?: '—', self::sourceLabel((string) $r->source), $r->staff ?: '—', '₹' . number_format((float) ($r->cost ?? $defaultCost), 2), $r->sale_value ? '₹' . number_format((float) $r->sale_value, 2) : '—'])->all()],
             ['title' => 'By stage (now)', 'columns' => ['Stage', 'Leads'],
                 'rows' => (function () use ($leads, $stageLabels) {   // in the company's own stage order
                     $n = $leads()->selectRaw('stage, COUNT(*) n')->groupBy('stage')->pluck('n', 'stage');
@@ -355,7 +368,7 @@ class SectionDashboardController extends Controller
                 })()],
             ['title' => "By source · $label", 'columns' => ['Source', 'New leads', 'Enrolled'],
                 'rows' => $leads()->whereBetween('created_at', [$F, $T])->selectRaw('source, COUNT(*) n, SUM(stage IN (' . implode(',', array_map(fn ($k) => DB::getPdo()->quote($k), $won ?: ['_'])) . ')) e')
-                    ->groupBy('source')->orderByDesc('n')->limit(10)->get()->map(fn ($r) => [ucfirst((string) $r->source), (int) $r->n, (int) $r->e])->all()],
+                    ->groupBy('source')->orderByDesc('n')->limit(10)->get()->map(fn ($r) => [self::sourceLabel((string) $r->source), (int) $r->n, (int) $r->e])->all()],
         ];
         if ($team && !$staffId) {
             $lists[] = [

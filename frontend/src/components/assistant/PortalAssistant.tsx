@@ -383,8 +383,8 @@ export default function PortalAssistant({ mode = 'float' }: { mode?: 'float' | '
                   <div className="flex gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
                     <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
                     <div>
-                      No AI key is set up yet, so I can't answer.{' '}
-                      <button className="underline font-medium" onClick={() => go('/ai-agent/settings')}>Add one in AI Settings</button>
+                      No AI key is set up yet, so I'll answer from the built-in page guide — ask about a feature and I'll point you to the right page.{' '}
+                      <button className="underline font-medium" onClick={() => go('/ai-agent/settings')}>Add a key for full answers</button>
                     </div>
                   </div>
                 )}

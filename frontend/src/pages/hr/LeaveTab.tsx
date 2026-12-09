@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
-import { getError, todayLocal } from '@/utils'
+import { fmt, getError, todayLocal } from '@/utils'
 
 type Bal = {
   id: number; name: string; is_paid: boolean; color: string; is_comp_off?: boolean; encashable?: boolean; accrual?: string; carry_forward_days?: number
@@ -126,7 +126,7 @@ export default function LeaveTab() {
           <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-3 flex items-center justify-between">
             <div>
               <div className="text-sm font-medium">{r.leave_type?.name} · {r.half_day ? `half day (${r.half_day_session === 'second_half' ? 'afternoon' : 'morning'})` : `${r.days} day${r.days === 1 ? '' : 's'}`}</div>
-              <div className="text-xs text-gray-400">{r.start_date} → {r.end_date}{r.reason ? ` · ${r.reason}` : ''}</div>
+              <div className="text-xs text-gray-400">{fmt.date(String(r.start_date).slice(0, 10))} → {fmt.date(String(r.end_date).slice(0, 10))}{r.reason ? ` · ${r.reason}` : ''}</div>
               {r.review_note && <div className="text-xs text-gray-400 italic">“{r.review_note}”</div>}
             </div>
             <div className="flex items-center gap-2">

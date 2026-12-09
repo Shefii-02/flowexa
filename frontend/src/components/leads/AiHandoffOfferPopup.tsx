@@ -151,6 +151,11 @@ export default function AiHandoffOfferPopup() {
         waiting={offers.length - 1}
         onDone={() => dispatch(removeAiOffer(current.assignment_id))}
       />
+      {offers.length > 1 && (
+        <button onClick={() => offers.forEach(o => dispatch(removeAiOffer(o.assignment_id)))}
+          className="mt-2 w-full text-center text-xs text-gray-500 hover:text-gray-700 bg-white/90 border border-gray-200 rounded-lg py-1.5 shadow-sm">
+          Dismiss all {offers.length} offers
+        </button>)}
     </div>
   )
 }

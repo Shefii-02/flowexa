@@ -95,6 +95,7 @@ class FollowUpCoverController extends Controller
             'lead_ids' => ['nullable', 'array'], 'lead_ids.*' => ['integer'], 'move_lead' => ['nullable', 'boolean'],
         ]);
         abort_unless(DB::table('users')->where('company_id', $cid)->where('id', $d['to_user_id'])->where('is_active', true)->exists(), 422, 'Pick an active staff member.');
+        abort_unless(\App\Models\User::with('role')->find($d['to_user_id'])?->hasAnyPermission(['leads.view', 'leads.manage']), 422, 'That person\'s role cannot open leads.');
         $day = Carbon::parse($d['date'])->startOfDay();
         $from = $day->toDateTimeString(); $to = $day->copy()->endOfDay()->toDateTimeString();
 

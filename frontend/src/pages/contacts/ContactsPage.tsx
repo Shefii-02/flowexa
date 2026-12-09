@@ -1,4 +1,5 @@
 // src/pages/contacts/ContactsPage.tsx
+import { confirmDialog } from '@/lib/confirmDialog'
 import { messageLabel } from '@/components/chat/MessageBody'
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
@@ -137,9 +138,9 @@ function LabelManager({ labels, onRefresh, onContactsChanged }: { labels: any[],
 
 // ── Contact Detail Modal ──────────────────────────────────────────────────
 function ContactDetailModal({
-  contact, onClose, onOptIn, onOptOut, onBlacklist,
+  contact, onClose, onOptIn, onOptOut, onBlacklist, onUnblock,
 }: {
-  contact: any, onClose: () => void, onOptIn: () => void, onOptOut: () => void, onBlacklist: () => void,
+  contact: any, onClose: () => void, onOptIn: () => void, onOptOut: () => void, onBlacklist: () => void, onUnblock: () => void,
 }) {
   const [leads,       setLeads]       = useState<any[]>([])
   const [messages,    setMessages]    = useState<any[]>([])
@@ -207,9 +208,9 @@ function ContactDetailModal({
               Opt In
             </button>
            )} 
-          <button onClick={onBlacklist} className="text-xs text-red-500 border border-red-200 px-2 py-1 rounded-lg hover:bg-red-50">
-            🚫 Blacklist
-          </button>
+          {contact.is_blocked
+            ? <button onClick={onUnblock} className="text-xs text-green-700 border border-green-200 px-2 py-1 rounded-lg hover:bg-green-50">✅ Unblock</button>
+            : <button onClick={onBlacklist} className="text-xs text-red-500 border border-red-200 px-2 py-1 rounded-lg hover:bg-red-50">🚫 Block</button>}
         </div>
       </div>
 
@@ -599,7 +600,12 @@ export default function ContactsPage() {
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      await contactApi.delete(delContact.id)
+      try { await contactApi.delete(delContact.id) }
+      catch (e: any) {
+        // open deals / leads: the server asks first; only an explicit yes deletes it
+        if (e?.response?.data?.error_code !== 'contact_has_open_work' || !(await confirmDialog(e.response.data.message, { title: 'This contact has open work', confirmLabel: 'Delete anyway' }))) throw e
+        await contactApi.delete(delContact.id, true)
+      }
       toast.success('Contact deleted.')
       setDelContact(null)
       loadContacts()
@@ -828,6 +834,7 @@ export default function ContactsPage() {
                       <Badge variant={c.opted_in ? 'green' : 'red'}>
                         {c.opted_in ? 'Opted in' : 'Opted out'}
                       </Badge>
+                      {c.is_blocked && <span className="ml-1"><Badge variant="red">🚫 Blocked</Badge></span>}
                     </td>
                     <td className="text-xs text-gray-400">
                       {c.last_message_at ? fmt.relative(c.last_message_at) : '—'}
@@ -875,6 +882,7 @@ export default function ContactsPage() {
           onOptIn={() => handleOptIn(viewContact)}
           onOptOut={() => handleOptOut(viewContact)}
           onBlacklist={() => setBlacklistContact(viewContact)}
+          onUnblock={async () => { try { await contactApi.unblock(viewContact.id); toast.success('Unblocked.'); setViewContact({ ...viewContact, is_blocked: false, blocked_entry_id: null }); loadContacts() } catch (e) { toast.error(getError(e)) } }}
         />
       )}
 

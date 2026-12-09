@@ -136,6 +136,7 @@ api.interceptors.response.use(
     // Any successful create / update / delete may change what the plan has used — tell the usage badges to refresh.
     // a task / follow-up saved on someone's leave day: the server says so, we pass it on (the task is still saved)
     if ((res.data as any)?.leave_warning) toast((res.data as any).leave_warning, { icon: '🌴', duration: 8000 })
+    if ((res.data as any)?.clash_warning) toast((res.data as any).clash_warning, { icon: '⏰', duration: 8000 })
     const m = String(res.config?.method ?? 'get').toLowerCase()
     if (m !== 'get' && m !== 'head' && m !== 'options' && !/\/auth\/|\/plan\/usage/.test(res.config?.url || '')) {
       window.dispatchEvent(new Event('plan-usage-stale'))

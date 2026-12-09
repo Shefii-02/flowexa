@@ -39,6 +39,8 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     role_id: '', department: '', max_leads: '50', lead_weight: '1',
   })
 
+  const INVITE_ENABLED = false   // invite-by-email is hidden for now (also off on the server: FEATURE_STAFF_INVITE)
+  const [invite, setInvite] = useState(INVITE_ENABLED)   // new staff: email an invitation so they set their own password
   const leadWeightValue = Math.max(1, Math.min(10, Math.floor(+form.lead_weight) || 1))
   const pickedRole = roles.find((r) => String(r.id) === String(form.role_id))
   // never save 0 by accident: 0 means "takes no leads", and a new person must be able to receive them
@@ -140,13 +142,14 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
         if (photo) await staffApi.avatar(editUser.id, photo).catch((e) => toast.error(getError(e)))
         toast.success('Staff updated.')
       } else {
-        const { data } = await staffApi.create({ ...form, phone: personal.phone || undefined, role_id: +form.role_id, max_leads: maxLeadsValue, lead_weight: leadWeightValue })
+        const { data } = await staffApi.create({ ...form, ...(invite ? { send_invite: true, password: undefined, password_confirmation: undefined } : {}), phone: personal.phone || undefined, role_id: +form.role_id, max_leads: maxLeadsValue, lead_weight: leadWeightValue })
         const newId = data?.staff?.id ?? data?.data?.id
         if (newId) await staffExtrasApi.update(newId, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible, languages: langList(extras.languages) }).catch(() => {})
         if (newId) await staffExtrasApi.updatePersonal(newId, personal).catch(() => {})
         if (newId && (pay.monthly_salary !== '' || pay.hourly_rate !== '')) await staffExtrasApi.updateSalary(newId, payBody()).catch(() => {})
         if (newId && photo) await staffApi.avatar(newId, photo).catch((e) => toast.error(getError(e)))
-        toast.success('Staff created — set their access next.')
+        toast.success(data?.message ?? 'Staff created — set their access next.', { duration: data?.invite_link ? 12000 : 4000 })
+        if (data?.invite_link) { try { await navigator.clipboard.writeText(data.invite_link); toast('Invitation link copied — send it to them.', { icon: '🔗', duration: 8000 }) } catch { prompt('Invitation link — send this to the new staff member:', data.invite_link) } }
         onSaved({ created: true, id: newId })
         return
       }
@@ -180,8 +183,10 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
       <div className="grid grid-cols-2 gap-4">
         <Input label="Full name" value={form.name} onChange={(e) => set('name', e.target.value)} required />
         <Input label="Email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!editUser} required={!editUser} />
+        {INVITE_ENABLED && !editUser && <label className="col-span-2 flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-0.5" checked={invite} onChange={(e) => setInvite(e.target.checked)} /><span><b>Email an invitation</b> — they choose their own password; nobody else needs to know it.<span className="block text-xs text-gray-400">Untick to type a password yourself.</span></span></label>}
+        {(editUser || !invite) && <>
         <PasswordInput label={editUser ? 'New password (optional)' : 'Password'} autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} required={!editUser} />
-        <PasswordInput label="Confirm password" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required={!editUser} />
+        <PasswordInput label="Confirm password" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required={!editUser} /></>}
         <Select label="Role" value={form.role_id} onChange={(e) => set('role_id', e.target.value)} options={roleOptions} />
         <Input label="Department" placeholder="Sales, Support..." value={form.department} onChange={(e) => set('department', e.target.value)} />
         <Input label="Max leads (open at a time)" type="number" min={1} value={form.max_leads} onChange={(e) => set('max_leads', e.target.value)} />

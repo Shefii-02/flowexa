@@ -18,6 +18,7 @@ export default function InstallmentsPage() {
   const [rows, setRows] = useState<any[] | null>(null)
   const [isHr, setIsHr] = useState(false)
   const [canSwitch, setCanSwitch] = useState(false)
+  const [partyTerm, setPartyTerm] = useState('Customer')
   const [picked, setPicked] = useState<number[]>([])
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
   const [to, setTo] = useState('')
@@ -25,6 +26,7 @@ export default function InstallmentsPage() {
   useEffect(() => { staffApi.list({ per_page: 200 }).then((r) => setStaff((r.data.data ?? r.data.staff ?? []).filter((x: any) => x.is_active !== false).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {}) }, [])
   const load = useCallback(() => {
     setRows(null); setPicked([])
+    installmentApi.settings().then((r) => setPartyTerm(r.data?.data?.party_term || 'Customer')).catch(() => {})
     installmentApi.list({ view, mine: mine ? 1 : undefined }).then((r) => { setRows(r.data.data ?? []); setIsHr(!!r.data.is_hr); setCanSwitch(!!r.data.can_switch) }).catch((e) => { toast.error(getError(e)); setRows([]) })
   }, [view, mine])
   useEffect(() => { load() }, [load])
@@ -65,7 +67,7 @@ export default function InstallmentsPage() {
               <button className="text-xs text-gray-500 hover:underline" onClick={() => setPicked([])}>Clear</button>
             </div>
           )}
-          <table className="table"><thead><tr>{canSwitch && <th className="w-8"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? [] : open.map((r) => r.id))} title="Select all open" /></th>}<th>Student</th><th>Installment</th><th>Due</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th>Follow-up by</th><th>Last follow-up</th><th /></tr></thead>
+          <table className="table"><thead><tr>{canSwitch && <th className="w-8"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? [] : open.map((r) => r.id))} title="Select all open" /></th>}<th>{partyTerm}</th><th>Installment</th><th>Due</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th>Follow-up by</th><th>Last follow-up</th><th /></tr></thead>
             <tbody>
               {rows.map((i) => (
                 <tr key={i.id}>

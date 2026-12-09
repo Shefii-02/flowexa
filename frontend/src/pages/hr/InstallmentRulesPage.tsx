@@ -38,6 +38,14 @@ function Rules() {
       </div>
 
       <div>
+        <p className="font-semibold text-gray-800">What do you call the paying person?</p>
+        <select className="input w-48 mt-2" value={s.party_term ?? 'Customer'} onChange={(e) => set('party_term', e.target.value)}>
+          {['Customer', 'Client', 'Student', 'Patient', 'Member', 'Parent'].map((t) => <option key={t}>{t}</option>)}
+        </select>
+        <p className="text-xs text-gray-400 mt-1">Used as the column heading on the Installments page.</p>
+      </div>
+
+      <div>
         <p className="font-semibold text-gray-800">Late fee for a missed installment</p>
         <div className="mt-2 flex flex-wrap items-end gap-3 text-sm">
           <div><label className="block text-xs text-gray-500 mb-1">Fee</label>

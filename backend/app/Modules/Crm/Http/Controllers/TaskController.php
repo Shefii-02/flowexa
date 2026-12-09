@@ -97,7 +97,7 @@ class TaskController extends Controller
             return $task;
         });
 
-        return response()->json(['data' => $task->fresh()->load($this->with()), 'cancelled' => $cancelled, 'leave_warning' => $this->leaveWarning($task)], 201);
+        return response()->json(['data' => $task->fresh()->load($this->with()), 'cancelled' => $cancelled, 'leave_warning' => $this->leaveWarning($task), 'clash_warning' => $this->clashWarning($task)], 201);
     }
 
     public function update(Request $request, int $id): JsonResponse
@@ -115,7 +115,39 @@ class TaskController extends Controller
         $task->update($data);
         $this->mirror($task, array_intersect_key($data, array_flip(['status', 'completed_at', 'title', 'due_at'])));
 
-        return response()->json(['data' => $task->fresh()->load('contact:id,name,phone', 'assignee:id,name', 'creator:id,name')] + (array_intersect_key($data, array_flip(['due_at', 'assigned_to'])) ? ['leave_warning' => $this->leaveWarning($task->fresh())] : []));
+        return response()->json(['data' => $task->fresh()->load('contact:id,name,phone', 'assignee:id,name', 'creator:id,name')] + (array_intersect_key($data, array_flip(['due_at', 'assigned_to'])) ? ['leave_warning' => $this->leaveWarning($task->fresh()), 'clash_warning' => $this->clashWarning($task->fresh())] : []));
+    }
+
+    /** Another open task of the same person at (about) the same time — a warning, never a block. */
+    private function clashWarning(CrmTask $task): ?string
+    {
+        if (!$task->due_at || !$task->assigned_to || $task->status === 'done' || $task->type === 'todo') { return null; }
+        $due = \Illuminate\Support\Carbon::parse($task->due_at);
+        if ($due->format('H:i') === '00:00') { return null; }   // a date with no time cannot clash
+        $other = CrmTask::where('company_id', $this->companyId())->where('assigned_to', $task->assigned_to)->where('status', 'open')->where('type', '!=', 'todo')->where('id', '!=', $task->id)
+            ->whereBetween('due_at', [$due->copy()->subMinutes(14), $due->copy()->addMinutes(14)])->first();
+        return $other ? '⏰ Already booked: "' . $other->title . '" is due at ' . \Illuminate\Support\Carbon::parse($other->due_at)->format('d M, h:i A') . ' for the same person.' : null;
+    }
+
+    /** POST /tasks/bulk { ids[], action: complete|reassign, assigned_to? } — finish or hand over many tasks at once (only ones the caller may manage). */
+    public function bulk(Request $request): JsonResponse
+    {
+        $d = $request->validate(['ids' => 'required|array|min:1|max:200', 'ids.*' => 'integer', 'action' => 'required|in:complete,reassign',
+            'assigned_to' => ['required_if:action,reassign', 'nullable', 'integer', Rule::exists('users', 'id')->where('company_id', $this->companyId())->where('is_active', true)]]);
+        $n = 0;
+        foreach ($this->scoped()->whereIn('id', $d['ids'])->get() as $t) {
+            if ($d['action'] === 'complete') {
+                if ($t->status !== 'open') { continue; }
+                $t->update(['status' => 'done', 'completed_at' => now()]);
+                $this->mirror($t, ['status' => 'done', 'completed_at' => $t->completed_at]);
+            } else {
+                if (!$this->canManage($t)) { continue; }   // only the creator or a monitor can hand a task to someone else
+                $t->update(['assigned_to' => $d['assigned_to']]);
+                if ($t->synced_task_id) { CrmTask::whereKey($t->synced_task_id)->update(['assigned_to' => $d['assigned_to']]); }
+            }
+            $n++;
+        }
+        return response()->json(['message' => $n . ' task(s) ' . ($d['action'] === 'complete' ? 'completed' : 'reassigned') . '.', 'count' => $n]);
     }
 
     /** The task falls on a day its assignee is on (or has asked for) leave — says so, without blocking it. */

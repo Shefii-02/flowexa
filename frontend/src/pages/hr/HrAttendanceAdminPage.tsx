@@ -130,7 +130,7 @@ export default function HrAttendanceAdminPage() {
                   <td className="p-2 text-gray-500">{r.work_date?.slice(0, 10)}</td>
                   <td className="p-2">{hhmm(r.clock_in_at)}</td>
                   <td className="p-2">{hhmm(r.clock_out_at)}{r.missing_punch && <span className="ml-1 text-[10px] px-1 rounded bg-amber-100 text-amber-700">{r.clock_out_auto ? 'auto' : 'no out'}</span>}</td>
-                  <td className="p-2"><span className={`text-xs px-1.5 py-0.5 rounded ${r.status === 'present' ? 'bg-green-100 text-green-700' : r.status === 'on_leave' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>{r.status === 'on_leave' || r.status === 'half_day' ? `${r.status}${r.leave_name ? ` · ${r.leave_name}` : ''}` : r.status}</span></td>
+                  <td className="p-2"><span className={`text-xs px-1.5 py-0.5 rounded ${r.status === 'present' ? 'bg-green-100 text-green-700' : r.status === 'on_leave' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>{r.status === 'on_leave' || r.status === 'half_day' ? `${r.status}${r.leave_name ? ` · ${r.leave_name}` : r.status === 'on_leave' ? ' · no leave type — Edit to link' : ''}` : r.status}</span></td>
                   <td className="p-2 text-amber-600">{r.late_minutes ? `${hm(r.late_minutes)}` : ''}</td>
                   <td className="p-2">{r.overtime_minutes ? `${hm(r.overtime_minutes)} (${r.overtime_status})` : ''}</td>
                   <td className="p-2">{r.worked_minutes ? hm(r.worked_minutes) : ''}</td>

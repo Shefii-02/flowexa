@@ -19,6 +19,7 @@ class UpdateLeadRequest extends FormRequest
             'priority'       => ['sometimes', \Illuminate\Validation\Rule::in(array_merge(\App\Modules\Lead\Services\LeadPriorityService::keys((int) auth()->user()?->company_id)))],
             'category'       => ['nullable', 'string', 'max:100'],
             'language'       => ['nullable', 'string', 'max:30'],
+            'lost_reason_category' => ['nullable', 'string', \Illuminate\Validation\Rule::in(array_keys(config('lead_lost_reasons')))],
             'notes'          => ['nullable', 'string', 'max:1000'],
             'followed_up_at' => ['nullable', 'date'],
             // Item + amount the lead converts on — reaching "enrolled" with both

@@ -17,7 +17,8 @@ class CreateStaffRequest extends FormRequest
         return [
             'name'       => ['required', 'string', 'max:100'],
             'email'      => ['required', 'email', 'unique:users,email'],
-            'password'   => ['required', 'string', 'min:8', 'confirmed'],
+            'send_invite' => ['nullable', 'boolean'],   // email an invitation instead of typing a password
+            'password'   => [config('features.staff_invite') ? 'required_without:send_invite' : 'required', 'nullable', 'string', 'min:8', 'confirmed'],
             // A plain exists:roles,id let an admin assign ANY company's custom role by id,
             // including a role from an entirely different tenant — the assigned staff member
             // would then get whatever permission set that other company configured for it.

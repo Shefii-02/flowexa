@@ -5,7 +5,7 @@ import { api } from '@/api/client'
 import { downloadBlob, getError } from '@/utils'
 import toast from 'react-hot-toast'
 
-type Row = { row: number; name: string; email: string; role: string; status: 'ok' | 'error' | 'created'; errors: string[]; temp_password?: string }
+type Row = { row: number; name: string; email: string; role: string; status: 'ok' | 'error' | 'created'; errors: string[]; temp_password?: string; invited?: boolean; invite_sent?: boolean; invite_link?: string }
 type Result = { dry_run: boolean; rows: Row[]; total: number; valid: number; invalid: number; created: number; message: string }
 
 export default function StaffImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -32,7 +32,7 @@ export default function StaffImportModal({ onClose, onDone }: { onClose: () => v
   }
   const credentials = () => {
     const rows = (res?.rows ?? []).filter(r => r.status === 'created')
-    const csv = ['name,email,temporary_password', ...rows.map(r => `"${r.name}","${r.email}","${r.temp_password ?? '(the password in your file)'}"`)].join('\n')
+    const csv = ['name,email,login', ...rows.map(r => `"${r.name}","${r.email}","${r.invite_link ?? r.temp_password ?? (r.invited ? '(invitation emailed)' : '(the password in your file)')}"`)].join('\n')
     downloadBlob(new Blob([csv], { type: 'text/csv' }), 'new-staff-logins.csv')
   }
 
@@ -59,13 +59,13 @@ export default function StaffImportModal({ onClose, onDone }: { onClose: () => v
         {res && (
           <div className="space-y-2">
             <p className={`font-medium ${res.invalid ? 'text-amber-700' : 'text-green-700'}`}>{res.message}</p>
-            {done && res.rows.some(r => r.temp_password) && <p className="text-xs text-gray-500">Generated passwords are shown only now — use “Download logins” to keep them.</p>}
+            {done && res.rows.some(r => r.temp_password || r.invite_link) && <p className="text-xs text-gray-500">Generated passwords are shown only now — use “Download logins” to keep them.</p>}
             <div className="max-h-72 overflow-auto rounded-lg border border-gray-200">
               <table className="table"><thead><tr><th>Row</th><th>Name</th><th>Email</th><th>Role</th><th>Result</th></tr></thead>
                 <tbody>{res.rows.map(r => (
                   <tr key={r.row} className={r.status === 'error' ? 'bg-red-50/60' : ''}>
                     <td className="text-xs text-gray-400">{r.row}</td><td>{r.name}</td><td className="text-xs">{r.email}</td><td className="text-xs">{r.role}</td>
-                    <td className="text-xs">{r.status === 'error' ? <span className="text-red-600">{r.errors.join(' ')}</span> : r.status === 'created' ? <span className="text-green-700">Created{r.temp_password ? ` · password ${r.temp_password}` : ''}</span> : <span className="text-green-700">Ready</span>}</td>
+                    <td className="text-xs">{r.status === 'error' ? <span className="text-red-600">{r.errors.join(' ')}</span> : r.status === 'created' ? <span className="text-green-700">Created{r.invited ? (r.invite_sent ? ' · invitation emailed' : ' · invitation link ready (download logins)') : r.temp_password ? ` · password ${r.temp_password}` : ''}</span> : <span className="text-green-700">Ready</span>}</td>
                   </tr>))}</tbody></table>
             </div>
           </div>

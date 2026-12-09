@@ -155,9 +155,10 @@ class SegmentController extends Controller
             'description' => ['nullable', 'string', 'max:255'],
             'is_shared'   => ['boolean'],
         ] + $this->filterRules($req), ['name.unique' => 'A segment with this name already exists.']);
-        if (array_key_exists('filters', $data)) {
-            $data['filters'] = $this->cleanFilters($data['filters']);   // only the known filters are stored
-            // the column is NOT NULL and a segment with no filters would match everyone — ask for at least one instead of a database error
+        // read the filters from the request itself (validated() can leave an empty list out, and the column is NOT NULL → a raw database error)
+        if (!$isUpdate || $request->has('filters')) {
+            $data['filters'] = $this->cleanFilters($request->input('filters', []));   // only the known filters are stored
+            // a segment with no filters would match everyone — ask for at least one instead of a database error
             if ($data['filters'] === []) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['filters' => 'Add at least one filter to save a segment.']);
             }

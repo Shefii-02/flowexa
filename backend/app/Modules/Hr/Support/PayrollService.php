@@ -229,6 +229,8 @@ class PayrollService
         }
 
         $absentDates = app(AttendanceService::class)->absentDates($companyId, $userId, $month, $end);   // the same days every attendance screen shows
+        $unlinked = app(AttendanceService::class)->unlinkedLeaveDates($companyId, $userId, $month, $end);   // "on leave" days with no leave behind them
+        $unpaidLeave += count($unlinked);
         $absent = count($absentDates);
         $halfDates = app(AttendanceService::class)->halfDayDates($companyId, $userId, $month, $end);   // a half day is paid as a half day
         $halfDays = count($halfDates) * 0.5;
@@ -254,7 +256,7 @@ class PayrollService
         $incentives = HrIncentive::where('company_id', $companyId)->where('user_id', $userId)
             ->where(fn ($q) => $q->whereBetween('earned_on', [$month, $end])
                 ->orWhere(fn ($late) => $late->where('earned_on', '<', $month)->whereNull('payroll_item_id')))
-            ->whereIn('status', ['pending', 'approved'])
+            ->whereIn('status', ['pending', 'approved'])->where('amount', '>', 0)   // a ₹0 row is never approved or paid
             ->get();
         $incentivePay = round($incentives->sum('amount'), 2);
 
@@ -319,6 +321,7 @@ class PayrollService
                 'hour_rate'            => $hourRate,
                 'statutory'            => $stat,   // employee PF / ESI / PT already inside the deductions; employer shares shown for cost
                 'absent_dates'         => $absentDates,
+                'unlinked_leave_dates' => $unlinked,   // marked on leave in attendance but no leave request: treated as unpaid
                 'half_day_dates'       => $halfDates,
                 'ot_pending_minutes'   => $otPending,
                 'incentive_ids'        => $incentives->pluck('id')->all(),

@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Bulk staff import from a CSV file. Columns: name, email, role, phone, department, max_leads, password (all but name / email / role optional).
  * "Check" (dry_run) validates every row and creates nothing; the real run creates the valid rows and reports each row's outcome.
- * A row without a password gets a generated one, returned once so it can be handed out.
+ * A row without a password is invited by email to set its own (or, when email is not set up, gets an invitation link returned once).
  */
 class StaffImportController extends Controller
 {
@@ -98,14 +98,20 @@ class StaffImportController extends Controller
             if ($errors) { $line['status'] = 'error'; $line['errors'] = array_values(array_unique($errors)); $out[] = $line; continue; }
 
             if (!$dry) {
-                $password = !empty($r['password']) ? $r['password'] : Str::password(10, true, true, false);
-                $this->staff->create($companyId, new CreateStaffDTO(
+                $invite = config('features.staff_invite') && empty($r['password']);   // no password in the file: the person is invited to set their own
+                $password = !empty($r['password']) ? $r['password'] : Str::password($invite ? 32 : 10, true, true, false);
+                $user = $this->staff->create($companyId, new CreateStaffDTO(
                     name: trim($r['name']), email: trim($r['email']), password: $password, roleId: (int) $role->id,
                     phone: $r['phone'] !== '' ? preg_replace('/\s+/', '', $r['phone']) : null, department: $r['department'] !== '' ? $r['department'] : null,
                     maxLeads: $r['max_leads'] !== '' ? (int) $r['max_leads'] : 50,
                 ));
                 $line['status'] = 'created';
-                if (empty($r['password'])) { $line['temp_password'] = $password; }
+                if (empty($r['password']) && !$invite) { $line['temp_password'] = $password; }   // invitations are hidden: hand the generated password out
+                if ($invite) {
+                    $res = \App\Modules\Staff\Support\StaffInvite::send($user, auth()->user()->name);
+                    $line['invited'] = true; $line['invite_sent'] = $res['sent'];
+                    if (!$res['sent']) { $line['invite_link'] = $res['link']; }   // email is not set up: the link is shown once so it can be passed on
+                }
                 $created++;
             }
             if ($room !== null) { $room--; }

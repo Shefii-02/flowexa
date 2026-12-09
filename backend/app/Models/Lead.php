@@ -19,7 +19,7 @@ class Lead extends Model
         'flow_node_id', 'campaign_id', 'wa_open_campaign_id', 'stage', 'priority', 'category', 'language',
         'source', 'origin_type', 'origin_id', 'origin_label',
         'notes', 'crm_id', 'followed_up_at', 'enrolled_at', 'lost_at', 'assigned_at',
-        'listing_id', 'sale_value', 'cost', 'verified_at', 'verified_by', 'verification_rejected_at', 'verification_rejected_by', 'verification_reject_reason', 'close_reason', 'delete_reason', 'deleted_by', 'referred_by_contact_id',
+        'listing_id', 'sale_value', 'cost', 'verified_at', 'verified_by', 'verification_rejected_at', 'verification_rejected_by', 'verification_reject_reason', 'close_reason', 'lost_reason_category', 'delete_reason', 'deleted_by', 'referred_by_contact_id',
     ];
 
     protected $casts = [

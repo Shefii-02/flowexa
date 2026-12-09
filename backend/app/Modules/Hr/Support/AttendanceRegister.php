@@ -6,7 +6,7 @@ use App\Models\CompanyHoliday;
 use App\Models\User;
 use App\Modules\Hr\Models\HrAttendance;
 use App\Modules\Hr\Models\HrLeaveRequest;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 
 /**
  * The monthly attendance register (muster roll): one row per staff member, one cell per day.

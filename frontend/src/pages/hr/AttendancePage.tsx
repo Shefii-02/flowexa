@@ -1,4 +1,4 @@
-import { thisMonth, todayLocal } from '@/utils'
+import { fmt, thisMonth, todayLocal } from '@/utils'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
@@ -333,7 +333,7 @@ export default function AttendancePage() {
                 <p className="text-xs font-medium text-gray-500">Leave this month</p>
                 {historyLeave.map(l => (
                   <div key={l.id} className="flex items-center justify-between text-xs">
-                    <span>{l.leave_type?.name} · {l.start_date} → {l.end_date} ({l.days}d){l.reason ? ` · ${l.reason}` : ''}</span>
+                    <span>{l.leave_type?.name} · {fmt.date(String(l.start_date).slice(0, 10))} → {fmt.date(String(l.end_date).slice(0, 10))} ({l.days}d){l.reason ? ` · ${l.reason}` : ''}</span>
                     <span className={`px-2 py-0.5 rounded-full ${l.status === 'approved' ? 'bg-green-100 text-green-700' : l.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>{l.status}</span>
                   </div>
                 ))}

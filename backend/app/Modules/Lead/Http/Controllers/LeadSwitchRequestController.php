@@ -43,6 +43,7 @@ class LeadSwitchRequestController extends Controller
         $u = auth()->user();
         $to = User::where('company_id', $this->cid())->where('is_active', true)->find($d['to_user_id']);
         if (! $to) { throw ValidationException::withMessages(['to_user_id' => 'Pick an active employee.']); }
+        if (! $to->loadMissing('role')->hasAnyPermission(['leads.view', 'leads.manage'])) { throw ValidationException::withMessages(['to_user_id' => "{$to->name}'s role cannot open leads."]); }
         $ids = Lead::where('company_id', $this->cid())->whereIn('id', $d['lead_ids'])->whereIn('assigned_to', $u->leadOwnerIds())->pluck('id')->all();
         if (! $ids) { throw ValidationException::withMessages(['lead_ids' => 'You can only ask to switch leads that are assigned to you.']); }
         $ids = array_values(array_diff($ids, $this->alreadyPending()));

@@ -45,6 +45,7 @@ class LeadAssignmentEngine
     ): LeadAssignment {
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first()
             ?? LeadAssignmentRule::create(LeadAssignmentRule::defaultForCompany($company->id));
+        StaffAvailability::recountWorkload((int) $company->id);   // lead limits are judged on what people really hold, not on a counter that can drift (the owner reached 51/50)
 
         if ($strategyOverride) {
             // in-memory only (never saved): the admin picked the method for this click

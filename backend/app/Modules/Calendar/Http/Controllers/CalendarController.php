@@ -52,7 +52,13 @@ class CalendarController extends Controller
         $holidays = \App\Models\CompanyHoliday::where('company_id', (int) $company->id)->whereBetween('date', [$from->toDateString(), $to->toDateString()])
             ->orderBy('date')->get(['date', 'name'])->map(fn ($h) => ['date' => $h->date->toDateString(), 'name' => $h->name])->values();
 
-        return response()->json(['events' => $events, 'holidays' => $holidays, 'can_view_all' => $all, 'can_manage_all' => $this->canManageAll(), 'me' => (int) auth()->id()]);
+        // open tasks / follow-ups with a due time in the window, so the calendar shows them next to the bookings (read-only here — they are edited under Tasks)
+        $tasks = \App\Models\CrmTask::where('company_id', (int) $company->id)->where('status', 'open')->where('type', '!=', 'todo')->whereBetween('due_at', [$from->toDateTimeString(), $to->toDateTimeString()])
+            ->when($onlyMine, fn ($q) => $q->where('assigned_to', auth()->id()), fn ($q) => $q->when($request->integer('staff_id'), fn ($w, $sid) => $w->where('assigned_to', $sid)))
+            ->with('assignee:id,name')->orderBy('due_at')->limit(500)->get(['id', 'title', 'type', 'due_at', 'assigned_to', 'lead_id'])
+            ->map(fn ($t) => ['id' => $t->id, 'title' => $t->title, 'type' => $t->type, 'due_at' => $t->due_at->toIso8601String(), 'assigned_to' => $t->assigned_to, 'assignee' => $t->assignee ? ['id' => $t->assignee->id, 'name' => $t->assignee->name] : null, 'lead_id' => $t->lead_id])->values();
+
+        return response()->json(['events' => $events, 'tasks' => $tasks, 'holidays' => $holidays, 'can_view_all' => $all, 'can_manage_all' => $this->canManageAll(), 'me' => (int) auth()->id()]);
     }
 
     public function store(Request $request): JsonResponse

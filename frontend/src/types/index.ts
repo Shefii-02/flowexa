@@ -112,6 +112,8 @@ export interface Contact {
   email: string | null
   custom_fields: Record<string, string> | null
   opted_in: boolean
+  is_blocked?: boolean
+  blocked_entry_id?: number | null
   opted_out_at: string | null
   last_message_at: string | null
   crm_id: string | null

@@ -25,6 +25,8 @@ class ContactResource extends JsonResource
             'phone_is_real'   => $this->phoneLooksReal(),
             'custom_fields'   => $this->custom_fields,
             'opted_in'        => $this->opted_in,
+            'blocked_entry_id' => $this->resource->getAttribute('blocked_entry_id'),   // set when the number is blacklisted (list + detail)
+            'is_blocked'      => (bool) $this->resource->getAttribute('blocked_entry_id'),
             'opted_out_at'    => $this->opted_out_at?->toIso8601String(),
             'last_message_at' => $this->last_message_at?->toIso8601String(),
             'crm_id'          => $this->crm_id,

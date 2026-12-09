@@ -1,5 +1,6 @@
 // src/api/index.ts
 import api from './client'
+import { takeLostCategory } from '@/lib/lostReason'
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 export const authApi = {
@@ -74,7 +75,9 @@ export const contactApi = {
   leads: (id: number) => api.get(`/contacts/${id}/leads`),
   campaigns: (id: number) => api.get(`/contacts/${id}/campaigns`),
   messages: (id: number, p?: Record<string, unknown>) => api.get(`/contacts/${id}/messages`, { params: p }),
-  delete: (id: number) => api.delete(`/contacts/${id}`),
+  delete: (id: number, confirmLinked = false) => api.delete(`/contacts/${id}`, confirmLinked ? { data: { confirm_linked: true } } : undefined),
+  block: (id: number) => api.post(`/contacts/${id}/block`),
+  unblock: (id: number) => api.post(`/contacts/${id}/unblock`),
   /** Delete the given contacts, or (allMatching) every contact the list filters match. */
   bulkDelete: (d: { ids?: number[]; all_matching?: boolean } & Record<string, unknown>) => api.post('/contacts/bulk-delete', d),
   optIn: (id: number) => api.patch(`/contacts/${id}/opt-in`),
@@ -339,7 +342,10 @@ export const leadApi = {
   origins: () => api.get('/leads/origins'),
   claim: (id: number) => api.post(`/leads/${id}/claim`),
   star: (id: number, starred: boolean) => api.put(`/leads/${id}/star`, { starred }),
-  update: (id: number, d: Record<string, unknown>) => api.put(`/leads/${id}`, d),
+  update: (id: number, d: Record<string, unknown>) => {
+    const cat = d.stage === 'lost' ? takeLostCategory() : null   // picked in the Mark-as-lost dialog
+    return api.put(`/leads/${id}`, cat ? { ...d, lost_reason_category: cat } : d)
+  },
   assign: (id: number, userId: number) => api.post(`/leads/${id}/assign`, { user_id: userId }),
   bulkAssign: (leadIds: number[], userIds: number[]) => api.post('/leads/bulk-assign', { lead_ids: leadIds, user_ids: userIds, mode: 'round_robin' }),
   autoAssign: (strategy: 'algorithm' | 'round_robin', leadIds: number[] = [], pool?: { staff_scope: string; staff_ids: number[] }, notify?: boolean) =>

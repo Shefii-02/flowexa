@@ -10,6 +10,7 @@ import { fmt, getError } from '@/utils'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 import LeadApiDocs from './components/LeadApiDocs'
 import ApiLeadsTab from './components/ApiLeadsTab'
+import ApiTokenTester from './components/ApiTokenTester'
 
 type Token = { id: number; name: string; prefix: string; scopes: string[]; default_source: string; default_category: string | null; default_priority: string | null
   default_country_code: string | null; default_assign_to: number | null; is_active: boolean; expires_at: string | null; last_used_at: string | null; usage_count: number; created_at: string }
@@ -75,6 +76,8 @@ export default function LeadApiIntegrationPage() {
             </ol>
             <p className="mt-1">Full examples are in the <Link to="/crm/leads/api/docs" className="font-medium underline">Documentation</Link> tab.</p>
           </div>
+
+          <ApiTokenTester baseUrl={`${BASE_URL.startsWith('http') ? BASE_URL : window.location.origin + BASE_URL}/public/leads`} />
 
           <div className="flex justify-end"><Button onClick={() => setCreating(true)}>+ New access token</Button></div>
 

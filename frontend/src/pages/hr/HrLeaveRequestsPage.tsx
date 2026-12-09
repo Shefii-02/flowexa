@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { PageHeader, Modal, err, inp } from './hrShared'
-import { todayLocal } from '@/utils'
+import { fmt, todayLocal } from '@/utils'
 
 /** Comp-off claims and leave-encashment requests waiting for a decision (the same review step as leave). */
 function Approvals() {
@@ -126,7 +126,7 @@ export default function HrLeaveRequestsPage() {
           <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-3 flex items-center justify-between gap-3">
             <div>
               <div className="text-sm font-medium">{r.user?.name} · {r.leave_type?.name} · {r.half_day ? `half day (${r.half_day_session === 'second_half' ? 'afternoon' : 'morning'})` : `${r.days}d`}</div>
-              <div className="text-xs text-gray-400">{r.start_date} → {r.end_date}{r.reason ? ` · ${r.reason}` : ''}</div>
+              <div className="text-xs text-gray-400">{fmt.date(String(r.start_date).slice(0, 10))} → {fmt.date(String(r.end_date).slice(0, 10))}{r.reason ? ` · ${r.reason}` : ''}</div>
             </div>
             {r.status === 'pending'
               ? <div className="flex gap-1.5"><button onClick={() => review(r.id, 'approved')} className="text-xs px-2.5 py-1 bg-green-600 text-white rounded">Approve</button><button onClick={() => review(r.id, 'rejected')} className="text-xs px-2.5 py-1 border border-red-200 text-red-600 rounded">Reject</button></div>

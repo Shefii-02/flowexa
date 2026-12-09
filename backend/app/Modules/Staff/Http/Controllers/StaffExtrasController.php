@@ -485,11 +485,12 @@ class StaffExtrasController extends Controller
                     'late_minutes' => (int) $a->late_minutes, 'worked_minutes' => (int) $a->worked_minutes])->values(),
             ],
             'leaves' => $leaves,
-            'leave_balance' => DB::table('hr_leave_types as t')->where('t.company_id', $cid)->where('t.is_active', true)->orderBy('t.sort_order')->get(['t.id', 't.name', 't.max_days_per_year', 't.is_paid'])
+            // the same balance the leave screens enforce: this year's allowance (accrued / pro-rated) + carried − taken − waiting − encashed
+            'leave_balance' => \App\Modules\Hr\Models\HrLeaveType::where('company_id', $cid)->where('is_active', true)->orderBy('sort_order')->get()
                 ->map(function ($t) use ($cid, $u) {
-                    $used = (float) DB::table('hr_leave_requests')->where('company_id', $cid)->where('user_id', $u->id)->where('leave_type_id', $t->id)->where('status', 'approved')
-                        ->whereYear('start_date', now()->year)->sum('days');
-                    return ['name' => $t->name, 'paid' => (bool) $t->is_paid, 'allowed' => $t->max_days_per_year, 'used' => $used, 'left' => $t->max_days_per_year !== null ? max(0, $t->max_days_per_year - $used) : null];
+                    $b = app(\App\Modules\Hr\Support\LeaveBalanceService::class)->balance($cid, (int) $u->id, $t);
+                    return ['name' => $t->name, 'paid' => (bool) $t->is_paid, 'allowed' => $b['unlimited'] ? null : round($b['entitled'] + $b['carried'], 1), 'accrued' => $b['entitled'], 'carried' => $b['carried'],
+                        'used' => $b['used'], 'pending' => $b['pending'], 'encashed' => $b['encashed'], 'left' => $b['available']];
                 })->values(),
             'payroll' => $payroll,
             'sales' => $sales,
