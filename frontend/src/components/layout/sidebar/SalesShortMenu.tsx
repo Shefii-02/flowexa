@@ -6,6 +6,7 @@ import { cn } from '@/utils'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { SectionHeader, FlatLink, SubLink, NestedAccordion, Accordion, useEntitled } from './primitives'
 import { useAccordion } from './accordionContext'
+import { useSettingsTabs } from '@/lib/settingsTabs'
 
 // ── Sales team menu ───────────────────────────────────────────────────────────
 // Staff in the Sales section work from their assigned leads, so their menu is short and lead-first. Links may carry a
@@ -30,6 +31,16 @@ export function QLink({ to, icon, label, top, needs, personal }: { to: string; i
       <span className={cn('leading-none text-center', top ? 'text-base w-5' : 'text-sm w-4')}>{icon}</span>
       <span className="flex-1">{label}</span>
     </NavLink>
+  )
+}
+
+/** Settings with one sub-link per tab the person can open inside Settings — the same list the Settings page shows (lib/settingsTabs.ts). */
+export function SettingsLinks({ id }: { id: string }) {
+  const tabs = useSettingsTabs()
+  return (
+    <NestedAccordion id={id} icon="⚙️" label="Settings" basePaths={['/settings/index']}>
+      {tabs.map(t => <QLink key={t.id} to={`/settings/index?tab=${t.id}`} icon={t.icon} label={t.label} personal />)}
+    </NestedAccordion>
   )
 }
 
@@ -82,11 +93,7 @@ export function SalesNav() {
         <QLink top to="/todo" icon="✅" label="Todo List" />
       </div>
 
-      <NestedAccordion id="s-settings" icon="⚙️" label="Settings" basePaths={['/settings/index']}>
-        <QLink to="/settings/index?tab=profile" icon="👤" label="My Profile" personal />
-        <QLink to="/settings/index?tab=display" icon="🖥️" label="Display" personal />
-        <QLink to="/settings/index?tab=devices" icon="📱" label="Linked Devices" personal />
-      </NestedAccordion>
+      <SettingsLinks id="s-settings" />
     </>
   )
 }

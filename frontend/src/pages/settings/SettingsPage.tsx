@@ -20,24 +20,12 @@ import MobileAppTab from './MobileAppTab'
 import NotificationModes from './NotificationModes'
 import StaffFormDrawer from '../staff/StaffFormDrawer'
 import { pid } from '@/lib/publicId'
+import { useSettingsTabs, type SettingsTabId, type SettingsTabDef } from '@/lib/settingsTabs'
 
 // ── Tab definitions ───────────────────────────────────────────────────────────
 
-const TABS = [
-  { id: 'company',     icon: '🏢', label: 'Company',        desc: 'Business name, logo and details' },
-  { id: 'profile',     icon: '👤', label: 'My Profile',     desc: 'Your name, email and password' },
-  { id: 'display',     icon: '🖥️', label: 'Display',        desc: 'Look and floating widgets' },
-  { id: 'hours',       icon: '🕒', label: 'Working Hours',  desc: 'Lead routing hours, timezone and holidays' },
-  { id: 'staff',       icon: '👥', label: 'Staff',          desc: 'Team members and access' },
-  { id: 'devices',     icon: '📱', label: 'Linked Devices', desc: 'Phones and browsers signed in' },
-  { id: 'permissions', icon: '🛡️', label: 'Permissions',    desc: 'Roles and what each can do' },
-  { id: 'push',        icon: '🔔', label: 'Push',           desc: 'Notification preferences' },
-  { id: 'mobile',      icon: '📱', label: 'Mobile App',     desc: 'Tabs, profile menu and Explore tiles' },
-  { id: 'data',        icon: '🧹', label: 'Data cleanup',   desc: 'Back up, clear and restore your data' },
-] as const
-
-type TabId = (typeof TABS)[number]['id']
-type TabDef = (typeof TABS)[number]
+type TabId = SettingsTabId
+type TabDef = SettingsTabDef
 
 // ── Vertical settings menu ────────────────────────────────────────────────────
 // Desktop: a sticky left column. Mobile: the same list as a full-width menu (sections open on tap).
@@ -724,17 +712,7 @@ export default function SettingsPage() {
   // Superadmins have no company (so no company details or working hours): profile, display, staff, devices, permissions and push only.
   // A tab shows only for people who can use it: company details, working hours and the mobile layout need settings.view, Staff needs
   // staff.view, Permissions needs roles.view. My Profile, Display, Linked Devices and Push are about the person themselves — always there.
-  const me = useCurrentUser()
-  const canManageData = !isSuper && (me?.role?.name === 'owner' || !!me?.access_sections?.includes('company_admin'))
-  const canSettings = usePermission('settings.view')
-  const canStaff = usePermission('staff.view')
-  const canRoles = usePermission('roles.view')
-  const tabs = useMemo(() => {
-    const base = isSuper ? TABS.filter(t => t.id !== 'company' && t.id !== 'hours' && t.id !== 'mobile') : TABS
-    // Data cleanup (delete / back up / restore) is for the company owner and company admins only
-    const need: Record<string, boolean> = { company: canSettings, hours: canSettings, mobile: canSettings, staff: canStaff, permissions: canRoles, data: canManageData }
-    return base.filter(t => need[t.id] ?? true)
-  }, [isSuper, canSettings, canStaff, canRoles, canManageData])
+  const tabs = useSettingsTabs()   // shared with the sidebar's Settings sub-links (lib/settingsTabs.ts)
 
   // The open section lives in the URL (?tab=staff) so refresh, links and the browser back button all work.
   const [params, setParams] = useSearchParams()

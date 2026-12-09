@@ -5,6 +5,7 @@ import { ACCOUNTS_NAV } from '@/pages/accounts/accountsNav'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { FlatLink, FlatGroup, SectionHeader, GroupHeader, SubLink, NestedAccordion, Accordion, WaSessionSelector } from './primitives'
 import { useAccordion } from './accordionContext'
+import { SettingsLinks } from './SalesShortMenu'
 
 export default function SystemMenu() {
   const canViewSupport = usePermission('support_tickets.view')
@@ -15,7 +16,7 @@ export default function SystemMenu() {
         <SectionHeader label="System" />
 
 
-        <FlatLink to="/settings/index" icon="⚙️" label="Settings" section="settings" />
+        <SettingsLinks id="sys-settings" />
         <Accordion
           id="integrations"
           icon="🔌"

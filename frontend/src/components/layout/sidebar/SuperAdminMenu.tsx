@@ -13,6 +13,7 @@ import { useWorkspace } from '@/lib/workspace'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { FlatLink, Accordion, SubLink } from './primitives'
 import { useAccordion } from './accordionContext'
+import { SettingsLinks } from './SalesShortMenu'
 
 // ── SuperAdmin menu: grouped, each group an accordion (one open at a time is not forced — admins jump between groups) ──
 export const SUPERADMIN_NAV: { id: string; section: string; icon: string; label: string; items: { to: string; icon: string; label: string }[] }[] = [
@@ -106,7 +107,7 @@ export default function SuperAdminMenu() {
       </div>
     ))}
     <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider px-2 pt-4 pb-1 select-none border-t border-gray-100 mt-2">System</p>
-    <FlatLink to="/settings/index" icon="⚙️" label="Settings" />
+    <SettingsLinks id="sa-settings" />
     <Accordion
       id="integrations"
       icon="🔌"
