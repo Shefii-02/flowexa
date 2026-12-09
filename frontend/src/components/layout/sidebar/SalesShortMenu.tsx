@@ -13,7 +13,7 @@ import { useSettingsTabs } from '@/lib/settingsTabs'
 // query (?stage=new); they're active only when the page AND that query match.
 // `needs` = an extra permission the link requires; `personal` = a page about the signed-in person themselves (profile, display, devices),
 // open to everyone whatever their role grants.
-export function QLink({ to, icon, label, top, needs, personal }: { to: string; icon: string; label: string; top?: boolean; needs?: string; personal?: boolean }) {
+export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone }: { to: string; icon: string; label: string; top?: boolean; needs?: string; personal?: boolean; badge?: number; badgeTone?: 'red' | 'indigo' | 'amber' }) {
   const loc = useLocation()
   const [base, query = ''] = to.split('?')
   const allowed = usePermissionAny(personal ? undefined : PAGE_PERMS[base])
@@ -30,6 +30,7 @@ export function QLink({ to, icon, label, top, needs, personal }: { to: string; i
     )}>
       <span className={cn('leading-none text-center', top ? 'text-base w-5' : 'text-sm w-4')}>{icon}</span>
       <span className="flex-1">{label}</span>
+      {!!badge && badge > 0 && <span className={cn('min-w-[18px] px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-center text-white', badgeTone === 'red' ? 'bg-red-500' : badgeTone === 'amber' ? 'bg-amber-500' : 'bg-indigo-500')}>{badge > 99 ? '99+' : badge}</span>}
     </NavLink>
   )
 }
@@ -45,57 +46,40 @@ export function SettingsLinks({ id }: { id: string }) {
 }
 
 export function SalesNav() {
+  const { counts } = useNotificationCounts(true)   // one shared poll for the whole sidebar
   return (
     <>
-      <QLink top to="/dashboard" icon="📊" label="Dashboard" />
-      <QLink top to="/crm/leads?mine=1" icon="🎯" label="My Leads" />
+      <QLink top to="/dashboard" icon="🏠" label="Home" />
 
-      <NestedAccordion id="s-chats" icon="💬" label="Chats" basePaths={['/website-widget', '/wa-chat/chats', '/wa-cloud/inbox', '/instagram/inbox', '/messenger/inbox']}>
-        <QLink to="/website-widget/chats" icon="🌐" label="Widgets" />
-        <QLink to="/wa-chat/chats" icon="💬" label="WA Chat" />
-        <QLink to="/wa-cloud/inbox" icon="📥" label="WA Cloud" />
-        <QLink to="/instagram/inbox" icon="📸" label="Instagram" />
-        <QLink to="/messenger/inbox" icon="💭" label="Messenger" />
+      <SectionHeader label="My work" />
+      <QLink top to="/my-day" icon="✅" label="My Day" badge={counts.my_day} badgeTone={counts.my_day_overdue > 0 ? 'red' : 'indigo'} />            {/* overdue · today · tomorrow in one list */}
+      <QLink top to="/crm/leads?mine=1" icon="🎯" label="My Leads" badge={counts.new_leads} badgeTone="amber" />          {/* New · Follow-up · Converted · Lost · Transferred are tabs inside the page */}
+      <QLink top to="/inbox" icon="📥" label="Inbox" />   {/* WhatsApp Chat · Cloud · Instagram · Messenger · Website — pick the channel on the page */}
+      <QLink top to="/crm/contacts" icon="👥" label="Contacts" />
+      <QLink top to="/tasks/calendar" icon="📅" label="Calendar" />
+      <QLink top to="/tasks" icon="📋" label="Tasks" badge={counts.tasks_open} />
+
+      <SectionHeader label="Performance & HR" />
+      <NestedAccordion id="s-perf" icon="📈" label="My Performance" basePaths={['/hr/target', '/hr/sales-activity', '/hr/earnings', '/hr/day-report', '/hr/visits']}>
+        <QLink to="/hr/target" icon="🏁" label="My Target" />
+        <QLink to="/hr/sales-activity" icon="📞" label="Sales Activity" />
+        <QLink to="/hr/earnings" icon="🎁" label="My Earnings" />
+        <QLink to="/hr/day-report" icon="📝" label="Day Report" />
+        <QLink to="/hr/visits" icon="📍" label="Field Visits" />
       </NestedAccordion>
-
-      <NestedAccordion id="s-crm" icon="👥" label="CRM" basePaths={['/crm/contacts', '/crm/labels', '/crm/blacklist']}>
-        <QLink to="/crm/contacts" icon="👥" label="Contacts" />
-        <QLink to="/crm/labels" icon="🏷️" label="Labels" />
-        <QLink to="/crm/blacklist" icon="🚫" label="Blacklist" />
+      <NestedAccordion id="s-hr" icon="🕒" label="Attendance & Leave" basePaths={['/hr/attendance']}>
+        <QLink to="/hr/attendance" icon="🕒" label="My Attendance" />
+        <QLink to="/hr/attendance?tab=leave" icon="🌴" label="Leaves" />
       </NestedAccordion>
+      <QLink top to="/hr/payroll" icon="💰" label="Payslips" />
 
-      <NestedAccordion id="s-tasks" icon="📋" label="Tasks" basePaths={['/tasks']}>
-        <QLink to="/tasks" icon="📋" label="Tasks" />
-        <QLink to="/tasks/followups" icon="🔁" label="Follow-ups" />
-        <QLink to="/tasks/calendar" icon="📅" label="Calendar" />
+      <SectionHeader label="Team & tools" />
+      <QLink top to="/team-chat" icon="🗨️" label="Team Chat" badge={counts.team_chat_unread} badgeTone="red" />
+      <NestedAccordion id="s-notes" icon="📝" label="Notes & To-dos" basePaths={['/sticky-notes', '/todo']}>
+        <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" />
+        <QLink to="/todo" icon="☑️" label="To-do List" />
       </NestedAccordion>
-
-      <NestedAccordion id="s-leads" icon="🎯" label="Leads" basePaths={['/crm/leads']}>
-        <QLink to="/crm/leads" icon="🎯" label="All Leads" needs="leads.view_all" />   {/* "My Leads" above is the same list for everyone else */}
-        <QLink to="/crm/leads?stage=new" icon="🆕" label="New Leads" />
-        <QLink to="/crm/leads?stage=follow_up" icon="🔁" label="Followup Leads" />
-        <QLink to="/crm/leads?stage=enrolled" icon="🏆" label="Closed / Converted Leads" />
-        <QLink to="/crm/leads?transferred=1" icon="🔀" label="Transfer Leads" />
-        <QLink to="/crm/leads?stage=lost" icon="❌" label="Lost Leads" />
-      </NestedAccordion>
-
-      <QLink top to="/hr/attendance" icon="🕒" label="My Attendance" />
-      <QLink top to="/hr/target" icon="🎯" label="My Target" />
-      <QLink top to="/hr/sales-activity" icon="📞" label="Sales Activity" />
-      <QLink top to="/hr/payroll" icon="💰" label="My Payroll" />
-      <QLink top to="/hr/admin/incentives" icon="🎁" label="Incentives" />
-      <QLink top to="/hr/attendance?tab=leave" icon="🌴" label="Leaves" />
-      <QLink top to="/hr/admin/leave" icon="📨" label="Leave Requests" />
-
-      <div className="pt-2 mt-2 border-t border-gray-100 space-y-0.5">
-        <QLink top to="/team-chat" icon="💬" label="Team Chat" />
-        <QLink top to="/sticky-notes" icon="📝" label="Sticky Notes" />
-        <QLink top to="/todo" icon="✅" label="Todo List" />
-      </div>
-
       <SettingsLinks id="s-settings" />
     </>
   )
 }
-
-/** Reads the user's sidebar preferences (accordion on/off, hidden sections) and shares them with the menu. */

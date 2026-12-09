@@ -37,13 +37,15 @@ export default function LeadsPage() {
   const { list, total, analytics, loading } = useAppSelector((s) => s.leads)
   const me = useAppSelector((s) => s.auth.user)
   // Sidebar shortcuts (My Leads, New Leads, Transfer Leads …) arrive as ?stage= / ?mine=1 / ?transferred=1
-  const [urlParams] = useSearchParams()
+  const [urlParams, setParams] = useSearchParams()
   const urlStage = urlParams.get('stage') ?? ''
   const urlMine = urlParams.get('mine') === '1'
   const urlTransferred = urlParams.get('transferred') === '1'
   // In the Sales workspace the list is only the leads assigned to you — everywhere, not just from My Leads
   const { active: workspace } = useWorkspace()
   const onlyMine = workspace === 'sales'
+  useEffect(() => { if (urlParams.get('add') === '1') { setShowCreate(true); const p = new URLSearchParams(urlParams); p.delete('add'); setParams(p, { replace: true }) } }, [urlParams.get('add')])   // "+ Add lead" (Home / top bar) opens the form, even when already on this page   // the Home button "+ Add lead" opens the new-lead form straight away
+  const adminTools = !onlyMine   // the Sales view is the person's own list: no import, auto-assign, recall, switch or assignee column
 
   const [page,    setPage]    = useState(1)
   const [view,    setView]    = useState<'table'|'kanban'>('table')
@@ -197,9 +199,10 @@ export default function LeadsPage() {
   }
 
   const load = useCallback(() => {
+    if (onlyMine && !assignedFilter) return   // the Sales view waits for who "me" is — an unfiltered first request used to arrive last and show everyone's leads
     dispatch(fetchLeadsThunk({ page, per_page: perPage, ...filters }))
     dispatch(fetchLeadAnalyticsThunk(assignedFilter || undefined))   // the cards follow every assignment, delete or import — and the staff member picked in the filter
-  }, [dispatch, page, perPage, stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, card, urlExtra]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dispatch, onlyMine, page, perPage, stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, urlTransferred, onlyStarred, card, urlExtra]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Kanban: every column loads its own leads (own count, own "load more") instead of slicing the table's single page
   type Col = { items: Lead[]; total: number; page: number; loading: boolean }
@@ -548,14 +551,23 @@ export default function LeadsPage() {
 
   return (
     <div className="space-y-5">
+      {onlyMine && (
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="My leads by stage">
+          {([['', 'All'], ['new', '🆕 New'], ['follow_up', '🔁 Follow-up'], ['enrolled', '🏆 Converted'], ['lost', '❌ Lost']] as const).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={stage === k && !urlTransferred} onClick={() => { setStage(k); setPage(1); setParams(k ? { stage: k } : {}) }}
+              className={`px-3.5 py-1.5 rounded-full text-sm border ${stage === k && !urlTransferred ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>{label}</button>))}
+          <button role="tab" aria-selected={urlTransferred} onClick={() => { setStage(''); setPage(1); setParams({ transferred: '1' }) }}
+            className={`px-3.5 py-1.5 rounded-full text-sm border ${urlTransferred ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>🔀 Transferred</button>
+        </div>)}
+
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="page-title">Leads</h1><p className="page-sub">{fmt.number(total)} leads</p></div>
+        <div><h1 className="page-title">{onlyMine ? 'My Leads' : 'Leads'}</h1><p className="page-sub">{fmt.number(total)} leads</p></div>
         <div className="flex gap-2 flex-wrap">
           <div className="flex border border-gray-200 rounded-lg overflow-hidden">
             <button onClick={() => setView('table')} className={`px-3 py-1.5 text-xs ${view==='table'?'bg-gray-100 font-medium':''}`}>Table</button>
             <button onClick={() => setView('kanban')} className={`px-3 py-1.5 text-xs ${view==='kanban'?'bg-gray-100 font-medium':''}`}>Kanban</button>
           </div>
-          {canExport && (
+          {canExport && adminTools && (
             <details className="relative" data-testid="lead-export-menu">
               <summary className="btn btn-secondary list-none cursor-pointer select-none">{exporting ? 'Exporting…' : '↓ Export ▾'}</summary>
               <div className="absolute right-0 z-30 mt-1 w-64 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg">
@@ -567,14 +579,14 @@ export default function LeadsPage() {
             </details>
           )}
           <LimitBadge resource="leads" />
-          <Button variant="secondary" onClick={() => planLim.guard() && setShowImport(true)}>↑ Import CSV</Button>
-          {canAssignAll && <Button variant="secondary" onClick={() => {
+          {adminTools && <Button variant="secondary" onClick={() => planLim.guard() && setShowImport(true)}>↑ Import CSV</Button>}
+          {canAssignAll && adminTools && <Button variant="secondary" onClick={() => {
             const first = (['algorithm', 'round_robin'] as const).find(m => allowedMethods.includes(m))
             if (!first) { toast.error('Auto-assign is not part of your plan.'); return }
             setAutoStrategy(allowedMethods.includes(autoStrategy) ? autoStrategy : first); setShowAutoAssign(true)
           }}>⚡ Auto assign</Button>}
-          {canRecall && <Button variant="secondary" onClick={() => setShowRecall(true)}>↩ Recall pending</Button>}
-          <Button variant="secondary" onClick={() => setShowReassign(true)}>⇄ Switch leads</Button>
+          {canRecall && adminTools && <Button variant="secondary" onClick={() => setShowRecall(true)}>↩ Recall pending</Button>}
+          {adminTools && <Button variant="secondary" onClick={() => setShowReassign(true)}>⇄ Switch leads</Button>}
           <Button onClick={() => planLim.guard() && setShowCreate(true)}>+ Add lead</Button>
         </div>
       </div>
@@ -854,7 +866,7 @@ export default function LeadsPage() {
                   <table className="table">
                     <thead><tr>
                       <th className="w-8"><input type="checkbox" checked={selectedIds.size === list.length} onChange={toggleSelectAll} /></th>
-                      <th>Contact</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th><th>Assigned to</th><th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
+                      <th>Contact</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th>{adminTools && <th>Assigned to</th>}<th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
                     </tr></thead>
                     <tbody>
                       {list.map((l) => {
@@ -899,7 +911,7 @@ export default function LeadsPage() {
                               ) : <span className="text-gray-300">Unknown</span>}
                               {l.origin_label && <p className="mt-0.5 max-w-[140px] truncate text-[11px] text-gray-400">{l.origin_label}</p>}
                             </td>
-                            <td className="text-xs text-gray-600">{l.assigned_to?.name || <span className="text-gray-300">Unassigned</span>}</td>
+                            {adminTools && <td className="text-xs text-gray-600">{l.assigned_to?.name || <span className="text-gray-300">Unassigned</span>}</td>}
                             <td className="text-xs text-gray-500 whitespace-nowrap">{fmt.datetime(l.created_at)}</td>
                             <td className="text-xs text-gray-500 whitespace-nowrap" title={l.last_activity_at ? new Date(l.last_activity_at).toLocaleString() : ''}>{l.last_activity_at ? fmt.relative(l.last_activity_at) : '—'}</td>
                             <td className="sticky right-0 z-10 bg-white shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">   {/* stays in view when the table scrolls sideways on narrower screens */}

@@ -1,4 +1,5 @@
 // src/pages/contacts/ContactsPage.tsx
+import { useWorkspace } from '@/lib/workspace'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { messageLabel } from '@/components/chat/MessageBody'
 import { useLimit } from '@/lib/planUsage'
@@ -466,7 +467,7 @@ export default function ContactsPage() {
 
   const [page,        setPage]        = useState(1)
   const [perPage,     setPerPage]     = useState(25)
-  const [search,      setSearch]      = useState('')
+  const [search,      setSearch]      = useState(() => new URLSearchParams(window.location.search).get('search') ?? '')   // the top-bar search opens here
   const [labelFilter, setLabelFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')   // '' | 'in' | 'out'
   const [nameFilter,   setNameFilter]   = useState('')   // '' | 'named' | 'unnamed'
@@ -479,6 +480,8 @@ export default function ContactsPage() {
   const [showBulkDel,  setShowBulkDel]  = useState(false)
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [showCreate,  setShowCreate]  = useState(false)
+  const { active: workspace } = useWorkspace()
+  const dataTools = workspace !== 'sales'   // the Sales view cannot import, export or delete contacts (data leaving the company / accidental deletion)
   const [showImport,  setShowImport]  = useState(false)
   const [viewContact, setViewContact] = useState<any>(null)
   const [editContact, setEditContact] = useState<any>(null)
@@ -702,9 +705,9 @@ export default function ContactsPage() {
         </div>
         <div className="flex gap-2 flex-wrap">
           <LabelManager labels={labels} onRefresh={loadLabels} onContactsChanged={loadContacts} />
-          <Button variant="secondary" onClick={handleExport}>↓ Export</Button>
+          {dataTools && <Button variant="secondary" onClick={handleExport}>↓ Export</Button>}
           <LimitBadge resource="contacts" />
-          <Button variant="secondary" onClick={() => planLim.guard() && setShowImport(true)}>↑ Import</Button>
+          {dataTools && <Button variant="secondary" onClick={() => planLim.guard() && setShowImport(true)}>↑ Import</Button>}
           <Button onClick={() => planLim.guard() && openCreate()}>+ Add contact</Button>
         </div>
       </div>
@@ -770,7 +773,7 @@ export default function ContactsPage() {
               </button>
             )}
             <button onClick={() => { setSelected(new Set()); setAllMatching(false) }} className="text-xs text-gray-500 hover:underline">Clear selection</button>
-            <Button variant="danger" size="sm" className="ml-auto" onClick={() => setShowBulkDel(true)}>Delete selected</Button>
+            {dataTools && <Button variant="danger" size="sm" className="ml-auto" onClick={() => setShowBulkDel(true)}>Delete selected</Button>}
           </div>
         )}
 
@@ -848,7 +851,7 @@ export default function ContactsPage() {
                       <div className="flex gap-1">
                         <button onClick={() => setViewContact(c)} className="text-xs text-blue-600 hover:underline px-1">View</button>
                         <button onClick={() => openEditContact(c)} className="text-xs text-gray-400 hover:underline px-1">Edit</button>
-                        <button onClick={() => setDelContact(c)} className="text-xs text-red-500 hover:underline px-1">Delete</button>
+                        {dataTools && <button onClick={() => setDelContact(c)} className="text-xs text-red-500 hover:underline px-1">Delete</button>}
                       </div>
                     </td>
                   </tr>

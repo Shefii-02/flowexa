@@ -105,14 +105,15 @@ class TaskController extends Controller
         $task = $this->scoped()->findOrFail($id);
         $data = $this->validated($request, isUpdate: true);
         if (!$this->canManage($task)) {
-            // the assignee may only move the status along
-            $data = array_intersect_key($data, ['status' => 1]);
+            // the assignee may move the status along and snooze (change the due time); nothing else
+            $data = array_intersect_key($data, ['status' => 1] + ((int) $task->assigned_to === (int) auth()->id() ? ['due_at' => 1] : []));
         }
         unset($data['sync_todo']);
         if (isset($data['status'])) {
             $data['completed_at'] = $data['status'] === 'done' ? ($task->completed_at ?? now()) : null;
         }
         $task->update($data);
+        if (array_key_exists('due_at', $data)) { $task->forceFill(['reminder_sent_at' => null])->saveQuietly(); }   // a moved / snoozed task is reminded again at its new time
         $this->mirror($task, array_intersect_key($data, array_flip(['status', 'completed_at', 'title', 'due_at'])));
 
         return response()->json(['data' => $task->fresh()->load('contact:id,name,phone', 'assignee:id,name', 'creator:id,name')] + (array_intersect_key($data, array_flip(['due_at', 'assigned_to'])) ? ['leave_warning' => $this->leaveWarning($task->fresh()), 'clash_warning' => $this->clashWarning($task->fresh())] : []));

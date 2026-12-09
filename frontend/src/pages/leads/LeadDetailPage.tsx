@@ -1,6 +1,6 @@
 // One lead, on its own page — pipeline progress, activity feed, and a full edit form.
 import { confirmDialog } from '@/lib/confirmDialog'
-import { usePermission } from '@/store'
+import { usePermission, useCurrentUser } from '@/store'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import LeadCallLog from './components/LeadCallLog'
 import LeadFollowUps from './components/LeadFollowUps'
@@ -10,6 +10,8 @@ import ContactMergePanel from './components/ContactMergePanel'
 import LeadChannelChats from './components/LeadChannelChats'
 import LeadReferrer from './components/LeadReferrer'
 import { useStageNote } from './components/StageReason'
+import { CheckInButton, QuickMessageButton, QuotationButton } from './components/LeadFieldTools'
+import { VoicePlayer, VoiceRecorder } from './components/VoiceNote'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDecodedParams as useParams } from '@/lib/publicId'
 import { leadApi, leadCategoryApi, staffApi, contactApi, labelApi, leadActivityApi } from '@/api'
@@ -124,6 +126,8 @@ export default function LeadDetailPage() {
   const [editCost, setEditCost] = useState('')
   const [fuTick, setFuTick] = useState(0)   // bumps when a call is logged, so the follow-up list re-reads
   const [moveTo, setMoveTo] = useState<LeadStage | null>(null)   // a tapped pipeline step: opens the popup to log the move
+  const user = useCurrentUser()
+  const canQuote = usePermission('accounts.manage')   // raising a quotation needs Accounts
   const [callSignal, setCallSignal] = useState(0)   // bumps when "Phone call" is tapped, so the call log opens ready to fill
   const [conv, setConv] = useState<{ sale_value: string; cost: string } | null>(null)
   const handleStageChange = async (stage: LeadStage) => {
@@ -302,8 +306,9 @@ export default function LeadDetailPage() {
     finally { setDeleting(false) }
   }
 
-  const eventLine = (e: NonNullable<Lead['events']>[number]) => {
+  const eventLine = (e: NonNullable<Lead['events']>[number]): React.ReactNode => {
     switch (e.event) {
+      case 'voice_note':      return <VoicePlayer leadId={lead!.id} eventId={e.id} seconds={Number(e.payload?.seconds) || undefined} />
       case 'note_added':      return String(e.payload?.content ?? '')
       case 'stage_changed':   return `Stage: ${stageConfig[e.payload?.from as LeadStage]?.label ?? e.payload?.from} → ${stageConfig[e.payload?.to as LeadStage]?.label ?? e.payload?.to}`
       case 'assigned':        return `Assigned${e.payload?.to ? '' : ' (unassigned)'}`
@@ -433,6 +438,9 @@ export default function LeadDetailPage() {
                       ? <button type="button" disabled title="Needs the customer's real number" className={off}>📞 Phone call</button>
                       : <a href={`tel:+${String(lead.contact.phone).replace(/\D+/g, '')}`} className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">📞 Phone call</a>}
                     <button type="button" disabled title="IVR calling is not available yet" className={off}>☎️ IVR call</button>
+                    {!hidden && <QuickMessageButton leadId={lead.id} phone={String(lead.contact.phone)} name={lead.contact.name || ''} staff={user?.name} company={user?.company?.name} onDone={() => void load()} />}
+                    <CheckInButton leadId={lead.id} onDone={() => void load()} />
+                    {canQuote && <QuotationButton leadId={lead.id} />}
                     <button type="button" onClick={() => setChatMode('wachat')} className="flex items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 py-2 text-xs font-medium text-green-800 hover:bg-green-100">💬 WA Chat</button>
                     {hidden
                       ? <button type="button" disabled title="Needs the customer's real number" className={off}>📥 WA shared inbox</button>
@@ -490,6 +498,7 @@ export default function LeadDetailPage() {
             <div className="flex gap-2 mb-4">
               <input className="input flex-1" placeholder="Log a call, meeting, or note…" value={activityText}
                 onChange={(e) => setActivityText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddActivity()} />
+              <VoiceRecorder leadId={lead.id} onSaved={() => void load()} />
               <Button onClick={handleAddActivity} loading={postingActivity} disabled={!activityText.trim()}>Add</Button>
             </div>
             <div className="max-h-[32rem] overflow-y-auto pr-1">

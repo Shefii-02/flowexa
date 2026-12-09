@@ -96,8 +96,12 @@ class AttendanceService
     {
         $none = ['distance' => null, 'out_of_geofence' => false, 'note_color' => null, 'note_message' => null];
 
-        if (!$profile->isGps() || !$settings->hasGeofence()) {
+        if (!$settings->hasGeofence()) {
             return $none;
+        }
+        if (!$profile->isGps()) {
+            // not a GPS-checked person: nothing is enforced, but the distance is still recorded when a location was sent (so the day shows where they punched from)
+            return $lat !== null && $lng !== null ? ['distance' => Geo::meters($lat, $lng, (float) $settings->office_lat, (float) $settings->office_lng)] + $none : $none;
         }
         if ($lat === null || $lng === null) {
             return ['distance' => null, 'out_of_geofence' => true, 'note_color' => 'danger', 'note_message' => 'No GPS location provided for a GPS-based check-in.'];

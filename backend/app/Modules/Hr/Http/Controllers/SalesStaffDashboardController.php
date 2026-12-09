@@ -41,6 +41,49 @@ class SalesStaffDashboardController extends Controller
         ]);
     }
 
+    /** GET /hr/earnings/me?from&to — my incentives: each sale / payment, the rule applied, the amount, its status and the payroll month it is paid in. Read-only, mine only. */
+    public function earnings(\Illuminate\Http\Request $r): JsonResponse
+    {
+        $u = auth()->user(); $cid = (int) $u->company_id; $uid = (int) $u->id;
+        $from = $r->filled('from') ? Carbon::parse($r->query('from'))->startOfDay() : now()->subMonths(5)->startOfMonth();
+        $to = $r->filled('to') ? Carbon::parse($r->query('to'))->endOfDay() : now()->endOfMonth();
+        $rows = DB::table('hr_incentives as i')->leftJoin('hr_incentive_rules as ru', 'ru.id', '=', 'i.incentive_rule_id')
+            ->leftJoin('hr_payroll_items as pi', 'pi.id', '=', 'i.payroll_item_id')->leftJoin('hr_payroll_runs as pr', 'pr.id', '=', 'pi.payroll_run_id')
+            ->where('i.company_id', $cid)->where('i.user_id', $uid)->whereBetween('i.earned_on', [$from->toDateString(), $to->toDateString()])->where('i.amount', '>', 0)
+            ->orderByDesc('i.earned_on')->orderByDesc('i.id')->limit(500)
+            ->get(['i.id', 'i.title', 'i.base_amount', 'i.amount', 'i.status', 'i.earned_on', 'i.source_type', 'ru.name as rule', 'ru.kind as rule_kind', 'ru.percent', 'ru.fixed_amount', 'pr.period as payout_month']);
+        $by = fn (string $s) => round((float) $rows->where('status', $s)->sum('amount'), 2);
+        $months = $rows->groupBy(fn ($x) => substr((string) $x->earned_on, 0, 7))->map(fn ($g, $m) => ['month' => $m, 'amount' => round((float) $g->sum('amount'), 2), 'count' => $g->count()])->sortKeys()->values();
+        return response()->json(['rows' => $rows->map(fn ($x) => (array) $x)->values(), 'totals' => ['pending' => $by('pending'), 'approved' => $by('approved'), 'paid' => $by('paid'), 'all' => round((float) $rows->sum('amount'), 2)], 'months' => $months]);
+    }
+
+    /** GET /hr/my-day — everything I have to do: overdue first, then today, then tomorrow — follow-ups, tasks and bookings in one time-ordered list. */
+    public function myDay(): JsonResponse
+    {
+        $u = auth()->user(); $cid = (int) $u->company_id; $uid = (int) $u->id;
+        $todayStart = today()->startOfDay(); $tomorrowEnd = today()->addDay()->endOfDay();
+        $rows = [];
+        $tasks = CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'open')->whereNotNull('due_at')->where('due_at', '<=', $tomorrowEnd)
+            ->with(['lead:id,stage,priority', 'lead.contact:id,name,phone', 'contact:id,name,phone'])->orderBy('due_at')->limit(200)->get();
+        foreach ($tasks as $t) {
+            $c = $t->lead?->contact ?? $t->contact;
+            $rows[] = ['kind' => $t->type === 'followup' ? 'followup' : 'task', 'task_id' => $t->id, 'lead_id' => $t->lead_id, 'title' => $t->type === 'followup' ? ($c?->name ?: ($c?->phone ?: $t->title)) : $t->title,
+                'sub' => $t->type === 'followup' ? ($t->description ?: $t->title) : ($c?->name ?: null), 'phone' => $c?->phone, 'at' => $t->due_at->toIso8601String(), 'priority' => $t->priority, 'stage' => $t->lead?->stage,
+                'link' => $t->lead_id ? "/crm/leads/{$t->lead_id}" : '/tasks'];
+        }
+        foreach (\App\Models\CalendarEvent::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'scheduled')->whereBetween('starts_at', [$todayStart, $tomorrowEnd])->with('contact:id,name,phone')->orderBy('starts_at')->get() as $e) {
+            $rows[] = ['kind' => 'event', 'task_id' => null, 'lead_id' => $e->lead_id, 'title' => $e->title, 'sub' => $e->location ?: ($e->contact?->name ?: null), 'phone' => $e->contact?->phone, 'at' => $e->starts_at->toIso8601String(), 'priority' => null, 'stage' => null, 'link' => '/tasks/calendar'];
+        }
+        usort($rows, fn ($a, $b) => strcmp($a['at'], $b['at']));
+        $day = fn ($r) => substr($r['at'], 0, 10);
+        $t0 = today()->toDateString(); $t1 = today()->addDay()->toDateString();
+        return response()->json([
+            'overdue' => array_values(array_filter($rows, fn ($r) => $day($r) < $t0)),
+            'today' => array_values(array_filter($rows, fn ($r) => $day($r) === $t0)),
+            'tomorrow' => array_values(array_filter($rows, fn ($r) => $day($r) === $t1)),
+        ]);
+    }
+
     private function sales(int $cid, int $uid, Carbon $ms, Carbon $me): array
     {
         $profile = HrStaffProfile::forUser($cid, $uid);
@@ -72,9 +115,9 @@ class SalesStaffDashboardController extends Controller
 
     private function attendance(int $cid, int $uid, Carbon $ms, Carbon $me): array
     {
-        $todayRow = HrAttendance::where('company_id', $cid)->where('user_id', $uid)->whereDate('work_date', today())->first();
+        $todayRow = HrAttendance::where('company_id', $cid)->where('user_id', $uid)->whereDate('work_date', today())->with('breaks')->first();
         $status = 'not_clocked_in';
-        if ($todayRow?->clock_in_at && !$todayRow->clock_out_at) { $status = 'clocked_in'; }
+        if ($todayRow?->clock_in_at && !$todayRow->clock_out_at) { $status = $todayRow->openBreak() ? 'on_break' : 'clocked_in'; }
         elseif ($todayRow?->clock_out_at) { $status = 'clocked_out'; }
         $rows = HrAttendance::where('company_id', $cid)->where('user_id', $uid)->whereBetween('work_date', [$ms->toDateString(), $me->toDateString()])->get();
         $last14 = [];
@@ -83,7 +126,7 @@ class SalesStaffDashboardController extends Controller
             $last14[] = ['label' => $d->format('d'), 'hours' => $r ? round($this->att->workedMinutesFor($r) / 60, 1) : 0, 'late' => (bool) ($r && $r->late_minutes > 0)];
         }
         return [
-            'status' => $status, 'clock_in_at' => $todayRow?->clock_in_at?->toIso8601String(), 'worked_minutes_today' => $todayRow ? $this->att->workedMinutesFor($todayRow) : 0,
+            'status' => $status, 'clock_in_at' => $todayRow?->clock_in_at?->toIso8601String(), 'worked_minutes_today' => $todayRow ? $this->att->liveWorkedMinutes($todayRow) : 0, 'break_minutes_today' => (int) ($todayRow?->break_minutes ?? 0),   // the same live figure the clock-in card shows
             'present' => $rows->where('status', 'present')->count(), 'late' => $rows->where('late_minutes', '>', 0)->count(), 'leave' => $rows->whereIn('status', ['on_leave', 'half_day'])->count(),
             'absent' => $this->att->absentDays($cid, $uid, $ms, $me), 'streak' => $this->att->dayStreak($cid, $uid), 'last14' => $last14,
             'worked_hours_month' => round($rows->sum(fn ($r) => $this->att->workedMinutesFor($r)) / 60, 1),
@@ -103,7 +146,9 @@ class SalesStaffDashboardController extends Controller
             $series[] = ['label' => $d->format('d M'), 'leads' => $mine()->whereDate('assigned_at', $d)->count()];
         }
         return [
-            'open' => $mine()->whereNotIn('stage', $closed)->count(), 'new_today' => $mine()->whereDate('assigned_at', today())->count(), 'untouched' => $mine()->where('stage', 'new')->count(),
+            'open' => $mine()->whereNotIn('stage', $closed)->count(), 'new_today' => $mine()->whereDate('assigned_at', today())->count(),
+            'untouched' => $mine()->where('stage', 'new')->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))->count(),   // same definition as the Pending list
+            'stages' => \App\Modules\Lead\Services\LeadStageService::all($cid)->map(fn ($st) => ['key' => $st->key, 'label' => $st->label, 'color' => $st->color])->values(),
             'received_month' => $received, 'won_month' => $won, 'lost_month' => $mine()->whereBetween('lost_at', [$ms, $me])->count(),
             'conversion' => $received > 0 ? round($won / $received * 100, 1) : null, 'by_stage' => $byStage, 'series' => $series,
             'recent' => $mine()->whereNotIn('stage', $closed)->with('contact:id,name,phone')->orderByDesc('assigned_at')->limit(7)->get()
@@ -184,13 +229,12 @@ class SalesStaffDashboardController extends Controller
         $mine = fn () => Lead::where('company_id', $cid)->where('assigned_to', $uid);
         $named = fn ($l) => $l->contact?->name ?: ($l->contact?->phone ?: 'Lead #' . $l->id);
 
-        // missed: follow-up day passed and nobody called in the grace window (same rule as the reports)
-        $missedQ = fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending', $uid)
-            ->join('leads as l', 'l.id', '=', 't.lead_id')->whereNull('l.deleted_at')->whereNotIn('l.stage', ['enrolled', 'lost']);
-        $missedCount = (int) $missedQ()->distinct()->count('t.lead_id');
-        $missed = $missedQ()->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->orderBy('t.due_at')->limit(6)
-            ->get(['t.lead_id as id', 'c.name', 'c.phone', 't.due_at', 'l.stage'])->map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name ?: ($r->phone ?: 'Lead #' . $r->id), 'phone' => $r->phone, 'due_at' => Carbon::parse($r->due_at)->toIso8601String(),
-                'days_late' => (int) Carbon::parse($r->due_at)->startOfDay()->diffInDays($today), 'stage' => $r->stage])->values();
+        // overdue follow-ups: every open follow-up of mine whose day has passed — the same set (and count) the Follow-ups page shows for "assigned to me"
+        $overdueQ = fn () => CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('type', 'followup')->where('status', 'open')->where('due_at', '<', $today->copy()->startOfDay());
+        $missedCount = (int) $overdueQ()->count();
+        $missed = $overdueQ()->with('lead.contact:id,name,phone')->orderBy('due_at')->limit(6)->get()->map(fn ($t) => ['id' => (int) ($t->lead_id ?: 0), 'task_id' => $t->id,
+            'name' => $t->lead?->contact?->name ?: ($t->lead?->contact?->phone ?: $t->title), 'phone' => $t->lead?->contact?->phone, 'due_at' => $t->due_at->toIso8601String(),
+            'days_late' => (int) $t->due_at->copy()->startOfDay()->diffInDays($today), 'stage' => $t->lead?->stage])->values();
 
         $assignedToday = $mine()->whereDate('assigned_at', $today)->whereNotIn('stage', ['enrolled', 'lost'])->with('contact:id,name,phone')->orderByDesc('assigned_at')->limit(8)->get()
             ->map(fn ($l) => ['id' => $l->id, 'name' => $named($l), 'phone' => $l->contact?->phone, 'stage' => $l->stage, 'priority' => $l->priority, 'at' => $l->assigned_at?->toIso8601String(), 'source' => $l->source])->values();
@@ -205,7 +249,7 @@ class SalesStaffDashboardController extends Controller
         $from = $today->copy()->startOfDay(); $to = $today->copy()->addDays(6)->endOfDay();
         $items = [];
         foreach (CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'open')->whereBetween('due_at', [$from, $to])->with('lead.contact:id,name,phone')->orderBy('due_at')->limit(80)->get() as $t) {
-            $items[] = ['kind' => $t->type === 'followup' ? 'followup' : 'task', 'title' => $t->type === 'followup' ? ($t->lead?->contact?->name ?: ($t->lead?->contact?->phone ?: $t->title)) : $t->title,
+            $items[] = ['task_id' => $t->id, 'lead_id' => $t->lead_id, 'phone' => $t->lead?->contact?->phone, 'kind' => $t->type === 'followup' ? 'followup' : 'task', 'title' => $t->type === 'followup' ? ($t->lead?->contact?->name ?: ($t->lead?->contact?->phone ?: $t->title)) : $t->title,
                 'at' => $t->due_at->toIso8601String(), 'link' => $t->lead_id ? "/crm/leads/{$t->lead_id}" : ($t->type === 'followup' ? '/tasks/followups' : '/tasks')];
         }
         foreach (\App\Models\CalendarEvent::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'scheduled')->whereBetween('starts_at', [$from, $to])->orderBy('starts_at')->limit(40)->get() as $e) {

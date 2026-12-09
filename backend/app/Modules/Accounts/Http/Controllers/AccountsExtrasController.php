@@ -47,6 +47,32 @@ class AccountsExtrasController extends Controller
         return response()->json(['file' => $file, 'warnings' => $warnings]);
     }
 
+    // ─── Quotation from a lead ────────────────────────────────────────────────
+    // POST accounts/customers/from-lead { lead_id } — the lead's customer as an Accounts customer (found by phone, else by name, else created), so a quotation can be raised for them
+    public function customerFromLead(Request $r): JsonResponse
+    {
+        $d = $r->validate(['lead_id' => 'required|integer']);
+        $cid = $this->cid();
+        $lead = \App\Models\Lead::where('company_id', $cid)->with('contact')->findOrFail($d['lead_id']);
+        $c = $lead->contact;
+        if (!$c) { throw ValidationException::withMessages(['lead_id' => 'This lead has no contact.']); }
+        $digits = preg_replace('/\D+/', '', (string) $c->phone);
+        $q = fn () => AccLedger::where('company_id', $cid)->where('group', 'debtor');
+        $found = (strlen($digits) >= 8 ? $q()->where('phone', 'like', '%' . substr($digits, -10))->first() : null) ?: ($c->name ? $q()->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($c->name))])->first() : null);
+        $created = false;
+        if (!$found) {
+            $this->svc->seedDefaults($cid);
+            $found = AccLedger::create(['company_id' => $cid, 'name' => $c->name ?: ('Customer ' . ($c->phone ?: $lead->id)), 'nature' => 'asset', 'group' => 'debtor', 'opening_balance' => 0, 'opening_type' => 'dr',
+                'phone' => $c->phone, 'email' => $c->email, 'is_active' => true, 'code' => \App\Modules\Accounts\Support\ChartOfAccounts::nextCode($cid, 'asset', 'debtor')]);
+            $created = true;
+        }
+        // what the lead was about: its item (title, price) or, failing that, its category and sale value — the first line of the quotation
+        $lead->loadMissing('listing');
+        $price = (float) ($lead->sale_value ?: ($lead->listing?->price ?? 0));
+        $desc = $lead->listing?->title ?: ($lead->category ?: null);
+        return response()->json(['ledger_id' => $found->id, 'name' => $found->name, 'created' => $created, 'item' => $desc ? ['description' => mb_substr($desc, 0, 200), 'rate' => $price > 0 ? $price : null] : null]);
+    }
+
     // ─── Bank statement import ────────────────────────────────────────────────
     // POST accounts/bank/import  multipart: ledger_id, file (CSV)
     public function bankImport(Request $r, BankStatementImport $imp): JsonResponse

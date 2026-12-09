@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
 import { leadApi } from '@/api'
+import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import toast from 'react-hot-toast'
 import { pid } from '@/lib/publicId'
 
@@ -64,7 +65,7 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
   const [loading, setLoading] = useState(true)
   const agents: Agent[] = useStaffAgents()
   const [tab, setTab] = useState<Tab>(mode === 'followups' ? 'followup' : 'todo')
-  const [scope, setScope] = useState<'all' | 'mine' | 'by_me'>('all')
+  const [scope, setScope] = useState<'all' | 'mine' | 'by_me'>('mine')   // opens on MY work; "All tasks" is one pick away for people who monitor the team
   const [monitor, setMonitor] = useState(false)
   const [saving, setSaving] = useState(false)
   const [modal, setModal] = useState(false)
@@ -109,6 +110,11 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
   }
   const tick = (id: number) => setPicked(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
   const toggle = async (id: number) => {
+    // finishing a lead follow-up asks how it went (logs the call, can book the next follow-up) instead of just ticking it off
+    const t = tasks.find(x => x.id === id)
+    if (t && t.type === 'followup' && t.lead_id && t.status !== 'done') {
+      await askCallOutcome({ leadId: Number(t.lead_id), name: t.lead?.contact?.name || t.lead?.contact?.phone || t.title, taskId: t.id }); load(); return
+    }
     try { await api.post(`/tasks/${id}/toggle`); load() } catch { toast.error('Could not update the task.') }
   }
   const remove = async (id: number) => {

@@ -3,16 +3,19 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import PlanLimitModal from '@/components/plan/PlanLimitModal'
 import { Toaster } from 'react-hot-toast'
 import { ConfirmHost } from '@/lib/confirmDialog'
+import { CallOutcomeHost } from '@/lib/callOutcome'
 import { useEffect } from 'react'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
 import LockedFeature from '@/components/plan/LockedFeature'
-import { useAppDispatch, useAppSelector, useModule, useAnyModule, isSuperAdminRole } from '@/store'
+import { usePermission, useAppDispatch, useAppSelector, useModule, useAnyModule, isSuperAdminRole } from '@/store'
 import { toggleSidebar, clearForbidden, clearSessionExpired, clearConnectionError, logoutThunk, setUser } from '@/store/slices'
 import { authApi } from '@/api'
 import { Sidebar } from './Sidebar'
 import { SessionStatusIndicator } from './SessionStatusIndicator'
 import WorkspaceSwitcher from './WorkspaceSwitcher'
 import NotificationBell from './NotificationBell'
+import GlobalSearch from './GlobalSearch'
+import { Link } from 'react-router-dom'
 import LeadNotificationPopup from '@/components/leads/LeadNotificationPopup'
 import AiHandoffOfferPopup from '@/components/leads/AiHandoffOfferPopup'
 import PortalAssistant from '@/components/assistant/PortalAssistant'
@@ -26,6 +29,7 @@ import NotificationPermissionBanner from './NotificationPermissionBanner'
 
 export const DashboardLayout = () => {
   const dispatch    = useAppDispatch()
+  const canAddLead  = usePermission('leads.create')
   const location    = useLocation()
   const navigate    = useNavigate()
   const sidebarOpen = useAppSelector((s) => s.ui.sidebarOpen)
@@ -92,6 +96,7 @@ export const DashboardLayout = () => {
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
       <ConfirmHost />
+      <CallOutcomeHost />
       <Toaster position="top-right" toastOptions={{
         style: { fontSize: '13px', borderRadius: '10px', padding: '10px 14px', whiteSpace: 'pre-line' },
         success: { iconTheme: { primary: '#1D9E75', secondary: '#fff' } },
@@ -112,7 +117,9 @@ export const DashboardLayout = () => {
             </svg>
           </button>
           <WorkspaceSwitcher />
+          <GlobalSearch />
           <div className="flex-1" />
+          {canAddLead && <Link to="/crm/leads?mine=1&add=1" className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">+ Add lead</Link>}
           <NotificationBell />
           <SessionStatusIndicator />
         </header>

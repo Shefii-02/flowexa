@@ -160,6 +160,8 @@ Route::prefix('v1')->group(function () {
 
         Route::get('mobile-modules/hidden', [\App\Http\Controllers\MobileModulesController::class, 'hidden']);
         Route::get('home/sales/feed', [\App\Http\Controllers\WorkspaceHomeController::class, 'salesFeed']);   // the Sales dashboard's tabbed lists, 10 at a time
+        Route::get('inbox/counts', \App\Http\Controllers\InboxCountsController::class);   // waiting messages per channel (Inbox hub)
+        Route::get('search', \App\Http\Controllers\GlobalSearchController::class)->middleware('throttle:60,1');   // top-bar search: leads + contacts by name or phone
         Route::get('home/{workspace}', [\App\Http\Controllers\WorkspaceHomeController::class, 'show'])->where('workspace', 'sales|hr|administrators|marketing|accounts');   // one workspace's Home content in one call
         Route::get('company-package', [\App\Http\Controllers\CompanyPackageController::class, 'show'])->middleware('permission:dashboard.view');   // dashboard "Active package" panel
         Route::get('web-config', [\App\Http\Controllers\MobileAppConfigController::class, 'web']);   // web menu sections to hide for me
@@ -708,6 +710,11 @@ Route::prefix('v1')->group(function () {
             // Home screen aggregate (mobile app + web) — attendance + sales target + streak +
             // rank + leads/pipeline/follow-ups/tasks in one round trip. Self-scoped.
             Route::get('dashboard/me', [\App\Modules\Hr\Http\Controllers\DashboardController::class, 'me']);
+            Route::get('earnings/me', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'earnings']);   // my incentives, read-only
+            Route::get('day-report',  [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'mine']);
+            Route::post('day-report', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'submit']);
+            Route::get('day-reports', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'team']);
+            Route::get('my-day', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'myDay']);   // overdue + today + tomorrow in one list
             Route::get('dashboard/sales-me', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'me']);   // a sales person's own overview
 
             // My documents (ID proof, certificates…) — self service
@@ -900,6 +907,15 @@ Route::prefix('v1')->group(function () {
 
             // Reads — every action below requires at least leads.view (previously ungated).
             Route::get('/dashboard',  [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'leads'])->middleware('permission:leads.view');   // Leads section dashboard
+            Route::post('/call-sync', \App\Modules\Lead\Http\Controllers\CallSyncController::class)->middleware('permission:leads.view');
+            Route::get('/visits/route',             [\App\Modules\Lead\Http\Controllers\LeadVisitController::class, 'route'])->middleware('permission:leads.view');
+            Route::post('/{lead}/visits',           [\App\Modules\Lead\Http\Controllers\LeadVisitController::class, 'store'])->middleware('permission:leads.view')->whereNumber('lead');
+            Route::get('/quick-messages',           [\App\Modules\Lead\Http\Controllers\QuickMessageController::class, 'index'])->middleware('permission:leads.view');
+            Route::post('/quick-messages',          [\App\Modules\Lead\Http\Controllers\QuickMessageController::class, 'store'])->middleware('permission:leads.view');
+            Route::put('/quick-messages/{id}',      [\App\Modules\Lead\Http\Controllers\QuickMessageController::class, 'update'])->middleware('permission:leads.view')->whereNumber('id');
+            Route::delete('/quick-messages/{id}',   [\App\Modules\Lead\Http\Controllers\QuickMessageController::class, 'destroy'])->middleware('permission:leads.view')->whereNumber('id');
+            Route::post('/{lead}/voice-notes',            [\App\Modules\Lead\Http\Controllers\LeadVoiceNoteController::class, 'store'])->middleware('permission:leads.view')->whereNumber('lead');
+            Route::get('/{lead}/voice-notes/{event}',    [\App\Modules\Lead\Http\Controllers\LeadVoiceNoteController::class, 'show'])->middleware('permission:leads.view')->whereNumber(['lead', 'event']);
             Route::get('/switch-requests',          [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'index'])->middleware('permission:leads.view');
             Route::post('/switch-requests',         [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'store'])->middleware('permission:leads.view');
             Route::post('/switch-requests/{id}/review', [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'review'])->middleware('permission:leads.manage');
@@ -1108,6 +1124,7 @@ Route::prefix('v1')->group(function () {
             Route::get('gst',              [AccountsController::class, 'gst'])->middleware([$read, 'permission:accounts.manage']);   // GST is for accounts managers
             Route::post('reconcile',       [AccountsController::class, 'reconcile'])->middleware($manage);
             Route::get('gst/returns/{which}', [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'gstReturn'])->middleware([$read, 'permission:accounts.manage'])->where('which', 'gstr1|gstr3b');
+            Route::post('customers/from-lead', [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'customerFromLead'])->middleware($manage);
             Route::post('bank/import',     [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankImport'])->middleware($manage);
             Route::get('bank/lines',       [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankLines'])->middleware($read);
             Route::get('bank/candidates',  [\App\Modules\Accounts\Http\Controllers\AccountsExtrasController::class, 'bankCandidates'])->middleware($read);

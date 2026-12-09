@@ -6,6 +6,7 @@ import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import StartYourDay from '@/components/dashboard/StartYourDay'
 import { useAppSelector } from '@/store'
+import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import { fmt } from '@/utils'
 
 const inr = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
@@ -40,9 +41,15 @@ const dayLabel = (iso: string, i: number) => (i === 0 ? 'Today' : i === 1 ? 'Tom
 const timeOf = (iso: string) => { const t = new Date(iso); return t.getHours() === 0 && t.getMinutes() === 0 ? 'any time' : t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }
 
 /** Today first, then the next 6 days — the thing a sales person should look at before anything else. */
-function FocusStrip({ focus, fu }: { focus: any; fu: any }) {
+function FocusStrip({ focus, fu, reload }: { focus: any; fu: any; reload: () => void }) {
+  const act = async (fn: () => Promise<unknown>) => { try { await fn(); reload() } catch { /* the page shows the old state */ } }
+  const done = (x: any) => x.kind === 'followup' && x.lead_id
+    ? act(() => askCallOutcome({ leadId: x.lead_id, name: x.title, taskId: x.task_id }))   // a follow-up asks how it went
+    : act(() => api.post(`/tasks/${x.task_id}/toggle`))
+  const snooze = (id: number, at: string, hours: number) => act(() => api.patch(`/tasks/${id}`, { due_at: new Date(new Date(at).getTime() + hours * 3600_000).toISOString().slice(0, 19).replace('T', ' ') }))
+  const digits = (p?: string | null) => String(p ?? '').replace(/\D/g, '')
   const tiles = [
-    { label: 'Missed leads', v: focus.missed_count, sub: 'follow-up day passed', tone: 'from-rose-500 to-red-600', to: '/tasks/followups' },
+    { label: 'Overdue follow-ups', v: focus.missed_count, sub: 'day passed, still open', tone: 'from-rose-500 to-red-600', to: '/tasks/followups' },
     { label: 'Assigned today', v: focus.assigned_today_count, sub: 'new in your list', tone: 'from-indigo-500 to-violet-600', to: '/crm/leads?mine=1' },
     { label: 'Pending leads', v: focus.pending_count, sub: 'not contacted yet', tone: 'from-amber-400 to-orange-500', to: '/crm/leads?stage=new' },
     { label: 'Follow-ups today', v: fu.today, sub: `${fu.overdue} overdue`, tone: 'from-emerald-500 to-teal-600', to: '/tasks/followups' },
@@ -61,7 +68,13 @@ function FocusStrip({ focus, fu }: { focus: any; fu: any }) {
           <p className="text-xs font-semibold text-indigo-700 mb-2">TODAY · {focus.agenda?.[0]?.count ?? 0} item(s)</p>
           {focus.today_items.length === 0 ? <p className="text-xs text-gray-400 py-4 text-center">Nothing scheduled — a good day to work your pending leads.</p> : (
             <ul className="space-y-1.5">{focus.today_items.map((x: any, i: number) => (
-              <li key={i}><Link to={x.link} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-indigo-50 text-sm"><span>{KIND_ICON[x.kind]}</span><span className="flex-1 truncate text-gray-800">{x.title}</span><span className="text-[11px] text-gray-400 whitespace-nowrap">{timeOf(x.at)}</span></Link></li>))}</ul>)}
+              <li key={i} className="flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-indigo-50 text-sm">
+                <Link to={x.link} className="flex items-center gap-2 flex-1 min-w-0"><span>{KIND_ICON[x.kind]}</span><span className="flex-1 truncate text-gray-800">{x.title}</span><span className="text-[11px] text-gray-400 whitespace-nowrap">{timeOf(x.at)}</span></Link>
+                {x.phone && <button onClick={() => (x.lead_id ? startCall({ leadId: x.lead_id, name: x.title, taskId: x.task_id, phone: x.phone }) : (window.location.href = `tel:${x.phone}`))} title="Call (then log how it went)" className="px-1 text-sm">📞</button>}
+                {x.phone && <a href={`https://wa.me/${digits(x.phone)}`} target="_blank" rel="noreferrer" title="WhatsApp" className="px-1 text-sm">💬</a>}
+                {x.task_id && <button onClick={() => done(x)} title="Mark done" className="px-1 text-emerald-600">✔</button>}
+                {x.task_id && <button onClick={() => snooze(x.task_id, x.at, 1)} title="Snooze 1 hour" className="px-1 text-amber-600">⏰</button>}
+              </li>))}</ul>)}
         </div>
         <div className="lg:col-span-2 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
           {focus.agenda.slice(1).map((a: any, i: number) => (
@@ -119,10 +132,10 @@ function TargetCard({ t }: { t: any }) {
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={t.days} margin={{ left: -10, right: 8, top: 6 }}>
                 <defs><linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} /><stop offset="95%" stopColor="#6366f1" stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 10 }} interval={2} /><YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 10 }} interval={2} /><YAxis tick={{ fontSize: 10 }} domain={[0, 'auto']} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
                 <Tooltip formatter={(v: number) => inr(v)} /><Legend wrapperStyle={{ fontSize: 11 }} />
-                <Area type="monotone" dataKey="cumulative" name="Sold so far" stroke="#6366f1" strokeWidth={2.5} fill="url(#gt)" connectNulls={false} />
-                <Line type="monotone" dataKey="ideal" name="Plan" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 4" dot={false} />
+                <Area type="stepAfter" dataKey="cumulative" name="Sold so far" stroke="#6366f1" strokeWidth={2.5} fill="url(#gt)" connectNulls={false} />
+                <Line type="linear" dataKey="ideal" name="Plan" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 4" dot={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -146,8 +159,8 @@ function LeadList({ title, rows, empty, link, right }: { title: string; rows: an
       {rows.length === 0 ? <Empty text={empty} /> : (
         <table className="w-full text-sm"><tbody>{rows.map((l: any) => (
           <tr key={l.id} className="border-b border-gray-50 last:border-0">
-            <td className="py-2"><Link to={`/crm/leads/${l.id}`} className="font-medium text-gray-800 hover:text-indigo-600">{l.name}</Link><div className="text-[11px] text-gray-400">{l.phone}</div></td>
-            <td className="py-2 text-right">{right(l)}</td></tr>))}</tbody></table>)}
+            <td className="py-2"><Link to={l.id ? `/crm/leads/${l.id}` : '/tasks/followups'} className="font-medium text-gray-800 hover:text-indigo-600">{l.name}</Link><div className="text-[11px] text-gray-400">{l.phone}</div></td>
+            <td className="py-2 text-right whitespace-nowrap">{l.phone && l.id ? <button onClick={() => startCall({ leadId: l.id, name: l.name, phone: l.phone })} title="Call and log it" className="mr-2 text-sm">📞</button> : null}{right(l)}</td></tr>))}</tbody></table>)}
     </Card>
   )
 }
@@ -158,17 +171,25 @@ export default function SalesStaffDashboard() {
   const user = useAppSelector((s) => s.auth.user)
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState(false)
-  useEffect(() => { api.get('/hr/dashboard/sales-me').then((r) => setD(r.data)).catch(() => setErr(true)) }, [])
+  const load = () => { api.get('/hr/dashboard/sales-me').then((r) => setD(r.data)).catch(() => setErr(true)) }
+  useEffect(() => { load() }, [])
 
+  // live worked time: the server's figure at load + minutes passed since (only while clocked in — not on a break)
+  const [loadedAt] = useState(() => Date.now())
+  const [, setTick] = useState(0)
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 30_000); return () => clearInterval(t) }, [])
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   if (err) return <p className="text-sm text-gray-500 py-10 text-center">Your overview could not be loaded right now.</p>
   if (!d) return <div className="flex items-center justify-center h-64"><Spinner size="lg" /></div>
   const { sales, attendance: at, leads, followups: fu, tasks, calls } = d
+  const stageColor = (k: string) => (leads.stages ?? []).find((x: any) => x.key === k)?.color ?? STAGE_COLOR[k] ?? '#9ca3af'
+  const stageLabel = (k: string) => (leads.stages ?? []).find((x: any) => x.key === k)?.label ?? String(k).replace(/_/g, ' ')
+  const liveWorked = at.worked_minutes_today + (at.status === 'clocked_in' ? Math.floor((Date.now() - loadedAt) / 60000) : 0)
 
-  const stageData = Object.entries(leads.by_stage as Record<string, number>).map(([k, v]) => ({ name: k.replace('_', ' '), value: v, color: STAGE_COLOR[k] ?? '#9ca3af' }))
+  const stageData = Object.entries(leads.by_stage as Record<string, number>).map(([k, v]) => ({ name: stageLabel(k), value: v, color: stageColor(k) }))
   const prog = sales.progress ?? 0
-  const clock = at.status === 'clocked_in' ? { t: `Clocked in · ${hm(at.worked_minutes_today)} today`, c: 'bg-emerald-400/30' } : at.status === 'clocked_out' ? { t: `Day done · ${hm(at.worked_minutes_today)}`, c: 'bg-white/20' } : { t: 'Not clocked in yet', c: 'bg-amber-300/40' }
+  const clock = at.status === 'clocked_in' ? { t: `Clocked in · ${hm(liveWorked)} worked`, c: 'bg-emerald-400/30' } : at.status === 'on_break' ? { t: `On a break · ${hm(liveWorked)} worked`, c: 'bg-amber-300/40' } : at.status === 'clocked_out' ? { t: `Day done · ${hm(liveWorked)}`, c: 'bg-white/20' } : { t: 'Not clocked in yet', c: 'bg-amber-300/40' }
 
   return (
     <div className="space-y-5 pb-8">
@@ -182,6 +203,7 @@ export default function SalesStaffDashboard() {
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
             <span className={`px-3 py-1.5 rounded-full ${clock.c}`}>🕒 {clock.t}</span>
+            <Link to="/crm/leads?mine=1&add=1" className="px-3 py-1.5 rounded-full bg-white text-indigo-700 font-semibold hover:bg-indigo-50">+ Add lead</Link>
             <span className="px-3 py-1.5 rounded-full bg-white/20">🔥 {at.streak}-day streak</span>
             {sales.rank && <span className="px-3 py-1.5 rounded-full bg-white/20">🏅 Rank {sales.rank} of {sales.rank_of}</span>}
           </div>
@@ -189,15 +211,15 @@ export default function SalesStaffDashboard() {
       </div>
 
       {/* Today and the next days first — the highlighted block */}
-      <FocusStrip focus={d.focus} fu={fu} />
+      <FocusStrip focus={d.focus} fu={fu} reload={load} />
 
       <StartYourDay name={user?.name?.split(' ')[0]} />
 
       <TargetCard t={d.target_plan} />
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <LeadList title="⚠ Missed leads" rows={d.focus.missed} empty="No missed follow-ups. 👏" link={['/tasks/followups', 'Follow-ups']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 whitespace-nowrap">{l.days_late}d late</span>} />
-        <LeadList title="🆕 Assigned today" rows={d.focus.assigned_today} empty="No new leads assigned today yet." link={['/crm/leads?mine=1', 'My leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full text-white" style={{ background: STAGE_COLOR[l.stage] ?? '#9ca3af' }}>{String(l.stage).replace('_', ' ')}</span>} />
+        <LeadList title="⚠ Overdue follow-ups" rows={d.focus.missed} empty="Nothing overdue. 👏" link={['/tasks/followups', 'Follow-ups']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 whitespace-nowrap">{l.days_late}d late</span>} />
+        <LeadList title="🆕 Assigned today" rows={d.focus.assigned_today} empty="No new leads assigned today yet." link={['/crm/leads?mine=1', 'My leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full text-white" style={{ background: stageColor(l.stage) }}>{stageLabel(l.stage)}</span>} />
         <LeadList title="⏳ Pending — not contacted yet" rows={d.focus.pending} empty="Every lead has been contacted. 🎉" link={['/crm/leads?stage=new', 'New leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">{l.waiting_hours == null ? '—' : l.waiting_hours < 24 ? `${l.waiting_hours}h waiting` : `${Math.floor(l.waiting_hours / 24)}d waiting`}</span>} />
       </div>
 
@@ -216,10 +238,10 @@ export default function SalesStaffDashboard() {
         <Card title="Sales — last 6 months" className="lg:col-span-3" link={['/hr/sales-activity', 'Sales activity']}>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={sales.series} margin={{ left: -10, right: 8, top: 6 }}>
+              <AreaChart data={sales.series} margin={{ left: -10, right: 8, top: 6 }}>   {/* straight segments: a smooth curve dipped below zero */}
                 <defs><linearGradient id="gs" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} /><stop offset="95%" stopColor="#6366f1" stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
-                <Tooltip formatter={(v: number) => inr(v)} /><Area type="monotone" dataKey="amount" name="Sales" stroke="#6366f1" strokeWidth={2.5} fill="url(#gs)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} domain={[0, 'auto']} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
+                <Tooltip formatter={(v: number) => inr(v)} /><Area type="linear" dataKey="amount" name="Sales" stroke="#6366f1" strokeWidth={2.5} fill="url(#gs)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -287,7 +309,7 @@ export default function SalesStaffDashboard() {
             <table className="w-full text-sm"><tbody>{leads.recent.map((l: any) => (
               <tr key={l.id} className="border-b border-gray-50 last:border-0">
                 <td className="py-2"><span className={`inline-block w-2 h-2 rounded-full mr-2 ${PRIORITY_DOT[l.priority] ?? 'bg-gray-300'}`} /><Link to={`/crm/leads/${l.id}`} className="font-medium text-gray-800 hover:text-indigo-600">{l.name}</Link><div className="text-[11px] text-gray-400 pl-4">{l.phone}</div></td>
-                <td className="py-2 text-right"><span className="text-[11px] px-2 py-0.5 rounded-full text-white" style={{ background: STAGE_COLOR[l.stage] ?? '#9ca3af' }}>{String(l.stage).replace('_', ' ')}</span></td>
+                <td className="py-2 text-right"><span className="text-[11px] px-2 py-0.5 rounded-full text-white" style={{ background: stageColor(l.stage) }}>{stageLabel(l.stage)}</span></td>
               </tr>))}</tbody></table>)}
         </Card>
         <Card title="My tasks" link={['/tasks', 'All tasks']}>

@@ -3,6 +3,7 @@ import { useStaffAgents } from '@/hooks/useStaffAgents'
 // Books locally and, when the company has connected Google (Settings → Integrations), best-effort mirrors into Google Calendar too.
 // Visibility follows the "Calendar" permissions: without calendar.view_all you see only your own bookings; without
 // calendar.manage_all you can only book for, change and cancel your own.
+import { useWorkspace } from '@/lib/workspace'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { usePermission } from '@/store'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -69,7 +70,8 @@ const emptyDraft = (day?: Date | null): Draft => {
 export default function CalendarPage() {
   const [cursor, setCursor] = useState(() => startOfMonth(new Date()))
   const [view, setView] = useState<'month' | 'agenda'>('month')
-  const [who, setWho] = useState<string>('all')            // 'all' | 'mine' | a staff id — only meaningful with calendar.view_all
+  const { active: workspace } = useWorkspace()
+  const [who, setWho] = useState<string>(workspace === 'sales' ? 'mine' : 'all')            // 'all' | 'mine' | a staff id — only meaningful with calendar.view_all
   const [showCancelled, setShowCancelled] = useState(false)
   const [events, setEvents] = useState<CalEvent[]>([])
   const [holidays, setHolidays] = useState<Record<string, string>>({})   // 'yyyy-MM-dd' → holiday name

@@ -50,6 +50,12 @@ import AttendancePage from '@/pages/hr/AttendancePage'
 import HrAttendanceAdminPage from '@/pages/hr/HrAttendanceAdminPage'
 import HrAttendanceApprovalsPage from '@/pages/hr/HrAttendanceApprovalsPage'
 import ExpenseClaimsPage from '@/pages/hr/ExpenseClaimsPage'
+import MyDayPage from '@/pages/crm/MyDayPage'
+import InboxHubPage from '@/pages/inbox/InboxHubPage'
+import MyEarningsPage from '@/pages/hr/MyEarningsPage'
+import DayReportPage from '@/pages/hr/DayReportPage'
+import FieldVisitsPage from '@/pages/hr/FieldVisitsPage'
+import DayReportsTeamPage from '@/pages/hr/DayReportsTeamPage'
 import HrAttendanceRegisterPage from '@/pages/hr/HrAttendanceRegisterPage'
 import HrPayrollPage from '@/pages/hr/HrPayrollPage'
 import HrSalesActivityPage from '@/pages/hr/HrSalesActivityPage'
@@ -477,6 +483,8 @@ export default function App() {
               <Route path="crm/deals" element={<DealsPage />} />
               <Route path="tasks/dashboard" element={<TasksDashboardPage />} />
               <Route path="tasks" element={<CrmTasksPage key="tasks" mode="tasks" />} />
+              <Route path="my-day" element={<MyDayPage />} />
+              <Route path="inbox" element={<InboxHubPage />} />
               <Route path="tasks/followups" element={<CrmTasksPage key="followups" mode="followups" />} />
               <Route path="tasks/calendar" element={<CalendarPage />} />
               {/* old CRM URLs */}
@@ -490,6 +498,10 @@ export default function App() {
               <Route path="hr/expense-claims" element={<ExpenseClaimsPage />} />
               <Route path="hr/target" element={<MyTargetPage />} />
               <Route path="hr/payroll" element={<MyPayrollPage />} />
+              <Route path="hr/earnings" element={<MyEarningsPage />} />
+              <Route path="hr/day-report" element={<DayReportPage />} />
+              <Route path="hr/visits" element={<FieldVisitsPage />} />
+              <Route path="hr/admin/day-reports" element={<DayReportsTeamPage />} />
               <Route path="hr/admin" element={<Navigate to="/hr/admin/attendance" replace />} />
               <Route path="hr/admin/attendance" element={<HrAttendanceAdminPage />} />
               <Route path="hr/admin/attendance-register" element={<HrAttendanceRegisterPage />} />

@@ -109,7 +109,7 @@ export default function StartYourDay({ name }: { name?: string }) {
   const onBreak = !!me.open_break
   const done = !!t?.clock_out_at
   const paid = types.filter((x) => x.is_paid), other = types.filter((x) => !x.is_paid)
-  const chip = (x: LeaveType) => <span key={x.id} className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{x.name}: <b>{x.left === null ? '∞' : x.left}</b></span>
+  const chip = (x: LeaveType) => <span key={x.id} className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{x.name}: <b>{(x as any).is_comp_off ? `${x.left ?? 0} earned` : x.left === null ? (x.is_paid ? 'no limit' : 'unpaid') : x.left}</b></span>
 
   return (
     <div className="card p-5" data-testid="start-your-day">

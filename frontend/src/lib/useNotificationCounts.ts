@@ -6,8 +6,8 @@ import { useAppSelector } from '@/store'
 import { playTone, setToneModes } from '@/lib/tones'
 import { chatIdFromParam } from '@/lib/teamChatSlug'
 
-export type NotifCounts = { unread: number; unread_leads: number; unread_other: number; team_chat_unread: number; badge: number }
-const ZERO: NotifCounts = { unread: 0, unread_leads: 0, unread_other: 0, team_chat_unread: 0, badge: 0 }
+export type NotifCounts = { unread: number; unread_leads: number; unread_other: number; team_chat_unread: number; badge: number; my_day: number; my_day_overdue: number; new_leads: number; tasks_open: number }
+const ZERO: NotifCounts = { unread: 0, unread_leads: 0, unread_other: 0, team_chat_unread: 0, badge: 0, my_day: 0, my_day_overdue: 0, new_leads: 0, tasks_open: 0 }
 
 // ONE shared poll for the whole page — the bell and the sidebar both use this hook, and used to each ask the server every 45 s (and again for every
 // socket event). Now: one request at a time, a minimum gap between requests, a slow timer (the socket delivers anything new instantly), and no

@@ -3,8 +3,8 @@ import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit'
 import { leadApi } from '@/api'
 import type { Lead } from '@/types'
 
-interface LeadState { list: Lead[]; total: number; page: number; analytics: Record<string, unknown> | null; loading: boolean; error: string | null }
-const initLeads: LeadState = { list: [], total: 0, page: 1, analytics: null, loading: false, error: null }
+interface LeadState { list: Lead[]; total: number; page: number; analytics: Record<string, unknown> | null; loading: boolean; error: string | null; latest: string | null }
+const initLeads: LeadState = { list: [], total: 0, page: 1, analytics: null, loading: false, error: null, latest: null }
 
 export const fetchLeadsThunk = createAsyncThunk('leads/list',
   async (p: Record<string, unknown> = {}, { rejectWithValue }) => {
@@ -27,9 +27,9 @@ export const leadSlice = createSlice({
   },
   extraReducers: (b) => {
     b
-      .addCase(fetchLeadsThunk.pending,          (s) => { s.loading = true })
-      .addCase(fetchLeadsThunk.fulfilled,        (s, a) => { s.loading = false; s.list = a.payload.data; s.total = a.payload.total; s.page = a.payload.current_page })
-      .addCase(fetchLeadsThunk.rejected,         (s, a) => { s.loading = false; s.error = a.payload as string })
+      .addCase(fetchLeadsThunk.pending,          (s, a) => { s.loading = true; s.latest = a.meta.requestId })   // only the newest request may fill the list
+      .addCase(fetchLeadsThunk.fulfilled,        (s, a) => { if (s.latest !== a.meta.requestId) return; s.loading = false; s.list = a.payload.data; s.total = a.payload.total; s.page = a.payload.current_page })
+      .addCase(fetchLeadsThunk.rejected,         (s, a) => { if (s.latest !== a.meta.requestId) return; s.loading = false; s.error = a.payload as string })
       .addCase(fetchLeadAnalyticsThunk.fulfilled,(s, a) => { s.analytics = a.payload })
   },
 })

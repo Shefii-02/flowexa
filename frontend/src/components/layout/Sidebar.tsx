@@ -92,8 +92,10 @@ const SidebarInner = () => {
   }
 
   const [openAccordion, setOpenAccordion] = useState<AccordionId>(() => {
-    return detectOpen(location.pathname)
+    // the page's own group wins; otherwise the group that was open last time (kept in this browser)
+    try { return detectOpen(location.pathname) ?? (localStorage.getItem('sidebar_open_group') as AccordionId) ?? null } catch { return detectOpen(location.pathname) }
   })
+  useEffect(() => { try { openAccordion ? localStorage.setItem('sidebar_open_group', openAccordion) : localStorage.removeItem('sidebar_open_group') } catch { /* private mode */ } }, [openAccordion])
 
   useEffect(() => {
     const detected = detectOpen(location.pathname)

@@ -64,7 +64,23 @@ class UserNotificationController extends Controller
         $by = $this->mine()->whereNull('read_at')->selectRaw("category = 'lead' as is_lead, count(*) c")->groupBy('is_lead')->pluck('c', 'is_lead');
         $lead = (int) ($by[1] ?? 0); $other = (int) ($by[0] ?? 0);
         $team = $this->teamUnread();
-        return ['unread' => $lead + $other, 'unread_leads' => $lead, 'unread_other' => $other, 'team_chat_unread' => $team, 'badge' => $lead + $other + $team];
+        return ['unread' => $lead + $other, 'unread_leads' => $lead, 'unread_other' => $other, 'team_chat_unread' => $team, 'badge' => $lead + $other + $team] + $this->workCounts();
+    }
+
+    /** The numbers behind the sales sidebar badges: what is on my plate today, and what is waiting. Mine only; cheap indexed counts. */
+    private function workCounts(): array
+    {
+        $u = auth()->user();
+        try {
+            $uid = (int) $u->id; $cid = (int) $u->company_id;
+            $tasks = fn () => \App\Models\CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'open');
+            return [
+                'my_day' => (int) $tasks()->where('due_at', '<=', now()->endOfDay())->count(),                                       // overdue + due today (follow-ups and tasks)
+                'my_day_overdue' => (int) $tasks()->where('due_at', '<', now()->startOfDay())->count(),
+                'new_leads' => (int) \App\Models\Lead::where('company_id', $cid)->where('assigned_to', $uid)->where('stage', 'new')->count(),
+                'tasks_open' => (int) $tasks()->where('type', '!=', 'followup')->count(),
+            ];
+        } catch (\Throwable) { return []; }
     }
 
     /** POST /notifications/clear { ids?: [], category?: all|lead|other|… } — remove notifications (just these ids, else everything in that tab). Only your own. */

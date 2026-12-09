@@ -52,7 +52,7 @@ export default function LeaveTab() {
         {types.map(t => (
           <div key={t.id} className="bg-white border border-gray-200 rounded-xl p-3">
             <div className="flex items-center justify-between"><span className="text-sm font-medium">{t.name}</span><span className="text-[10px] text-gray-400">{t.is_paid ? 'paid' : 'unpaid'}</span></div>
-            <div className="mt-1 text-2xl font-semibold text-gray-900">{t.unlimited ? '∞' : n(t.available ?? 0)}<span className="text-xs font-normal text-gray-400 ml-1">{t.unlimited ? 'no cap' : 'days left'}</span></div>
+            <div className="mt-1 text-2xl font-semibold text-gray-900">{t.unlimited ? '∞' : n(t.available ?? 0)}<span className="text-xs font-normal text-gray-400 ml-1">{' '}{t.unlimited ? (t.is_paid ? 'no cap' : 'unpaid') : (t.is_comp_off ? 'days earned' : 'days left')}</span></div>
             <p className="mt-1 text-[11px] leading-snug text-gray-500">
               {t.unlimited ? `${n(t.used)} taken${t.pending ? ` · ${n(t.pending)} waiting` : ''}` : <>
                 {t.is_comp_off ? `${n(t.entitled)} earned` : `${n(t.entitled)} ${t.accrual === 'monthly' ? 'accrued so far' : 'this year'}`}

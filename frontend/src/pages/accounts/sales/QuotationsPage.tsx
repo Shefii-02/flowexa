@@ -38,6 +38,11 @@ function QuotationsView() {
     accountsApi.settings().then(r => setCompany(r.data.settings)).catch(() => {})
   }, [])
 
+  // arriving from a lead ("🧾 Quotation" on the lead page): the new-quotation form opens with that customer already chosen
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search); const cust = p.get('customer')
+    if (cust && company && customers.length) { setForm({ date: today(), valid_until: addDays(today(), company?.quotation_validity_days || 15), party_ledger_id: Number(cust), place_of_supply: '', subject: '', notes: '', terms: '', items: [(() => { try { const p = JSON.parse(sessionStorage.getItem('quote_prefill') ?? 'null'); sessionStorage.removeItem('quote_prefill'); return p ? { ...blankItem(), description: p.description ?? '', rate: p.rate ?? '' } : blankItem() } catch { return blankItem() } })()] }); window.history.replaceState({}, '', window.location.pathname) }
+  }, [company, customers]) // eslint-disable-line react-hooks/exhaustive-deps
   const openNew = () => setForm({ date: today(), valid_until: addDays(today(), company?.quotation_validity_days || 15), party_ledger_id: '', place_of_supply: '', subject: '', notes: '', terms: '', items: [blankItem()] })
   const openEdit = async (id: number) => {
     try {

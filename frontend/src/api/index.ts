@@ -920,6 +920,7 @@ export const accountsApi = {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(r.data); a.download = filename; a.click(); URL.revokeObjectURL(a.href)
   },
+  customerFromLead: (lead_id: number) => api.post('/accounts/customers/from-lead', { lead_id }),
   bankImport: (ledgerId: number, file: File, map?: Record<string, number>) => {
     const f = new FormData(); f.append('ledger_id', String(ledgerId)); f.append('file', file); if (map) f.append('map', JSON.stringify(map))
     return api.post('/accounts/bank/import', f)

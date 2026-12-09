@@ -27,6 +27,7 @@ export default function HrMenu() {
             <SubLink to="/hr/admin/attendance" icon="🗓️" label="Attendance" />
             <SubLink to="/hr/admin/attendance-approvals" icon="✅" label="Attendance Approvals" />
             <SubLink to="/hr/admin/attendance-register" icon="📋" label="Attendance Register" />
+                <SubLink to="/hr/admin/day-reports" icon="📝" label="Day Reports" />
             <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
             <SubLink to="/hr/admin/sales" icon="🧾" label="Sales" />
             <SubLink to="/hr/admin/incentives" icon="🎁" label="Incentives" />
