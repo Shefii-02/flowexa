@@ -25,6 +25,7 @@ export default function StickyNotes() {
   const [settings, setSettings] = useState<StickySettings>(DEFAULT_SETTINGS)
   const [ready, setReady] = useState(false)
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight })
+  const [todoCount, setTodoCount] = useState(0)   // open to-dos, shown on the ✅ circle
   const [todoFocus, setTodoFocus] = useState(0)   // bumped by the "＋ New to-do" pill → the card focuses its add box
   const [paletteFor, setPaletteFor] = useState<number | null>(null)
   const [error, setError] = useState('')
@@ -40,6 +41,14 @@ export default function StickyNotes() {
     window.addEventListener('sticky-settings-changed', onCfg)
     return () => { off = true; window.removeEventListener('resize', onResize); window.removeEventListener('sticky-settings-changed', onCfg) }
   }, [])
+
+  // the ✅ circle's count: open to-dos, refreshed now and every 2 minutes (the open card keeps it exact while you tick things off)
+  useEffect(() => {
+    if (!settings.todo_enabled) return
+    const go = () => http.get('/crm/tasks', { params: { mine: 1, status: 'open', exclude_type: 'followup' } }).then(r => setTodoCount(Array.isArray(r.data?.data) ? r.data.data.length : 0)).catch(() => {})
+    go(); const t = setInterval(() => { if (!document.hidden) go() }, 120000)
+    return () => clearInterval(t)
+  }, [settings.todo_enabled])
 
   // ── saving: optimistic local change, debounced write per note ──
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -100,13 +109,13 @@ export default function StickyNotes() {
       ))}
 
       {settings.todo_enabled && settings.todo_visible && (
-        <TodoCard focusSignal={todoFocus} vp={vp} x={settings.todo_x} y={settings.todo_y} color={settings.default_color}
+        <TodoCard onCount={setTodoCount} focusSignal={todoFocus} vp={vp} x={settings.todo_x} y={settings.todo_y} color={settings.default_color}
           onMove={(x, y) => patchSettings({ todo_x: x, todo_y: y }, 0)} onClose={() => patchSettings({ todo_visible: false }, 0)} />
       )}
 
       {/* the two circles — same look, each draggable on its own; tap to show / hide its notes or to-do card */}
       {settings.notes_enabled && <FloatBubble icon="📝" label="Sticky notes" color={settings.default_color} on={settings.notes_visible} vp={vp}
-        x={bubblePos.x} y={bubblePos.y} badge={notes.length}
+        x={bubblePos.x} y={bubblePos.y} badge={notes.length} badgeTone="indigo" badgeLabel="notes"
         onMove={(x, y) => patchSettings({ bubble_x: x, bubble_y: y }, 0)}
         onTap={() => patchSettings({ notes_visible: !settings.notes_visible }, 0)}>
         {settings.notes_visible && (
@@ -123,7 +132,7 @@ export default function StickyNotes() {
         )}
       </FloatBubble>}
       {settings.todo_enabled && <FloatBubble icon="✅" label="To-do list" color={settings.default_color} on={settings.todo_visible} vp={vp}
-        x={todoPos.x} y={todoPos.y}
+        x={todoPos.x} y={todoPos.y} badge={todoCount} badgeTone="red" badgeLabel="to-dos open"
         onMove={(x, y) => patchSettings({ todo_bubble_x: x, todo_bubble_y: y }, 0)}
         onTap={() => patchSettings({ todo_visible: !settings.todo_visible }, 0)}>
         {settings.todo_visible && (
@@ -140,9 +149,9 @@ export default function StickyNotes() {
 }
 
 // A draggable floating circle (tap = on / off). Both the notes and the to-do circle use it so they look and behave the same.
-function FloatBubble({ icon, label, color, on, vp, x, y, badge, onMove, onTap, children }: {
+function FloatBubble({ icon, label, color, on, vp, x, y, badge, badgeTone, badgeLabel, onMove, onTap, children }: {
   icon: string; label: string; color: string; on: boolean; vp: { w: number; h: number }
-  x: number; y: number; badge?: number
+  x: number; y: number; badge?: number; badgeTone?: 'red' | 'indigo'; badgeLabel?: string
   onMove: (x: number, y: number) => void; onTap: () => void; children?: React.ReactNode
 }) {
   const pos = { x: clamp(x, 0, vp.w - BUBBLE), y: clamp(y, 0, vp.h - BUBBLE) }
@@ -177,10 +186,12 @@ function FloatBubble({ icon, label, color, on, vp, x, y, badge, onMove, onTap, c
         style={{ width: BUBBLE, height: BUBBLE, borderRadius: '50%', background: color, cursor: dragPos ? 'grabbing' : 'grab', userSelect: 'none', opacity: on ? 1 : 0.75 }}
         className={`flex items-center justify-center text-2xl shadow-xl border-2 select-none ${on ? 'border-gray-800' : 'border-white'}`}>
         {icon}
-        {!!badge && badge > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-gray-800 text-white text-[10px] font-bold flex items-center justify-center">{badge}</span>
-        )}
       </div>
+      {/* the count sits on the circle's top-right corner, outside the (dimmed) circle so it always reads clearly; clicks pass through to the circle */}
+      {!!badge && badge > 0 && (
+        <span aria-label={`${badge} ${badgeLabel ?? 'items'}`} style={{ position: 'absolute', top: -6, right: -6, pointerEvents: 'none', zIndex: 2 }}
+          className={`min-w-[22px] h-[22px] px-1.5 rounded-full border-2 border-white shadow-md text-white text-[11px] font-bold leading-none flex items-center justify-center ${badgeTone === 'red' ? 'bg-red-500' : 'bg-indigo-600'}`}>{badge > 99 ? '99+' : badge}</span>
+      )}
     </div>
   )
 }
@@ -277,8 +288,8 @@ type Todo = { id: number; title: string; status: string; priority: string; due_a
 const PRIORITY_DOT: Record<string, string> = { low: '#9ca3af', medium: '#f59e0b', high: '#ef4444' }
 
 // The person's own open tasks (CRM tasks assigned to them) as a draggable sticky card: tick to complete, add one quickly.
-function TodoCard({ focusSignal, vp, x, y, color, onMove, onClose }: {
-  focusSignal: number; vp: { w: number; h: number }; x: number | null; y: number | null; color: string
+function TodoCard({ focusSignal, vp, x, y, color, onMove, onClose, onCount }: {
+  onCount?: (n: number) => void; focusSignal: number; vp: { w: number; h: number }; x: number | null; y: number | null; color: string
   onMove: (x: number, y: number) => void; onClose: () => void
 }) {
   const me = useAppSelector((s) => s.auth.user)
@@ -292,6 +303,7 @@ function TodoCard({ focusSignal, vp, x, y, color, onMove, onClose }: {
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => { if (focusSignal > 0) inputRef.current?.focus() }, [focusSignal])
   const ink = inkFor(color)
+  useEffect(() => { if (!loading) onCount?.(items.length) }, [items.length, loading])   // keeps the ✅ circle's count exact while ticking off / adding
 
   const load = useCallback(() => {
     http.get('/crm/tasks', { params: { mine: 1, status: 'open', exclude_type: 'followup' } })

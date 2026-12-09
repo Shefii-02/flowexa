@@ -842,13 +842,13 @@ Route::prefix('v1')->group(function () {
             Route::post('calendar-events/{id}/complete', [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'complete']);
             Route::post('calendar-events/{id}/no-show',  [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'noShow']);
             Route::delete('calendar-events/{id}',        [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'destroy']);
-            Route::get('dashboard',      [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'tasks'])->middleware('permission:tasks.view');   // before the {id} routes
-            Route::get('/',              [TaskController::class, 'index'])->middleware('permission:tasks.view');
-            Route::post('/',             [TaskController::class, 'store'])->middleware('permission:tasks.manage');
-            Route::post('bulk',          [TaskController::class, 'bulk'])->middleware('permission:tasks.manage');
-            Route::patch('{id}',         [TaskController::class, 'update'])->middleware('permission:tasks.manage');
-            Route::post('{id}/toggle',   [TaskController::class, 'toggle'])->middleware('permission:tasks.manage');
-            Route::delete('{id}',        [TaskController::class, 'destroy'])->middleware('permission:tasks.manage');
+            Route::get('dashboard',      [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'tasks'])->middleware('permission:tasks.view,contacts.view,leads.view');   // before the {id} routes
+            Route::get('/',              [TaskController::class, 'index'])->middleware('permission:tasks.view,contacts.view,leads.view');
+            Route::post('/',             [TaskController::class, 'store'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::post('bulk',          [TaskController::class, 'bulk'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::patch('{id}',         [TaskController::class, 'update'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::post('{id}/toggle',   [TaskController::class, 'toggle'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::delete('{id}',        [TaskController::class, 'destroy'])->middleware('permission:tasks.manage,contacts.view,leads.view');
         });
 
         Route::prefix('crm')->middleware(['company.active'])->group(function () {

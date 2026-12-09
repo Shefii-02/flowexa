@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { fmt, thisMonth, todayLocal } from '@/utils'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api/client'
@@ -93,7 +94,10 @@ export function SelfieCapture({ onDone }: { onDone: (f: File | null) => void }) 
 }
 
 export default function AttendancePage() {
-  const [tab, setTab] = useState<'attendance' | 'leave'>(new URLSearchParams(window.location.search).get('tab') === 'leave' ? 'leave' : 'attendance')
+  // the tab lives in the address (/hr/attendance · /hr/attendance?tab=leave): the sidebar links, back button, reload and shared links all land on the right tab
+  const [urlParams, setUrlParams] = useSearchParams()
+  const tab: 'attendance' | 'leave' = urlParams.get('tab') === 'leave' ? 'leave' : 'attendance'
+  const setTab = (t: 'attendance' | 'leave') => setUrlParams(t === 'leave' ? { tab: 'leave' } : {}, { replace: false })
   const [me, setMe] = useState<MeResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
