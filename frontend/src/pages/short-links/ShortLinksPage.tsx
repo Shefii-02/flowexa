@@ -1,6 +1,7 @@
 // src/pages/short-links/ShortLinksPage.tsx
 import { useEffect, useState, useCallback } from 'react'
 import { shortLinkApi } from '@/api'
+import { api } from '@/api/client'
 import { Button, Input, Modal, ConfirmModal, Badge, EmptyState, Pagination } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
@@ -40,6 +41,11 @@ export default function ShortLinksPage() {
   useEffect(() => { load() }, [load])
 
   // Live check of the custom code while typing (debounced). null = nothing to show.
+  const [domain, setDomain] = useState<{ value: string; saved: string | null; dflt: string | null }>({ value: '', saved: null, dflt: null })
+  useEffect(() => { api.get('/short-links/domain').then(r => setDomain({ value: r.data.domain ?? '', saved: r.data.domain, dflt: r.data.default })).catch(() => {}) }, [])
+  const saveDomain = async () => {
+    try { const r = await api.put('/short-links/domain', { domain: domain.value.trim() || null }); toast.success(r.data.message, { duration: 6000 }); setDomain(d => ({ ...d, saved: r.data.domain })); load() } catch (e) { toast.error(getError(e)) }
+  }
   const [codeState, setCodeState] = useState<{ ok: boolean; msg: string } | null>(null)
   useEffect(() => {
     const code = form.code.trim()
@@ -101,6 +107,13 @@ export default function ShortLinksPage() {
           <p className="page-sub">{total} links · custom short URLs that redirect to your full link and count clicks</p>
         </div>
         <Button onClick={openCreate}>+ New short link</Button>
+      </div>
+
+      <div className="card flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-gray-500">Short domain</span>
+        <input value={domain.value} onChange={e => setDomain(d => ({ ...d, value: e.target.value }))} placeholder={domain.dflt ?? 'go.yourbrand.in'} className="input w-64" />
+        <Button variant="secondary" onClick={saveDomain} disabled={(domain.value.trim() || null) === (domain.saved || null)}>Save</Button>
+        <span className="text-xs text-gray-400">Your links use <b>{domain.saved ?? domain.dflt}</b>. A branded domain (e.g. go.yourbrand.in) must have its DNS pointed at this app.</span>
       </div>
 
       <div className="card">

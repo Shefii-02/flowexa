@@ -969,6 +969,7 @@ class AttendanceController extends Controller
             'note_color'   => 'nullable|in:danger,warning,success,info,primary',
             'overtime_status' => 'nullable|in:none,pending,approved,rejected',
             'leave_type_id' => 'nullable|integer',
+            'is_test'      => 'nullable|boolean',   // mark / unmark a test entry — it is then left out of every HR figure
         ]);
         // only when times or status are being changed — a note edit on an older, imperfect row still goes through
         if (array_intersect_key($data, array_flip(['clock_in_at', 'clock_out_at', 'status']))) $this->assertEntryValid(\App\Models\User::where('company_id', $this->companyId())->findOrFail($att->user_id), $att->work_date->toDateString(),

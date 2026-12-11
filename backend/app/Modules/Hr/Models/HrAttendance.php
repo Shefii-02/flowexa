@@ -12,7 +12,7 @@ class HrAttendance extends Model
     protected $table = 'hr_attendance';
 
     protected $fillable = [
-        'company_id', 'user_id', 'work_date',
+        'company_id', 'user_id', 'work_date', 'is_test',
         'clock_in_at', 'clock_out_at',
         'clock_in_lat', 'clock_in_lng', 'clock_out_lat', 'clock_out_lng',
         'clock_in_distance_m', 'clock_out_distance_m', 'clock_in_out_of_geofence',

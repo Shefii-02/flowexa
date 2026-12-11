@@ -23,6 +23,8 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Company::observe(CompanyObserver::class);
+        \App\Models\Role::observe(\App\Observers\RoleAuditObserver::class);   // company audit log
+        \App\Models\User::observe(\App\Observers\UserAuditObserver::class);
         \App\Models\Lead::observe(\App\Observers\LeadObserver::class);   // push + bell when a lead is assigned / transferred / taken back
         // a customer with an open lead starts a new conversation → tell the lead's owner
         \App\Models\WaConversation::created(fn ($c) => \App\Services\NewConversationNotice::fire($c->company_id, $c->contact_id, 'WhatsApp', $c->assigned_to));

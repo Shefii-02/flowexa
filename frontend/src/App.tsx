@@ -70,6 +70,12 @@ import HrGoalsPage from '@/pages/hr/HrGoalsPage'
 import HrChecklistsPage from '@/pages/hr/HrChecklistsPage'
 import HrHolidaysPage from '@/pages/hr/HrHolidaysPage'
 import HrStatutoryPage from '@/pages/hr/HrStatutoryPage'
+import HrTodayPage from '@/pages/hr/HrTodayPage'
+import AuditLogPage from '@/pages/admin/AuditLogPage'
+import LoginActivityPage from '@/pages/admin/LoginActivityPage'
+import SecurityPolicyPage from '@/pages/admin/SecurityPolicyPage'
+import OrgUnitsPage from '@/pages/admin/OrgUnitsPage'
+import DataExportPage from '@/pages/admin/DataExportPage'
 import EmployeeProfilePage from '@/pages/hr/EmployeeProfilePage'
 import LeaveCalendarPage from '@/pages/hr/LeaveCalendarPage'
 import HrBreakTypesPage from '@/pages/hr/HrBreakTypesPage'
@@ -527,6 +533,12 @@ export default function App() {
               <Route path="hr/exits" element={<HrChecklistsPage kind="exit" />} />
               <Route path="hr/holidays" element={<HrHolidaysPage />} />
               <Route path="hr/statutory" element={<HrStatutoryPage />} />
+              <Route path="hr/today" element={<HrTodayPage />} />
+              <Route path="admin/audit-log" element={<AuditLogPage />} />
+              <Route path="admin/logins" element={<LoginActivityPage />} />
+              <Route path="admin/security" element={<SecurityPolicyPage />} />
+              <Route path="admin/org" element={<OrgUnitsPage />} />
+              <Route path="admin/export" element={<DataExportPage />} />
               <Route path="hr/employees/:id" element={<EmployeeProfilePage />} />
               <Route path="hr/leave-calendar" element={<LeaveCalendarPage />} />
               <Route path="hr/admin/break-types" element={<HrBreakTypesPage />} />

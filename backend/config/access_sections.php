@@ -30,7 +30,7 @@ $sections = [
         'label' => 'Sales Team', 'icon' => '💼', 'color' => '#22c55e',
         'description' => 'Leads, contacts, chats and follow-ups.',
         'permissions' => [
-            'dashboard.view', 'leads.view', 'leads.manage', 'contacts.view', 'contacts.manage', 'labels.view', 'labels.manage',
+            'dashboard.view', 'leads.view', 'leads.manage', 'contacts.view', 'contacts.manage', 'labels.view', 
             'inbox.view', 'inbox.manage', 'wa_chat.sessions.view', 'wa_chat.chats.view', 'wa_chat.chats.manage',
             'wa_chat.message_sender.view', 'wa_chat.message_sender.manage', 'templates.view', 'catalog.view',
             'wa_agent.leads.view', 'wa_agent.leads.manage', 'wa_agent.pipelines.view', 'reports.view', 'blacklist.view',

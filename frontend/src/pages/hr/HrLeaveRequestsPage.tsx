@@ -82,7 +82,7 @@ export default function HrLeaveRequestsPage() {
   const [applying, setApplying] = useState(false)
   const [rows, setRows] = useState<any[]>([])
   const [staff, setStaff] = useState<any[]>([])
-  const [f, setF] = useState({ status: '', user_id: '', date: '' })
+  const [f, setF] = useState({ status: new URLSearchParams(window.location.search).get('status') ?? '', user_id: '', date: '' })   // HR Home opens it on ?status=pending
   const load = useCallback(() => {
     api.get('/hr/leave', { params: {
       scope: 'team',

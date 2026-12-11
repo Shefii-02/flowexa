@@ -13,11 +13,11 @@ export function AttendanceLeaveLinks({ prefix }: { prefix: string }) {
 }
 
 /** The tabs every short menu shares: team chat, tasks, calendar, notes, attendance, and (optionally) integrations + settings. */
-export function CommonTabs({ prefix, integrations = true }: { prefix: string; integrations?: boolean }) {
+export function CommonTabs({ prefix, integrations = true, attendance = true, heading = 'Team & tools' }: { prefix: string; integrations?: boolean; attendance?: boolean; heading?: string }) {
   const { counts } = useNotificationCounts(true)
   return (
     <>
-      <SectionHeader label="Team & tools" />
+      <SectionHeader label={heading} />
       <QLink top to="/team-chat" icon="🗨️" label="Team Chat" badge={counts.team_chat_unread} badgeTone="red" />
       <QLink top to="/tasks" icon="📋" label="Tasks" badge={counts.tasks_open} />
       <QLink top to="/tasks/calendar" icon="📅" label="Calendar" />
@@ -25,7 +25,7 @@ export function CommonTabs({ prefix, integrations = true }: { prefix: string; in
         <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" />
         <QLink to="/todo" icon="☑️" label="To-do List" />
       </NestedAccordion>
-      <AttendanceLeaveLinks prefix={prefix} />
+      {attendance && <AttendanceLeaveLinks prefix={prefix} />}
       {integrations && <QLink top to="/settings/integrations" icon="🔌" label="Integrations" />}
       {integrations && <SettingsLinks id={`${prefix}-settings`} />}
     </>

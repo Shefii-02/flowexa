@@ -261,17 +261,25 @@ class WaChatTokenService
         $perSessionLimit = min(200, max(1, $offset + $limit));
 
         $rows = [];
+        $unreachable = 0;
         foreach ($sessionIds as $sessionId) {
-            $res = Http::withHeaders(['X-API-Key' => $this->adminKey()])
-                ->timeout(10)->connectTimeout(4)
-                ->get("{$this->base}/audit", array_filter([
-                    'sessionId' => $sessionId,
-                    'severity'  => $severity,
-                    'limit'     => $perSessionLimit,
-                ], fn ($v) => $v !== null));
+            try {
+                $res = Http::withHeaders(['X-API-Key' => $this->adminKey()])
+                    ->timeout(10)->connectTimeout(4)
+                    ->get("{$this->base}/audit", array_filter([
+                        'sessionId' => $sessionId,
+                        'severity'  => $severity,
+                        'limit'     => $perSessionLimit,
+                    ], fn ($v) => $v !== null));
+            } catch (\Throwable $e) {   // gateway down / timed out: one unreachable session must not blank (or 500) the whole page
+                $unreachable++;
+                continue;
+            }
 
             if ($res->successful()) {
                 $rows = array_merge($rows, $res->json('data') ?? []);
+            } else {
+                $unreachable++;
             }
         }
 
@@ -280,6 +288,7 @@ class WaChatTokenService
         return [
             'data'  => array_values(array_slice($rows, $offset, $limit)),
             'total' => count($rows),
+            'unreachable_sessions' => $unreachable,   // > 0: part of the trail could not be read right now
         ];
     }
 

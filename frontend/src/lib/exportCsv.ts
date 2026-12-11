@@ -18,3 +18,4 @@ export async function exportXlsx(filename: string, rows: (string | number | null
   }))
   await writeXlsxFile(data as any, { sheet }).toFile(filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`)
 }
+

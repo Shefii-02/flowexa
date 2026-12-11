@@ -55,6 +55,7 @@ class EmployeeProfileController extends Controller
             'probation_ends_on' => $profile?->probation_ends_on ?? $this->defaultProbationEnd($cid, $user),
             'probation_is_default' => !$profile?->probation_ends_on && $this->defaultProbationEnd($cid, $user) !== null,
             'work_location' => $profile?->work_location,
+            'uan' => $manager ? $profile?->uan : null, 'esi_ip_number' => $manager ? $profile?->esi_ip_number : null,
             'work' => $profile ? ['work_mode' => $profile->work_mode, 'duty_start' => $profile->duty_start, 'duty_end' => $profile->duty_end, 'weekly_off' => $profile->weekly_off] : null,
             'personal' => ['dob' => $p['dob'] ?? null, 'address' => $p['address'] ?? null, 'city' => $p['city'] ?? null, 'state' => $p['state'] ?? null,
                 'emergency_name' => $p['emergency_name'] ?? null, 'emergency_phone' => $p['emergency_phone'] ?? null, 'emergency_relation' => $p['emergency_relation'] ?? null],
@@ -70,16 +71,16 @@ class EmployeeProfileController extends Controller
         [$cid, $user, $manager] = $this->access($id);
         abort_unless($manager, 403, 'No HR permission.');
         $d = $r->validate(['bank_name' => 'nullable|string|max:80', 'bank_account' => 'nullable|string|max:40', 'bank_ifsc' => 'nullable|string|max:20',
-            'reporting_manager_id' => 'nullable|integer', 'probation_ends_on' => 'nullable|date', 'work_location' => 'nullable|string|max:80']);
+            'reporting_manager_id' => 'nullable|integer', 'probation_ends_on' => 'nullable|date', 'work_location' => 'nullable|string|max:80', 'uan' => 'nullable|string|max:20', 'esi_ip_number' => 'nullable|string|max:20']);
 
         if (array_intersect(['bank_name', 'bank_account', 'bank_ifsc'], array_keys($d))) {
             $set = array_intersect_key($d, ['bank_name' => 1, 'bank_ifsc' => 1]);
             if (!empty($d['bank_account'])) { $set['bank_account'] = Crypt::encryptString(preg_replace('/\s+/', '', $d['bank_account'])); }   // an empty box keeps the saved number
             DB::table('staff_personal_details')->updateOrInsert(['company_id' => $cid, 'user_id' => $id], $set + ['updated_at' => now()]);
         }
-        if (array_key_exists('reporting_manager_id', $d) || array_key_exists('probation_ends_on', $d) || array_key_exists('work_location', $d)) {
+        if (array_key_exists('reporting_manager_id', $d) || array_key_exists('probation_ends_on', $d) || array_key_exists('work_location', $d) || array_key_exists('uan', $d) || array_key_exists('esi_ip_number', $d)) {
             if (!empty($d['reporting_manager_id'])) { abort_unless(User::where('company_id', $cid)->where('id', $d['reporting_manager_id'])->exists() && (int) $d['reporting_manager_id'] !== $id, 422, 'Pick another person as the manager.'); }
-            HrStaffProfile::forUser($cid, $id)->update(array_intersect_key($d, ['reporting_manager_id' => 1, 'probation_ends_on' => 1, 'work_location' => 1]));
+            HrStaffProfile::forUser($cid, $id)->update(array_intersect_key($d, ['reporting_manager_id' => 1, 'probation_ends_on' => 1, 'work_location' => 1, 'uan' => 1, 'esi_ip_number' => 1]));
         }
         return $this->show($id);
     }

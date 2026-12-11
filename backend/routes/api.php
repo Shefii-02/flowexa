@@ -160,7 +160,27 @@ Route::prefix('v1')->group(function () {
 
         Route::get('mobile-modules/hidden', [\App\Http\Controllers\MobileModulesController::class, 'hidden']);
         Route::get('home/sales/feed', [\App\Http\Controllers\WorkspaceHomeController::class, 'salesFeed']);   // the Sales dashboard's tabbed lists, 10 at a time
-        Route::get('inbox/counts', \App\Http\Controllers\InboxCountsController::class);   // waiting messages per channel (Inbox hub)
+        // ── Administrators view: overview, audit log, sign-in history & sessions, security policy, departments & branches, user hand-over, data export ──
+        Route::prefix('admin')->middleware('company.active')->group(function () {
+            $ns = '\\App\\Http\\Controllers\\Admin\\';
+            Route::get('overview',                [$ns . 'AdminOverviewController', '__invoke']);
+            Route::get('audit-log',               [$ns . 'AuditLogController', 'index']);
+            Route::get('audit-log/export',        [$ns . 'AuditLogController', 'export']);
+            Route::get('login-activity',          [$ns . 'LoginActivityController', 'index']);
+            Route::get('sessions',                [$ns . 'LoginActivityController', 'sessions']);
+            Route::post('sessions/{id}/revoke',   [$ns . 'LoginActivityController', 'revoke'])->whereNumber('id');
+            Route::post('users/{id}/logout-all',  [$ns . 'LoginActivityController', 'logoutAll'])->whereNumber('id');
+            Route::get('security-policy',         [$ns . 'SecurityPolicyController', 'show']);
+            Route::put('security-policy',         [$ns . 'SecurityPolicyController', 'update']);
+            Route::get('org-units',               [$ns . 'OrgUnitController', 'index']);
+            Route::post('org-units',              [$ns . 'OrgUnitController', 'store']);
+            Route::delete('org-units/{id}',       [$ns . 'OrgUnitController', 'destroy'])->whereNumber('id');
+            Route::get('users/{id}/handover',     [$ns . 'UserLifecycleController', 'preview'])->whereNumber('id');
+            Route::post('users/{id}/transfer',    [$ns . 'UserLifecycleController', 'transfer'])->whereNumber('id');
+            Route::post('export',                 [$ns . 'DataExportController', '__invoke']);
+        });
+        Route::get('inbox/counts', \App\Http\Controllers\InboxCountsController::class);
+        Route::get('inbox/conversations', \App\Http\Controllers\InboxConversationsController::class);   // one combined list across the channels (Inbox page)   // waiting messages per channel (Inbox hub)
         Route::get('search', \App\Http\Controllers\GlobalSearchController::class)->middleware('throttle:60,1');   // top-bar search: leads + contacts by name or phone
         Route::get('marketing/overview', [\App\Http\Controllers\MarketingOverviewController::class, 'show']);   // Marketing home: KPIs, trends, funnel, campaigns, sources, heatmap, health
         Route::get('home/{workspace}', [\App\Http\Controllers\WorkspaceHomeController::class, 'show'])->where('workspace', 'sales|hr|administrators|marketing|accounts');   // one workspace's Home content in one call
@@ -731,6 +751,9 @@ Route::prefix('v1')->group(function () {
             Route::get('employees/{id}',   [\App\Modules\Hr\Http\Controllers\EmployeeProfileController::class, 'show'])->whereNumber('id');
             Route::patch('employees/{id}', [\App\Modules\Hr\Http\Controllers\EmployeeProfileController::class, 'update'])->whereNumber('id');
             Route::get('payroll/runs/{id}/statutory', [\App\Modules\Hr\Http\Controllers\StatutoryReportController::class, 'show'])->whereNumber('id');
+            Route::get('payroll/runs/{id}/ecr',       [\App\Modules\Hr\Http\Controllers\StatutoryReportController::class, 'ecr'])->whereNumber('id');
+            Route::get('payroll/runs/{id}/esi',       [\App\Modules\Hr\Http\Controllers\StatutoryReportController::class, 'esi'])->whereNumber('id');
+            Route::post('checklists/{id}/settlement', [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'settlement'])->whereNumber('id');
             Route::get('overview',    [\App\Modules\Hr\Http\Controllers\HrOverviewController::class, 'show']);   // HR Home in one call
             Route::get('day-reports', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'team']);
             Route::get('my-day', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'myDay']);   // overdue + today + tomorrow in one list
@@ -1252,6 +1275,8 @@ Route::prefix('v1')->group(function () {
         Route::prefix('short-links')->name('short-links.')->group(function () {
             Route::get('/',        [ShortLinkController::class, 'index'])->name('index');
             Route::get('/check-code', [ShortLinkController::class, 'checkCode'])->name('check-code');
+            Route::get('/domain',  [ShortLinkController::class, 'domain'])->name('domain.show');
+            Route::put('/domain',  [ShortLinkController::class, 'saveDomain'])->name('domain.save');
             Route::post('/',       [ShortLinkController::class, 'store'])->middleware('plan.limit:short_links')->name('store');
             Route::get('/{id}/analytics', [ShortLinkController::class, 'analytics'])->name('analytics');
             Route::put('/{id}',    [ShortLinkController::class, 'update'])->name('update');

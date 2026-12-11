@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast'
 import { ConfirmHost } from '@/lib/confirmDialog'
 import { CallOutcomeHost } from '@/lib/callOutcome'
 import { useEffect } from 'react'
+import { useWorkspace } from '@/lib/workspace'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
 import LockedFeature from '@/components/plan/LockedFeature'
 import { usePermission, useAppDispatch, useAppSelector, useModule, useAnyModule, isSuperAdminRole } from '@/store'
@@ -31,6 +32,7 @@ export const DashboardLayout = () => {
   const dispatch    = useAppDispatch()
   const canAddLead  = usePermission('leads.create')
   const location    = useLocation()
+  const { active: workspace } = useWorkspace()
   const navigate    = useNavigate()
   const sidebarOpen = useAppSelector((s) => s.ui.sidebarOpen)
   const user        = useAppSelector((s) => s.auth.user)
@@ -126,7 +128,7 @@ export const DashboardLayout = () => {
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto p-6">
-          {location.pathname === '/dashboard' && <NotificationPermissionBanner />}   {/* asked on Home only — not on top of every page */}
+          {location.pathname.startsWith('/settings') && new URLSearchParams(location.search).get('tab') === 'push' && <NotificationPermissionBanner />}   {/* asked only on Settings → Push, where notifications are set up */}
           {!planLocked && <PlanNoticeBanner />}
           <ErrorBoundary resetKey={location.pathname}>
             {sessionExpired ? (
@@ -149,7 +151,7 @@ export const DashboardLayout = () => {
 
       {/* Real-time lead notification popups */}
       <LeadNotificationPopup />
-      <AiHandoffOfferPopup />
+      {workspace !== 'hr' && <AiHandoffOfferPopup />}   {/* a WhatsApp chat-handover offer is for the sales / marketing team — not an HR manager */}
 
       {/* In-app "Ask in portal" helper (text / voice, any language) */}
       <PortalAssistant />

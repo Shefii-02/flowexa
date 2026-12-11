@@ -28,7 +28,9 @@ class LeaveBalanceController extends Controller
         $scope = TeamMembersController::canSeeTeam($u) ? $u->hrScopeIds() : [(int) $u->id];
 
         $types = HrLeaveType::where('company_id', $cid)->where('is_active', true)->orderBy('sort_order')->get();
-        $people = DB::table('users')->where('company_id', $cid)->where('is_active', true)->when($scope !== null, fn ($q) => $q->whereIn('id', $scope))->orderBy('name')->get(['id', 'name']);
+        $ownerRoleIds = DB::table('roles')->where('company_id', $cid)->where('name', 'owner')->pluck('id')->all();   // the owner is the account holder, not an employee
+        $people = DB::table('users')->where('company_id', $cid)->where('is_active', true)
+            ->when($ownerRoleIds, fn ($q) => $q->where(fn ($w) => $w->whereNull('role_id')->orWhereNotIn('role_id', $ownerRoleIds)))->when($scope !== null, fn ($q) => $q->whereIn('id', $scope))->orderBy('name')->get(['id', 'name']);
 
         $rows = $people->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'types' => $types->filter(fn ($t) => $this->balances->ineligibleReason($t, (int) $p->id) === null)->map(function ($t) use ($cid, $p, $asOf) {
             $b = $this->balances->balance($cid, (int) $p->id, $t, $asOf);

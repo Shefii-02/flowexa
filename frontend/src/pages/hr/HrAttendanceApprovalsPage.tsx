@@ -9,7 +9,7 @@ type Tab = 'corrections' | 'overtime' | 'missed'
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—')
 
 export default function HrAttendanceApprovalsPage() {
-  const [tab, setTab] = useState<Tab>('corrections')
+  const [tab, setTab] = useState<Tab>(() => { const t = new URLSearchParams(window.location.search).get('tab'); return t === 'overtime' || t === 'missed' ? t : 'corrections' })   // HR Home links straight to a tab
   const [regs, setRegs] = useState<any[]>([])
   const [ot, setOt] = useState<any[]>([])
   const [otStatus, setOtStatus] = useState<'pending' | 'approved' | 'rejected'>('pending')

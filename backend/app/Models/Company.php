@@ -14,6 +14,7 @@ class Company extends Model
     use SoftDeletes;
 
     protected $fillable = [
+        'short_link_domain', 'security_policy',
         'plan_id',
         'name',
         'slug',

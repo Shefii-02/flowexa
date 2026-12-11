@@ -394,7 +394,7 @@ class LeadRepository implements LeadRepositoryInterface
             'followups_today' => ['total' => $tasks('today_all'), 'pending' => $tasks('today_pending'), 'completed' => $tasks('today_done')],
             'followups_missed' => ['total' => $tasks('missed_all'), 'pending' => $tasks('missed_pending'), 'completed' => $tasks('missed_done')]
                 + ['by_staff' => ($viewAll && !$staffId) ? $this->missedByStaff($companyId) : []],   // each person's own missed follow-ups — not one company-wide lump
-            'by_stage'        => (clone $leads)->selectRaw('stage, count(*) as total')->groupBy('stage')->pluck('total', 'stage'),
+            'by_stage'        => $this->inFunnelOrder($companyId, (clone $leads)->selectRaw('stage, count(*) as total')->groupBy('stage')->pluck('total', 'stage')),
             'by_category'     => (clone $leads)->selectRaw('category, count(*) as total')->groupBy('category')->pluck('total', 'category'),
             'by_source'       => (clone $leads)->selectRaw('source, count(*) as total')->groupBy('source')->pluck('total', 'source'),
             'by_priority'     => (clone $leads)->selectRaw('priority, count(*) as total')->groupBy('priority')->pluck('total', 'priority'),
@@ -576,5 +576,13 @@ class LeadRepository implements LeadRepositoryInterface
             'failed'   => $failed,
             'errors'   => array_slice($errors, 0, 50),
         ]);
+    }
+
+    /** Stage counts in funnel order — the company's open stages in their set order, then won, then lost — not the order the database happened to return them. */
+    private function inFunnelOrder(int $companyId, \Illuminate\Support\Collection $byStage): \Illuminate\Support\Collection
+    {
+        $rank = \App\Modules\Lead\Services\LeadStageService::all($companyId)
+            ->sortBy(fn ($st) => [$st->type === 'open' ? 0 : ($st->type === 'won' ? 1 : 2), (int) $st->sort])->pluck('key')->values()->flip();
+        return $byStage->sortBy(fn ($n, $key) => $rank[$key] ?? 9999);
     }
 }

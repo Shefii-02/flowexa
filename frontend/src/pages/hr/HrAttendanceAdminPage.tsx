@@ -62,6 +62,7 @@ export default function HrAttendanceAdminPage() {
         status: editing.status,
         note_message: editing.note_message || null,
         overtime_status: editing.overtime_status,
+        is_test: !!editing.is_test,
         leave_type_id: editing.status === 'on_leave' || editing.status === 'half_day' ? (editing.leave_type_id ? Number(editing.leave_type_id) : undefined) : undefined,
       })
       setEditing(null); load(); toast.success('Updated')
@@ -159,6 +160,7 @@ export default function HrAttendanceAdminPage() {
               </select>
             </label>
             <input value={editing.note_message ?? ''} onChange={e => setEditing((p: any) => ({ ...p, note_message: e.target.value }))} placeholder="Note" className={`w-full ${inp}`} />
+            <label className="flex items-center gap-2 text-xs text-gray-600" title="A test entry is left out of every HR figure, chart and table"><input type="checkbox" checked={!!editing.is_test} onChange={e => setEditing((p: any) => ({ ...p, is_test: e.target.checked }))} />This is a test entry — leave it out of HR figures</label>
             <button onClick={saveEdit} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
           </Modal>
         )}

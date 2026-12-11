@@ -25,6 +25,25 @@ class ShortLinkController extends Controller
         return response()->json($links);
     }
 
+    /** GET /short-links/domain — the company's branded short domain (null = the default one). */
+    public function domain(): \Illuminate\Http\JsonResponse
+    {
+        $c = auth()->user()->company;
+        return response()->json(['domain' => $c->short_link_domain, 'default' => parse_url((string) (config('app.short_link_base') ?: config('app.url')), PHP_URL_HOST)]);
+    }
+
+    /** PUT /short-links/domain { domain } — admins only. A bare hostname (go.acme.in): no scheme, path or port. Its DNS must already point at this app. */
+    public function saveDomain(\Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
+    {
+        $u = auth()->user();
+        abort_unless($u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('settings.manage'), 403, 'Only an admin can change the short domain.');
+        $d = $request->validate(['domain' => ['nullable', 'string', 'max:120', 'regex:/^(?=.{4,120}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i']], ['domain.regex' => 'Enter just the domain, like go.yourbrand.in — no https://, no slashes.']);
+        $domain = isset($d['domain']) && trim($d['domain']) !== '' ? mb_strtolower(trim($d['domain'])) : null;
+        $u->company->update(['short_link_domain' => $domain]);
+        \App\Models\ShortLink::forgetDomain((int) $u->company_id);
+        return response()->json(['domain' => $domain, 'message' => $domain ? "Short links now use https://{$domain}/s/… — point that domain's DNS at this app." : 'Back to the default short domain.']);
+    }
+
     /** Live availability check for the "custom short code" box (codes are unique across all companies). */
     public function checkCode(Request $request): JsonResponse
     {

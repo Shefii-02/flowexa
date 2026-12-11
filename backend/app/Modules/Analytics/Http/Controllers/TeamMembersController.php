@@ -26,7 +26,9 @@ class TeamMembersController extends Controller
         abort_unless(self::canSeeTeam($u), 403, 'Only the company admin or a team head can see the whole team.');
 
         $companyId = (int) $u->company_id;
+        $ownerRoleIds = \Illuminate\Support\Facades\DB::table('roles')->where('company_id', $companyId)->where('name', 'owner')->pluck('id')->all();   // the account holder is not a team member
         $people = User::where('company_id', $companyId)->where('is_active', true)->with('role:id,name,label')
+            ->when($ownerRoleIds, fn ($q) => $q->where(fn ($w) => $w->whereNull('role_id')->orWhereNotIn('role_id', $ownerRoleIds)))
             ->orderBy('name')->get(['id', 'name', 'avatar', 'department', 'role_id']);
         $ids = $people->pluck('id')->all();
 

@@ -1786,7 +1786,7 @@ export function MessageSender() {
                 type="text"
                 value={campaignName}
                 onChange={e => setCampaignName(e.target.value)}
-                placeholder="e.g. Diwali Promo 2024"
+                placeholder="e.g. Diwali Offer"
                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-300"
               />
             </div>

@@ -12,6 +12,15 @@ class CreateStaffRequest extends FormRequest
 {
     public function authorize(): bool { return true; }
 
+    /** The company's password policy (Security → minimum length / complexity) on top of the basic rules. */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($v) {
+            $pw = (string) $this->input('password', '');
+            if ($pw !== '' && ($problem = \App\Support\SecurityPolicy::passwordProblem(auth()->user()?->company_id, $pw))) { $v->errors()->add('password', $problem); }
+        });
+    }
+
     public function rules(): array
     {
         return [

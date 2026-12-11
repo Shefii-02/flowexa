@@ -35,11 +35,23 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $result = $this->authService->login(
-            LoginDTO::fromRequest($request->validated())
-        );
-
         $isMobile = $request->header('X-Client') === 'mobile';
+        $channel = $isMobile ? 'mobile' : 'web';
+        try {
+            $result = $this->authService->login(
+                LoginDTO::fromRequest($request->validated())
+            );
+        } catch (\Throwable $e) {   // wrong password, deactivated, suspended … — recorded for the Login activity page, then handled as before
+            $who = \App\Models\User::where('email', (string) $request->input('email'))->first(['id', 'company_id']);
+            \App\Support\LoginEvents::record($who?->company_id, $who?->id, (string) $request->input('email'), false, $channel, mb_substr($e->getMessage(), 0, 60));
+            throw $e;
+        }
+
+        if (!\App\Support\SecurityPolicy::ipAllowed($result->user->company_id, $request->ip())) {
+            \App\Support\LoginEvents::record($result->user->company_id, $result->user->id, $result->user->email, false, $channel, 'IP not allowed');
+            return response()->json(['message' => 'Sign-in from this network is not allowed for this company.', 'error_code' => 'ip_not_allowed'], 403);
+        }
+
         if (!$result->user->canUseChannel($isMobile ? 'mobile' : 'portal')) {
             return response()->json([
                 'message'    => $isMobile ? 'Mobile app access is disabled for your account.' : 'Web portal access is disabled for your account.',
@@ -75,6 +87,8 @@ class AuthController extends Controller
                 user:  $result->user,
             );
         }
+
+        \App\Support\LoginEvents::record($result->user->company_id, $result->user->id, $result->user->email, true, $channel);
 
         return AuthResource::make($result)
             ->response()

@@ -39,12 +39,17 @@ class WahaSessionController extends Controller
         $limit  = (int) $request->query('limit', 50);
         $offset = (int) $request->query('offset', 0);
 
-        $result = $tokens->gatewayAudit(
-            $company,
-            $request->query('severity'),
-            $limit > 0 ? $limit : 50,
-            $offset > 0 ? $offset : 0,
-        );
+        try {
+            $result = $tokens->gatewayAudit(
+                $company,
+                $request->query('severity'),
+                $limit > 0 ? $limit : 50,
+                $offset > 0 ? $offset : 0,
+            );
+        } catch (\Throwable $e) {   // no gateway key yet / gateway unreachable: an empty trail with a note, not a server error
+            Log::warning('WA Chat audit unavailable for company_id=' . $company->id . ': ' . $e->getMessage());
+            return response()->json(['data' => ['data' => [], 'total' => 0, 'unreachable_sessions' => 1], 'message' => 'The WhatsApp gateway could not be reached, so the audit trail is empty for now.']);
+        }
 
         return response()->json(['data' => $result]);
     }

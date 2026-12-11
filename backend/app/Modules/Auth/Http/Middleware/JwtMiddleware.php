@@ -20,6 +20,24 @@ class JwtMiddleware
                 return $this->error('Unauthorized.', 401);
             }
 
+            // "Log out everywhere": tokens issued before the revoke moment are dead
+            if ($user->sessions_revoked_at && (int) JWTAuth::getPayload()->get('iat') < $user->sessions_revoked_at->getTimestamp()) {
+                return $this->error('You were signed out. Please sign in again.', 401, 'token_invalid');
+            }
+
+            // Company security policy: an IP allowlist and an idle-session limit (a token older than the limit must sign in again)
+            if ($user->company_id && !$user->isSuperAdmin()) {
+                $policy = \App\Support\SecurityPolicy::forCompany($user->company_id);
+                if (!\App\Support\SecurityPolicy::ipAllowed($user->company_id, $request->ip())) {
+                    return $this->error('This network is not allowed for your company.', 403, 'ip_not_allowed');
+                }
+                $limit = (int) ($policy['session_timeout_minutes'] ?? 0);
+                $issued = (int) JWTAuth::getPayload()->get('iat');
+                if ($limit > 0 && $issued > 0 && now()->getTimestamp() - $issued > $limit * 60) {
+                    return $this->error('Your session timed out. Please sign in again.', 401, 'token_expired');
+                }
+            }
+
             // Per-staff channel switch (Staff → Access): the phone app sends X-Client: mobile and its
             // device-login tokens carry a `duid` claim; everything else is the web portal.
             $payload = JWTAuth::getPayload();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
+import toast from 'react-hot-toast'
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import { fmt } from '@/utils'
@@ -8,13 +9,13 @@ import { exportXlsx as exportCsv } from '@/lib/exportCsv'
 
 // HR Home: attendance today, what needs action, the 30-day trend, the live board, leave, the payroll cycle, latecomers and headcount.
 // No sales, plan, wallet or WhatsApp cards — those belong to other teams.
-type Status = 'absent' | 'late' | 'not_in' | 'on_leave' | 'present' | 'weekly_off'
+type Status = 'absent' | 'late' | 'not_in' | 'on_break' | 'on_leave' | 'present' | 'weekly_off'
 type Overview = {
   range: string; scope: 'company' | 'mine'; departments: string[]; locations: string[]; next_payday: { date: string; days: number } | null
   strip: { headcount: number; present: number; present_pct: number | null; late: number; on_leave: number; absent: number; not_in: number; wfh: number; joiners_month: number }
   needs: { leave_pending: number; corrections: number; overtime: number; missed_clock_outs: number; expenses: number; payroll_draft: { period: string; net: number | null } | null }
   trend: { date: string; present: number; late: number; leave: number; absent: number; avg_hours: number | null }[]
-  board: { id: number; name: string; shift: string | null; clock_in: string | null; status: Status; late_minutes: number }[]
+  board: { id: number; name: string; shift: string | null; clock_in: string | null; status: Status; late_minutes: number; wfh: boolean }[]
   leave_week: { name: string; type: string; from: string; to: string }[]
   leave_split: { name: string; days: number }[]
   payroll: { period: string; status: string; net: number | null; prev_net: number | null; step: number } | null
@@ -25,13 +26,16 @@ type Overview = {
   probation: { name: string; on: string }[]
   documents_expiring: { name: string; title: string; on: string }[]
   attrition: { month: string; count: number }[]
+  missing_dates: { dob: number; joined: number }
 }
 
 const STATUS_STYLE: Record<Status, [string, string]> = {
-  absent: ['Absent', 'bg-red-50 text-red-700'], late: ['Late', 'bg-amber-50 text-amber-700'], not_in: ['Not in yet', 'bg-gray-100 text-gray-600'],
+  absent: ['Absent', 'bg-red-50 text-red-700'], late: ['Late', 'bg-amber-50 text-amber-700'], not_in: ['Not in yet', 'bg-gray-100 text-gray-600'], on_break: ['On break', 'bg-purple-50 text-purple-700'],
   on_leave: ['On leave', 'bg-blue-50 text-blue-700'], present: ['Present', 'bg-green-50 text-green-700'], weekly_off: ['No clock-in', 'bg-gray-50 text-gray-400'],
 }
 const STEPS = ['Generate', 'Review', 'Approve', 'Release']
+/** Whole rupees everywhere (payroll totals are shown rounded on every page). */
+const rupees = (n: number | null | undefined) => '₹' + Math.round(n ?? 0).toLocaleString('en-IN')
 const PALETTE = ['#6366f1', '#0ea5e9', '#16a34a', '#d97706', '#ec4899', '#8b5cf6', '#14b8a6', '#6b7280']
 function Donut({ data }: { data: { name: string; count: number }[] }) {
   const total = data.reduce((a, m) => a + m.count, 0) || 1
@@ -62,6 +66,7 @@ export default function HrDashboard() {
   const [range, setRange] = useState<'today' | 'week' | 'month'>('today')
   const [dept, setDept] = useState('')
   const [loc, setLoc] = useState('')
+  const [reload, setReload] = useState(0)
   const [d, setD] = useState<Overview | null>(null)
   const [err, setErr] = useState(false)
 
@@ -70,19 +75,30 @@ export default function HrDashboard() {
     setErr(false)
     api.get('/hr/overview', { params: { range, department: dept, location: loc } }).then(r => { if (!off) setD(r.data) }).catch(() => { if (!off) setErr(true) })
     return () => { off = true }
-  }, [range, dept, loc])
+  }, [range, dept, loc, reload])
 
   if (err) return <div className="p-8 text-sm text-gray-500">Couldn't load the HR overview. Refresh to try again.</div>
   if (!d) return <div className="flex justify-center py-20"><Spinner /></div>
 
   const s = d.strip, n = d.needs
+  // each row opens its page already filtered to what needs doing
   const needs: [string, number, string][] = [
-    ['Leave requests to approve', n.leave_pending, '/hr/admin/leave'],
-    ['Attendance corrections', n.corrections, '/hr/admin/attendance-approvals'],
-    ['Overtime to approve', n.overtime, '/hr/admin/attendance-approvals'],
-    ['Missed clock-outs', n.missed_clock_outs, '/hr/admin/attendance'],
+    ['Leave requests to approve', n.leave_pending, '/hr/admin/leave?status=pending'],
+    ['Attendance corrections', n.corrections, '/hr/admin/attendance-approvals?tab=corrections'],
+    ['Overtime to approve', n.overtime, '/hr/admin/attendance-approvals?tab=overtime'],
+    ['Missed clock-outs', n.missed_clock_outs, '/hr/admin/attendance-approvals?tab=missed'],
     ['Expense claims', n.expenses, '/hr/expense-claims?scope=all'],
   ]
+  const approveAllOvertime = async () => {
+    if (!window.confirm(`Approve all ${n.overtime} pending overtime entries?`)) return
+    try {
+      const r = await api.get('/hr/attendance/overtime', { params: { status: 'pending' } })
+      const ids = (r.data?.data ?? []).map((x: any) => x.id)
+      if (ids.length) await api.post('/hr/attendance/overtime/bulk', { ids, decision: 'approved' })
+      toast.success('Overtime approved');
+      setReload(v => v + 1)
+    } catch { toast.error('Could not approve overtime.') }
+  }
   const day = (x: string) => new Date(x).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
   const maxSplit = Math.max(1, ...d.leave_split.map(l => l.days)), maxMix = Math.max(1, ...d.headcount_mix.map(m => m.count))
   const p = d.payroll
@@ -120,9 +136,10 @@ export default function HrDashboard() {
         <Card title="Needs action">
           <ul className="space-y-1.5">
             {needs.map(([l, c, to]) => (
-              <li key={l}><button onClick={() => nav(to)} className="w-full flex items-center justify-between text-sm text-gray-700 hover:text-indigo-700">
-                <span>{l}</span><span className={`min-w-[1.5rem] text-center text-xs px-1.5 py-0.5 rounded-full ${c ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-400'}`}>{c}</span></button></li>))}
-            {n.payroll_draft && <li><button onClick={() => nav('/hr/admin/payroll')} className="w-full flex items-center justify-between text-sm text-gray-700 hover:text-indigo-700"><span>Payroll in draft · {n.payroll_draft.period}</span><span className="text-xs text-gray-500">{n.payroll_draft.net ? `₹${fmt.number(n.payroll_draft.net)}` : ''}</span></button></li>}
+              <li key={l} className="flex items-center gap-2"><button onClick={() => nav(to)} className="flex-1 flex items-center justify-between text-sm text-gray-700 hover:text-indigo-700">
+                <span>{l}</span><span className={`min-w-[1.5rem] text-center text-xs px-1.5 py-0.5 rounded-full ${c ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-400'}`}>{c}</span></button>
+                {l.startsWith('Overtime') && c > 0 && <button onClick={approveAllOvertime} className="text-[11px] text-green-700 hover:underline whitespace-nowrap">Approve all</button>}</li>))}
+            {n.payroll_draft && <li><button onClick={() => nav('/hr/admin/payroll')} className="w-full flex items-center justify-between text-sm text-gray-700 hover:text-indigo-700"><span>Payroll in draft · {n.payroll_draft.period}</span><span className="text-xs text-gray-500">{n.payroll_draft.net ? rupees(n.payroll_draft.net) : ''}</span></button></li>}
           </ul>
         </Card>
         <div className="lg:col-span-2">
@@ -143,11 +160,11 @@ export default function HrDashboard() {
         </div>
       </div>
 
-      <Card title="Live team board" action={<><ExportBtn onClick={() => exportCsv('team-board', [['Name', 'Shift', 'Clock-in', 'Status'], ...d.board.map(b => [b.name, b.shift, b.clock_in, STATUS_STYLE[b.status][0]])])} /><button onClick={() => nav('/hr/admin/staff-availability')} className="text-xs text-indigo-600 hover:underline">Open →</button></>}>
+      <Card title="Live team board" action={<><ExportBtn onClick={() => exportCsv('team-board', [['Name', 'Shift', 'Clock-in', 'Late by (min)', 'Status', 'Work mode'], ...d.board.map(b => [b.name, b.shift, b.clock_in, b.late_minutes || '', STATUS_STYLE[b.status][0], b.wfh ? 'WFH' : ''])])} /><button onClick={() => nav('/hr/admin/staff-availability')} className="text-xs text-indigo-600 hover:underline">Open →</button></>}>
         <div className="overflow-x-auto max-h-72 overflow-y-auto">
-          <table className="w-full text-xs"><thead className="text-gray-500 border-b border-gray-100"><tr><th className="text-left font-medium py-1.5">Name</th><th className="text-left font-medium">Shift</th><th className="text-left font-medium">Clock-in</th><th className="text-left font-medium">Status</th></tr></thead>
+          <table className="w-full text-xs"><thead className="text-gray-500 border-b border-gray-100"><tr><th className="text-left font-medium py-1.5">Name</th><th className="text-left font-medium">Shift</th><th className="text-left font-medium">Clock-in</th><th className="text-left font-medium">Late by</th><th className="text-left font-medium">Status</th></tr></thead>
             <tbody>{d.board.map(b => { const [l, c] = STATUS_STYLE[b.status]; return (
-              <tr key={b.id} className="border-b border-gray-50"><td className="py-1.5 font-medium text-gray-800"><button onClick={() => nav(`/hr/employees/${b.id}`)} className="hover:text-indigo-700 hover:underline">{b.name}</button></td><td>{b.shift ?? '—'}</td><td>{b.clock_in ?? '—'}{b.late_minutes > 0 ? ` (+${b.late_minutes}m)` : ''}</td><td><span className={`px-2 py-0.5 rounded-full ${c}`}>{l}</span></td></tr>) })}</tbody></table>
+              <tr key={b.id} className="border-b border-gray-50"><td className="py-1.5 font-medium text-gray-800"><button onClick={() => nav(`/hr/employees/${b.id}`)} className="hover:text-indigo-700 hover:underline">{b.name}</button></td><td>{b.shift ?? '—'}</td><td>{b.clock_in ?? '—'}</td><td className={b.late_minutes > 0 ? 'text-amber-700' : 'text-gray-300'}>{b.late_minutes > 0 ? `${b.late_minutes} min` : '—'}</td><td><span className={`px-2 py-0.5 rounded-full ${c}`}>{l}</span>{b.wfh && <span className="ml-1 px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700">WFH</span>}</td></tr>) })}</tbody></table>
         </div>
       </Card>
 
@@ -161,10 +178,10 @@ export default function HrDashboard() {
           {!p ? <p className="text-sm text-gray-500">No payroll run yet. <button onClick={() => nav('/hr/admin/payroll')} className="text-indigo-600 hover:underline">Generate one</button></p> : (
             <div>
               <p className="text-xs text-gray-500">{p.period} · {p.status}</p>
-              <p className="text-2xl font-semibold text-gray-900 mt-1">{p.net != null ? `₹${fmt.number(p.net)}` : '—'}</p>
+              <p className="text-2xl font-semibold text-gray-900 mt-1">{p.net != null ? rupees(p.net) : '—'}</p>
               {change != null && <p className={`text-xs mt-0.5 ${change >= 0 ? 'text-gray-500' : 'text-green-600'}`}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}% vs last month</p>}
-              <p className="text-xs text-gray-500 mt-0.5">{d.next_payday ? `Next payday: ${new Date(d.next_payday.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} (${d.next_payday.days === 0 ? 'today' : `in ${d.next_payday.days} ${d.next_payday.days === 1 ? 'day' : 'days'}`})` : <button onClick={() => nav('/hr/admin/office')} className="text-indigo-600 hover:underline">Set the payday in HR settings</button>}</p>
-              <div className="flex items-center gap-1 mt-3">{STEPS.map((st, i) => <div key={st} className="flex-1"><div className={`h-1.5 rounded ${i < Math.max(p.step, 1) ? 'bg-indigo-500' : 'bg-gray-200'}`} /><p className="text-[10px] text-gray-500 mt-1">{st}</p></div>)}</div>
+              <p className="text-xs text-gray-500 mt-0.5">{d.next_payday ? `Next payday: ${new Date(d.next_payday.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} (${d.next_payday.days === 0 ? 'today' : `in ${d.next_payday.days} ${d.next_payday.days === 1 ? 'day' : 'days'}`})` : <button onClick={() => nav('/hr/admin/office?tab=payroll')} className="text-indigo-600 hover:underline">Set the payday (HR settings → Payroll rules)</button>}</p>
+              <div className="flex items-center gap-1 mt-3">{STEPS.map((st, i) => { const done = i < p.step, current = i === p.step && p.step < 4; return <div key={st} className="flex-1"><div className={`h-1.5 rounded ${done ? 'bg-indigo-500' : current ? 'bg-amber-400' : 'bg-gray-200'}`} /><p className={`text-[10px] mt-1 ${current ? 'font-semibold text-amber-700' : done ? 'text-indigo-600' : 'text-gray-400'}`}>{st}{current ? ' ← now' : ''}</p></div> })}</div>
             </div>)}
         </Card>
 
@@ -172,7 +189,7 @@ export default function HrDashboard() {
           {d.latecomers.length === 0 ? <p className="text-sm text-gray-500">No late arrivals recorded.</p> : (
             <table className="w-full text-xs"><thead className="text-gray-500"><tr><th className="text-left font-medium">Person</th><th className="text-right font-medium">Days</th><th className="text-right font-medium">Avg min</th></tr></thead>
               <tbody>{d.latecomers.map(l => <tr key={l.name}><td className="py-1">{l.name}</td><td className="text-right">{l.days}</td><td className="text-right">{l.avg_minutes}</td></tr>)}</tbody></table>)}
-          <p className="text-[10px] text-gray-400 mt-2">Admin test corrections are left out.</p>
+          <p className="text-[10px] text-gray-400 mt-2">Same rule as the chart above. Only entries marked as tests are left out.</p>
         </Card>
       </div>
 
@@ -191,6 +208,12 @@ export default function HrDashboard() {
           {[...d.birthdays.map(x => `🎂 ${x.name} — birthday ${x.on}`), ...d.anniversaries.map(x => `🎉 ${x.name} — ${x.years} ${x.years === 1 ? 'year' : 'years'} on ${x.on}`),
             ...d.probation.map(x => `⏳ ${x.name} — probation ends ${x.on}`), ...d.documents_expiring.map(x => `📄 ${x.name} — ${x.title} expires ${x.on}`)].map((t, i) => <p key={i} className="text-sm py-0.5">{t}</p>)}
           {d.birthdays.length + d.anniversaries.length + d.probation.length + d.documents_expiring.length === 0 && <p className="text-sm text-gray-500">Nothing coming up in the next two to four weeks.</p>}
+          {(d.missing_dates.dob > 0 || d.missing_dates.joined > 0) && (
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-2.5 py-2 mt-2">
+              {d.missing_dates.dob > 0 && <>{d.missing_dates.dob} {d.missing_dates.dob === 1 ? 'person has' : 'people have'} no birth date. </>}
+              {d.missing_dates.joined > 0 && <>{d.missing_dates.joined} {d.missing_dates.joined === 1 ? 'person has' : 'people have'} no joining date. </>}
+              Birthdays and anniversaries can't show without them — <button onClick={() => nav('/staff/index')} className="underline">fill them in</button>.
+            </p>)}
         </Card>
       </div>
     </div>

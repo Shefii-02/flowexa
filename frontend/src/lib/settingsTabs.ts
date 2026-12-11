@@ -32,7 +32,8 @@ export function useSettingsTabs(): readonly SettingsTabDef[] {
   const canStaff = usePermission('staff.view')
   const canRoles = usePermission('roles.view')
   return useMemo(() => {
-    const base = isSuper ? SETTINGS_TABS.filter(t => t.id !== 'company' && t.id !== 'hours' && t.id !== 'mobile') : SETTINGS_TABS
+    // Staff management lives in Staff, Roles and Staff access — the Settings → Staff tab only duplicated them, so it is no longer offered here
+    const base = (isSuper ? SETTINGS_TABS.filter(t => t.id !== 'company' && t.id !== 'hours' && t.id !== 'mobile') : SETTINGS_TABS).filter(t => t.id !== 'staff')
     const need: Record<string, boolean> = { company: canSettings, hours: canSettings, mobile: canSettings, staff: canStaff, permissions: canRoles, data: canManageData }
     return base.filter(t => need[t.id] ?? true)
   }, [isSuper, canSettings, canStaff, canRoles, canManageData])

@@ -23,7 +23,7 @@ class MarketingAccessTest extends TestCase
     {
         $perms = $this->marketing();
         // Gated inside the controller instead of by middleware (team views need hr.manage / staff.view / a team to oversee; the rest are the caller's own rows).
-        $selfOrControllerGated = ['hr/overview', 'hr/leave-balances', 'hr/loans', 'hr/goals', 'hr/checklists', 'hr/employees', '/statutory', 'hr/team-day', 'hr/day-reports', 'hr/dashboard', 'hr/my-day', 'hr/comp-off', 'hr/documents/me', 'hr/sales/me'];
+        $selfOrControllerGated = ['hr/overview', 'hr/leave-balances', 'hr/loans', 'hr/goals', 'hr/checklists', 'hr/employees', '/statutory', '/ecr', '/esi', '/settlement', 'hr/team-day', 'hr/day-reports', 'hr/dashboard', 'hr/my-day', 'hr/comp-off', 'hr/documents/me', 'hr/sales/me'];
         $open = [];
         foreach (Route::getRoutes() as $r) {
             if (!preg_match('#^api/v1/(accounts|hr)/|payroll#', $r->uri())) continue;
@@ -76,5 +76,13 @@ class MarketingAccessTest extends TestCase
         $src = file_get_contents(base_path('app/Services/CompanySetupService.php'));
         $this->assertStringContainsString("'name'        => 'Marketing Executive'", $src);
         $this->assertStringContainsString("'access_main' => 'marketing'", $src);
+    }
+
+    public function test_sales_team_section_cannot_manage_labels_or_marketing_tools(): void
+    {
+        $sales = config('access_sections.sales.permissions');
+        foreach (['labels.manage', 'meta_ads.manage', 'flow_builder.manage', 'surveys.manage', 'wa_agent.ai.manage', 'campaigns.manage'] as $p) {
+            $this->assertNotContains($p, $sales, "the Sales Team section must not grant $p");
+        }
     }
 }

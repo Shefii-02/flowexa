@@ -86,4 +86,35 @@ class AttendanceRulesTest extends TestCase
             $this->assertSame('hr', \App\Support\Modules::forPath($gated), "$gated should still need the HR module");
         }
     }
+
+    public function test_day_reports_row_handles_people_who_have_not_sent_a_report(): void
+    {
+        $c = new \App\Modules\Hr\Http\Controllers\DayReportController(app(\App\Modules\Hr\Support\DailyReportService::class));
+        $m = new \ReflectionMethod($c, 'row'); $m->setAccessible(true);
+        $p = new \App\Models\User(['name' => 'Asha']); $p->id = 5; $p->designation = 'Telecaller';
+        $none = $m->invoke($c, $p, null);                       // used to be a 500 ("Undefined array key") for exactly this case
+        $this->assertFalse($none['sent']); $this->assertNull($none['sent_at']); $this->assertNull($none['note']);
+        $rep = new \App\Models\DailyReport(['note' => 'All good', 'auto' => false, 'stats' => ['calls' => 4], 'sent_at' => '2026-12-10 18:00:00']);
+        $sent = $m->invoke($c, $p, $rep);
+        $this->assertTrue($sent['sent']); $this->assertSame('All good', $sent['note']); $this->assertSame(['calls' => 4], $sent['stats']);
+
+        // and the collection behaviour that caused it: ->get() on a missing key is null, [] with ?-> is an error
+        $reps = collect([7 => $rep]);
+        $this->assertNull($reps->get(5));
+    }
+
+    public function test_ecr_line_follows_the_epfo_v2_layout(): void
+    {
+        $line = \App\Modules\Hr\Http\Controllers\StatutoryReportController::ecrLine('100123456789', 'Rahul K', 24000.0, 1800.0, 1800.0, 2);
+        $this->assertSame('100123456789#~#RAHUL K#~#24000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#2#~#0', $line);
+        // wages under the cap: EPS follows the wage, not 15,000
+        $this->assertSame('1#~#ASHA#~#10000#~#9000#~#9000#~#9000#~#1080#~#750#~#330#~#0#~#0', \App\Modules\Hr\Http\Controllers\StatutoryReportController::ecrLine('1', 'Asha', 10000.0, 1080.0, 1080.0, 0));
+    }
+
+    public function test_missing_collection_keys_are_safe_with_null_coalescing_property_reads(): void
+    {
+        $c = collect([1 => (object) ['uan' => 'X']]);
+        $this->assertSame('', trim((string) ($c[2]->uan ?? '')));   // the pattern the ECR / ESI exports use for people without a profile
+        $this->assertTrue(empty($c[2]->uan));
+    }
 }

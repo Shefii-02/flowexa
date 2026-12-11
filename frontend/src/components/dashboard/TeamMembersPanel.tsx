@@ -82,7 +82,9 @@ export default function TeamMembersPanel({ sections = ['hr', 'crm', 'leads'], in
               <Chip label="Working" value={s.working ?? 0} tone="text-green-700" />
               <Chip label="Clocked out" value={s.out ?? 0} />
               <Chip label="On leave" value={s.on_leave ?? 0} tone="text-purple-700" />
-              <Chip label="Not in" value={s.not_in ?? 0} tone="text-amber-700" />
+              <Chip label="Not in yet" value={s.not_in ?? 0} tone="text-amber-700" />
+              <Chip label="Absent" value={s.absent ?? 0} tone="text-red-700" />
+              {(s.weekly_off ?? 0) > 0 && <Chip label="No clock-in (off)" value={s.weekly_off ?? 0} />}
               <Chip label="Late" value={s.late ?? 0} tone="text-red-600" />
             </>}
             {tab === 'crm' && <>

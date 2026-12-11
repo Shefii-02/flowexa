@@ -70,8 +70,8 @@ export function MarketingNav() {
         <QLink to="/wa-cloud/campaigns" icon="☁️" label="WA Cloud campaigns" />
         <QLink to="/meta-ads/insights" icon="📣" label="Ads insights" />
         <QLink to="/instagram/insights" icon="📸" label="Instagram insights" />
-        <QLink to="/wa-chat/analytics" icon="💬" label="WA Chat inbox" />
-        <QLink to="/wa-cloud/analytics" icon="☁️" label="WA Cloud inbox" />
+        <QLink to="/wa-chat/analytics" icon="💬" label="WA Chat inbox analytics" />
+        <QLink to="/wa-cloud/analytics" icon="☁️" label="WA Cloud inbox analytics" />
         <QLink to="/website-widget/analytics" icon="🌐" label="Website chat" />
         <QLink to="/wa-cloud/message-logs" icon="🧾" label="Message logs" />
       </NestedAccordion>

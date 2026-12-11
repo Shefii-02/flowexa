@@ -15,6 +15,7 @@ import ChannelsMenu from './sidebar/ChannelsMenu'
 import MarketingMenu from './sidebar/MarketingMenu'
 import { MarketingNav } from './sidebar/MarketingNav'
 import { HrNav } from './sidebar/HrNav'
+import { AdminNav } from './sidebar/AdminNav'
 import { AttendanceLeaveLinks } from './sidebar/CommonTabs'
 import SalesMenu from './sidebar/SalesMenu'
 import AccountsMenu from './sidebar/AccountsMenu'
@@ -132,7 +133,7 @@ const SidebarInner = () => {
   // The sidebar follows the workspace picked in the topbar (same sections as the app). Sales gets the short lead-first menu;
   // the rest show only the groups their team works in. Company Admin sees everything.
   const { active: workspace } = useWorkspace()
-  const isSalesStaff = workspace === 'sales' || workspace === 'marketing' || workspace === 'hr'   // both teams get a short, task-first menu with a "Show full menu" switch
+  const isSalesStaff = workspace === 'sales' || workspace === 'marketing' || workspace === 'hr' || workspace === 'administrators'   // both teams get a short, task-first menu with a "Show full menu" switch
   const [fullMenu, setFullMenu] = useState(() => { try { return localStorage.getItem('sidebar_full_menu') === '1' } catch { return false } })
   const salesMenu = !isSuperAdmin && isSalesStaff && !fullMenu
   const flipMenu = () => setFullMenu(v => { const n = !v; try { localStorage.setItem('sidebar_full_menu', n ? '1' : '0') } catch { /* private mode */ } return n })
@@ -157,7 +158,7 @@ const SidebarInner = () => {
       </div>
 
       {/* Wallet badge */}
-      {!isSuperAdmin && walletInUse && canViewBill && (
+      {!isSuperAdmin && walletInUse && canViewBill && workspace !== 'hr' && (   // the wallet is not an HR manager's concern
         <div
           onClick={() => navigate('/plan-purchase?section=wallet')}
           className={cn(
@@ -187,7 +188,7 @@ const SidebarInner = () => {
           </div>
         )}
 
-        {!isSuperAdmin && salesMenu && (workspace === 'marketing' ? <MarketingNav /> : workspace === 'hr' ? <HrNav /> : <SalesNav />)}
+        {!isSuperAdmin && salesMenu && (workspace === 'marketing' ? <MarketingNav /> : workspace === 'hr' ? <HrNav /> : workspace === 'administrators' ? <AdminNav /> : <SalesNav />)}
 
         {!isSuperAdmin && !salesMenu && (
           <>
@@ -210,7 +211,7 @@ const SidebarInner = () => {
 
       {!isSuperAdmin && isSalesStaff && (
         <button onClick={flipMenu} className="mx-3 mb-1 text-xs text-gray-400 hover:text-brand-600 text-left px-2 py-1">
-          {salesMenu ? 'Show full menu' : `← Back to ${workspace === 'marketing' ? 'marketing' : workspace === 'hr' ? 'HR' : 'sales'} menu`}
+          {salesMenu ? 'Show full menu' : `← Back to ${workspace === 'marketing' ? 'marketing' : workspace === 'hr' ? 'HR' : workspace === 'administrators' ? 'admin' : 'sales'} menu`}
         </button>
       )}
 

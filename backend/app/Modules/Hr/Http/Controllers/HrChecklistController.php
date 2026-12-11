@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\DB;
 class HrChecklistController extends Controller
 {
     private const DEFAULTS = [
-        'onboarding' => ['Offer letter signed', 'ID and address proof collected', 'Bank details collected', 'Laptop / SIM / access issued', 'Team intro and tools training'],
-        'exit' => ['Resignation accepted', 'Handover completed', 'Assets returned', 'Accounts and access closed', 'Final settlement and experience letter'],
+        'onboarding' => ['Offer letter signed', 'ID proof collected (Aadhaar / PAN)', 'Address proof collected', 'Education and experience documents collected', 'Bank details collected',
+            'Emergency contact recorded', 'Laptop / phone / SIM issued', 'Company email and tool accounts created', 'PF / ESI registration (UAN) completed', 'Added to attendance and payroll', 'Team intro and tools training'],
+        'exit' => ['Resignation accepted', 'Notice period and last working day confirmed', 'Handover completed', 'Laptop, phone and ID card returned', 'Email and tool access closed',
+            'Pending leave encashment and loans checked', 'Full and final settlement prepared', 'PF exit / transfer initiated', 'Experience and relieving letter issued'],
     ];
 
     private function guard(): array
@@ -53,6 +55,27 @@ class HrChecklistController extends Controller
         $items = array_map(fn ($i) => ['label' => $i['label'], 'done' => (bool) $i['done']], $d['items']);
         DB::table('hr_checklists')->where('id', $id)->update(['items' => json_encode($items), 'status' => collect($items)->every(fn ($i) => $i['done']) ? 'done' : 'open', 'updated_at' => now()]);
         return response()->json(['data' => DB::table('hr_checklists')->find($id)]);
+    }
+
+    /**
+     * POST /hr/checklists/{id}/settlement — prepare the person's full-and-final pay as a draft payroll run for their last working day (the checklist's date).
+     * It is reviewed and released under Payroll like any run; the "settlement prepared" item on the checklist is ticked for you.
+     */
+    public function settlement(int $id, \App\Modules\Hr\Support\PayrollService $payroll): JsonResponse
+    {
+        [$cid, $scope, $u] = $this->guard();
+        abort_if($scope !== null, 403, 'Payroll is company-wide; your role is set to “my team only”.');
+        $row = DB::table('hr_checklists')->where('company_id', $cid)->where('id', $id)->first();
+        abort_unless($row && $row->kind === 'exit', 404);
+        abort_if(empty($row->due_on), 422, 'Set the last working day on this exit first.');
+
+        $run = $payroll->generateFinalSettlement($cid, (int) $row->user_id, \Illuminate\Support\Carbon::parse($row->due_on), (int) $u->id);
+
+        $items = collect(json_decode($row->items, true) ?: [])->map(fn ($i) => str_contains(mb_strtolower($i['label']), 'full and final') ? ['label' => $i['label'], 'done' => true] : $i)->all();
+        DB::table('hr_checklists')->where('id', $id)->update(['items' => json_encode($items), 'status' => collect($items)->every(fn ($i) => $i['done']) ? 'done' : 'open', 'updated_at' => now()]);
+
+        $net = (float) ($run->items->first()->net_pay ?? 0);
+        return response()->json(['run_id' => $run->id, 'period' => $run->period, 'net_pay' => $net, 'message' => 'Full and final prepared as a draft payroll run — review and release it under Payroll.']);
     }
 
     public function destroy(int $id): JsonResponse

@@ -25,6 +25,7 @@ class User extends Authenticatable implements JWTSubject
 
     protected $casts = [
         'is_active'       => 'boolean',
+        'sessions_revoked_at' => 'datetime',
         'portal_access'   => 'boolean',
         'mobile_access'   => 'boolean',
         'mobile_screens'  => 'array',

@@ -17,7 +17,7 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key']
 
 export default function HrOfficeDetailsPage() {
-  const [tab, setTab] = useState<TabKey>('hours')
+  const [tab, setTab] = useState<TabKey>(() => { const t = new URLSearchParams(window.location.search).get('tab'); return (TABS.find(x => x.key === t)?.key ?? 'hours') as TabKey })
   const [s, setS] = useState<any>(null)
   const [hours, setHours] = useState<any[]>([])
   // what the storage choices can use for this company (Drive needs the plan + a connected Google account; the sheet needs Sheets + a connection)

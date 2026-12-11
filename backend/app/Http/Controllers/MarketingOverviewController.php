@@ -116,7 +116,9 @@ class MarketingOverviewController extends Controller
         // ── campaign performance (WA Chat campaigns; the other channels' campaigns join as they report) ──
         $campaigns = $this->safe(fn () => DB::table('openwa_message_sender_jobs')->where('company_id', $cid)->where('created_at', '>=', $from)->when($owners, fn ($q) => $q->whereIn('created_by', $owners))->orderByDesc('id')->limit(20)
             ->get(['id', 'campaign_name', 'status', 'total', 'sent', 'failed', 'created_at'])->map(function ($j) use ($cid) {
-                $x = $this->safe(fn () => DB::table('openwa_message_logs')->where('company_id', $cid)->where('campaign_name', $j->campaign_name)->selectRaw("SUM(delivered_at IS NOT NULL) d, SUM(read_at IS NOT NULL) r")->first(), null);
+                // delivery / read times are written by the message.ack webhook onto message_logs; each campaign recipient row points at its message by waha_message_id
+                $x = $this->safe(fn () => DB::table('openwa_message_logs as o')->join('message_logs as m', fn ($join) => $join->on('m.company_id', '=', 'o.company_id')->on('m.wa_message_id', '=', 'o.waha_message_id'))
+                    ->where('o.company_id', $cid)->where('o.job_id', $j->id)->selectRaw('SUM(m.delivered_at IS NOT NULL) d, SUM(m.read_at IS NOT NULL) r')->first(), null);
                 return ['id' => $j->id, 'name' => $j->campaign_name ?: "Campaign #{$j->id}", 'channel' => 'WA Chat', 'status' => $j->status, 'sent' => (int) $j->sent, 'total' => (int) $j->total, 'failed' => (int) $j->failed,
                     'delivered' => $x ? (int) $x->d : null, 'read' => $x ? (int) $x->r : null, 'replied' => null, 'clicks' => null, 'leads' => null, 'revenue' => null, 'at' => $j->created_at];
             })->all(), []);

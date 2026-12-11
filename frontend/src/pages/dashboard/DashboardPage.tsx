@@ -15,6 +15,7 @@ import { fmt } from '@/utils'
 import SalesStaffDashboard from './SalesStaffDashboard'
 import MarketingDashboard from './MarketingDashboard'
 import HrDashboard from './HrDashboard'
+import AdminDashboard from '@/pages/admin/AdminDashboard'
 import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 
@@ -743,6 +744,7 @@ export default function DashboardPage() {
   const { active: workspace } = useWorkspace()
   if (workspace === 'marketing') return <MarketingDashboard />
   if (workspace === 'hr') return <HrDashboard />
+  if (workspace === 'administrators') return <AdminDashboard />
   if (workspace !== 'sales') return <CompanyDashboard />
   return <SalesHome />
 }

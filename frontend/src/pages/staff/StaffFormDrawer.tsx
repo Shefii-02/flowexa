@@ -8,6 +8,7 @@ import { Button, Input, PasswordInput, Select, Drawer } from '@/components/ui'
 import { getError, thisMonth } from '@/utils'
 import toast from 'react-hot-toast'
 import { pid } from '@/lib/publicId'
+import { api } from '@/api/client'
 import StaffPersonalFields, { blankPersonal, personalFromApi, type PersonalForm } from './StaffPersonalFields'
 
 interface Role { id: number; name: string; label: string; access_main?: string | null; access_subs?: string[] }
@@ -27,6 +28,8 @@ const langList = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean
 
 export default function StaffFormDrawer({ open, onClose, editUser = null, canManageAccess = false, onSaved }: Props) {
   const [roles, setRoles] = useState<Role[]>([])
+  const [depts, setDepts] = useState<string[]>([])   // the company's department list (Admin → Departments & branches); anything can still be typed
+  useEffect(() => { api.get('/admin/org-units').then(r => setDepts((r.data.data ?? []).filter((u: any) => u.kind === 'department').map((u: any) => u.name))).catch(() => {}) }, [])
   const [sections, setSections] = useState<AccessSection[]>([])
   const [saving, setSaving] = useState(false)
   const [photo, setPhoto] = useState<File | null>(null)   // optional profile photo, uploaded right after the member is saved
@@ -188,7 +191,8 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
         <PasswordInput label={editUser ? 'New password (optional)' : 'Password'} autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} required={!editUser} />
         <PasswordInput label="Confirm password" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required={!editUser} /></>}
         <Select label="Role" value={form.role_id} onChange={(e) => set('role_id', e.target.value)} options={roleOptions} />
-        <Input label="Department" placeholder="Sales, Support..." value={form.department} onChange={(e) => set('department', e.target.value)} />
+        <Input label="Department" placeholder="Sales, Support..." list="company-departments" value={form.department} onChange={(e) => set('department', e.target.value)} />
+        <datalist id="company-departments">{depts.map(d => <option key={d} value={d} />)}</datalist>
         <Input label="Max leads (open at a time)" type="number" min={1} value={form.max_leads} onChange={(e) => set('max_leads', e.target.value)} />
         <Input label="Lead weight (1–10)" type="number" min={1} max={10} value={form.lead_weight} onChange={(e) => set('lead_weight', e.target.value)} />
       </div>

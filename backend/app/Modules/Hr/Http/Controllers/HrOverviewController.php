@@ -67,7 +67,10 @@ class HrOverviewController extends Controller
         $from = ['today' => $today->copy(), 'week' => $today->copy()->startOfWeek(), 'month' => $today->copy()->startOfMonth()][$range];
 
         $hasDept = $this->has('users', 'department');
+        // the owner is the account holder, not an employee — left out of headcount, attendance and every HR list
+        $ownerRoleIds = $this->safe(fn () => DB::table('roles')->where('company_id', $cid)->where('name', 'owner')->pluck('id')->all(), []);
         $people = DB::table('users')->where('company_id', $cid)->where('is_active', true)
+            ->when($ownerRoleIds, fn ($q) => $q->where(fn ($w) => $w->whereNull('role_id')->orWhereNotIn('role_id', $ownerRoleIds)))
             ->when(!$team, fn ($q) => $q->where('id', $u->id))
             ->when($team && $u->hrScopeIds() !== null, fn ($q) => $q->whereIn('id', $u->hrScopeIds()))
             ->when($dept !== '' && $hasDept, fn ($q) => $q->where('department', $dept))
@@ -81,10 +84,12 @@ class HrOverviewController extends Controller
         $ids = $people->pluck('id')->all();
 
         $settings = $this->safe(fn () => HrSetting::forCompany($cid), null);
-        $att = $this->has('hr_attendance') ? DB::table('hr_attendance')->where('company_id', $cid)->whereIn('user_id', $ids ?: [0]) : null;
+        $att = $this->has('hr_attendance') ? DB::table('hr_attendance')->where('hr_attendance.company_id', $cid)->whereIn('hr_attendance.user_id', $ids ?: [0])   // table-qualified: the latecomers query joins users, which also has company_id
+            ->when($this->has('hr_attendance', 'is_test'), fn ($q) => $q->where('hr_attendance.is_test', false)) : null;   // entries marked as tests count nowhere — chart, table and strip use the same rows
         $leaveToday = $this->has('hr_leave_requests') ? $this->safe(fn () => DB::table('hr_leave_requests')->where('company_id', $cid)->where('status', 'approved')
             ->whereDate('start_date', '<=', $today)->whereDate('end_date', '>=', $today)->pluck('user_id')->all(), []) : [];
         $todayRows = $att ? $this->safe(fn () => (clone $att)->whereDate('work_date', $today)->get()->keyBy('user_id'), collect()) : collect();
+        $onBreak = ($this->has('hr_break_sessions') && $todayRows->isNotEmpty()) ? $this->safe(fn () => DB::table('hr_break_sessions')->whereIn('attendance_id', $todayRows->pluck('id'))->whereNull('end_at')->pluck('attendance_id')->all(), []) : [];
 
         // ── today strip + live board ──
         $strip = ['headcount' => $people->count(), 'present' => 0, 'late' => 0, 'on_leave' => 0, 'absent' => 0, 'not_in' => 0, 'wfh' => 0];
@@ -96,19 +101,21 @@ class HrOverviewController extends Controller
             $off = $profile && in_array((int) $now->dayOfWeek, array_map('intval', (array) ($profile->weekly_off ?? [])), true);
             $status = 'not_in';
             if (in_array($p->id, $leaveToday, true)) { $status = 'on_leave'; }
+            elseif ($row && $row->clock_in_at && !$row->clock_out_at && in_array($row->id, $onBreak, true)) { $status = 'on_break'; }
             elseif ($row && $row->clock_in_at) { $status = ((int) $row->late_minutes > 0) ? 'late' : 'present'; }
             elseif ($off) { $status = 'weekly_off'; }
             elseif ($sched && $now->gt($sched['end']->copy()->addMinutes((int) ($settings->grace_minutes ?? 0)))) { $status = 'absent'; }   // only once the shift (and grace) is over
-            if ($status === 'late' || $status === 'present') { $strip['present']++; }
+            if (in_array($status, ['late', 'present', 'on_break'], true)) { $strip['present']++; }
             if ($status === 'late') { $strip['late']++; }
             if ($status === 'on_leave') { $strip['on_leave']++; }
             if ($status === 'absent') { $strip['absent']++; }
             if ($status === 'not_in') { $strip['not_in']++; }
             if ($row && ($row->work_mode ?? null) === 'wfh') { $strip['wfh']++; }
             $board[] = ['id' => $p->id, 'name' => $p->name, 'shift' => $sched ? $sched['start']->format('H:i') . '–' . $sched['end']->format('H:i') : null,
-                'clock_in' => $row?->clock_in_at ? Carbon::parse($row->clock_in_at)->format('H:i') : null, 'status' => $status, 'late_minutes' => (int) ($row->late_minutes ?? 0)];
+                'clock_in' => $row?->clock_in_at ? Carbon::parse($row->clock_in_at)->format('H:i') : null, 'status' => $status, 'late_minutes' => (int) ($row->late_minutes ?? 0),
+                'wfh' => ($row->work_mode ?? null) === 'wfh'];
         }
-        $rank = ['absent' => 0, 'late' => 1, 'not_in' => 2, 'on_leave' => 3, 'present' => 4, 'weekly_off' => 5];
+        $rank = ['absent' => 0, 'late' => 1, 'not_in' => 2, 'on_break' => 3, 'on_leave' => 4, 'present' => 5, 'weekly_off' => 6];
         usort($board, fn ($a, $b) => [$rank[$a['status']] ?? 9, $a['name']] <=> [$rank[$b['status']] ?? 9, $b['name']]);
 
         $monthStart = $today->copy()->startOfMonth();
@@ -148,7 +155,7 @@ class HrOverviewController extends Controller
             ->whereIn('l.user_id', $ids ?: [0])->whereDate('l.start_date', '>=', $from)->selectRaw('t.name n, SUM(l.days) d')->groupBy('t.name')->orderByDesc('d')->get()->map(fn ($r) => ['name' => $r->n, 'days' => (float) $r->d])->all(), []) : [];
 
         // ── latecomers this month (admin test corrections ignored) ──
-        $late = $att ? $this->safe(fn () => (clone $att)->join('users as u', 'u.id', '=', 'hr_attendance.user_id')->whereDate('work_date', '>=', $monthStart)->where('late_minutes', '>', 0)->where('hr_attendance.source', '!=', 'admin')->where('hr_attendance.status', 'present')
+        $late = $att ? $this->safe(fn () => (clone $att)->join('users as u', 'u.id', '=', 'hr_attendance.user_id')->whereDate('work_date', '>=', $monthStart)->where('late_minutes', '>', 0)->where('hr_attendance.status', 'present')
             ->selectRaw('u.name n, COUNT(*) days, ROUND(AVG(late_minutes)) avg_m')->groupBy('u.id', 'u.name')->orderByDesc('days')->limit(6)->get()->map(fn ($r) => ['name' => $r->n, 'days' => (int) $r->days, 'avg_minutes' => (int) $r->avg_m])->all(), []) : [];
 
         // ── headcount mix + reminders ──
@@ -157,6 +164,11 @@ class HrOverviewController extends Controller
         $joined = fn ($p) => Carbon::parse($p->joined_on ?? $p->created_at);
         $anniv = $people->filter(fn ($p) => $joined($p)->year < $today->year && $joined($p)->copy()->year($today->year)->between($today, $today->copy()->addDays(14)))
             ->map(fn ($p) => ['name' => $p->name, 'on' => $joined($p)->format('d M'), 'years' => $today->year - $joined($p)->year])->values()->all();
+
+        // ── people with no birth date / joining date on file (nothing can be celebrated without them) ──
+        $withDob = $this->has('staff_personal_details', 'dob') ? $this->safe(fn () => DB::table('staff_personal_details')->whereIn('user_id', $ids ?: [0])->whereNotNull('dob')->pluck('user_id')->all(), []) : [];
+        $missing = ['dob' => $this->has('staff_personal_details', 'dob') ? $people->filter(fn ($p) => !in_array($p->id, $withDob, true))->count() : 0,
+            'joined' => $this->has('users', 'joined_on') ? $people->filter(fn ($p) => empty($p->joined_on))->count() : 0];
 
         // ── reminders: birthdays, probation endings, documents expiring (next 30 days) ──
         $horizon = $today->copy()->addDays(30);
@@ -187,6 +199,6 @@ class HrOverviewController extends Controller
         }, []);
 
         return response()->json(['range' => $range, 'scope' => $team ? 'company' : 'mine', 'departments' => $departments, 'locations' => $locations, 'next_payday' => $this->nextPayday($settings), 'strip' => $strip, 'needs' => $needs, 'trend' => $trend, 'board' => $board,
-            'leave_week' => $leaveWeek, 'leave_split' => $leaveSplit, 'payroll' => $payroll, 'latecomers' => $late, 'headcount_mix' => $mix, 'anniversaries' => $anniv, 'birthdays' => $birthdays, 'probation' => $probation, 'documents_expiring' => $docs, 'attrition' => $attrition]);
+            'leave_week' => $leaveWeek, 'leave_split' => $leaveSplit, 'payroll' => $payroll, 'latecomers' => $late, 'headcount_mix' => $mix, 'anniversaries' => $anniv, 'birthdays' => $birthdays, 'probation' => $probation, 'documents_expiring' => $docs, 'attrition' => $attrition, 'missing_dates' => $missing]);
     }
 }

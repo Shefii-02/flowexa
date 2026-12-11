@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
-import StartYourDay from '@/components/dashboard/StartYourDay'
 import { useAppSelector } from '@/store'
 import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import { fmt } from '@/utils'
@@ -213,7 +212,8 @@ export default function SalesStaffDashboard() {
       {/* Today and the next days first — the highlighted block */}
       <FocusStrip focus={d.focus} fu={fu} reload={load} />
 
-      <StartYourDay name={user?.name?.split(' ')[0]} />
+      {/* attendance is HR, not the sales home: one small button instead of a card (clock in, breaks and leave are all on My Attendance) */}
+      <div className="flex justify-end"><a href="/hr/attendance" className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 bg-white hover:bg-gray-50">🕒 Clock in / My attendance</a></div>
 
       <TargetCard t={d.target_plan} />
 

@@ -14,7 +14,7 @@ class HrStaffProfile extends Model
         'company_id', 'user_id', 'attendance_type', 'work_mode',
         'duty_start', 'duty_end', 'shift_id', 'weekly_off',
         'monthly_salary', 'hourly_rate', 'monthly_target', 'is_active', 'pf_applicable', 'pf_cap_wage', 'esi_applicable', 'professional_tax', 'basic_percent',
-        'reporting_manager_id', 'probation_ends_on', 'work_location',
+        'reporting_manager_id', 'probation_ends_on', 'work_location', 'uan', 'esi_ip_number',
     ];
 
     protected $casts = [

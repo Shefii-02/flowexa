@@ -122,7 +122,9 @@ class WorkspaceHomeController extends Controller
             $stages[] = ['key' => $k, 'label' => $label, 'count' => (int) ($stageCounts[$k] ?? 0)];
         }
 
-        $contacts = fn () => DB::table('contacts')->where('company_id', $cid)->whereNull('deleted_at');
+        // same rule as the Contacts list: a salesperson counts the contacts of THEIR leads and the ones they added — not the company's whole book
+        $contacts = fn () => DB::table('contacts')->where('company_id', $cid)->whereNull('deleted_at')
+            ->when(!$team, fn ($q) => $q->where(fn ($w) => $w->whereIn('id', DB::table('leads')->whereNull('deleted_at')->whereIn('assigned_to', $u->leadOwnerIds())->select('contact_id'))->orWhere('created_by', $u->id)));
 
         return [
             // the stat cards on a sales member's home: active/total leads, new today vs yesterday, lost, and leads handed over this month

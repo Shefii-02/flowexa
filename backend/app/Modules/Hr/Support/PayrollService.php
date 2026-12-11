@@ -45,7 +45,10 @@ class PayrollService
         AccExpenseClaim::whereIn('payroll_item_id', $kept->pluck('id'))->where('status', 'approved')->update(['payroll_item_id' => null]);   // and approved expense claims
         $run->items()->delete();
 
+        // someone who already has a full-and-final settlement for this month is not paid again in the regular run
+        $settled = $this->settledUserIds($companyId, $period);
         foreach (HrStaffProfile::where('company_id', $companyId)->where('is_active', true)->with('user:id,name,department,created_at')->get() as $profile) {
+            if (in_array((int) $profile->user_id, $settled, true)) { continue; }
             // someone who joined mid-month is not marked absent for the days before their account existed
             $from = $profile->user?->created_at && $profile->user->created_at->greaterThan($month) ? $profile->user->created_at->copy()->startOfDay() : $month;
             $workingDaysElapsed = $this->workingDaysElapsed($companyId, $from, $end, $settings);
@@ -157,6 +160,83 @@ class PayrollService
         $this->accountingNote = $this->postToAccounts($run, $releasedBy);
 
         return $run->fresh()->load('items.user:id,name,department');
+    }
+
+    /** People paid through a "Full & final" run for $period. */
+    public function settledUserIds(int $companyId, string $period): array
+    {
+        return \Illuminate\Support\Facades\DB::table('hr_payroll_items as i')->join('hr_payroll_runs as r', 'r.id', '=', 'i.payroll_run_id')
+            ->where('r.company_id', $companyId)->where('r.period', $period)->where('r.seq', '>', 0)->where('r.label', 'like', 'Full & final%')->pluck('i.user_id')->map(fn ($i) => (int) $i)->all();
+    }
+
+    /**
+     * Full-and-final settlement for someone leaving: a separate draft run for the last working day's month holding ONE pay line worked out with the usual
+     * payroll rules up to that day (attendance, unpaid leave, late/PF/ESI/PT, pending incentives, approved claims and arrears, this month's loan instalment),
+     * plus the encashable leave still unused, minus whatever is still owed on loans. HR reviews and releases it like any run; the regular run then skips them.
+     */
+    public function generateFinalSettlement(int $companyId, int $userId, Carbon $lastDay, ?int $by = null): HrPayrollRun
+    {
+        $period = $lastDay->format('Y-m');
+        if (in_array($userId, $this->settledUserIds($companyId, $period), true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['settlement' => 'A full-and-final settlement for this person already exists — open it under Payroll.']);
+        }
+        $regular = HrPayrollRun::where('company_id', $companyId)->where('period', $period)->where('seq', 0)->first();
+        if ($regular && $regular->isReleased() && $regular->items()->where('user_id', $userId)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['settlement' => 'This person was already paid for ' . $period . ' in the released payroll. Add arrears through a supplementary run instead.']);
+        }
+
+        $user = \App\Models\User::where('company_id', $companyId)->findOrFail($userId);
+        $profile = HrStaffProfile::forUser($companyId, $userId);
+        $settings = HrSetting::forCompany($companyId);
+        $month = $lastDay->copy()->startOfMonth();
+        $from = $user->created_at && $user->created_at->greaterThan($month) ? $user->created_at->copy()->startOfDay() : $month;
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($companyId, $userId, $period, $lastDay, $by, $user, $profile, $settings, $month, $from) {
+            $seq = (int) HrPayrollRun::where('company_id', $companyId)->where('period', $period)->max('seq') + 1;
+            $run = HrPayrollRun::create(['company_id' => $companyId, 'period' => $period, 'seq' => $seq, 'label' => 'Full & final — ' . $user->name, 'status' => 'draft', 'generated_by' => $by]);
+            $attrs = $this->computeItem($profile, $month, $lastDay->copy()->endOfDay(), $settings, $this->workingDaysElapsed($companyId, $from, $lastDay, $settings), $run->id);
+            $item = $run->items()->create($attrs);
+
+            // unused encashable leave, paid at the day rate
+            $lines = [];
+            $dayRate = (float) ($attrs['computed']['day_rate'] ?? 0);
+            $balances = app(LeaveBalanceService::class);
+            foreach (\App\Modules\Hr\Models\HrLeaveType::where('company_id', $companyId)->where('is_active', true)->where('encashable', true)->get() as $type) {
+                if ($balances->ineligibleReason($type, $userId) !== null) { continue; }
+                $left = (float) ($balances->balance($companyId, $userId, $type, $lastDay)['available'] ?? 0);
+                if ($left > 0 && $dayRate > 0) { $lines[] = ['label' => 'Leave encashment: ' . $type->name . ' (' . rtrim(rtrim(number_format($left, 1), '0'), '.') . ' days)', 'amount' => round($left * $dayRate, 2), 'source' => 'settlement']; }
+            }
+            $item->adjustments = array_merge((array) $item->adjustments, $lines);
+            $item->recompute();
+
+            // whatever is still owed on loans / advances comes off the settlement (never below zero — the rest stays on the loan)
+            $recoveries = (array) ($item->computed['loan_recoveries'] ?? []);
+            $room = max(0.0, (float) $item->net_pay);
+            $extraTotal = 0.0;
+            foreach (\Illuminate\Support\Facades\DB::table('hr_loans')->where('company_id', $companyId)->where('user_id', $userId)->where('status', 'active')->where('balance', '>', 0)->get() as $loan) {
+                $already = collect($recoveries)->where('id', $loan->id)->sum('amount');
+                $extra = round(min((float) $loan->balance - $already, $room), 2);
+                if ($extra <= 0) { continue; }
+                $room -= $extra; $extraTotal += $extra;
+                $found = false;
+                foreach ($recoveries as &$r) { if ($r['id'] == $loan->id) { $r['amount'] = round($r['amount'] + $extra, 2); $found = true; } } unset($r);
+                if (!$found) { $recoveries[] = ['id' => $loan->id, 'amount' => $extra]; }
+            }
+            $item->deductions = round((float) $item->deductions + $extraTotal, 2);
+            $item->computed = array_merge((array) $item->computed, ['loan_recoveries' => $recoveries, 'loan_total' => round((float) ($item->computed['loan_total'] ?? 0) + $extraTotal, 2), 'final_settlement' => true,
+                'last_working_day' => $lastDay->toDateString()]);
+            $item->recompute();
+            $item->save();
+
+            // link what this line pays, exactly as a normal run does
+            if ($ids = $attrs['computed']['claim_ids'] ?? []) { AccExpenseClaim::whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); }
+            if ($ids = $attrs['computed']['encashment_ids'] ?? []) { HrLeaveEncashment::whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); }
+            if ($ids = $attrs['computed']['arrears_ids'] ?? []) { try { \Illuminate\Support\Facades\DB::table('hr_arrears')->whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); } catch (\Throwable) {} }
+            if ($ids = $attrs['computed']['incentive_ids'] ?? []) { HrIncentive::whereIn('id', $ids)->update(['payroll_item_id' => $item->id, 'status' => 'approved']); }
+
+            $run->update(['totals' => $this->totals($run)]);
+            return $run->fresh()->load('items.user:id,name,department');
+        });
     }
 
     /** A reopened run goes back to draft: give back what release() took off loan balances, so releasing it again does not recover the same instalment twice. */
