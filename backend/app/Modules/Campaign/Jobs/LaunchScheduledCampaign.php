@@ -31,6 +31,7 @@ class LaunchScheduledCampaign implements ShouldQueue, ShouldBeUnique
 
     public function handle(CampaignService $campaigns): void
     {
+        if (\App\Support\CompanyLock::blocked($this->companyId)) { return; }   // plan ended
         try {
             $result = $campaigns->launch($this->campaignId, $this->companyId);
             Log::info("Scheduled campaign {$this->campaignId} launched for {$result->totalContacts} contacts.");

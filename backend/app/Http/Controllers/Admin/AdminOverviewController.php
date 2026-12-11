@@ -38,7 +38,9 @@ class AdminOverviewController extends AdminController
 
         // ── health strip ──
         $daysLeft = $company?->plan_expires_at ? (int) $today->diffInDays(Carbon::parse($company->plan_expires_at), false) : null;
-        $storageUsed = (int) ($company->storage_used_bytes ?? 0); $storageLimit = (int) ($company->storage_limit_bytes ?? 0) ?: ($plan?->max_media_storage_mb ? (int) $plan->max_media_storage_mb * 1048576 : 0);
+        // the same figure the Package panel and Accounts dashboard show (plan allowance + add-on storage), not a separate column
+        $media = $this->safe(fn () => \App\Support\MediaStorage::summary($company), null);
+        $storageUsed = (int) round(($media['used_mb'] ?? 0) * 1048576); $storageLimit = (int) round(($media['limit_mb'] ?? 0) * 1048576);
         $wallet = $this->safe(fn () => Wallet::where('company_id', $cid)->first(), null);
         $sess = $this->has('openwa_sessions') ? $this->safe(fn () => DB::table('openwa_sessions')->where('company_id', $cid)->selectRaw("COUNT(*) t, SUM(LOWER(status) = 'ready') r")->first(), null) : null;
         $nums = $this->has('wa_phone_numbers') ? $this->safe(fn () => DB::table('wa_phone_numbers')->where('company_id', $cid)->selectRaw('COUNT(*) t, SUM(is_active = 1 AND last_error IS NULL) r')->first(), null) : null;
@@ -52,7 +54,9 @@ class AdminOverviewController extends AdminController
         ];
 
         // ── KPIs ──
-        $loginToday = $this->has('login_events') ? (int) $this->safe(fn () => DB::table('login_events')->where('company_id', $cid)->where('success', true)->whereDate('created_at', $today)->distinct()->count('user_id'), 0) : 0;
+        // someone counts as active today if their last login is today OR a sign-in was recorded today (the log only starts when this release is deployed)
+        $eventUsers = $this->has('login_events') ? $this->safe(fn () => DB::table('login_events')->where('company_id', $cid)->where('success', true)->whereDate('created_at', $today)->pluck('user_id')->filter()->all(), []) : [];
+        $loginToday = (int) (clone $users)->where('is_active', true)->where(fn ($q) => $q->whereDate('last_login_at', $today)->orWhereIn('id', $eventUsers ?: [0]))->count();
         $failed24 = $this->has('login_events') ? (int) $this->safe(fn () => DB::table('login_events')->where('company_id', $cid)->where('success', false)->where('created_at', '>=', $now->copy()->subDay())->count(), 0) : 0;
         $noLogin7 = (int) (clone $users)->where('is_active', true)->where(fn ($q) => $q->whereNull('last_login_at')->orWhere('last_login_at', '<', $now->copy()->subDays(7)))->count();
         $maxDev = (int) ($company->max_devices_per_user ?? 0);
@@ -93,8 +97,13 @@ class AdminOverviewController extends AdminController
         $noPhone = (int) (clone $users)->where('is_active', true)->where(fn ($q) => $q->whereNull('phone')->orWhere('phone', ''))->count();
         if ($noPhone > 0) { $add('no_phone', "{$noPhone} users have no mobile number", '/staff/index'); }
         foreach ($integrations as $i) { if ($i['status'] === 'error') { $add('integration_' . $i['key'], $i['label'] . ': ' . ($i['detail'] ?: 'needs reconnecting'), $i['to'], 'red'); } }
-        if ($health['wallet'] < 500) { $add('wallet', 'Low wallet balance (' . (int) $health['wallet'] . ' messages)', '/plan-purchase?section=wallet', $health['wallet'] <= 0 ? 'red' : 'amber'); }
+        if ($health['wallet'] < 500) { $add('wallet', 'Low wallet balance (' . (int) $health['wallet'] . ((int) $health['wallet'] === 1 ? ' message)' : ' messages)'), '/plan-purchase?section=wallet', $health['wallet'] <= 0 ? 'red' : 'amber'); }
         if ($failed24 >= 5) { $add('failed_logins', "{$failed24} failed sign-ins in the last 24 hours", '/admin/logins', 'red'); }
+        // sales / other staff who were given the Marketing view as an extra section — it grants campaign, flow, survey and ads management
+        $viaSection = $this->has('staff_access_sections') ? $this->safe(fn () => DB::table('staff_access_sections as s')->join('users as u', 'u.id', '=', 's.user_id')->leftJoin('roles as r', 'r.id', '=', 'u.role_id')
+            ->where('s.company_id', $cid)->where('s.section_key', 'marketing')->where('s.is_main', false)->where('u.is_active', true)->get(['u.id', 'u.name', 'r.name as role']), collect()) : collect();
+        foreach ($viaSection as $p) { $needs[] = ['key' => 'mk_section_' . $p->id, 'text' => "{$p->name} ({$p->role}) has the Marketing view — it lets them manage campaigns, flows, surveys and ads", 'to' => '/staff/access', 'tone' => 'amber',
+            'action' => ['label' => 'Remove Marketing view', 'url' => "/admin/users/{$p->id}/remove-section", 'body' => ['section' => 'marketing']]]; }
         foreach ($roles as $r) { if ($r['warning']) { $add('role_' . $r['id'], $r['name'] . ': ' . $r['warning'], '/staff/roles', 'amber'); } }
 
         // ── logins chart (30 days) ──
@@ -124,24 +133,5 @@ class AdminOverviewController extends AdminController
         ]);
     }
 
-    /** One tile per integration: connected / error / not connected, the last sync, and where to fix it. */
-    private function integrations(int $cid, ?object $plan): array
-    {
-        $tiles = [];
-        $g = $this->has('google_integrations') ? $this->safe(fn () => DB::table('google_integrations')->where('company_id', $cid)->first(), null) : null;
-        foreach ([['google_sheets', 'Google Sheets', '/settings/integrations/google-sheets'], ['google_drive', 'Google Drive', '/settings/integrations/drive'], ['google_calendar', 'Google Calendar', '/settings/integrations/calendar']] as [$k, $label, $to]) {
-            $tiles[] = $g ? ['key' => $k, 'label' => $label, 'to' => $to, 'status' => ($g->last_error || !$g->is_active || ($g->token_expires_at && Carbon::parse($g->token_expires_at)->isPast() && !$g->refresh_token)) ? 'error' : 'connected', 'detail' => $g->last_error ?: ($g->google_email ?? null), 'last_sync' => $g->updated_at]
-                : ['key' => $k, 'label' => $label, 'to' => $to, 'status' => 'not_connected', 'detail' => null, 'last_sync' => null];
-        }
-        $e = $this->has('email_integrations') ? $this->safe(fn () => DB::table('email_integrations')->where('company_id', $cid)->first(), null) : null;
-        $tiles[] = $e ? ['key' => 'email', 'label' => 'Email (SMTP)', 'to' => '/settings/integrations/email', 'status' => ($e->last_error || !$e->is_active || !$e->is_verified) ? 'error' : 'connected', 'detail' => $e->last_error ?: $e->from_email, 'last_sync' => $e->last_verified_at]
-            : ['key' => 'email', 'label' => 'Email (SMTP)', 'to' => '/settings/integrations/email', 'status' => 'not_connected', 'detail' => null, 'last_sync' => null];
-        $m = $this->has('meta_ad_accounts') ? $this->safe(fn () => DB::table('meta_ad_accounts')->where('company_id', $cid)->whereNull('deleted_at')->orderByDesc('is_default')->first(), null) : null;
-        $tiles[] = $m ? ['key' => 'meta', 'label' => 'Meta Ads', 'to' => '/meta-ads/accounts', 'status' => (!$m->is_active || ($m->token_expires_at && Carbon::parse($m->token_expires_at)->isPast())) ? 'error' : 'connected', 'detail' => ($m->token_expires_at && Carbon::parse($m->token_expires_at)->isPast()) ? 'Access token expired' : $m->ad_account_name, 'last_sync' => $m->last_synced_at]
-            : ['key' => 'meta', 'label' => 'Meta Ads', 'to' => '/meta-ads/accounts', 'status' => 'not_connected', 'detail' => null, 'last_sync' => null];
-        $w = $this->has('wa_phone_numbers') ? $this->safe(fn () => DB::table('wa_phone_numbers')->where('company_id', $cid)->orderByDesc('is_default')->first(), null) : null;
-        $tiles[] = $w ? ['key' => 'whatsapp', 'label' => 'WhatsApp Cloud', 'to' => '/wa-cloud/phone-numbers', 'status' => (!$w->is_active || $w->last_error) ? 'error' : 'connected', 'detail' => $w->last_error ?: $w->display_number, 'last_sync' => $w->last_verified_at]
-            : ['key' => 'whatsapp', 'label' => 'WhatsApp Cloud', 'to' => '/wa-cloud/phone-numbers', 'status' => 'not_connected', 'detail' => null, 'last_sync' => null];
-        return $tiles;
-    }
+    private function integrations(int $cid, ?object $plan): array { return \App\Support\IntegrationStatus::tiles($cid); }
 }

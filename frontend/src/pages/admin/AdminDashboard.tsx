@@ -9,7 +9,7 @@ import HandoverModal from './HandoverModal'
 
 // Admin Home: plan / seats / wallet / channel health, user KPIs, what needs attention, who signed in, licence usage, roles, integrations, audit trail,
 // logins and billing. No clock-in card, CRM, leads, campaigns or messages — those are other teams' dashboards.
-type Need = { key: string; text: string; to: string; tone: 'amber' | 'red' }
+type Need = { key: string; text: string; to: string; tone: 'amber' | 'red'; action?: { label: string; url: string; body?: object } }
 type Overview = {
   health: { plan: { name: string | null; ends_in_days: number | null; ends_on: string | null }; seats: { used: number; limit: number | null }; roles: { used: number; limit: number | null }; storage: { used_bytes: number; limit_bytes: number | null }
     wallet: number; channels: Record<'wa_chat' | 'wa_cloud' | 'social', { total: number; ready: number }> }
@@ -49,6 +49,7 @@ export default function AdminDashboard() {
   const h = d.health, k = d.kpis
   const planTone = h.plan.ends_in_days == null ? 'gray' : h.plan.ends_in_days <= 3 ? 'red' : h.plan.ends_in_days < 14 ? 'amber' : 'green'
   const chan = (c: { total: number; ready: number }) => c.total === 0 ? 'not set up' : `${c.ready}/${c.total} connected`
+  const fix = async (n: Need) => { if (!n.action || !window.confirm(`${n.action.label}?`)) return; try { const r = await api.post(n.action.url, n.action.body ?? {}); toast.success(r.data.message); load() } catch (e: any) { toast.error(e?.response?.data?.message ?? 'Could not apply that.') } }
   const logout = async (u: { id: number; name: string }) => { if (!window.confirm(`Sign ${u.name} out of every device?`)) return; try { const r = await api.post(`/admin/users/${u.id}/logout-all`); toast.success(r.data.message) } catch { toast.error('Could not sign out.') } setMenu(null) }
 
   return (
@@ -80,7 +81,8 @@ export default function AdminDashboard() {
           <Card title="Needs attention">
             {d.needs.length === 0 ? <p className="text-sm text-green-700">✓ Nothing needs attention.</p> : (
               <ul className="space-y-1.5">{d.needs.map(n => (
-                <li key={n.key}><button onClick={() => nav(n.to)} className="w-full flex items-center gap-2 text-left text-sm text-gray-700 hover:text-indigo-700"><span className={`w-2 h-2 rounded-full shrink-0 ${n.tone === 'red' ? 'bg-red-500' : 'bg-amber-400'}`} /><span className="flex-1">{n.text}</span><span className="text-gray-300">›</span></button></li>))}</ul>)}
+                <li key={n.key} className="flex items-center gap-2"><button onClick={() => nav(n.to)} className="flex-1 flex items-center gap-2 text-left text-sm text-gray-700 hover:text-indigo-700"><span className={`w-2 h-2 rounded-full shrink-0 ${n.tone === 'red' ? 'bg-red-500' : 'bg-amber-400'}`} /><span className="flex-1">{n.text}</span><span className="text-gray-300">›</span></button>
+                  {n.action && <button onClick={() => fix(n)} className="text-[11px] px-2 py-1 rounded bg-indigo-600 text-white whitespace-nowrap">{n.action.label}</button>}</li>))}</ul>)}
           </Card>
         </div>
         <div className="lg:col-span-3">

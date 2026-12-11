@@ -699,6 +699,11 @@ class WahaSessionController extends Controller
             Log::warning("WA Chat webhook: event={$event} session={$name} — no matching company (unknown session_name)");
         }
 
+        if ($session && $event !== 'session.status' && \App\Support\CompanyLock::blocked((int) $session->company_id)) {   // plan ended: messages are not processed (connection status above still updates)
+            \App\Support\HeldEvents::hold((int) $session->company_id, 'wa_chat', $request->all());
+            return response()->json(['ok' => true, 'held' => 'plan_ended']);
+        }
+
         if ($session && $event === 'session.status') {
             $status = WahaSession::mapGatewayStatus($payload['status'] ?? null);
             $phone  = $payload['phone'] ?? $session->phone;

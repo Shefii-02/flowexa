@@ -37,7 +37,7 @@ class ClassifyConversationTopic implements ShouldQueue
         try {
             if (trim($lastMessage) === '' || str_ends_with($chatId, '@g.us')) { return; }       // no text (media only) / group chats
             $company = Company::find($companyId);
-            if (!$company || !$company->topicSettings()['enabled']) { return; }
+            if (!$company || !$company->topicSettings()['enabled'] || \App\Support\CompanyLock::blocked($company)) { return; }
             if (!Cache::add("topic-debounce:{$companyId}:{$chatId}", 1, self::DEBOUNCE_SECONDS)) { return; }   // one job per burst
             static::dispatch($companyId, $sessionId, $chatId, $phone, $lastMessage)->delay(now()->addSeconds(self::DEBOUNCE_SECONDS));
         } catch (\Throwable $e) {

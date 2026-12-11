@@ -38,6 +38,9 @@ class MetaLeadService
 
         if (MetaLead::where('meta_leadgen_id', $leadgenId)->exists()) return; // already have it
 
+        try { $blocked = ($acct = $this->resolveAccount($value)) && \App\Support\CompanyLock::blocked((int) $acct->company_id); } catch (\Throwable) { $blocked = false; }
+        if ($blocked) { \App\Support\CompanyLock::skipped((int) $acct->company_id, 'Meta lead capture'); \App\Support\HeldEvents::hold((int) $acct->company_id, 'meta_lead', $value); return; }   // plan ended: held, captured after renewal
+
         try {
             $account = $this->resolveAccount($value);
             if (!$account) {
@@ -159,6 +162,7 @@ class MetaLeadService
     {
         $account = $form->adAccount;
         if (!$account) return 0;
+        if (\App\Support\CompanyLock::blocked((int) $account->company_id)) return 0;
 
         $rows = $this->graph->getAllPages("/{$form->meta_form_id}/leads", $account->access_token, [
             'fields' => 'id,created_time,ad_id,form_id,platform,field_data,campaign_id',

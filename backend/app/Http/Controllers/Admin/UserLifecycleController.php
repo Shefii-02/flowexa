@@ -34,6 +34,20 @@ class UserLifecycleController extends AdminController
         ];
     }
 
+    /** POST /admin/users/{id}/remove-section { section } — take an EXTRA access section away from a person (never their main one). */
+    public function removeSection(Request $r, int $id): JsonResponse
+    {
+        $this->admin(); $cid = $this->cid();
+        $d = $r->validate(['section' => 'required|string|in:' . implode(',', array_keys(config('access_sections')))]);
+        $u = User::where('company_id', $cid)->findOrFail($id);
+        $row = \App\Models\StaffAccessSection::where('user_id', $u->id)->where('section_key', $d['section'])->first();
+        abort_unless($row, 404, 'They do not have that section.');
+        abort_if($row->is_main, 422, 'That is their main section — change it under Staff access.');
+        $row->delete();
+        AuditLog::record('staff', 'access_changed', "Removed the " . config("access_sections.{$d['section']}.label", $d['section']) . " view from {$u->name}", ['user_id' => $u->id, 'section' => $d['section']]);
+        return response()->json(['message' => "Removed the " . config("access_sections.{$d['section']}.label", $d['section']) . " view from {$u->name}."]);
+    }
+
     public function transfer(Request $r, int $id): JsonResponse
     {
         $admin = $this->admin(); $cid = $this->cid();

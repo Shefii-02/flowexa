@@ -23,7 +23,7 @@ class ProcessUnassignedLeads extends Command
     public function handle(ScheduledAutoAssigner $runner): int
     {
         $total = 0; $companies = 0;
-        foreach (LeadAssignmentRule::where('auto_assign_enabled', true)->get() as $rule) {
+        foreach (LeadAssignmentRule::where('auto_assign_enabled', true)->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->get() as $rule) {
             if (!$runner->isDue($rule)) {
                 continue;
             }

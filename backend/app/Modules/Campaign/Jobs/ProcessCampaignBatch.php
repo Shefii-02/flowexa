@@ -56,6 +56,11 @@ class ProcessCampaignBatch implements ShouldQueue
     {
         $campaign = Campaign::with(['template', 'waPhoneNumber', 'company'])->find($this->campaignId);
 
+        if ($campaign && $campaign->status === 'running' && \App\Support\CompanyLock::blocked((int) $campaign->company_id)) {   // plan ended mid-send: pause it (nothing is lost) — resume it after renewing
+            $campaign->forceFill(['status' => 'paused'])->save();
+            Log::info("Campaign {$this->campaignId} paused: the company's plan has ended.");
+            return;
+        }
         if (!$campaign || $campaign->status !== 'running') {
             Log::info("Campaign {$this->campaignId} is not running — scheduler skipped.");
             return;

@@ -87,6 +87,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // Public Lead API — bearer token (lead.api:read | lead.api:write)
             'lead.api'       => \App\Http\Middleware\LeadApiAuth::class,
+            'api.service.live' => \App\Http\Middleware\ApiServiceCompanyLive::class,
 
             // OTP external API key auth
             'otp.auth'       => \App\Modules\Otp\Http\Middleware\OtpApiAuth::class,

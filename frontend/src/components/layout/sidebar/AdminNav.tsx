@@ -28,6 +28,7 @@ export function AdminNav() {
 
       <SectionHeader label="Integrations" />
       <NestedAccordion id="a-integ" icon="🔌" label="Integrations" basePaths={['/settings/integrations', '/wa-chat/sessions', '/wa-cloud/phone-numbers', '/wa-chat/api-services']}>
+        <QLink to="/settings/integrations" icon="🔌" label="All integrations" />
         <QLink to="/wa-chat/sessions" icon="💬" label="WhatsApp Chat numbers" />
         <QLink to="/wa-cloud/phone-numbers" icon="☁️" label="WhatsApp Cloud numbers" />
         <QLink to="/settings/integrations/google-sheets" icon="📊" label="Google Sheets" />

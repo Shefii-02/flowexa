@@ -38,6 +38,7 @@ export default function PlanExpiredPage() {
             {/* Reassurance */}
             <ul className="mt-5 space-y-2 text-sm text-gray-600">
               <li className="flex gap-2"><span>🛡️</span><span>Your leads, chats, contacts and files are safe — nothing is deleted.</span></li>
+              <li className="flex gap-2"><span>⏸️</span><span>Until then, everything is paused: no new leads are captured, and AI replies, automations, campaigns, the website widget and scheduled reminders are off.</span></li>
               <li className="flex gap-2"><span>⚡</span><span>Access comes back the moment you renew or upgrade.</span></li>
               <li className="flex gap-2"><span>💬</span><span>Need help choosing? Our support team will guide you.</span></li>
             </ul>

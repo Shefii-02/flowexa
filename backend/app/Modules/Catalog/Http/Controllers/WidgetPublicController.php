@@ -467,6 +467,7 @@ class WidgetPublicController extends Controller
 
     private function widget(string $key): ?ChatWidget
     {
-        return ChatWidget::with('company')->where('public_key', $key)->first();
+        $w = ChatWidget::with('company')->where('public_key', $key)->first();
+        return $w && \App\Support\CompanyLock::blocked((int) $w->company_id) ? null : $w;   // plan ended: the chat widget stops loading and answering (it comes back on renewal)
     }
 }

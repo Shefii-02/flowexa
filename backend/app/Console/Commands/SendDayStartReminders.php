@@ -17,7 +17,7 @@ class SendDayStartReminders extends Command
     public function handle(): int
     {
         $n = 0;
-        foreach (User::where('is_active', true)->whereNotNull('company_id')->cursor() as $u) {
+        foreach (User::where('is_active', true)->whereNotNull('company_id')->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->cursor() as $u) {
             try {
                 $tasks = fn () => CrmTask::where('company_id', $u->company_id)->where('assigned_to', $u->id)->where('status', 'open');
                 $today = (int) $tasks()->whereBetween('due_at', [today(), today()->endOfDay()])->count();

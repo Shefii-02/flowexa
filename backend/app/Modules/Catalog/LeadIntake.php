@@ -31,6 +31,10 @@ class LeadIntake
         Company $company, array $fields, string $source, ?string $sourceRef = null,
         ?string $originType = null, ?int $originId = null, ?string $originLabel = null,
     ): array {
+        if (\App\Support\CompanyLock::blocked($company)) {   // plan ended: no new contacts or leads from any source until renewed
+            \App\Support\CompanyLock::skipped((int) $company->id, 'lead capture');
+            return ['contact' => null, 'lead' => null, 'assigned' => false, 'blocked' => true];
+        }
         $phone = $this->normalizePhone($fields['phone'] ?? '');
         if (!$phone) {
             return ['contact' => null, 'lead' => null, 'assigned' => false];

@@ -10,7 +10,7 @@ import AccountsPageFrame from '../components/AccountsPageFrame'
 
 /** Reports grouped for the vertical menu. */
 const REPORT_GROUPS: { title: string; items: [string, string][] }[] = [
-  { title: 'Financial statements', items: [['profit-loss', 'Profit & Loss'], ['comparison', 'Year comparison'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance'], ['chart', 'Chart of accounts']] },
+  { title: 'Financial statements', items: [['profit-loss', 'Profit & Loss'], ['comparison', 'Year comparison'], ['balance-sheet', 'Balance Sheet'], ['cash-flow', 'Cash flow statement'], ['trial-balance', 'Trial Balance'], ['chart', 'Chart of accounts']] },
   { title: 'Customers & suppliers', items: [['receivables', 'Receivables'], ['ageing-receivable', 'Receivables ageing'], ['payables', 'Payables'], ['ageing-payable', 'Payables ageing']] },
   { title: 'Books & banking', items: [['day-book', 'Day Book'], ['ledger', 'Ledger Statement'], ['bank-reconciliation', 'Bank Reconciliation']] },
   { title: 'Tax', items: [['tds', 'TDS']] },
@@ -136,7 +136,12 @@ function ReportsView() {
                 <div className="grid md:grid-cols-2 gap-8">
                   <div><h3 className="font-semibold mb-2">Assets</h3><Group rows={d.assets} keys={['current_asset', 'fixed_asset']} /><Row l="Total assets" v={d.total_assets} bold /></div>
                   <div><h3 className="font-semibold mb-2">Liabilities &amp; equity</h3><Group rows={d.liabilities} keys={['current_liability', 'long_term_liability', 'equity']} /><Row l="Total liabilities + equity" v={d.total_liabilities} bold /></div>
-                  <p className={`md:col-span-2 text-sm ${d.balanced ? 'text-green-600' : 'text-amber-600'}`}>{d.balanced ? 'Assets = Liabilities + Equity ✓' : `Totals differ by ${inr(d.difference)} — the opening balances of your ledgers don't balance. Add the difference to Capital as an opening balance.`}</p>
+                  {d.balanced
+                    ? <p className="md:col-span-2 text-sm text-green-600">Assets = Liabilities + Equity ✓ <span className="text-gray-400">· as on {new Date(d.as_on).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></p>
+                    : <div role="alert" className="md:col-span-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                        <b>Out of balance by {inr(Math.abs(d.opening_difference ?? d.difference))}.</b> The opening balances of your ledgers don't match, so the books were out from day one. It is shown above as “Opening Balance Difference” so both sides tally.
+                        {canManage && <> <a href="/accounts/opening-balances" className="underline font-medium">Open Opening balances to fix it →</a></>}
+                      </div>}
                 </div>
               )
             })()}
@@ -190,6 +195,23 @@ function ReportsView() {
                 </>
               )
             })()}
+            {name === 'cash-flow' && (
+              <div className="space-y-4">
+                <div className="grid sm:grid-cols-4 gap-3 text-sm">
+                  <div><p className="text-gray-400">Opening cash + bank</p><p className="font-semibold">{inr(d.opening)}</p></div>
+                  <div><p className="text-gray-400">Net change</p><p className={`font-semibold ${d.net_change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{inr(d.net_change)}</p></div>
+                  <div><p className="text-gray-400">Closing cash + bank</p><p className="font-semibold">{inr(d.closing)}</p></div>
+                  <div><p className="text-gray-400">Matches the books</p><p className={`font-semibold ${d.reconciles ? 'text-green-600' : 'text-red-600'}`}>{d.reconciles ? '✓ Yes' : `No — books show ${inr(d.closing_in_books)}`}</p></div>
+                </div>
+                {([['operating', 'Operating activities'], ['investing', 'Investing activities'], ['financing', 'Financing activities']] as const).map(([k, title]) => (
+                  <div key={k}><h4 className="font-semibold mb-1">{title}</h4>
+                    {d.sections[k].length === 0 ? <p className="text-xs text-gray-400">No cash movement.</p> : <table className="table"><thead><tr><th>Where it came from / went</th><th className="text-right">Money in</th><th className="text-right">Money out</th><th className="text-right">Net</th></tr></thead><tbody>
+                      {d.sections[k].map((r: any) => <tr key={r.label}><td>{r.label}</td><td className="text-right">{r.in ? inr(r.in) : '—'}</td><td className="text-right">{r.out ? inr(r.out) : '—'}</td><td className={`text-right ${r.net < 0 ? 'text-red-600' : ''}`}>{inr(r.net)}</td></tr>)}
+                      <tr className="font-semibold"><td colSpan={3}>Net cash from {title.toLowerCase()}</td><td className="text-right">{inr(d.totals[k])}</td></tr></tbody></table>}
+                  </div>))}
+                <p className="text-xs text-gray-400">Direct method: grouped by what the other side of each cash or bank voucher was. Transfers between your own cash and bank accounts are left out.</p>
+              </div>
+            )}
             {name === 'tds' && (
               <>
                 <div className="grid sm:grid-cols-3 gap-3 mb-4 text-sm">

@@ -29,7 +29,7 @@ class InstagramWebhookController extends Controller
 
     public function handle(Request $request): mixed
     {
-        if (!$this->signatureValid($request)) {
+        if (!$request->attributes->get('held_replay') && !$this->signatureValid($request)) {
             // Context only (no secrets/bodies): tells Meta's retries apart from scanners hitting the URL.
             Log::warning('InstagramWebhookController: bad signature', [
                 'has_signature' => $request->hasHeader('X-Hub-Signature-256'),
@@ -60,6 +60,12 @@ class InstagramWebhookController extends Controller
 
             if (!$account) {
                 $this->store(null, $igUserId, 'other', null, $entry, 'ignored', 'No active connected account for this Instagram id');
+                continue;
+            }
+
+            if (\App\Support\CompanyLock::blocked((int) $account->company_id)) {   // plan ended: no comment/DM automations, AI or leads
+                $this->store($account, $igUserId, 'other', null, $entry, 'ignored', 'Company plan ended — held, processed after renewal');
+                \App\Support\HeldEvents::hold((int) $account->company_id, 'instagram', ['object' => $request->input('object'), 'entry' => [$entry]]);
                 continue;
             }
 

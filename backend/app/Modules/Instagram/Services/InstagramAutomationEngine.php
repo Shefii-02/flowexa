@@ -25,6 +25,7 @@ class InstagramAutomationEngine
      */
     public function handleComment(InstagramAccount $account, array $value): void
     {
+        if (\App\Support\CompanyLock::blocked((int) $account->company_id)) return;   // plan ended: no comment automations
         $commentId = $value['id'] ?? null;
         if (!$commentId) {
             return;

@@ -15,7 +15,7 @@ class SendTaskReminders extends Command
     public function handle(): int
     {
         $n = 0;
-        CrmTask::where('status', 'open')->whereNull('reminder_sent_at')->whereNotNull('assigned_to')->where('type', '!=', 'todo')
+        CrmTask::where('status', 'open')->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->whereNull('reminder_sent_at')->whereNotNull('assigned_to')->where('type', '!=', 'todo')
             ->whereBetween('due_at', [now()->addMinutes(1), now()->addMinutes(11)])->with('lead.contact:id,name,phone')->limit(500)->get()
             ->each(function (CrmTask $t) use (&$n) {
                 if ($t->due_at->format('H:i') === '00:00') { return; }   // a date with no time of day has nothing to remind about

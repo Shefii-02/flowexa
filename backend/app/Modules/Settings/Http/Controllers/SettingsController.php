@@ -41,10 +41,13 @@ class SettingsController extends Controller
 
     public function update(UpdateSettingsRequest $request): JsonResponse
     {
+        $before = auth()->user()->company->only(array_keys($request->validated()));
         $company = $this->settingsService->update(
             auth()->user()->company,
             UpdateSettingsDTO::fromRequest($request->validated())
         );
+        $changed = array_keys(array_filter($company->only(array_keys($before)), fn ($v, $k) => ($before[$k] ?? null) != $v, ARRAY_FILTER_USE_BOTH));
+        if ($changed) { \App\Support\AuditLog::record('settings', 'updated', 'Company settings changed: ' . implode(', ', $changed), ['changed' => $changed]); }
         return response()->json(['message' => 'Settings updated.', 'company' => $company]);
     }
 

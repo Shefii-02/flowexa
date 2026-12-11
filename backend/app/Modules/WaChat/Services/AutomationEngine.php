@@ -39,6 +39,7 @@ class AutomationEngine
         if (!$session) return;
 
         $companyId = $session->company_id;
+        if (\App\Support\CompanyLock::blocked((int) $companyId)) { \App\Support\CompanyLock::skipped((int) $companyId, 'WhatsApp automation'); return; }   // plan ended: no automations, AI or follow-ups
         $this->replyChatId = str_contains((string) $phone, '@') ? (string) $phone : null;
         $phone     = preg_replace('/@.*/', '', $phone);
 
@@ -277,6 +278,7 @@ class AutomationEngine
     {
         $rules = AutomationRule::where('rule_type', 'inactivity_trigger')
             ->where('is_active', true)
+            ->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())
             ->get();
 
         foreach ($rules as $rule) {
@@ -329,6 +331,7 @@ class AutomationEngine
     {
         $due = FollowUpQueue::where('status', 'pending')
             ->where('scheduled_at', '<=', now())
+            ->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())   // plan ended: queued follow-ups wait (and go out after renewal)
             ->get();
 
         foreach ($due as $item) {

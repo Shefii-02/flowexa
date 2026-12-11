@@ -95,6 +95,7 @@ class StaffAccessController extends Controller
             return response()->json(['message' => 'You cannot turn off your own web portal access.'], 422);
         }
 
+        $beforeSections = User::find($user->id)->accessSectionKeys(); $beforeExtras = (array) $user->extra_permissions; $beforeAccess = [(bool) $user->portal_access, (bool) $user->mobile_access];
         DB::transaction(function () use ($user, $data, $actor) {
             $user->update(array_intersect_key($data, array_flip(['portal_access', 'mobile_access'])));
             if (array_key_exists('extra_permissions', $data)) {
@@ -128,6 +129,14 @@ class StaffAccessController extends Controller
                 StaffAccessSection::create(['company_id' => $user->company_id, 'user_id' => $user->id, 'section_key' => $k, 'is_main' => false]);
             }
         });
+
+        // the company audit log: what changed in this person's access
+        $fresh = User::find($user->id); $afterSections = $fresh->accessSectionKeys(); $bits = [];
+        if ($beforeSections !== $afterSections) { $bits[] = 'sections ' . (implode(', ', $beforeSections) ?: 'none') . ' → ' . (implode(', ', $afterSections) ?: 'none'); }
+        $addedExtras = array_diff((array) $fresh->extra_permissions, $beforeExtras); $removedExtras = array_diff($beforeExtras, (array) $fresh->extra_permissions);
+        if ($addedExtras || $removedExtras) { $bits[] = count($addedExtras) . ' permission(s) granted, ' . count($removedExtras) . ' removed'; }
+        if ($beforeAccess !== [(bool) $fresh->portal_access, (bool) $fresh->mobile_access]) { $bits[] = 'web/app access changed'; }
+        if ($bits) { \App\Support\AuditLog::record('staff', 'access_changed', "Access for {$user->name}: " . implode('; ', $bits), ['user_id' => $user->id, 'granted' => array_values($addedExtras), 'removed' => array_values($removedExtras)]); }
 
         return response()->json(['message' => 'Access updated.']);
     }

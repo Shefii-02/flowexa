@@ -29,6 +29,7 @@ class SendAutomationMessage implements ShouldQueue
 
     public function handle(): void
     {
+        if (\App\Support\CompanyLock::blocked($this->companyId)) { return; }   // plan ended
         $wahaBase = rtrim(config('services.waha.base_url', env('WAHA_BASE_URL', 'http://localhost:3000')), '/');
         $wahaKey  = config('services.waha.api_key', env('WAHA_API_KEY', ''));
 

@@ -26,6 +26,9 @@ class LeadApiAuth
         if (! $token || ! $token->isUsable()) {
             return $this->fail($request, $token, 401, $token ? 'This token is disabled or has expired.' : 'Missing or invalid bearer token.');
         }
+        if ($why = \App\Support\CompanyLock::reason($token->company_id)) {   // plan ended / suspended: the API stops taking or giving leads until the company is renewed
+            return $this->fail($request, $token, 402, $why === 'suspended' ? 'This account is suspended. Contact support.' : 'This account\'s plan has ended — leads are not being captured. Renew the plan to resume.');
+        }
         if (! $token->can("leads:{$need}")) {
             return $this->fail($request, $token, 403, "This token does not have the leads:{$need} permission.");
         }

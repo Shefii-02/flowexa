@@ -24,7 +24,7 @@ class UpdateConversationSummaries extends Command
             ->take(100)
             ->get();
 
-        foreach ($contacts as $c) {
+        foreach ($contacts->reject(fn ($c) => \App\Support\CompanyLock::blocked((int) $c->company_id)) as $c) {   // plan ended: no AI summaries
             UpdateConversationSummary::dispatch($c->company_id, $c->id)->onQueue('analysis');
         }
 

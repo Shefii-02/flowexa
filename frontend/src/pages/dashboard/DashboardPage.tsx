@@ -16,6 +16,8 @@ import SalesStaffDashboard from './SalesStaffDashboard'
 import MarketingDashboard from './MarketingDashboard'
 import HrDashboard from './HrDashboard'
 import AdminDashboard from '@/pages/admin/AdminDashboard'
+import AccountsHome from '@/pages/accounts/AccountsHome'
+import CompanyAdminHome from '@/pages/company/CompanyAdminHome'
 import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 
@@ -190,7 +192,7 @@ function CompanyDashboard() {
 
   // Lead funnel data for pie
   const leadStageData = leads
-    ? Object.entries(leads.by_stage).sort(([a], [b]) => (STAGE_ORDER.indexOf(a) + 99) % 99 - (STAGE_ORDER.indexOf(b) + 99) % 99).map(([stage, count]) => ({
+    ? Object.entries(leads.by_stage).map(([stage, count]) => ({
         name: stage.replace('_', ' '),
         value: count as number,
         color: STAGE_COLORS[stage] ?? GRAY,
@@ -745,6 +747,8 @@ export default function DashboardPage() {
   if (workspace === 'marketing') return <MarketingDashboard />
   if (workspace === 'hr') return <HrDashboard />
   if (workspace === 'administrators') return <AdminDashboard />
+  if (workspace === 'accounts') return <AccountsHome />
+  if (workspace === 'company_admin') return <CompanyAdminHome />
   if (workspace !== 'sales') return <CompanyDashboard />
   return <SalesHome />
 }

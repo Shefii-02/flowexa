@@ -14,7 +14,7 @@ class RecalculateLeadScores extends Command
     public function handle(): int
     {
         $calc     = new LeadScoreCalculator();
-        $companies = MetaAiConfig::where('is_enabled', true)->pluck('company_id');
+        $companies = MetaAiConfig::where('is_enabled', true)->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->pluck('company_id');
 
         foreach ($companies as $companyId) {
             $calc->recalculateAll($companyId);

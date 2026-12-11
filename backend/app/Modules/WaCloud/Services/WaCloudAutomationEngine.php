@@ -40,6 +40,7 @@ class WaCloudAutomationEngine
      */
     public function runInbound(Company $company, string $phone, string $text, ?string $phoneNumberId = null): void
     {
+        if (\App\Support\CompanyLock::blocked($company)) return;   // plan ended: no automations
         $rules = WaCloudAutomationRule::where('company_id', $company->id)
             ->where('is_active', true)
             ->whereIn('rule_type', ['welcome_message', 'keyword_trigger', 'out_of_office', 'lead_qualifier'])
@@ -91,6 +92,7 @@ class WaCloudAutomationEngine
     public function runScheduled(): void
     {
         $rules = WaCloudAutomationRule::where('is_active', true)
+            ->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())
             ->whereIn('rule_type', ['follow_up_reminder', 'follow_up_agent', 'inactivity_trigger'])
             ->orderByDesc('priority')->orderBy('id')
             ->get()

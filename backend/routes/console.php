@@ -34,6 +34,8 @@ Schedule::command('accounts:post-reversals')->dailyAt('00:10')->withoutOverlappi
 Schedule::command('subscriptions:sweep')->dailyAt('00:30')->withoutOverlapping();
 
 // Lead Assignment
+Schedule::command('events:replay-held')->everyMinute()->withoutOverlapping();   // inbound events held during an expired plan, once the company runs again
+Schedule::command('accounts:run-recurring')->dailyAt('01:15')->withoutOverlapping();   // recurring invoices and bills that are due
 Schedule::command('hr:mark-absent')->everyFifteenMinutes()->withoutOverlapping();   // no clock-in after shift end + grace → absent
 Schedule::command('leads:handover-on-leave')->hourly()->withoutOverlapping();   // companies that turned it on: leads of people on approved leave go to colleagues
 Schedule::command('reports:morning')->dailyAt('09:30');   // day start: today's follow-ups, overdue and new leads, per person

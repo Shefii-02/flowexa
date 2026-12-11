@@ -28,6 +28,7 @@ class WaChatLeadAttributionService
     /** @return bool true if this reply resulted in a new lead being created. */
     public function handleInboundMessage(int $companyId, string $sessionRef, string $phone, ?Carbon $receivedAt = null, ?string $chatId = null, ?string $text = null, ?string $kind = null): bool
     {
+        if (\App\Support\CompanyLock::blocked($companyId)) return false;   // plan ended: no lead from this chat
         return $this->attribute(
             chatId:         $chatId,
             companyId:      $companyId,
@@ -47,6 +48,7 @@ class WaChatLeadAttributionService
     /** @return bool true if this reply resulted in a new lead being created. */
     public function handleInboundMetaCloudMessage(int $companyId, string $phoneNumberId, string $phone, ?Carbon $receivedAt = null, ?string $text = null, ?string $kind = null): bool
     {
+        if (\App\Support\CompanyLock::blocked($companyId)) return false;
         return $this->attribute(
             companyId:      $companyId,
             phone:          $phone,

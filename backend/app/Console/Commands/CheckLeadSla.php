@@ -18,6 +18,7 @@ class CheckLeadSla extends Command
 
         $breached = LeadAssignment::whereIn('status', ['pending', 'notified', 'assigned'])
             ->where('sla_breached', false)
+            ->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())   // plan ended: no SLA escalations
             ->whereNotNull('created_at')
             ->whereRaw('DATE_ADD(created_at, INTERVAL response_sla_minutes MINUTE) <= ?', [$now])
             ->with(['company', 'contact'])

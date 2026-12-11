@@ -123,6 +123,7 @@ class AuthRepository implements AuthRepositoryInterface
     public function updateLastLogin(User $user): void
     {
         $user->update(['last_login_at' => now()]);
+        \App\Support\LoginEvents::record($user->company_id, $user->id, $user->email, true, request()->header('X-Client') === 'mobile' ? 'mobile' : 'web');   // the Login activity page and Admin Home read these
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────

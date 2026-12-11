@@ -25,6 +25,7 @@ class DispatchScheduledCampaigns extends Command
             // must not be launched again.
             ->whereIn('status', ['scheduled', 'draft'])
             ->whereNotNull('scheduled_at')
+            ->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())   // plan ended: scheduled campaigns do not launch
             ->where('scheduled_at', '<=', now())
             ->orderBy('scheduled_at')
             ->limit(50)

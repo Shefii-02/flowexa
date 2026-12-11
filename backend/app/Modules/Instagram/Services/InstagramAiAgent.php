@@ -59,6 +59,7 @@ class InstagramAiAgent
 
     public function handle(InstagramAccount $account, InstagramConversation $convo): void
     {
+        if (\App\Support\CompanyLock::blocked((int) $account->company_id)) return;   // plan ended: the AI stops replying
         // Outside the account's own configured hours — same everything-else-still-applies
         // gate as shouldHandle(), just called out separately so this specific reason gets a
         // reply + staff task instead of silently leaving the DM unanswered.

@@ -1,9 +1,14 @@
+import QRCode from 'qrcode'
 import { inr } from './shared'
 
 /** Opens a clean printable tax invoice / bill in a new window. */
-export function printInvoice(v: any, co: any) {
-  const w = window.open('', '_blank', 'width=900,height=1000')
+export async function printInvoice(v: any, co: any) {
+  const w = window.open('', '_blank', 'width=900,height=1000')   // opened first, before any await, so the browser doesn't block it
   if (!w) return
+  let qr = ''
+  if (co?.upi_id && v.type === 'sales' && Number(v.total) > 0) {   // a UPI QR with the amount and the invoice number, so the customer can pay straight from the printout
+    try { qr = await QRCode.toDataURL(`upi://pay?pa=${encodeURIComponent(co.upi_id)}&pn=${encodeURIComponent(co.legal_name || '')}&am=${Number(v.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent(v.number)}`, { margin: 1, width: 180 }) } catch { qr = '' }
+  }
   const esc = (s: any) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string))
   const inter = v.is_interstate
   const rows = (v.items || []).map((i: any, n: number) => `
@@ -28,6 +33,7 @@ export function printInvoice(v: any, co: any) {
     <table class="tot"><tr><td>Taxable value</td><td class="r">${inr(v.taxable)}</td></tr>
       ${inter ? `<tr><td>IGST</td><td class="r">${inr(v.igst)}</td></tr>` : `<tr><td>CGST</td><td class="r">${inr(v.cgst)}</td></tr><tr><td>SGST</td><td class="r">${inr(v.sgst)}</td></tr>`}
       <tr><td><b>Total</b></td><td class="r"><b>${inr(v.total)}</b></td></tr></table>
+    ${qr ? `<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><img src="${qr}" width="110" height="110" alt="UPI QR"><div class="muted">Scan to pay ${inr(v.total)} with any UPI app<br><b>${esc(co.upi_id)}</b></div></div>` : ''}
     ${v.subject ? `<p><b>Subject:</b> ${esc(v.subject)}</p>` : ''}
     ${v.narration ? `<p class="muted">${esc(v.narration)}</p>` : ''}
     ${v.notes ? `<p class="muted">${esc(v.notes)}</p>` : ''}

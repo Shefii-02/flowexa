@@ -29,6 +29,7 @@ class UpdateConversationSummary implements ShouldQueue
     public function handle(): void
     {
         $company = Company::find($this->companyId);
+        if (\App\Support\CompanyLock::blocked($this->companyId)) return;   // plan ended: no AI work
         $contact = Contact::find($this->contactId);
         if (!$company || !$contact) return;
 

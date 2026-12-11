@@ -242,6 +242,7 @@ class PlanPurchaseService
         ]);
 
         Company::where('id', $companyId)->update(['plan_id' => $planId, 'status' => 'active', 'plan_expires_at' => $expiresAt]);
+        \App\Support\CompanyLock::forget((int) $companyId);   // renewed: everything that was switched off resumes now
         \App\Support\Entitlements::forget();
 
         return $companyPlan->load('plan');
@@ -451,6 +452,7 @@ class PlanPurchaseService
             'notes'           => $notes,
         ]);
         Company::where('id', $companyId)->update(['plan_id' => $planId,'plan_expires_at' => $expiresAt,'status' => 'active']);
+        \App\Support\CompanyLock::forget((int) $companyId);   // renewed: everything that was switched off resumes now
         return $cp->load('plan');
     }
 

@@ -15,7 +15,7 @@ class DrainInstagramQueue extends Command
     public function handle(InstagramFlowEngine $engine): int
     {
         $ids = InstagramFlowRun::where('status', 'waiting')->where('wait_kind', 'throttle')->distinct()->pluck('instagram_account_id');
-        InstagramAccount::whereIn('id', $ids)->where('is_active', true)->get()
+        InstagramAccount::whereIn('id', $ids)->where('is_active', true)->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->get()
             ->each(fn (InstagramAccount $a) => $engine->drainQueue($a));
         return self::SUCCESS;
     }

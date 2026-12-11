@@ -27,6 +27,7 @@ class RunPipeline implements ShouldQueue
     {
         $pipeline = AiPipeline::find($this->pipelineId);
 
+        if ($pipeline && \App\Support\CompanyLock::blocked((int) $pipeline->company_id)) { return; }   // plan ended: no pipelines / automations
         if (!$pipeline || !$pipeline->is_active) {
             Log::info("RunPipeline: pipeline #{$this->pipelineId} not found or inactive.");
             return;

@@ -34,6 +34,7 @@ class AnalyzeConversation implements ShouldQueue
     public function handle(): void
     {
         $company = Company::find($this->companyId);
+        if (\App\Support\CompanyLock::blocked($this->companyId)) return;   // plan ended: no AI work
         $contact = Contact::find($this->contactId);
         $config  = MetaAiConfig::where('company_id', $this->companyId)
             ->where('is_enabled', true)

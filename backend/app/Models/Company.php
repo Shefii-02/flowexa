@@ -174,6 +174,23 @@ class Company extends Model
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+    /**
+     * Why this company is switched off — 'suspended', 'cancelled', 'expired' — or null when it may run. Paid plans and trials get billing.grace_days after they end
+     * (a late renewal must not stop work mid-day). Does not write anything; the middleware is what flips the stored status to expired.
+     */
+    public function lockReason(): ?string
+    {
+        if ($this->status === 'suspended') { return 'suspended'; }
+        if ($this->status === 'cancelled') { return 'cancelled'; }
+        $cutoff = now()->subDays((int) config('billing.grace_days', 3));
+        if ($this->plan_expires_at && $this->plan_expires_at->lt($cutoff)) { return 'expired'; }
+        if ($this->status === 'trial' && $this->trial_ends_at && $this->trial_ends_at->lt($cutoff)) { return 'expired'; }
+        if ($this->status === 'expired') { return 'expired'; }
+        return null;
+    }
+
+    public function isLocked(): bool { return $this->lockReason() !== null; }
+
     public function isActive(): bool
     {
         return $this->status === 'active';

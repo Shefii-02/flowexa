@@ -515,8 +515,16 @@ class AccountsService
         if (abs($profit) >= 0.005) { $liab[] = ['name' => $profit >= 0 ? 'Profit for the period (not yet closed)' : 'Loss for the period (not yet closed)', 'code' => null, 'group' => 'profit', 'section' => 'equity', 'amount' => round($profit, 2)]; }
         $sec = fn (array $rows) => array_reduce($rows, function ($c, $r) { $c[$r['section']] = round(($c[$r['section']] ?? 0) + $r['amount'], 2); return $c; }, []);
         $ta = round(array_sum(array_column($assets, 'amount')), 2); $tl = round(array_sum(array_column($liab, 'amount')), 2);
+        // Every voucher balances, so a gap here is the ledgers' OPENING balances not being a matched set. Show it as its own line (the Trial Balance does the same)
+        // so the two sides tally and the problem is visible instead of hidden — and flag it, so the page can warn until it is fixed (Accounts → Opening balances).
+        $gap = round($ta - $tl, 2);
+        if (abs($gap) >= 0.01) {
+            $row = ['name' => 'Opening Balance Difference', 'code' => null, 'group' => 'suspense', 'section' => 'equity', 'is_suspense' => true];
+            if ($gap > 0) { $liab[] = $row + ['amount' => $gap]; } else { $assets[] = $row + ['section' => 'current_assets', 'amount' => -$gap]; }
+            $ta = round(array_sum(array_column($assets, 'amount')), 2); $tl = round(array_sum(array_column($liab, 'amount')), 2);
+        }
         return ['as_on' => $asOf, 'assets' => $assets, 'liabilities' => $liab, 'subtotals' => $sec($assets) + $sec($liab),
-                'total_assets' => $ta, 'total_liabilities' => $tl, 'balanced' => abs($ta - $tl) < 0.01, 'difference' => round($ta - $tl, 2)];
+                'total_assets' => $ta, 'total_liabilities' => $tl, 'balanced' => abs($gap) < 0.01, 'difference' => $gap, 'opening_difference' => $gap];
     }
 
     /** Profit & loss for two periods side by side (default: this period vs the same dates a year earlier). */
@@ -709,6 +717,34 @@ class AccountsService
         ];
     }
 
+    /** A voucher that belongs in the outward-supply returns: every sales invoice, but "other income" (interest, a refund, a one-off receipt) only when GST was charged on it. */
+    public static function isTaxableSupply(AccVoucher $x): bool
+    {
+        return $x->type === 'sales' || ($x->type === 'income' && ((float) $x->cgst + (float) $x->sgst + (float) $x->igst) > 0.004);
+    }
+
+    /** Opening balances as they stand: total debit, total credit and the gap that makes the books not balance from day one. */
+    public function openingCheck(int $cid): array
+    {
+        $rows = AccLedger::where('company_id', $cid)->where('opening_balance', '!=', 0)->orderBy('name')->get()->map(fn ($l) => [
+            'id' => $l->id, 'name' => $l->name, 'group' => $l->group, 'debit' => $l->opening_type === 'cr' ? 0.0 : (float) $l->opening_balance, 'credit' => $l->opening_type === 'cr' ? (float) $l->opening_balance : 0.0])->values();
+        $td = round($rows->sum('debit'), 2); $tc = round($rows->sum('credit'), 2);
+        return ['rows' => $rows, 'total_debit' => $td, 'total_credit' => $tc, 'difference' => round($td - $tc, 2), 'balanced' => abs($td - $tc) < 0.01];
+    }
+
+    /** Park the opening-balance gap in an "Opening Balance Difference" equity ledger so the books balance from day one (it can be cleared later once the real figure is found). */
+    public function postOpeningDifference(int $cid): array
+    {
+        $this->seedDefaults($cid);
+        $gap = $this->openingCheck($cid)['difference'];
+        if (abs($gap) < 0.01) { return ['posted' => 0.0, 'message' => 'The opening balances already balance.']; }
+        $l = AccLedger::firstOrCreate(['company_id' => $cid, 'system_key' => 'opening_difference'], ['name' => 'Opening Balance Difference', 'nature' => 'equity', 'group' => 'capital', 'code' => '3900', 'opening_balance' => 0, 'opening_type' => 'cr', 'is_active' => true]);
+        $cur = ($l->opening_type === 'cr' ? -1 : 1) * (float) $l->opening_balance;
+        $new = $cur - $gap;                                         // a debit excess is cancelled by a credit of the same size
+        $l->update(['opening_balance' => abs($new), 'opening_type' => $new < 0 ? 'cr' : 'dr']);
+        return ['posted' => $gap, 'ledger_id' => $l->id, 'message' => 'Posted ₹' . number_format(abs($gap), 2) . ' to “Opening Balance Difference”.'];
+    }
+
     // ─── GST ──────────────────────────────────────────────────────────────────
     public function gst(int $cid, string $from, string $to): array
     {
@@ -721,7 +757,7 @@ class AccountsService
             'taxable' => round($rows->sum('taxable'), 2), 'cgst' => round($rows->sum('cgst'), 2),
             'sgst' => round($rows->sum('sgst'), 2), 'igst' => round($rows->sum('igst'), 2),
         ];
-        $out = $v->whereIn('type', ['sales', 'income'])->values();
+        $out = $v->filter(fn ($x) => self::isTaxableSupply($x))->values();   // sales, and other income only when it carries GST
         $in  = $set->gst_registered ? $v->whereIn('type', ['purchase', 'expense'])->values() : collect();
         $cn = $v->where('type', 'credit_note')->values(); // sales returns reduce output tax
         $dn = $set->gst_registered ? $v->where('type', 'debit_note')->values() : collect(); // purchase returns reduce input credit

@@ -14,6 +14,8 @@ return [
     | EnsureCompanyActiveV2 blocks all data routes with a 402 until they renew.
     |
     */
+    // inbound WhatsApp / Instagram / Meta-lead events received while a plan had ended are replayed after renewal if no older than this
+    'held_events_days' => (int) env('BILLING_HELD_EVENTS_DAYS', 7),
     'grace_days' => (int) env('BILLING_GRACE_DAYS', 3),
 
     /*

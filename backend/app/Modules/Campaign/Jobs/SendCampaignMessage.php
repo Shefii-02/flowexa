@@ -48,6 +48,7 @@ class SendCampaignMessage implements ShouldQueue
         if (!$row || $row->status !== 'pending') { return; } // already sent / handled elsewhere
 
         $campaign = Campaign::with(['template', 'waPhoneNumber', 'company'])->find($row->campaign_id);
+        if ($campaign && \App\Support\CompanyLock::blocked((int) $campaign->company_id)) { return; }   // plan ended: the message stays pending
         if (!$campaign || $campaign->status !== 'running') {
             // Paused / stopped: leave it pending and un-queued; resume re-schedules it.
             $row->update(['scheduled_for' => null]);

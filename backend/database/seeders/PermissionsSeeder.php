@@ -33,6 +33,7 @@ class PermissionsSeeder extends Seeder
         // roles that get every ".view" automatically do not see company financials by default.
         ['key' => 'accounts.read',     'label' => 'View Accounts & GST',      'group' => 'Accounts',                     'type' => 'viewer', 'sort_order' => 55],
         ['key' => 'accounts.manage',   'label' => 'Manage Accounts & GST',    'group' => 'Accounts',                     'type' => 'manage', 'sort_order' => 56],
+        ['key' => 'accounts.approve',  'label' => 'Approve Vouchers',         'group' => 'Accounts',                     'type' => 'manage', 'sort_order' => 58],
         ['key' => 'accounts.payroll',  'label' => 'Manage Payroll & Salaries', 'group' => 'Accounts',                    'type' => 'manage', 'sort_order' => 57],   // owner/admin only by default (salaries are sensitive)
         // Flow Builder
         ['key' => 'flow_builder.view',   'label' => 'View Flow Builder',      'group' => 'Flow Builder',                 'type' => 'viewer', 'sort_order' => 60],

@@ -72,6 +72,17 @@ import HrHolidaysPage from '@/pages/hr/HrHolidaysPage'
 import HrStatutoryPage from '@/pages/hr/HrStatutoryPage'
 import HrTodayPage from '@/pages/hr/HrTodayPage'
 import AuditLogPage from '@/pages/admin/AuditLogPage'
+import IntegrationsOverviewPage from '@/pages/settings/IntegrationsOverviewPage'
+import OpeningBalancesPage from '@/pages/accounts/setup/OpeningBalancesPage'
+import ReturnsCalendarPage from '@/pages/accounts/extras/ReturnsCalendarPage'
+import { CustomersPage, SuppliersPage } from '@/pages/accounts/extras/PartiesPage'
+import ChequesPage from '@/pages/accounts/extras/ChequesPage'
+import ApprovalsPage from '@/pages/accounts/extras/ApprovalsPage'
+import RecurringPage from '@/pages/accounts/extras/RecurringPage'
+import RemindersPage from '@/pages/accounts/extras/RemindersPage'
+import PurchaseOrdersPage from '@/pages/accounts/extras/PurchaseOrdersPage'
+import ExportPage from '@/pages/accounts/extras/ExportPage'
+import { BillsPage, DebitNotesPage, ExpensesPage } from '@/pages/accounts/extras/TypedVouchers'
 import LoginActivityPage from '@/pages/admin/LoginActivityPage'
 import SecurityPolicyPage from '@/pages/admin/SecurityPolicyPage'
 import OrgUnitsPage from '@/pages/admin/OrgUnitsPage'
@@ -428,7 +439,7 @@ export default function App() {
               <Route path="wallet" element={<Navigate to="/plan-purchase?section=wallet" replace />} />
               <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="settings/index" element={<SettingsPage />} />
-              <Route path="settings/integrations" element={<Navigate to="/settings/integrations/google-sheets" replace />} />
+              <Route path="settings/integrations" element={<IntegrationsOverviewPage />} />
               <Route path="settings/integrations/google-sheets" element={<GoogleSheetsPage />} />
               <Route path="settings/integrations/drive" element={<DrivePage />} />
               <Route path="settings/integrations/calendar" element={<CalendarIntegrationPage />} />
@@ -455,6 +466,19 @@ export default function App() {
                 <Route path="sales/credit" element={<CustomerCreditPage />} />
 
                 <Route path="vouchers" element={<VouchersPage />} />
+                <Route path="opening-balances" element={<OpeningBalancesPage />} />
+                <Route path="returns-calendar" element={<ReturnsCalendarPage />} />
+                <Route path="customers" element={<CustomersPage />} />
+                <Route path="suppliers" element={<SuppliersPage />} />
+                <Route path="cheques" element={<ChequesPage />} />
+                <Route path="approvals" element={<ApprovalsPage />} />
+                <Route path="recurring" element={<RecurringPage />} />
+                <Route path="reminders" element={<RemindersPage />} />
+                <Route path="purchases/purchase-orders" element={<PurchaseOrdersPage />} />
+                <Route path="purchases/bills" element={<BillsPage />} />
+                <Route path="purchases/debit-notes" element={<DebitNotesPage />} />
+                <Route path="purchases/expenses" element={<ExpensesPage />} />
+                <Route path="export" element={<ExportPage />} />
 
                 <Route path="payments/receivable" element={<ReceivablePage />} />
                 <Route path="payments/receivable-ageing" element={<ReceivableAgeingPage />} />

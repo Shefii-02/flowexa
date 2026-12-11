@@ -50,7 +50,7 @@ class GstReturns
 
         $vs = AccVoucher::with(['party:id,name,gstin,state_code', 'items'])->where('company_id', $cid)->where('is_cancelled', false)->whereBetween('date', [$from, $to])
             ->whereIn('type', ['sales', 'income', 'credit_note'])->orderBy('date')->orderBy('id')->get();
-        $sales = $vs->whereIn('type', ['sales', 'income']); $notes = $vs->where('type', 'credit_note');
+        $sales = $vs->filter(fn ($x) => AccountsService::isTaxableSupply($x)); $notes = $vs->where('type', 'credit_note');   // untaxed other income is not a supply
 
         $b2b = []; $b2cl = []; $b2cs = [];
         foreach ($sales as $v) {

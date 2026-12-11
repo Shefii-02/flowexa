@@ -19,13 +19,13 @@ class SendDailyReports extends Command
     {
         $n = 0;
         $workedIds = HrAttendance::whereDate('work_date', today())->whereNotNull('clock_in_at')->pluck('user_id')->unique();
-        foreach (User::whereIn('id', $workedIds)->where('is_active', true)->get() as $u) {
+        foreach (User::whereIn('id', $workedIds)->where('is_active', true)->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->get() as $u) {
             if (DailyReport::where('user_id', $u->id)->whereDate('report_date', today())->whereNotNull('sent_at')->exists()) { continue; }
             try { $svc->submit($u, today(), null, true); $n++; } catch (\Throwable $e) { \Log::warning('Auto day report failed: ' . $e->getMessage(), ['user' => $u->id]); }
         }
         // then every manager (owner / admin / team leader) gets the day's lead status for the people they oversee
         $d = 0;
-        foreach (User::where('is_active', true)->whereNotNull('company_id')->cursor() as $m) {
+        foreach (User::where('is_active', true)->whereNotNull('company_id')->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->cursor() as $m) {
             try {
                 $oversees = $m->isOwner() || $m->hasAnyPermission(['hr.manage', 'leads.view_all']) || count(array_diff(array_map('intval', (array) $m->accessible_user_ids), [(int) $m->id])) > 0;
                 if (!$oversees) { continue; }

@@ -135,6 +135,11 @@ class WebhookController extends Controller
                 }
 
                 $log->update(['company_id' => $company->id]);
+                if (\App\Support\CompanyLock::blocked($company)) {   // plan ended: inbound WhatsApp is not processed — no chats, leads, AI or automations
+                    \App\Support\HeldEvents::hold((int) $company->id, 'wa_cloud', ['object' => $payload['object'] ?? 'whatsapp_business_account', 'entry' => [['id' => $entry['id'] ?? null, 'changes' => [$change]]]]);
+                    $log->update(['status' => 'held', 'error' => 'Company plan ended — held, processed after renewal']);
+                    continue;
+                }
 
                 // This is the ONE webhook URL every company's WA Cloud numbers push through
                 // (Meta's callback is multi-tenant, differentiated only by phone_number_id →
@@ -290,13 +295,13 @@ class WebhookController extends Controller
             ->with('company')
             ->first();
 
-        if ($phoneRecord?->company && in_array($phoneRecord->company->status, ['active', 'trial'])) {
+        if ($phoneRecord?->company && in_array($phoneRecord->company->status, ['active', 'trial', 'expired'])) {
             return $phoneRecord->company;
         }
 
         // V1: fallback — single phone on company
         return Company::where('wa_phone_id', $phoneNumberId)
-            ->whereIn('status', ['active', 'trial'])
+            ->whereIn('status', ['active', 'trial', 'expired'])   // an expired company is still found so its events can be held, not lost
             ->first();
     }
 

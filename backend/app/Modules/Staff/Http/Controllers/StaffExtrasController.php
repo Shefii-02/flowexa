@@ -517,6 +517,7 @@ class StaffExtrasController extends Controller
 
         // read-only by default: the token is marked, and every write is refused (see ViewAsReadOnly). `read_only=false` is the full sign-in.
         $readOnly = $request->boolean('read_only', true);
+        \App\Support\AuditLog::record('security', 'login_as', ($readOnly ? 'Viewed as ' : 'Signed in as ') . $target->name . ($readOnly ? ' (read-only)' : ''), ['as' => $target->id, 'read_only' => $readOnly]);
         Log::info('staff.login_as', ['by' => $me->id, 'as' => $target->id, 'company' => $me->company_id, 'read_only' => $readOnly]);
         return response()->json([
             'message'      => ($readOnly ? "Viewing as {$target->name} (read-only)." : "Signed in as {$target->name}."),

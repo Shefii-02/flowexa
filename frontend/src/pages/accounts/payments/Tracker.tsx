@@ -6,6 +6,18 @@ import toast from 'react-hot-toast'
 import { inr, RangePicker, Stat, StatusPill, SubTabs, today, useRange, useCanManage } from '../shared'
 import VoucherForm, { blankVoucher } from '../vouchers/VoucherForm'
 
+/** The "On account" column: money that isn't tied to an invoice. A negative figure is an advance (a credit); a positive one is a balance with no invoice behind it. Said in words, with Dr / Cr. */
+const onAccount = (v: number | null | undefined, recv: boolean) => {
+  if (!v) return <span className="text-gray-300">—</span>
+  const adv = v < 0
+  return (
+    <span className={adv ? 'text-green-700' : 'text-amber-700'} title={adv ? (recv ? 'The customer paid in advance — not yet matched to an invoice' : 'You paid the supplier in advance — not yet matched to a bill') : (recv ? 'The customer owes this with no invoice behind it (opening or unbilled balance)' : 'You owe this with no bill behind it (opening or unbilled balance)')}>
+      {adv ? 'Advance ' : recv ? 'Owed, no invoice ' : 'Owed, no bill '}{inr(Math.abs(v))} <span className="text-[10px]">{adv ? (recv ? 'Cr' : 'Dr') : (recv ? 'Dr' : 'Cr')}</span>
+    </span>
+  )
+}
+
+
 const BUCKETS: [string, string][] = [['current', 'Not due'], ['d1_30', '1–30'], ['d31_60', '31–60'], ['d61_90', '61–90'], ['d90p', '90+']]
 
 /** Invoice-by-invoice tracker. `fixedView` shows just Documents or just Ageing (its own sidebar page). */
@@ -77,9 +89,9 @@ export function Tracker({ kind, fixedView }: { kind: 'receivable' | 'payable'; f
               {ageing.rows.map((r: any) => (
                 <tr key={r.party_id}><td className="font-medium">{r.name}</td>
                   {BUCKETS.map(([k]) => <td key={k} className={`text-right ${k !== 'current' && r[k] ? 'text-red-600' : ''}`}>{r[k] ? inr(r[k]) : '—'}</td>)}
-                  <td className="text-right font-medium">{inr(r.outstanding)}</td><td className="text-right text-gray-500">{r.on_account ? inr(r.on_account) : '—'}</td></tr>
+                  <td className="text-right font-medium">{inr(r.outstanding)}</td><td className="text-right">{onAccount(r.on_account, recv)}</td></tr>
               ))}
-              <tr className="font-semibold"><td>Total</td>{BUCKETS.map(([k]) => <td key={k} className="text-right">{inr(ageing.totals[k])}</td>)}<td className="text-right">{inr(ageing.totals.outstanding)}</td><td className="text-right">{inr(ageing.totals.on_account)}</td></tr>
+              <tr className="font-semibold"><td>Total</td>{BUCKETS.map(([k]) => <td key={k} className="text-right">{inr(ageing.totals[k])}</td>)}<td className="text-right">{inr(ageing.totals.outstanding)}</td><td className="text-right">{onAccount(ageing.totals.on_account, recv)}</td></tr>
             </tbody>
           </table>
           {ageing.advances > 0 && <p className="text-xs text-gray-500 p-3">Plus {inr(ageing.advances)} of {recv ? 'customer advances' : 'advances paid to suppliers'} not yet applied to a bill.</p>}</div>

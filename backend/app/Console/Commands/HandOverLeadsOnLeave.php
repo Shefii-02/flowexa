@@ -14,7 +14,7 @@ class HandOverLeadsOnLeave extends Command
 
     public function handle(LeadHandoverService $svc): int
     {
-        foreach (HrSetting::where('auto_handover_on_leave', true)->get() as $settings) {
+        foreach (HrSetting::where('auto_handover_on_leave', true)->whereNotIn('company_id', \App\Support\CompanyLock::lockedIds())->get() as $settings) {
             $cid = (int) $settings->company_id;
             foreach ($svc->onLeaveToday($cid) as $uid) {
                 $r = $svc->handOver($cid, $uid, 'on leave');

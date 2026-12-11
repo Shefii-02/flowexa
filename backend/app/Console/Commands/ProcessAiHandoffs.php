@@ -13,7 +13,7 @@ class ProcessAiHandoffs extends Command
 
     public function handle(AiStaffHandoffService $service): int
     {
-        Company::all()->each(function (Company $company) use ($service) {
+        Company::whereNotIn('id', \App\Support\CompanyLock::lockedIds())->get()->each(function (Company $company) use ($service) {
             $service->offerToAvailableStaff($company);
         });
 

@@ -177,8 +177,11 @@ Route::prefix('v1')->group(function () {
             Route::delete('org-units/{id}',       [$ns . 'OrgUnitController', 'destroy'])->whereNumber('id');
             Route::get('users/{id}/handover',     [$ns . 'UserLifecycleController', 'preview'])->whereNumber('id');
             Route::post('users/{id}/transfer',    [$ns . 'UserLifecycleController', 'transfer'])->whereNumber('id');
+            Route::post('users/{id}/remove-section', [$ns . 'UserLifecycleController', 'removeSection'])->whereNumber('id');
             Route::post('export',                 [$ns . 'DataExportController', '__invoke']);
         });
+        Route::get('company/overview', \App\Http\Controllers\CompanyOverviewController::class);   // Company Admin home: one summary row per team
+        Route::get('integrations/status', fn () => response()->json(['data' => \App\Support\IntegrationStatus::tiles((int) auth()->user()->company_id)]))->middleware('permission:integrations.view');   // overview of every integration
         Route::get('inbox/counts', \App\Http\Controllers\InboxCountsController::class);
         Route::get('inbox/conversations', \App\Http\Controllers\InboxConversationsController::class);   // one combined list across the channels (Inbox page)   // waiting messages per channel (Inbox hub)
         Route::get('search', \App\Http\Controllers\GlobalSearchController::class)->middleware('throttle:60,1');   // top-bar search: leads + contacts by name or phone
@@ -1152,6 +1155,37 @@ Route::prefix('v1')->group(function () {
             Route::get('settings',  [AccountsController::class, 'settings'])->middleware($read);
             Route::put('settings',  [AccountsController::class, 'saveSettings'])->middleware($manage);
             Route::get('dashboard', [AccountsController::class, 'dashboard'])->middleware($read);
+            Route::get('home',      \App\Modules\Accounts\Http\Controllers\AccountsHomeController::class)->middleware($read);
+            Route::get('gst-calendar',          [\App\Modules\Accounts\Http\Controllers\GstFilingController::class, 'calendar'])->middleware($read);
+            Route::post('gst-filings',          [\App\Modules\Accounts\Http\Controllers\GstFilingController::class, 'file'])->middleware($manage);
+            Route::delete('gst-filings/{id}',   [\App\Modules\Accounts\Http\Controllers\GstFilingController::class, 'unfile'])->whereNumber('id')->middleware($manage);
+            Route::post('gst-due-date',         [\App\Modules\Accounts\Http\Controllers\GstFilingController::class, 'extend'])->middleware($manage);
+
+            $ac = '\\App\\Modules\\Accounts\\Http\\Controllers\\';
+            Route::get('parties',                       [$ac . 'PartiesController', '__invoke'])->middleware($read);                 // customers / suppliers
+            Route::get('cheques',                       [$ac . 'ChequeController', 'index'])->middleware($read);                     // cheque & post-dated cheque register
+            Route::post('cheques',                      [$ac . 'ChequeController', 'store'])->middleware($manage);
+            Route::post('cheques/{id}/{action}',        [$ac . 'ChequeController', 'act'])->whereNumber('id')->middleware($manage);
+            Route::delete('cheques/{id}',               [$ac . 'ChequeController', 'destroy'])->whereNumber('id')->middleware($manage);
+            Route::get('approvals',                     [$ac . 'ApprovalController', 'index'])->middleware($read);                   // vouchers waiting for approval
+            Route::post('vouchers/{id}/approve',        [$ac . 'ApprovalController', 'approve'])->whereNumber('id')->middleware($read);
+            Route::post('vouchers/{id}/reject',         [$ac . 'ApprovalController', 'reject'])->whereNumber('id')->middleware($read);
+            Route::get('recurring',                     [$ac . 'RecurringController', 'index'])->middleware($read);                  // recurring invoices & bills
+            Route::post('recurring',                    [$ac . 'RecurringController', 'store'])->middleware($manage);
+            Route::patch('recurring/{id}',              [$ac . 'RecurringController', 'update'])->whereNumber('id')->middleware($manage);
+            Route::post('recurring/{id}/run',           [$ac . 'RecurringController', 'runNow'])->whereNumber('id')->middleware($manage);
+            Route::delete('recurring/{id}',             [$ac . 'RecurringController', 'destroy'])->whereNumber('id')->middleware($manage);
+            Route::get('reminders',                     [$ac . 'ReminderController', 'index'])->middleware($read);                   // payment reminders (approve before sending)
+            Route::post('reminders/suggest',            [$ac . 'ReminderController', 'suggest'])->middleware($manage);
+            Route::patch('reminders/{id}',              [$ac . 'ReminderController', 'update'])->whereNumber('id')->middleware($manage);
+            Route::post('reminders/{id}/{action}',      [$ac . 'ReminderController', 'act'])->whereNumber('id')->middleware($manage);
+            Route::get('purchase-orders',               [$ac . 'PurchaseOrderController', 'index'])->middleware($read);
+            Route::post('purchase-orders',              [$ac . 'PurchaseOrderController', 'store'])->middleware($manage);
+            Route::post('purchase-orders/{id}/status',  [$ac . 'PurchaseOrderController', 'status'])->whereNumber('id')->middleware($manage);
+            Route::post('purchase-orders/{id}/receive', [$ac . 'PurchaseOrderController', 'receive'])->whereNumber('id')->middleware($manage);
+            Route::get('export/vouchers',               [$ac . 'AccountsExportController', '__invoke'])->middleware($read);
+            Route::get('opening-balances',            [\App\Modules\Accounts\Http\Controllers\OpeningBalancesController::class, 'show'])->middleware($read);
+            Route::post('opening-balances/post-difference', [\App\Modules\Accounts\Http\Controllers\OpeningBalancesController::class, 'postDifference'])->middleware($manage);   // Accounts Home: KPIs, needs-action, charts, tables
             Route::get('ledgers',          [AccountsController::class, 'ledgers'])->middleware($read);
             Route::post('ledgers',         [AccountsController::class, 'storeLedger'])->middleware($manage);
             Route::put('ledgers/{id}',     [AccountsController::class, 'updateLedger'])->middleware($manage);
@@ -2015,7 +2049,7 @@ Route::post('/send', [ExtensionController::class, 'send']); // calls Graph API, 
 // and authenticates the company's service. Declared BEFORE the wa-chat group
 // below so the literal "wa-cloud" prefix wins over that group's {waChatToken}
 // wildcard (its regex [A-Za-z0-9_\-]+ would otherwise also match "wa-cloud").
-Route::prefix('v1/wa-cloud')->group(function () {
+Route::prefix('v1/wa-cloud')->middleware('api.service.live')->group(function () {
     Route::post('otp/send',                  [WaCloudApiPublicController::class, 'publicSend']);
     Route::post('otp/verify',                [WaCloudApiPublicController::class, 'publicVerify']);
     Route::post('otp/resend',                [WaCloudApiPublicController::class, 'publicResend']);
@@ -2029,6 +2063,7 @@ Route::prefix('v1/wa-cloud')->group(function () {
 // against wa_otp_services.api_token for that company) authenticates the service.
 Route::prefix('v1/{waChatToken}')
     ->where(['waChatToken' => '[A-Za-z0-9_\-]+'])
+    ->middleware('api.service.live')
     ->group(function () {
         Route::post('otp/send',   [WaOtpPublicController::class, 'publicSend']);
         Route::post('otp/verify', [WaOtpPublicController::class, 'publicVerify']);

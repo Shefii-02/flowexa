@@ -15,6 +15,7 @@ $sections = [
         'label' => 'Administrators', 'icon' => '🛡️', 'color' => '#0ea5e9',
         'description' => 'Staff, roles, settings, devices and integrations.',
         'permissions' => [
+            'pages.website_widget', 'pages.short_links',   // marketing content and the site widget are not every team's page
             'dashboard.view', 'staff.view', 'staff.manage', 'roles.view', 'roles.manage', 'settings.view', 'settings.manage',
             'devices.view', 'devices.manage', 'integrations.view', 'integrations.manage', 'plans.view', 'wallet.view',
             'reports.view', 'message_logs.view', 'message_logs.manage', 'blacklist.view', 'blacklist.manage',
@@ -42,6 +43,7 @@ $sections = [
         'label' => 'Marketing Team', 'icon' => '📣', 'color' => '#f97316',
         'description' => 'Campaigns, templates, flows, social and ads.',
         'permissions' => [
+            'pages.website_widget', 'pages.short_links',   // marketing content and the site widget are not every team's page
             'dashboard.view', 'leads.view', 'campaigns.view', 'campaigns.manage', 'templates.view', 'templates.manage', 'contacts.view',
             'labels.view', 'labels.manage', 'surveys.view', 'surveys.manage', 'message_logs.view', 'flow_builder.view',
             'flow_builder.manage', 'meta_ads.view', 'meta_ads.manage', 'instagram.view', 'instagram.manage', 
@@ -69,6 +71,7 @@ $sections = [
         'label' => 'Accounts Team', 'icon' => '🧾', 'color' => '#eab308',
         'description' => 'Books, ledgers, wallet and billing.',
         'permissions' => [
+            'accounts.approve',   // reviews vouchers that need a second person (never their own)
             'dashboard.view', 'accounts.read', 'accounts.manage', 'wallet.view', 'wallet.manage', 'plans.view', 'reports.view',
             // newer permissions
             'plans.manage', 'team_chat.view', 'team_chat.groups',
@@ -78,7 +81,7 @@ $sections = [
 
 // The "pages open to everyone" permissions (pages.*) ride along with every section, so someone whose access comes from sections alone still sees them.
 $everyonePages = [
-    'pages.dashboard', 'pages.website_widget', 'pages.media_library', 'pages.short_links', 'pages.wa_chat_media', 'pages.wa_chat_export',
+    'pages.dashboard', 'pages.media_library', 'pages.wa_chat_media', 'pages.wa_chat_export',
     'pages.hr_dashboard', 'pages.my_attendance', 'pages.my_target', 'pages.sales_activity', 'pages.my_payroll', 'pages.ask',
     'pages.sticky_notes', 'pages.todo', 'pages.support', 'pages.setup_guide',
 ];

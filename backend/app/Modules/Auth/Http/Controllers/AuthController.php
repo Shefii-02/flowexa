@@ -88,8 +88,6 @@ class AuthController extends Controller
             );
         }
 
-        \App\Support\LoginEvents::record($result->user->company_id, $result->user->id, $result->user->email, true, $channel);
-
         return AuthResource::make($result)
             ->response()
             ->setStatusCode(200);

@@ -28,6 +28,7 @@ class ResendCampaignContact implements ShouldQueue
 
     public function handle(CampaignService $campaigns): void
     {
+        if (($c = \App\Modules\Campaign\Models\Campaign::find($this->campaignId)) && \App\Support\CompanyLock::blocked((int) $c->company_id)) { return; }   // plan ended
         Log::info("[campaign-retry] job started: campaign {$this->campaignId} row {$this->contactRowId} phone {$this->phone}");
         $r = $campaigns->resendContact($this->campaignId, $this->contactRowId, $this->phone, $this->overrides);
         Log::info("[campaign-retry] job finished: campaign {$this->campaignId} row {$this->contactRowId} -> " . ($r['ok'] ? 'sent' : 'failed: ' . ($r['error'] ?? 'row already handled')));

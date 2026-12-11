@@ -50,7 +50,9 @@ class AccountsController extends Controller
             'fy_start_month' => ['nullable', 'integer', 'between:1,12'],
             'gst_registered' => ['nullable', 'boolean'],
             'petty_cash_limit' => ['nullable', 'numeric', 'min:0'], 'quotation_validity_days' => ['nullable', 'integer', 'between:1,365'],
-        ]);
+            'gst_filing' => ['nullable', 'in:monthly,quarterly'], 'gstr1_due_day' => ['nullable', 'integer', 'between:1,28'], 'gstr3b_due_day' => ['nullable', 'integer', 'between:1,28'],
+            'gst_lock_on_filing' => ['nullable', 'boolean'], 'upi_id' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$/'], 'approval_threshold' => ['nullable', 'numeric', 'min:0'],
+        ], ['upi_id.regex' => 'Enter a UPI ID like name@bank.']);
         // GST registered needs a GSTIN: the one being saved, or the one already on file
         $gstinAfter = array_key_exists('gstin', $d) ? trim((string) $d['gstin']) : trim((string) $this->svc->settings($this->cid())->gstin);
         $regAfter = array_key_exists('gst_registered', $d) ? (bool) $d['gst_registered'] : (bool) $this->svc->settings($this->cid())->gst_registered;
@@ -247,7 +249,8 @@ class AccountsController extends Controller
     public function storeVoucher(Request $r): JsonResponse
     {
         $v = $this->payments->save($this->cid(), auth()->id(), $r->validate($this->voucherRules()));
-        return response()->json(['message' => "{$v->number} saved.", 'voucher' => $v], 201);
+        ApprovalController::flagIfNeeded($v, auth()->user(), $this->svc);   // a large voucher from someone who cannot approve waits for an approver
+        return response()->json(['message' => "{$v->number} saved" . ($v->approval_status === 'pending' ? ' — waiting for approval.' : '.'), 'voucher' => $v->fresh(['items', 'party:id,name,gstin', 'ledger:id,name', 'account:id,name'])], 201);
     }
 
     public function updateVoucher(Request $r, int $id): JsonResponse
@@ -258,7 +261,8 @@ class AccountsController extends Controller
         $d = $r->validate($this->voucherRules());
         $d['type'] = $existing->type; // a voucher's type is fixed once created
         $v = $this->payments->save($this->cid(), auth()->id(), $d, $existing);
-        return response()->json(['message' => "{$v->number} updated.", 'voucher' => $v]);
+        ApprovalController::flagIfNeeded($v, auth()->user(), $this->svc);
+        return response()->json(['message' => "{$v->number} updated" . ($v->approval_status === 'pending' ? ' — waiting for approval.' : '.'), 'voucher' => $v->fresh(['items', 'party:id,name,gstin', 'ledger:id,name', 'account:id,name'])]);
     }
 
     public function cancelVoucher(int $id): JsonResponse
@@ -291,10 +295,16 @@ class AccountsController extends Controller
         [$from, $to] = $this->range($r);
         $cid = $this->cid();
         $rcv = $this->payments->documents($cid, 'receivable', ['status' => 'open']); $pay = $this->payments->documents($cid, 'payable', ['status' => 'open']);
-        return response()->json($this->svc->dashboard($cid, $from, $to) + [
+        $d = $this->svc->dashboard($cid, $from, $to);
+        // "To receive / To pay" = the open invoices and bills — the same figure as the Receivable / Payable / Ageing pages. The ledger-balance figure (which also nets off
+        // advances and payments on account) is kept as *_net so the difference is visible, not silently subtracted.
+        return response()->json(array_merge($d, [
+            'receivable' => $rcv['total_outstanding'], 'receivable_net' => $d['receivable'], 'receivable_advances' => round($rcv['total_outstanding'] - $d['receivable'], 2),
+            'payable' => $pay['total_outstanding'], 'payable_net' => $d['payable'], 'payable_advances' => round($pay['total_outstanding'] - $d['payable'], 2),
+        ], [
             'overdue_receivable' => $rcv['total_overdue'], 'overdue_payable' => $pay['total_overdue'],
             'open_invoices' => $rcv['count_open'], 'open_bills' => $pay['count_open'],
-        ]);
+        ]));
     }
 
     public function report(Request $r, string $name)
@@ -303,9 +313,11 @@ class AccountsController extends Controller
         $this->svc->seedDefaults($cid);
         [$from, $to] = $this->range($r);
         $data = match ($name) {
-            'trial-balance' => $this->svc->trialBalance($cid, $to),
+            // "as on" reports can't be as on a day that hasn't happened: a financial year that ends in the future is read as of today
+            'cash-flow'     => app(\App\Modules\Accounts\Support\CashFlowStatement::class)->build($cid, $from, min($to, now()->toDateString())),
+            'trial-balance' => $this->svc->trialBalance($cid, min($to, now()->toDateString())),
             'profit-loss'   => $this->svc->profitLoss($cid, $from, $to),
-            'balance-sheet' => $this->svc->balanceSheet($cid, $to),
+            'balance-sheet' => $this->svc->balanceSheet($cid, min($to, now()->toDateString())),
             'tds'           => $this->svc->tdsSummary($cid, $from, $to),
             'stock'         => $this->svc->stockSummary($cid, $to),
             'comparison'    => $this->svc->comparison($cid, $from, $to, $r->query('compare_from'), $r->query('compare_to')),

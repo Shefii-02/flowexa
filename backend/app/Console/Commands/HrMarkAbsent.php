@@ -20,7 +20,7 @@ class HrMarkAbsent extends Command
     public function handle(AttendanceService $svc): int
     {
         $marked = 0;
-        Company::when($this->option('company'), fn ($q, $c) => $q->where('id', $c))->chunkById(50, function ($companies) use ($svc, &$marked) {
+        Company::whereNotIn('id', \App\Support\CompanyLock::lockedIds())->when($this->option('company'), fn ($q, $c) => $q->where('id', $c))->chunkById(50, function ($companies) use ($svc, &$marked) {
             foreach ($companies as $company) {
                 $settings = HrSetting::forCompany($company->id);
                 $onLeave = HrLeaveRequest::where('company_id', $company->id)->where('status', 'approved')->whereDate('start_date', '<=', today())->whereDate('end_date', '>=', today())->pluck('user_id')->all();

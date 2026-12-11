@@ -69,6 +69,12 @@ function SettingsView() {
           options={['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => ({ value: String(i + 1), label: m }))} />
         <Input label="Petty cash float (imprest)" type="number" min="0" value={f.petty_cash_limit ?? ''} onChange={e => set('petty_cash_limit', e.target.value)} />
         <Input label="Quotation validity (days)" type="number" min="1" max="365" value={f.quotation_validity_days ?? 15} onChange={e => set('quotation_validity_days', Number(e.target.value))} />
+        <Select label="GST return filing" value={f.gst_filing || 'monthly'} onChange={e => set('gst_filing', e.target.value)} options={[{ value: 'monthly', label: 'Monthly (GSTR-1 and GSTR-3B every month)' }, { value: 'quarterly', label: 'Quarterly — QRMP scheme' }]} />
+        <Input label={`GSTR-1 due day of the month after (blank = standard ${f.gst_filing === 'quarterly' ? 13 : 11})`} type="number" min="1" max="28" value={f.gstr1_due_day ?? ''} onChange={e => set('gstr1_due_day', e.target.value === '' ? null : Number(e.target.value))} />
+        <Input label={`GSTR-3B due day of the month after (blank = standard ${f.gst_filing === 'quarterly' ? '22 — or 24' : 20})`} type="number" min="1" max="28" value={f.gstr3b_due_day ?? ''} onChange={e => set('gstr3b_due_day', e.target.value === '' ? null : Number(e.target.value))} />
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={!!f.gst_lock_on_filing} onChange={e => set('gst_lock_on_filing', e.target.checked)} />Close the books up to a period once its GSTR-3B is marked filed</label>
+        <Input label="UPI ID (printed as a QR on invoices)" placeholder="yourshop@okbank" value={f.upi_id || ''} onChange={e => set('upi_id', e.target.value)} />
+        <Input label="Approval threshold (₹) — vouchers at or above this need a second person's approval" type="number" min="0" value={f.approval_threshold ?? ''} onChange={e => set('approval_threshold', e.target.value === '' ? null : Number(e.target.value))} />
         <div className="sm:col-span-2">
           <label className="label">Address (printed on invoices)</label>
           <textarea className="input" rows={2} value={f.address || ''} onChange={e => set('address', e.target.value)} />

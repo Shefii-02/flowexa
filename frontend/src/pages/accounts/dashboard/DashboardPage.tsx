@@ -24,12 +24,12 @@ function DashboardView() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatCard label="Income" value={inr(d.income)} icon="💰" color="text-green-600" />
             <StatCard label="Expenses" value={inr(d.expense)} icon="💸" color="text-red-600" />
-            <StatCard label={d.profit >= 0 ? 'Net profit' : 'Net loss'} value={inr(Math.abs(d.profit))} icon="📈" color={d.profit >= 0 ? 'text-green-600' : 'text-red-600'} />
+            <StatCard label={d.profit >= 0 ? 'Net profit' : 'Net loss'} value={inr(Math.abs(d.profit))} icon={d.profit >= 0 ? '📈' : '📉'} color={d.profit >= 0 ? 'text-green-600' : 'text-red-600'} />
             <StatCard label="GST payable" value={inr(d.gst.total_payable)} sub="Output − input credit" icon="🏛️" />
             <StatCard label="Cash in hand" value={inr(d.cash)} icon="💵" />
             <StatCard label="Bank balance" value={inr(d.bank)} icon="🏦" />
-            <StatCard label="To receive" value={inr(d.receivable)} sub="From customers" icon="📥" color="text-blue-600" />
-            <StatCard label="To pay" value={inr(d.payable)} sub="To suppliers" icon="📤" color="text-orange-600" />
+            <StatCard label="To receive" value={inr(d.receivable)} sub={d.receivable_advances ? `Open invoices · ${inr(d.receivable_advances)} advances received` : `${d.open_invoices} open invoices`} icon="📥" color="text-blue-600" />
+            <StatCard label="To pay" value={inr(d.payable)} sub={d.payable_advances ? `Open bills · ${inr(d.payable_advances)} advances paid` : `${d.open_bills} open bills`} icon="📤" color="text-orange-600" />
             <StatCard label="Overdue from customers" value={inr(d.overdue_receivable)} sub={`${d.open_invoices} open invoices`} icon="⏰" color={d.overdue_receivable ? 'text-red-600' : 'text-gray-900'} />
             <StatCard label="Overdue to suppliers" value={inr(d.overdue_payable)} sub={`${d.open_bills} open bills`} icon="⌛" color={d.overdue_payable ? 'text-red-600' : 'text-gray-900'} />
           </div>

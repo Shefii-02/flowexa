@@ -72,6 +72,8 @@ class ProcessMessageSenderJob implements ShouldQueue
             return;
         }
 
+        if (\App\Support\CompanyLock::blocked((int) $job->company_id)) { Log::info("ProcessMessageSenderJob #{$this->jobId}: skipped, plan ended"); return; }
+
         // A scheduled campaign starts later, when the wallet may no longer cover it — stop it cleanly instead of sending for free.
         if ($job->status !== 'running' && ($company = \App\Models\Company::find($job->company_id)) && ($why = app(\App\Modules\WaChat\Services\WaChatBilling::class)->refusal($company, max(1, (int) $job->total)))) {
             Log::warning("ProcessMessageSenderJob #{$this->jobId}: not started — {$why}");

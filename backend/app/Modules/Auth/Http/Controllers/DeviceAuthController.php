@@ -132,6 +132,8 @@ class DeviceAuthController extends Controller
         broadcast(new DeviceLoginClaimed($user->id, $challenge->id, $row));
 
         $token = JWTAuth::customClaims(['duid' => $row->device_uid])->fromUser($user);
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();   // a phone sign-in is a sign-in: last login + the Login activity page
+        \App\Support\LoginEvents::record($user->company_id, $user->id, $user->email, true, 'mobile');
 
         return response()->json([
             'access_token' => $token,

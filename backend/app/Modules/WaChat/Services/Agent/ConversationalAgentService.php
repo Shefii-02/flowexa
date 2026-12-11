@@ -43,6 +43,7 @@ class ConversationalAgentService
     /** @return bool  true if the agent handled the message (caller should stop). */
     public function handle(AgentInbound $in): bool
     {
+        if (\App\Support\CompanyLock::blocked((int) $in->companyId)) return false;   // plan ended: the AI agent does not answer
         if ($in->fromGroup || !$in->hasText()) {
             return false;
         }
