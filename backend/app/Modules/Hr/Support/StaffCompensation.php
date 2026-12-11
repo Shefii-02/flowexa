@@ -51,6 +51,9 @@ class StaffCompensation
         $same = fn ($a, $b) => ($a === null && $b === null) || ($a !== null && $b !== null && abs((float) $a - (float) $b) < 0.005);
         if ($same($cur['monthly_salary'], $monthly) && $same($cur['hourly_rate'], $hourly)) { return null; }
 
+        // Months already paid at the old salary: work out what each is short by BEFORE the new salary is recorded (afterwards the old figure is gone).
+        $arrears = $monthly !== null ? $this->arrearsFor($profile, $at, $monthly) : [];
+
         $id = DB::table('hr_salary_history')->insertGetId([
             'company_id' => $companyId, 'user_id' => $userId, 'effective_from' => $at->toDateString(),
             'monthly_salary' => $monthly, 'hourly_rate' => $hourly,
@@ -61,7 +64,39 @@ class StaffCompensation
         $now = $this->salaryFor($profile->fresh(), now());
         $profile->update(['monthly_salary' => $now['monthly_salary'], 'hourly_rate' => $now['hourly_rate']]);
 
+        foreach ($arrears as $a) {   // picked up by the next payroll run as an "Arrears" line
+            try {
+                DB::table('hr_arrears')->insert(['company_id' => $companyId, 'user_id' => $userId, 'period' => $a['period'], 'amount' => $a['amount'],
+                    'reason' => 'Salary revised from ' . $at->format('M Y'), 'salary_history_id' => $id, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+            } catch (\Throwable $e) { report($e); }   // arrears table not migrated yet
+        }
+
         return $id;
+    }
+
+    /**
+     * For every released payroll month from $from on, what a raise to $newMonthly adds: (new − the salary that month was paid at) × the share of the month
+     * actually paid (base pay ÷ old salary, so a part-month is part arrears). Only raises create arrears; a cut is not clawed back automatically.
+     *
+     * @return list<array{period: string, amount: float}>
+     */
+    private function arrearsFor(HrStaffProfile $profile, Carbon $from, float $newMonthly): array
+    {
+        try {
+            $paid = DB::table('hr_payroll_items as i')->join('hr_payroll_runs as r', 'r.id', '=', 'i.payroll_run_id')
+                ->where('i.company_id', $profile->company_id)->where('i.user_id', $profile->user_id)->where('r.status', 'released')->where('r.period', '>=', $from->format('Y-m'))
+                ->orderBy('r.period')->get(['r.period', 'i.base_pay'])->groupBy('period');
+        } catch (\Throwable) { return []; }
+
+        $out = [];
+        foreach ($paid as $period => $rows) {
+            $old = $this->salaryFor($profile, Carbon::createFromFormat('Y-m-d', $period . '-01')->startOfDay())['monthly_salary'] ?? null;
+            if ($old === null || $newMonthly <= $old) { continue; }
+            $share = $old > 0 ? max(0.0, min(1.0, (float) $rows->sum('base_pay') / $old)) : 1.0;
+            $amount = round(($newMonthly - $old) * $share, 2);
+            if ($amount > 0) { $out[] = ['period' => $period, 'amount' => $amount]; }
+        }
+        return $out;
     }
 
     public function salaryHistory(int $companyId, int $userId): array

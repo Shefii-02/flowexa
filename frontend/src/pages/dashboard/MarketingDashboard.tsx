@@ -4,11 +4,12 @@ import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respons
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import { fmt } from '@/utils'
+import { exportXlsx as exportCsv } from '@/lib/exportCsv'
 
 // Marketing home: what a marketer checks first — reach, replies, leads, cost, sales — with every block following the date + channel filter.
 type Delta = { value: number | null; prev: number | null; change: number | null }
 type Overview = {
-  days: number; channel: string
+  days: number; channel: string; scope: 'mine' | 'company'; can_see_company: boolean
   kpis: {
     sent: Delta & { spark: number[] }
     delivered_rate: Delta & { read_rate: number | null }
@@ -23,7 +24,7 @@ type Overview = {
   sources: { name: string; leads: number; won: number; cost_per_lead: number | null; conversion: number }[]
   heatmap: [number, number, number][]
   templates: { name: string; sent: number; read_pct: number | null; reply_pct: number | null }[]
-  health: { wallet_balance: number; templates_pending: number; templates_rejected: number; sessions_disconnected: number; sessions_total: number; opt_outs_week: number | null }
+  health: { wallet_balance: number | null; templates_pending: number | null; templates_rejected: number | null; sessions_disconnected: number | null; sessions_total: number | null; opt_outs_week: number | null }
 }
 
 const CHANNELS = [['all', 'All channels'], ['wa_chat', 'WA Chat'], ['wa_cloud', 'WhatsApp Cloud'], ['instagram', 'Instagram'], ['messenger', 'Messenger'], ['widget', 'Website'], ['ads', 'Ads']] as const
@@ -69,6 +70,7 @@ export default function MarketingDashboard() {
   const nav = useNavigate()
   const [days, setDays] = useState<number>(7)
   const [channel, setChannel] = useState('all')
+  const [mine, setMine] = useState(false)   // "My work": only my campaigns and the leads assigned to me (people without company-wide access always get this)
   const [data, setData] = useState<Overview | null>(null)
   const [err, setErr] = useState(false)
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: 'sent', dir: -1 })
@@ -76,9 +78,9 @@ export default function MarketingDashboard() {
   useEffect(() => {
     let off = false
     setErr(false)
-    api.get('/marketing/overview', { params: { days, channel } }).then(r => { if (!off) setData(r.data) }).catch(() => { if (!off) setErr(true) })
+    api.get('/marketing/overview', { params: { days, channel, mine: mine ? 1 : 0 } }).then(r => { if (!off) setData(r.data) }).catch(() => { if (!off) setErr(true) })
     return () => { off = true }
-  }, [days, channel])
+  }, [days, channel, mine])
 
   const campaigns = useMemo(() => {
     const rows = [...(data?.campaigns ?? [])]
@@ -111,8 +113,14 @@ export default function MarketingDashboard() {
           {CHANNELS.map(([v, l]) => (
             <button key={v} onClick={() => setChannel(v)} className={`px-3 py-1 rounded-full text-xs border ${channel === v ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{l}</button>))}
         </div>
+        {data.can_see_company && (
+          <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs">
+            {([[false, 'Company'], [true, 'My work']] as const).map(([v, l]) => <button key={l} onClick={() => setMine(v)} className={`px-3 py-1.5 ${mine === v ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>{l}</button>)}
+          </div>)}
         <button onClick={() => nav('/hr/attendance')} className="ml-auto text-xs border border-gray-200 rounded-lg px-3 py-1.5 bg-white hover:bg-gray-50">🕒 Clock in</button>
       </div>
+
+      {data.scope === 'mine' && <p className="text-xs text-gray-500 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2">Showing your own work — your campaigns and the leads assigned to you. Replies, ad spend and channel health are company-level and appear for managers.</p>}
 
       {/* Row 2 — KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
@@ -171,7 +179,7 @@ export default function MarketingDashboard() {
       </div>
 
       {/* Row 4 — campaign table */}
-      <Card title="Campaign performance" action={<button onClick={() => nav('/wa-chat/message-sender/history')} className="text-xs text-indigo-600 hover:underline">All campaigns →</button>}>
+      <Card title="Campaign performance" action={<span className="flex gap-3"><button onClick={() => exportCsv('campaigns', [['Campaign', 'Channel', 'Sent', 'Total', 'Delivered', 'Read', 'Replied', 'Clicks', 'Leads', 'Revenue', 'Status'], ...campaigns.map(c => [c.name, c.channel, c.sent, c.total, c.delivered, c.read, c.replied, c.clicks, c.leads, c.revenue, c.status])])} className="text-xs text-gray-400 hover:text-indigo-600">⬇ Excel</button><button onClick={() => nav('/wa-chat/message-sender/history')} className="text-xs text-indigo-600 hover:underline">All campaigns →</button></span>}>
         {campaigns.length === 0 ? <p className="text-sm text-gray-500 py-6 text-center">No campaigns in this period. <button onClick={() => nav('/wa-chat/message-sender')} className="text-indigo-600 hover:underline">Create one</button></p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -192,7 +200,7 @@ export default function MarketingDashboard() {
 
       {/* Row 5 — sources, best time, templates */}
       <div className="grid lg:grid-cols-3 gap-3">
-        <Card title="Leads by source">
+        <Card title="Leads by source" action={<button onClick={() => exportCsv('leads-by-source', [['Source', 'Leads', 'Won', 'Conversion %', 'Cost per lead'], ...data.sources.map(s => [s.name, s.leads, s.won, s.conversion, s.cost_per_lead])])} className="text-xs text-gray-400 hover:text-indigo-600">⬇ Excel</button>}>
           {data.sources.length === 0 ? <p className="text-sm text-gray-500">No leads yet.</p> : (
             <div className="space-y-2">{data.sources.map(s => (
               <div key={s.name} className="text-xs">
@@ -220,12 +228,12 @@ export default function MarketingDashboard() {
       </div>
 
       {/* Row 6 — health & alerts */}
-      <div className="flex flex-wrap gap-2 text-xs">
-        <button onClick={() => nav('/plan-purchase?section=wallet')} className={`px-3 py-2 rounded-lg border ${h.wallet_balance < 50 ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-gray-200 text-gray-700'}`}>💳 Balance: {fmt.number(h.wallet_balance)} {h.wallet_balance === 1 ? 'message' : 'messages'} · <b>Recharge</b></button>
+      {data.scope === 'company' && <div className="flex flex-wrap gap-2 text-xs">
+        <button onClick={() => nav('/plan-purchase?section=wallet')} className={`px-3 py-2 rounded-lg border ${(h.wallet_balance ?? 0) < 50 ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-gray-200 text-gray-700'}`}>💳 Balance: {fmt.number(h.wallet_balance ?? 0)} {h.wallet_balance === 1 ? 'message' : 'messages'} · <b>Recharge</b></button>
         <button onClick={() => nav('/wa-cloud/templates')} className={`px-3 py-2 rounded-lg border ${h.templates_rejected ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-gray-200 text-gray-700'}`}>📝 Templates: {h.templates_pending} pending · {h.templates_rejected} rejected</button>
         <button onClick={() => nav('/wa-chat/sessions')} className={`px-3 py-2 rounded-lg border ${h.sessions_disconnected ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-white border-gray-200 text-gray-700'}`}>📱 {h.sessions_disconnected ? `${h.sessions_disconnected} of ${h.sessions_total} channels disconnected` : 'All channels connected'}</button>
         {h.opt_outs_week != null && <button onClick={() => nav('/crm/blacklist')} className="px-3 py-2 rounded-lg border bg-white border-gray-200 text-gray-700">🚫 {h.opt_outs_week} opt-{h.opt_outs_week === 1 ? 'out' : 'outs'} this week</button>}
-      </div>
+      </div>}
 
       {/* Row 7 — quick actions */}
       <div className="flex flex-wrap gap-2">

@@ -9,7 +9,7 @@ class HrPayrollRun extends Model
 {
     protected $table = 'hr_payroll_runs';
 
-    protected $fillable = ['company_id', 'period', 'seq', 'label', 'status', 'totals', 'notes', 'generated_by', 'released_by', 'released_at', 'accounting_voucher_id'];
+    protected $fillable = ['company_id', 'period', 'seq', 'label', 'status', 'totals', 'notes', 'generated_by', 'released_by', 'released_at', 'accounting_voucher_id', 'reviewed_at', 'reviewed_by'];
 
     protected $casts = ['totals' => 'array', 'released_at' => 'datetime'];
 

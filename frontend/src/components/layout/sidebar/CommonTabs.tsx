@@ -1,0 +1,26 @@
+import { NestedAccordion, SectionHeader } from './primitives'
+import { QLink, SettingsLinks } from './SalesShortMenu'
+import { useNotificationCounts } from '@/lib/useNotificationCounts'
+
+/** The tabs every short menu shares: team chat, tasks, calendar, notes, attendance, and (optionally) integrations + settings. */
+export function CommonTabs({ prefix, integrations = true }: { prefix: string; integrations?: boolean }) {
+  const { counts } = useNotificationCounts(true)
+  return (
+    <>
+      <SectionHeader label="Team & tools" />
+      <QLink top to="/team-chat" icon="🗨️" label="Team Chat" badge={counts.team_chat_unread} badgeTone="red" />
+      <QLink top to="/tasks" icon="📋" label="Tasks" badge={counts.tasks_open} />
+      <QLink top to="/tasks/calendar" icon="📅" label="Calendar" />
+      <NestedAccordion id={`${prefix}-notes`} icon="📝" label="Notes & To-dos" basePaths={['/sticky-notes', '/todo']}>
+        <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" />
+        <QLink to="/todo" icon="☑️" label="To-do List" />
+      </NestedAccordion>
+      <NestedAccordion id={`${prefix}-hr`} icon="🕒" label="Attendance & Leave" basePaths={['/hr/attendance']}>
+        <QLink to="/hr/attendance" icon="🕒" label="My Attendance" />
+        <QLink to="/hr/attendance?tab=leave" icon="🌴" label="Leaves" />
+      </NestedAccordion>
+      {integrations && <QLink top to="/settings/integrations" icon="🔌" label="Integrations" />}
+      {integrations && <SettingsLinks id={`${prefix}-settings`} />}
+    </>
+  )
+}

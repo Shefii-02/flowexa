@@ -62,14 +62,16 @@ class TeamMembersController extends Controller
     {
         $rows = HrAttendance::where('company_id', $companyId)->whereDate('work_date', today())->get()->keyBy('user_id');
         $figures = [];
-        $sum = ['working' => 0, 'out' => 0, 'on_leave' => 0, 'not_in' => 0, 'late' => 0];
+        $sum = ['working' => 0, 'out' => 0, 'on_leave' => 0, 'not_in' => 0, 'absent' => 0, 'weekly_off' => 0, 'late' => 0];
+        $settings = \App\Modules\Hr\Models\HrSetting::forCompany($companyId);
+        $svc = app(\App\Modules\Hr\Support\AttendanceService::class);
         foreach ($ids as $id) {
             $r = $rows[$id] ?? null;
             $state = match (true) {
                 $r?->status === 'on_leave'                   => 'on_leave',
                 $r?->clock_in_at && !$r->clock_out_at         => 'working',
                 (bool) $r?->clock_out_at                      => 'out',
-                default                                       => 'not_in',
+                default                                       => $this->noPunchState($settings, $svc, $companyId, (int) $id),
             };
             $late = (int) ($r?->late_minutes ?? 0);
             $sum[$state]++;
@@ -83,6 +85,19 @@ class TeamMembersController extends Controller
         }
 
         return [$figures, $sum + ['total' => count($ids)]];
+    }
+
+    /** Nobody has punched in: "not in yet" while the shift is still on, "No clock-in" on a weekly off, and "absent" once the shift and its grace are over. */
+    private function noPunchState($settings, $svc, int $companyId, int $userId): string
+    {
+        try {
+            $profile = \App\Modules\Hr\Models\HrStaffProfile::forUser($companyId, $userId);
+            if (in_array((int) now()->dayOfWeek, array_map('intval', (array) ($profile->weekly_off ?? [])), true)) { return 'weekly_off'; }
+            $sched = $svc->schedule($settings, $profile, now());
+            return now()->gt($sched['end']->copy()->addMinutes((int) ($settings->grace_minutes ?? 0))) ? 'absent' : 'not_in';
+        } catch (\Throwable) {
+            return 'not_in';
+        }
     }
 
     /** Deals owned + tasks assigned. */

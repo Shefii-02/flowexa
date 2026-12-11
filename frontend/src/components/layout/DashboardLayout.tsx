@@ -126,7 +126,7 @@ export const DashboardLayout = () => {
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto p-6">
-          <NotificationPermissionBanner />
+          {location.pathname === '/dashboard' && <NotificationPermissionBanner />}   {/* asked on Home only — not on top of every page */}
           {!planLocked && <PlanNoticeBanner />}
           <ErrorBoundary resetKey={location.pathname}>
             {sessionExpired ? (

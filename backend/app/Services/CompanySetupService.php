@@ -93,6 +93,19 @@ class CompanySetupService
                 ]),
             ],
             [
+                'name'        => 'Marketing Executive',
+                'description' => 'Runs campaigns, templates, flows and audiences — no leads, HR, accounts or channel setup',
+                'color'       => '#f97316',
+                'sort_order'  => 4,
+                'access_main' => 'marketing',
+                'permissions' => $pick([
+                    'dashboard.view', 'leads.view', 'contacts.view', 'contacts.manage', 'labels.view', 'blacklist.view',
+                    'campaigns.view', 'templates.view', 'inbox.view', 'inbox.manage', 'message_logs.view', 'surveys.view', 'flow_builder.view',
+                    'wa_chat.chats.view', 'wa_chat.chats.manage', 'wa_chat.message_sender.view', 'wa_chat.message_sender.manage', 'wa_chat.templates.view',
+                    'meta_ads.view', 'instagram.view', 'wa_cloud.view', 'wa_agent.ai.view', 'reports.view',
+                ]),
+            ],
+            [
                 'name'        => 'Support Agent',
                 'description' => 'Handles customer support via inbox and chats',
                 'color'       => '#f59e0b',

@@ -249,6 +249,7 @@ const RoleModal = ({
   const [sections, setSections] = useState<AccessSection[]>([])
   const [acc, setAcc] = useState<{ main: string | null; subs: string[] }>({
     main: (editing as any)?.access_main ?? null, subs: (editing as any)?.access_subs ?? [] })
+  const [hrScope, setHrScope] = useState<'company' | 'team'>((editing as any)?.hr_scope ?? 'company')
   useEffect(() => { staffAccessApi.sections().then((r) => setSections(r.data.sections ?? [])).catch(() => {}) }, [])
 
   // Permissions the ticked access sections already grant (their "Grants N permissions") — locked in both permission tabs so nothing is ticked twice.
@@ -289,6 +290,7 @@ const RoleModal = ({
         payload.permission_ids = Array.from(form.permission_ids)
         payload.access_main = acc.main
         payload.access_subs = acc.subs
+        payload.hr_scope = hrScope
       } else {
         // system roles: only description + color
       }
@@ -392,6 +394,15 @@ const RoleModal = ({
                 <label className="text-xs font-medium text-gray-600">Access sections</label>
                 <p className="text-xs text-gray-400">Choose one main, tick any extra sub sections. Applied to everyone with this role who has no sections of their own.</p>
                 <AccessSectionPicker compact sections={sections} main={acc.main} subs={acc.subs} onChange={(n) => !readOnly && setAcc(n)} />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-gray-600">HR data scope</label>
+                <select value={hrScope} disabled={readOnly} onChange={(e) => setHrScope(e.target.value as 'company' | 'team')} className="w-full text-sm border border-gray-200 rounded-lg px-2 py-1.5 bg-white">
+                  <option value="company">Everyone in the company</option>
+                  <option value="team">My team only (themselves + people they oversee)</option>
+                </select>
+                <p className="text-xs text-gray-400">For HR managers: limits attendance, staff profiles and salaries, day reports and leave balances. Payroll runs stay company-wide, so “my team only” managers can't open them.</p>
               </div>
 
               <div className="flex items-center justify-between">

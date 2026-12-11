@@ -26,6 +26,8 @@ class PayrollController extends Controller
             $u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.manage', 'hr.leave.approve']),
             403, 'No payroll permission.',
         );
+        // payroll runs are company-wide totals — a "my team only" role can't see them
+        abort_if($u->hrScopeIds() !== null, 403, 'Payroll is company-wide; your role is set to “my team only”.');
     }
 
     public function runs(): JsonResponse
@@ -126,10 +128,22 @@ class PayrollController extends Controller
             \App\Modules\Hr\Models\HrLeaveEncashment::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'paid')->update(['status' => 'approved']);
             \App\Modules\Accounts\Models\AccExpenseClaim::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'paid')->update(['status' => 'approved', 'paid_at' => null]);
             $this->payroll->removeAccountingEntry($run);   // a reopened run is a draft again — the entry it booked is taken back
+            $this->payroll->undoLoanRecoveries($run);
             $run->update(['status' => 'draft', 'released_by' => null, 'released_at' => null]);
         });
 
         return response()->json(['data' => $run->fresh()->load('items.user:id,name,department', 'generator:id,name', 'releaser:id,name')]);
+    }
+
+    /** POST /hr/payroll/runs/{id}/review { reviewed: bool } — mark a draft run as checked (the Review step of Generate → Review → Approve → Release), or clear it. */
+    public function review(Request $request, int $id): JsonResponse
+    {
+        $this->guard();
+        $run = HrPayrollRun::where('company_id', $this->companyId())->findOrFail($id);
+        if ($run->isReleased()) { throw ValidationException::withMessages(['payroll' => 'This payroll is already released.']); }
+        $on = $request->boolean('reviewed', true);
+        $run->update(['reviewed_at' => $on ? now() : null, 'reviewed_by' => $on ? auth()->id() : null]);
+        return response()->json(['data' => $run->fresh()]);
     }
 
     /** PATCH /hr/payroll/items/{id} — custom edit one staff member's pay line. */

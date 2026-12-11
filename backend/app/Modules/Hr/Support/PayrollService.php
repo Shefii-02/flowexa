@@ -53,7 +53,7 @@ class PayrollService
             $item = $run->items()->create($attrs);
             if ($old = $kept->get($profile->user_id)) {
                 $overrides = (array) ($old->computed['overrides'] ?? []);
-                $manualAdj = array_values(array_filter((array) $old->adjustments, fn ($a) => !in_array($a['source'] ?? null, ['encashment', 'expense_claim'], true)));   // typed-in lines stay; encashment / claim lines are rebuilt below
+                $manualAdj = array_values(array_filter((array) $old->adjustments, fn ($a) => !in_array($a['source'] ?? null, ['encashment', 'expense_claim', 'arrears'], true)));   // typed-in lines stay; encashment / claim lines are rebuilt below
                 $item->fill(array_filter(['allowances' => $old->allowances, 'note' => $old->note], fn ($v) => $v !== null && $v !== []) + []);
                 $item->adjustments = array_merge($manualAdj, (array) ($attrs['adjustments'] ?? []));
                 foreach ($overrides as $field => $value) { $item->{$field} = $value; }
@@ -68,6 +68,7 @@ class PayrollService
             if ($encIds = $attrs['computed']['encashment_ids'] ?? []) {
                 HrLeaveEncashment::whereIn('id', $encIds)->update(['payroll_item_id' => $item->id]);
             }
+            if ($arrIds = $attrs['computed']['arrears_ids'] ?? []) { try { \Illuminate\Support\Facades\DB::table('hr_arrears')->whereIn('id', $arrIds)->update(['payroll_item_id' => $item->id]); } catch (\Throwable) {} }
 
             // Attach the month's incentives to this pay line so "release" can pay them.
             $ids = $attrs['computed']['incentive_ids'] ?? [];
@@ -117,6 +118,7 @@ class PayrollService
                     if ($arrears) { $item->adjustments = array_merge((array) $item->adjustments, $arrears); $item->recompute(); $item->save(); }
                     if ($ids = $attrs['computed']['claim_ids'] ?? []) { AccExpenseClaim::whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); }
                     if ($ids = $attrs['computed']['encashment_ids'] ?? []) { HrLeaveEncashment::whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); }
+                    if ($ids = $attrs['computed']['arrears_ids'] ?? []) { try { \Illuminate\Support\Facades\DB::table('hr_arrears')->whereIn('id', $ids)->update(['payroll_item_id' => $item->id]); } catch (\Throwable) {} }
                     if ($ids = $attrs['computed']['incentive_ids'] ?? []) { HrIncentive::whereIn('id', $ids)->update(['payroll_item_id' => $item->id, 'status' => 'approved']); }
                 } elseif ($arrears) {
                     $item = $run->items()->create(['company_id' => $companyId, 'user_id' => $uid, 'adjustments' => $arrears, 'computed' => ['supplementary' => true], 'note' => $p['note'] ?? null, 'status' => 'draft']);
@@ -135,14 +137,40 @@ class PayrollService
     {
         $run->update(['status' => 'released', 'released_by' => $releasedBy, 'released_at' => now()]);
 
+        // Loans & advances: bring each balance down by what this run recovered; a loan at zero closes.
+        foreach ($run->items()->get() as $it) {
+            foreach ((array) ($it->computed['loan_recoveries'] ?? []) as $rec) {
+                try {
+                    \Illuminate\Support\Facades\DB::table('hr_loans')->where('id', $rec['id'])->update([
+                        'balance' => \Illuminate\Support\Facades\DB::raw('GREATEST(0, balance - ' . (float) $rec['amount'] . ')'), 'updated_at' => now()]);
+                    \Illuminate\Support\Facades\DB::table('hr_loans')->where('id', $rec['id'])->where('balance', '<=', 0)->update(['status' => 'closed']);
+                } catch (\Throwable $e) { report($e); }
+            }
+        }
+
         // Freeze the incentives that fed this run.
         HrIncentive::whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['status' => 'paid']);
         HrLeaveEncashment::whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['status' => 'paid']);
+        try { \Illuminate\Support\Facades\DB::table('hr_arrears')->whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['status' => 'paid', 'updated_at' => now()]); } catch (\Throwable) {}
         AccExpenseClaim::whereIn('payroll_item_id', $run->items()->pluck('id'))->where('status', 'approved')->update(['status' => 'paid', 'paid_at' => now()]);   // reimbursed with this pay
 
         $this->accountingNote = $this->postToAccounts($run, $releasedBy);
 
         return $run->fresh()->load('items.user:id,name,department');
+    }
+
+    /** A reopened run goes back to draft: give back what release() took off loan balances, so releasing it again does not recover the same instalment twice. */
+    public function undoLoanRecoveries(HrPayrollRun $run): void
+    {
+        try { \Illuminate\Support\Facades\DB::table('hr_arrears')->whereIn('payroll_item_id', $run->items()->pluck('id'))->update(['status' => 'pending', 'updated_at' => now()]); } catch (\Throwable) {}   // arrears paid by this run go back to pending
+        foreach ($run->items()->get() as $it) {
+            foreach ((array) ($it->computed['loan_recoveries'] ?? []) as $rec) {
+                try {
+                    \Illuminate\Support\Facades\DB::table('hr_loans')->where('id', $rec['id'])->update([
+                        'balance' => \Illuminate\Support\Facades\DB::raw('balance + ' . (float) $rec['amount']), 'status' => 'active', 'updated_at' => now()]);
+                } catch (\Throwable $e) { report($e); }
+            }
+        }
     }
 
     /** What happened to the accounting entry on the last release() — shown to the person who released ("booked as JV-0042", or why it was not). */
@@ -286,6 +314,19 @@ class PayrollService
             $deductions = round($deductions + $stat['total_employee'], 2);
         }
 
+        // loans & advances: this month's instalment of each active loan comes off the pay (never more than the balance, nor more than what is left to pay)
+        $loanLines = [];
+        try {
+            $left = max(0.0, $basePay + $otPay + $incentivePay - $deductions);
+            foreach (\Illuminate\Support\Facades\DB::table('hr_loans')->where('company_id', $companyId)->where('user_id', $userId)->where('status', 'active')->where('balance', '>', 0)->orderBy('id')->get() as $loan) {
+                $amt = round(min((float) $loan->monthly_deduction, (float) $loan->balance, $left), 2);
+                if ($amt <= 0) { continue; }
+                $loanLines[] = ['id' => $loan->id, 'amount' => $amt]; $left -= $amt;
+            }
+        } catch (\Throwable) { /* loans table not migrated yet */ }
+        $loanTotal = round(array_sum(array_column($loanLines, 'amount')), 2);
+        $deductions = round($deductions + $loanTotal, 2);
+
         // approved leave encashments not yet paid out: a "Leave encashment" line on this month's pay
         $encashments = HrLeaveEncashment::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')->whereNull('payroll_item_id')->get();
         $encashLines = $encashments->map(fn ($e) => ['label' => 'Leave encashment (' . rtrim(rtrim(number_format($e->days, 1), '0'), '.') . ' days)', 'amount' => (float) $e->amount, 'source' => 'encashment'])->values()->all();
@@ -296,7 +337,13 @@ class PayrollService
         $claimLines = $claims->map(fn ($c) => ['label' => 'Expense reimbursement: ' . $c->title, 'amount' => $c->payable(), 'source' => 'expense_claim'])->values()->all();
         $claimTotal = round($claims->sum(fn ($c) => $c->payable()), 2);
 
-        $gross = round($basePay + $otPay + $incentivePay + $encashTotal + $claimTotal, 2);
+        // arrears from back-dated salary revisions that no run has paid yet
+        $arrearRows = collect();
+        try { $arrearRows = \Illuminate\Support\Facades\DB::table('hr_arrears')->where('company_id', $companyId)->where('user_id', $userId)->where('status', 'pending')->orderBy('period')->get(); } catch (\Throwable) { /* not migrated yet */ }
+        $arrearLines = $arrearRows->map(fn ($a) => ['label' => 'Arrears ' . $a->period . ($a->reason ? ' — ' . $a->reason : ''), 'amount' => (float) $a->amount, 'source' => 'arrears'])->values()->all();
+        $arrearTotal = round($arrearRows->sum('amount'), 2);
+
+        $gross = round($basePay + $otPay + $incentivePay + $encashTotal + $claimTotal + $arrearTotal, 2);
         $net   = round($gross - $deductions, 2);
 
         return [
@@ -316,7 +363,7 @@ class PayrollService
             'deductions'        => $deductions,
             'gross_pay'         => $gross,
             'net_pay'           => $net,
-            'adjustments'       => array_merge($encashLines, $claimLines),
+            'adjustments'       => array_merge($encashLines, $claimLines, $arrearLines),
             'computed'          => [
                 'working_days_elapsed' => $workingDaysElapsed,
                 'day_rate'             => $dayRate,
@@ -328,6 +375,9 @@ class PayrollService
                 'ot_pending_minutes'   => $otPending,
                 'incentive_ids'        => $incentives->pluck('id')->all(),
                 'encashment_ids'       => $encashments->pluck('id')->all(),
+                'arrears_ids'          => $arrearRows->pluck('id')->all(),
+                'loan_recoveries'      => $loanLines,   // [{id, amount}] — taken off the balances when the run is released
+                'loan_total'           => $loanTotal,
                 'claim_ids'            => $claims->pluck('id')->all(),
                 'carried_incentive'    => round($incentives->filter(fn ($i) => $i->earned_on->lt($month))->sum('amount'), 2),   // earned in an earlier month, paid now
                 'late_penalty_each'    => (float) $settings->late_penalty_amount,

@@ -15,12 +15,9 @@ export default function HrMenu() {
     <>
         {/* ── HR ── */}
         <NestedAccordion id="hr" icon="👥" label="HR" basePaths={['/hr']}>
-          <SubLink to="/hr/dashboard" icon="📊" label="Dashboard" />
           <SubLink to="/hr/attendance" icon="🕒" label="My Attendance" />
           <SubLink to="/hr/leave-calendar" icon="🗓️" label="Leave Calendar" />
           <SubLink to="/hr/expense-claims" icon="🧾" label="Expense Claims" />
-          <SubLink to="/hr/target" icon="🎯" label="My Target" />
-          <SubLink to="/hr/sales-activity" icon="📞" label={canMonitorSales ? 'Sales Activity' : 'My Sales Activity'} />
           <SubLink to="/hr/payroll" icon="💰" label="My Payroll" />
 
           <NestedAccordion icon="🛠️" label="HR Admin" basePaths={['/hr/admin', '/hr/expense-claims']}>
@@ -29,13 +26,10 @@ export default function HrMenu() {
             <SubLink to="/hr/admin/attendance-register" icon="📋" label="Attendance Register" />
                 <SubLink to="/hr/admin/day-reports" icon="📝" label="Day Reports" />
             <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
-            <SubLink to="/hr/admin/sales" icon="🧾" label="Sales" />
-            <SubLink to="/hr/admin/incentives" icon="🎁" label="Incentives" />
             {(canAccManage || canHrManage) && <SubLink to="/hr/expense-claims?scope=all" icon="🧾" label="Expense Approvals" />}
             <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
             <SubLink to="/hr/admin/staff-setup" icon="⚙️" label="Staff Setup" />
             <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />
-            <SubLink to="/hr/admin/installment-rules" icon="📑" label="Installment Rules" />
           </NestedAccordion>
 
           <NestedAccordion icon="🔧" label="Configuration"

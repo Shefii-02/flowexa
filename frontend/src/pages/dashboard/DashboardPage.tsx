@@ -14,6 +14,7 @@ import { useAppSelector, usePermission } from '@/store'
 import { fmt } from '@/utils'
 import SalesStaffDashboard from './SalesStaffDashboard'
 import MarketingDashboard from './MarketingDashboard'
+import HrDashboard from './HrDashboard'
 import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 
@@ -219,12 +220,12 @@ function CompanyDashboard() {
         <p className="page-sub">
           Here's your company overview for {user?.company?.name}
           {sectionLabel && (
-            <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">{sectionLabel}</span>
+            <>{' · '}<span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">{sectionLabel}</span></>
           )}
           {(user?.company as any)?.industry_template_name && (
-            <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700">
+            <>{' · '}<span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700">
               {(user?.company as any).industry_template_name}
-            </span>
+            </span></>
           )}
         </p>
       </div>
@@ -741,6 +742,7 @@ function CompanyDashboard() {
 export default function DashboardPage() {
   const { active: workspace } = useWorkspace()
   if (workspace === 'marketing') return <MarketingDashboard />
+  if (workspace === 'hr') return <HrDashboard />
   if (workspace !== 'sales') return <CompanyDashboard />
   return <SalesHome />
 }

@@ -259,6 +259,7 @@ class RoleController extends Controller
             'permissions'    => 'nullable|array',
             'permissions.*'  => ['string', \Illuminate\Validation\Rule::exists('permissions', 'key')],
             'access_main'    => ['nullable', \Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
+            'hr_scope'       => ['nullable', 'in:company,team'],
             'access_subs'    => 'nullable|array',
             'access_subs.*'  => [\Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
         ], ['permissions.*.exists' => 'Unknown permission key: :input.', 'permission_ids.*.exists' => 'Unknown permission id: :input.']);
@@ -289,6 +290,7 @@ class RoleController extends Controller
                 'is_system'   => false,
                 'is_active'   => true,
                 'access_main' => $data['access_main'] ?? null,
+                'hr_scope'    => $data['hr_scope'] ?? 'company',
                 'access_subs' => array_values(array_diff($data['access_subs'] ?? [], [$data['access_main'] ?? null])),
             ]);
 
@@ -351,6 +353,7 @@ class RoleController extends Controller
             'permissions'    => 'nullable|array',
             'permissions.*'  => ['string', \Illuminate\Validation\Rule::exists('permissions', 'key')],
             'access_main'    => ['nullable', \Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
+            'hr_scope'       => ['nullable', 'in:company,team'],
             'access_subs'    => 'nullable|array',
             'access_subs.*'  => [\Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
         ], ['permissions.*.exists' => 'Unknown permission key: :input.', 'permission_ids.*.exists' => 'Unknown permission id: :input.']);

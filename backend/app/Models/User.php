@@ -136,6 +136,16 @@ class User extends Authenticatable implements JWTSubject
     }
 
     /** Whose leads this person may see: themselves plus anyone listed under "Accessible users" on their staff profile. */
+    /**
+     * Whose HR records (attendance, profiles, salaries, day reports, payroll) this person may see: null = everyone in the company, otherwise
+     * their own id plus the people they oversee. Only a role set to "my team only" narrows it; owners and super admins always see everyone.
+     */
+    public function hrScopeIds(): ?array
+    {
+        if ($this->isSuperAdmin() || $this->isOwner() || ($this->role?->hr_scope ?? 'company') !== 'team') return null;
+        return $this->leadOwnerIds();
+    }
+
     public function leadOwnerIds(): array
     {
         return array_values(array_unique(array_merge([$this->id], array_map('intval', (array) ($this->accessible_user_ids ?? [])))));

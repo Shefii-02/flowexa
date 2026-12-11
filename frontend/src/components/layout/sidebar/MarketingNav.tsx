@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { SectionHeader, NestedAccordion } from './primitives'
 import { QLink } from './SalesShortMenu'
+import { CommonTabs } from './CommonTabs'
 
 // ── Marketing team menu ───────────────────────────────────────────────────────
 // Organised by what a marketer does, not by channel: Engage → Automate → Grow → Measure. Technical pages (sessions, API, webhooks,
@@ -18,7 +19,7 @@ export function MarketingNav() {
 
   return (
     <>
-      <QLink top to="/dashboard" icon="🏠" label="Marketing Home" />
+      <QLink top to="/dashboard" icon="🏠" label="Dashboard" />
 
       <SectionHeader label="Engage" />
       <QLink top to="/inbox" icon="📥" label="Inbox" badge={counts.unread_other} badgeTone="red" />
@@ -61,12 +62,21 @@ export function MarketingNav() {
       </NestedAccordion>
 
       <SectionHeader label="Measure" />
-      <NestedAccordion id="m-reports" icon="📈" label="Reports" basePaths={['/wa-chat/analytics', '/wa-cloud/inbox-analytics', '/meta-ads/insights', '/reports']}>
-        <QLink to="/wa-chat/analytics" icon="💬" label="WA Chat inbox" />
-        <QLink to="/wa-cloud/inbox-analytics" icon="☁️" label="WA Cloud inbox" />
+      <NestedAccordion id="m-reports" icon="📈" label="Reports" basePaths={['/crm/leads/reports', '/crm/leads/sources', '/crm/leads/summary', '/wa-chat/message-sender/history', '/wa-cloud/campaigns', '/meta-ads/insights', '/wa-chat/analytics', '/wa-cloud/analytics', '/wa-cloud/message-logs', '/instagram/insights', '/website-widget/analytics']}>
+        <QLink to="/crm/leads/reports" icon="🎯" label="Lead reports" />
+        <QLink to="/crm/leads/sources" icon="🧲" label="Lead sources" />
+        <QLink to="/crm/leads/summary" icon="📊" label="Leads summary" />
+        <QLink to="/wa-chat/message-sender/history" icon="📢" label="WA Chat campaigns" />
+        <QLink to="/wa-cloud/campaigns" icon="☁️" label="WA Cloud campaigns" />
         <QLink to="/meta-ads/insights" icon="📣" label="Ads insights" />
-        <QLink to="/reports" icon="🎯" label="Leads & sales" />
+        <QLink to="/instagram/insights" icon="📸" label="Instagram insights" />
+        <QLink to="/wa-chat/analytics" icon="💬" label="WA Chat inbox" />
+        <QLink to="/wa-cloud/analytics" icon="☁️" label="WA Cloud inbox" />
+        <QLink to="/website-widget/analytics" icon="🌐" label="Website chat" />
+        <QLink to="/wa-cloud/message-logs" icon="🧾" label="Message logs" />
       </NestedAccordion>
+
+      <CommonTabs prefix="m" />
 
       {isAdmin && <>
         <SectionHeader label="Admin" />

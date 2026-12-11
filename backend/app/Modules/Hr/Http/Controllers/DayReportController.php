@@ -9,6 +9,7 @@ use App\Modules\Hr\Support\DailyReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 class DayReportController extends Controller
 {
@@ -40,9 +41,10 @@ class DayReportController extends Controller
         $u = auth()->user();
         abort_unless($u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.manage', 'staff.view']) || count((array) $u->accessible_user_ids) > 0, 403, 'No permission.');   // company admin: always; a team leader / head: for the people they oversee
         $day = $this->day($r); $cid = (int) $u->company_id;
-        $visible = ($u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('hr.manage')) ? null : $u->leadOwnerIds();
+        $visible = $u->hrScopeIds() ?? (($u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('hr.manage')) ? null : $u->leadOwnerIds());
         $people = User::where('company_id', $cid)->where('is_active', true)->when($visible, fn ($q) => $q->whereIn('id', $visible))->orderBy('name')->get(['id', 'name', 'designation']);
-        $reps = DailyReport::where('company_id', $cid)->whereDate('report_date', $day)->whereIn('user_id', $people->pluck('id'))->get()->keyBy('user_id');
+        // daily_reports comes from migration 2026_12_27_000001 — until it has run, nobody has sent a report, so list everyone as not sent instead of a 500.
+        $reps = Schema::hasTable('daily_reports') ? DailyReport::where('company_id', $cid)->whereDate('report_date', $day)->whereIn('user_id', $people->pluck('id'))->get()->keyBy('user_id') : collect();
         return response()->json(['date' => $day->toDateString(), 'rows' => $people->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'designation' => $p->designation,
             'sent' => (bool) ($reps[$p->id] ?? null), 'auto' => (bool) ($reps[$p->id]->auto ?? false), 'sent_at' => $reps[$p->id]?->sent_at?->toIso8601String() ?? null, 'note' => $reps[$p->id]->note ?? null, 'stats' => $reps[$p->id]->stats ?? null])->values()]);
     }

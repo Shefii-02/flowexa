@@ -64,6 +64,13 @@ import MyTargetPage from '@/pages/hr/MyTargetPage'
 import MyPayrollPage from '@/pages/hr/MyPayrollPage'
 import HrSalesIncentivesPage from '@/pages/hr/HrSalesIncentivesPage'
 import HrLeaveRequestsPage from '@/pages/hr/HrLeaveRequestsPage'
+import HrLeaveBalancesPage from '@/pages/hr/HrLeaveBalancesPage'
+import HrLoansPage from '@/pages/hr/HrLoansPage'
+import HrGoalsPage from '@/pages/hr/HrGoalsPage'
+import HrChecklistsPage from '@/pages/hr/HrChecklistsPage'
+import HrHolidaysPage from '@/pages/hr/HrHolidaysPage'
+import HrStatutoryPage from '@/pages/hr/HrStatutoryPage'
+import EmployeeProfilePage from '@/pages/hr/EmployeeProfilePage'
 import LeaveCalendarPage from '@/pages/hr/LeaveCalendarPage'
 import HrBreakTypesPage from '@/pages/hr/HrBreakTypesPage'
 import HrLeaveTypesPage from '@/pages/hr/HrLeaveTypesPage'
@@ -513,6 +520,14 @@ export default function App() {
               <Route path="hr/sales-activity" element={<HrSalesActivityPage />} />
               <Route path="hr/admin/incentives" element={<HrSalesIncentivesPage />} />
               <Route path="hr/admin/leave" element={<HrLeaveRequestsPage />} />
+              <Route path="hr/leave-balances" element={<HrLeaveBalancesPage />} />
+              <Route path="hr/loans" element={<HrLoansPage />} />
+              <Route path="hr/goals" element={<HrGoalsPage />} />
+              <Route path="hr/onboarding" element={<HrChecklistsPage kind="onboarding" />} />
+              <Route path="hr/exits" element={<HrChecklistsPage kind="exit" />} />
+              <Route path="hr/holidays" element={<HrHolidaysPage />} />
+              <Route path="hr/statutory" element={<HrStatutoryPage />} />
+              <Route path="hr/employees/:id" element={<EmployeeProfilePage />} />
               <Route path="hr/leave-calendar" element={<LeaveCalendarPage />} />
               <Route path="hr/admin/break-types" element={<HrBreakTypesPage />} />
               <Route path="hr/admin/leave-types" element={<HrLeaveTypesPage />} />

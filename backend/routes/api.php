@@ -715,6 +715,23 @@ Route::prefix('v1')->group(function () {
             Route::get('day-report',  [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'mine']);
             Route::post('day-report', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'submit']);
             Route::get('team-day',    [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'overview']);
+            Route::get('leave-balances', [\App\Modules\Hr\Http\Controllers\LeaveBalanceController::class, 'show']);   // allowance / used / left per person and leave type
+            Route::get('loans',            [\App\Modules\Hr\Http\Controllers\HrLoanController::class, 'index']);
+            Route::post('loans',           [\App\Modules\Hr\Http\Controllers\HrLoanController::class, 'store']);
+            Route::patch('loans/{id}',     [\App\Modules\Hr\Http\Controllers\HrLoanController::class, 'update'])->whereNumber('id');
+            Route::delete('loans/{id}',    [\App\Modules\Hr\Http\Controllers\HrLoanController::class, 'destroy'])->whereNumber('id');
+            Route::get('goals',            [\App\Modules\Hr\Http\Controllers\HrGoalController::class, 'index']);
+            Route::post('goals',           [\App\Modules\Hr\Http\Controllers\HrGoalController::class, 'store']);
+            Route::patch('goals/{id}',     [\App\Modules\Hr\Http\Controllers\HrGoalController::class, 'update'])->whereNumber('id');
+            Route::delete('goals/{id}',    [\App\Modules\Hr\Http\Controllers\HrGoalController::class, 'destroy'])->whereNumber('id');
+            Route::get('checklists',       [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'index']);
+            Route::post('checklists',      [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'store']);
+            Route::patch('checklists/{id}', [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'update'])->whereNumber('id');
+            Route::delete('checklists/{id}', [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'destroy'])->whereNumber('id');
+            Route::get('employees/{id}',   [\App\Modules\Hr\Http\Controllers\EmployeeProfileController::class, 'show'])->whereNumber('id');
+            Route::patch('employees/{id}', [\App\Modules\Hr\Http\Controllers\EmployeeProfileController::class, 'update'])->whereNumber('id');
+            Route::get('payroll/runs/{id}/statutory', [\App\Modules\Hr\Http\Controllers\StatutoryReportController::class, 'show'])->whereNumber('id');
+            Route::get('overview',    [\App\Modules\Hr\Http\Controllers\HrOverviewController::class, 'show']);   // HR Home in one call
             Route::get('day-reports', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'team']);
             Route::get('my-day', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'myDay']);   // overdue + today + tomorrow in one list
             Route::get('dashboard/sales-me', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'me']);   // a sales person's own overview
@@ -785,6 +802,7 @@ Route::prefix('v1')->group(function () {
                 Route::delete('payroll/runs/{id}',      [PayrollController::class, 'destroyRun'])->whereNumber('id');
                 Route::post('payroll/runs/{id}/reopen', [PayrollController::class, 'reopen'])->whereNumber('id');
                 Route::get('payroll/runs/{id}/report',  [PayrollController::class, 'report']);
+                Route::post('payroll/runs/{id}/review', [PayrollController::class, 'review'])->whereNumber('id');
                 Route::post('payroll/runs/{id}/release', [PayrollController::class, 'release']);
                 Route::patch('payroll/items/{id}',      [PayrollController::class, 'updateItem']);
             });
@@ -1592,12 +1610,12 @@ Route::prefix('v1')->group(function () {
             // ── Mutating ─────────────────────────────────────────────────────────
             Route::middleware('permission:meta_ads.manage')->group(function () {
                 // Ad accounts
-                Route::post('accounts',                 [MetaAdAccountController::class, 'store']);
-                Route::post('accounts/discover',        [MetaAdAccountController::class, 'discover'])->middleware('throttle:20,1');
-                Route::post('accounts/connect-selected', [MetaAdAccountController::class, 'connectSelected'])->middleware('throttle:20,1');
-                Route::put('accounts/{id}',             [MetaAdAccountController::class, 'update']);
-                Route::delete('accounts/{id}',          [MetaAdAccountController::class, 'destroy']);
-                Route::post('accounts/{id}/set-default', [MetaAdAccountController::class, 'setDefault']);
+                Route::post('accounts',                 [MetaAdAccountController::class, 'store'])->middleware('permission:settings.manage');
+                Route::post('accounts/discover',        [MetaAdAccountController::class, 'discover'])->middleware(['throttle:20,1', 'permission:settings.manage']);
+                Route::post('accounts/connect-selected', [MetaAdAccountController::class, 'connectSelected'])->middleware(['throttle:20,1', 'permission:settings.manage']);
+                Route::put('accounts/{id}',             [MetaAdAccountController::class, 'update'])->middleware('permission:settings.manage');
+                Route::delete('accounts/{id}',          [MetaAdAccountController::class, 'destroy'])->middleware('permission:settings.manage');
+                Route::post('accounts/{id}/set-default', [MetaAdAccountController::class, 'setDefault'])->middleware('permission:settings.manage');
 
                 // Audience sets
                 Route::post('audience-sets',                    [MetaAudienceSetController::class, 'store']);
@@ -1718,10 +1736,10 @@ Route::prefix('v1')->group(function () {
         });
         Route::prefix('/widgets')->middleware(['company.active'])->group(function () {
             Route::get('/',        [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'index']);
-            Route::post('/',       [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'store'])->middleware('plan.limit:website_widgets');
-            Route::post('/launcher-image', [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'uploadLauncherImage']);
-            Route::put('/{id}',    [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'update']);
-            Route::delete('/{id}', [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'destroy']);
+            Route::post('/',       [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'store'])->middleware(['plan.limit:website_widgets', 'permission:settings.manage']);
+            Route::post('/launcher-image', [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'uploadLauncherImage'])->middleware('permission:settings.manage');
+            Route::put('/{id}',    [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'update'])->middleware('permission:settings.manage');
+            Route::delete('/{id}', [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'destroy'])->middleware('permission:settings.manage');
             Route::get('/{id}/conversations',       [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'conversations']);
             Route::get('/{id}/conversations/{cid}', [\App\Modules\Catalog\Http\Controllers\WidgetController::class, 'conversation']);
         });
@@ -1750,10 +1768,10 @@ Route::prefix('v1')->group(function () {
             Route::get('dashboard',                [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'social']);   // ?channel=facebook for Messenger
             Route::get('accounts',                 [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'index']);
             Route::get('accounts/{id}/setup-status', [\App\Modules\Instagram\Http\Controllers\InstagramSetupController::class, 'status'])->whereNumber('id');
-            Route::post('accounts/{id}/resubscribe', [\App\Modules\Instagram\Http\Controllers\InstagramSetupController::class, 'resubscribe'])->whereNumber('id')->middleware('permission:instagram.manage');
+            Route::post('accounts/{id}/resubscribe', [\App\Modules\Instagram\Http\Controllers\InstagramSetupController::class, 'resubscribe'])->whereNumber('id')->middleware(['permission:instagram.manage', 'permission:settings.manage']);
             Route::get('connect-url',              [\App\Modules\Instagram\Http\Controllers\InstagramConnectController::class, 'connectUrl'])->middleware('permission:instagram.manage');
             Route::post('callback',                [\App\Modules\Instagram\Http\Controllers\InstagramConnectController::class, 'callback'])->middleware('permission:instagram.manage');
-            Route::post('accounts/{id}/disconnect',[\App\Modules\Instagram\Http\Controllers\InstagramConnectController::class, 'disconnect'])->middleware('permission:instagram.manage');
+            Route::post('accounts/{id}/disconnect',[\App\Modules\Instagram\Http\Controllers\InstagramConnectController::class, 'disconnect'])->middleware(['permission:instagram.manage', 'permission:settings.manage']);
             Route::get('accounts/{id}/media',      [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'media']);
             Route::get('accounts/{id}/conversion-events', [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'conversionEvents']);
             Route::get('accounts/{id}/insights',   [\App\Modules\Instagram\Http\Controllers\InstagramCommentController::class, 'insights']);
@@ -1779,12 +1797,12 @@ Route::prefix('v1')->group(function () {
                 Route::post('messenger/pages/discover',      [\App\Modules\Instagram\Http\Controllers\MessengerPageController::class, 'discover']);
                 Route::post('messenger/pages',               [\App\Modules\Instagram\Http\Controllers\MessengerPageController::class, 'connect']);
                 Route::post('messenger/pages/{id}/disconnect', [\App\Modules\Instagram\Http\Controllers\MessengerPageController::class, 'disconnect']);
-                Route::post('accounts/discover-pages', [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'discoverPages']);
-                Route::post('accounts',                [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'store']);
-                Route::put('accounts/{id}',            [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'update']);
-                Route::delete('accounts/{id}',         [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'destroy']);
-                Route::post('accounts/{id}/sync',      [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'sync']);
-                Route::post('accounts/{id}/import-listings', [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'importListings']);
+                Route::post('accounts/discover-pages', [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'discoverPages'])->middleware('permission:settings.manage');
+                Route::post('accounts',                [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'store'])->middleware('permission:settings.manage');
+                Route::put('accounts/{id}',            [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'update'])->middleware('permission:settings.manage');
+                Route::delete('accounts/{id}',         [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'destroy'])->middleware('permission:settings.manage');
+                Route::post('accounts/{id}/sync',      [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'sync'])->middleware('permission:settings.manage');
+                Route::post('accounts/{id}/import-listings', [\App\Modules\Instagram\Http\Controllers\InstagramAccountController::class, 'importListings'])->middleware('permission:settings.manage');
 
                 // Comment moderation: reply to, hide and delete comments on a post/reel.
                 Route::post('accounts/{id}/comments/{commentId}/reply',   [\App\Modules\Instagram\Http\Controllers\InstagramCommentController::class, 'reply']);

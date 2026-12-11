@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Wallet;
+use App\Modules\Analytics\Http\Controllers\TeamMembersController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -38,7 +39,13 @@ class MarketingOverviewController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        $cid = (int) auth()->user()->company_id;
+        $u = auth()->user()->loadMissing('role');
+        $cid = (int) $u->company_id;
+        // Company-wide figures are for admins / team heads. Everyone else — and anyone ticking "My work" — sees only their own leads and campaigns:
+        // message logs and ad spend aren't tied to a person, so those blocks are left out of a personal view instead of showing company totals.
+        $wide = TeamMembersController::canSeeTeam($u);
+        $mine = !$wide || $request->boolean('mine');
+        $owners = $mine ? ($wide ? [(int) $u->id] : $u->leadOwnerIds()) : null;
         $days = in_array((int) $request->query('days', 7), [7, 30, 90], true) ? (int) $request->query('days', 7) : 7;
         $channel = (string) $request->query('channel', 'all');
         $to = Carbon::now();
@@ -53,14 +60,16 @@ class MarketingOverviewController extends Controller
         $msgs = fn (Carbon $a, Carbon $b) => DB::table('message_logs')->where('company_id', $cid)->whereBetween('created_at', [$a, $b])
             ->when($msgChannels && $this->has('message_logs', 'channel'), fn ($q) => $q->whereIn('channel', $msgChannels));
         $leads = fn (Carbon $a, Carbon $b) => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->whereBetween('created_at', [$a, $b])
-            ->when($leadSources, fn ($q) => $q->whereIn('source', $leadSources));
+            ->when($leadSources, fn ($q) => $q->whereIn('source', $leadSources))
+            ->when($owners, fn ($q) => $q->whereIn('assigned_to', $owners));
 
-        $sent = fn ($a, $b) => $showMessages ? (int) $msgs($a, $b)->where('direction', 'outbound')->count() : 0;
-        $deliv = fn ($a, $b) => $showMessages ? (int) $msgs($a, $b)->where('direction', 'outbound')->whereNotNull('delivered_at')->count() : 0;
-        $read = fn ($a, $b) => $showMessages ? (int) $msgs($a, $b)->where('direction', 'outbound')->whereNotNull('read_at')->count() : 0;
+        $jobs = fn (Carbon $a, Carbon $b) => DB::table('openwa_message_sender_jobs')->where('company_id', $cid)->whereIn('created_by', $owners ?? [])->whereBetween('created_at', [$a, $b]);
+        $sent = fn ($a, $b) => $mine ? (int) $jobs($a, $b)->sum('sent') : ($showMessages ? (int) $msgs($a, $b)->where('direction', 'outbound')->count() : 0);
+        $deliv = fn ($a, $b) => $mine ? 0 : ($showMessages ? (int) $msgs($a, $b)->where('direction', 'outbound')->whereNotNull('delivered_at')->count() : 0);
+        $read = fn ($a, $b) => $mine ? 0 : ($showMessages ? (int) $msgs($a, $b)->where('direction', 'outbound')->whereNotNull('read_at')->count() : 0);
         // reply rate = outbound recipients who wrote back in the period
-        $replied = fn ($a, $b) => $showMessages ? (int) $msgs($a, $b)->where('direction', 'inbound')->distinct()->count('phone') : 0;
-        $spend = fn ($a, $b) => (float) $this->safe(fn () => ($channel === 'all' || $channel === 'ads')
+        $replied = fn ($a, $b) => $mine ? 0 : ($showMessages ? (int) $msgs($a, $b)->where('direction', 'inbound')->distinct()->count('phone') : 0);
+        $spend = fn ($a, $b) => $mine ? 0.0 : (float) $this->safe(fn () => ($channel === 'all' || $channel === 'ads')
             ? DB::table('meta_insights')->where('company_id', $cid)->where('object_type', 'campaign')->whereBetween('date', [$a->toDateString(), $b->toDateString()])->sum('spend') : 0, 0);
         $rate = fn (int $n, int $d) => $d > 0 ? round($n / $d * 100, 1) : null;
 
@@ -73,7 +82,8 @@ class MarketingOverviewController extends Controller
         $wNow = $won($from, $to); $wPrev = $won($prevFrom, $from);
 
         // ── daily series ──
-        $byDay = $this->safe(fn () => $msgs($from, $to)->selectRaw("DATE(created_at) d, SUM(direction='outbound') sent, SUM(direction='outbound' AND delivered_at IS NOT NULL) delivered, SUM(direction='outbound' AND read_at IS NOT NULL) rd, COUNT(DISTINCT CASE WHEN direction='inbound' THEN phone END) replies")
+        $byDay = $mine ? $this->safe(fn () => $jobs($from, $to)->selectRaw('DATE(created_at) d, SUM(sent) sent, 0 delivered, 0 rd, 0 replies')->groupBy('d')->get()->keyBy('d'), collect())
+            : $this->safe(fn () => $msgs($from, $to)->selectRaw("DATE(created_at) d, SUM(direction='outbound') sent, SUM(direction='outbound' AND delivered_at IS NOT NULL) delivered, SUM(direction='outbound' AND read_at IS NOT NULL) rd, COUNT(DISTINCT CASE WHEN direction='inbound' THEN phone END) replies")
             ->groupBy('d')->get()->keyBy('d'), collect());
         $series = [];
         for ($i = 0; $i < $days; $i++) {
@@ -104,7 +114,7 @@ class MarketingOverviewController extends Controller
         $sources = collect($sources)->map(fn ($s) => $s + ['conversion' => $s['leads'] ? round($s['won'] / $s['leads'] * 100, 1) : 0])->sortByDesc('leads')->values()->all();
 
         // ── campaign performance (WA Chat campaigns; the other channels' campaigns join as they report) ──
-        $campaigns = $this->safe(fn () => DB::table('openwa_message_sender_jobs')->where('company_id', $cid)->where('created_at', '>=', $from)->orderByDesc('id')->limit(20)
+        $campaigns = $this->safe(fn () => DB::table('openwa_message_sender_jobs')->where('company_id', $cid)->where('created_at', '>=', $from)->when($owners, fn ($q) => $q->whereIn('created_by', $owners))->orderByDesc('id')->limit(20)
             ->get(['id', 'campaign_name', 'status', 'total', 'sent', 'failed', 'created_at'])->map(function ($j) use ($cid) {
                 $x = $this->safe(fn () => DB::table('openwa_message_logs')->where('company_id', $cid)->where('campaign_name', $j->campaign_name)->selectRaw("SUM(delivered_at IS NOT NULL) d, SUM(read_at IS NOT NULL) r")->first(), null);
                 return ['id' => $j->id, 'name' => $j->campaign_name ?: "Campaign #{$j->id}", 'channel' => 'WA Chat', 'status' => $j->status, 'sent' => (int) $j->sent, 'total' => (int) $j->total, 'failed' => (int) $j->failed,
@@ -112,18 +122,18 @@ class MarketingOverviewController extends Controller
             })->all(), []);
 
         // ── best time to send: replies by weekday × hour (0 = Mon) ──
-        $heat = $this->safe(fn () => $msgs($from, $to)->where('direction', 'inbound')->selectRaw('WEEKDAY(created_at) dow, HOUR(created_at) h, COUNT(*) n')->groupBy('dow', 'h')->get()
+        $heat = $mine ? [] : $this->safe(fn () => $msgs($from, $to)->where('direction', 'inbound')->selectRaw('WEEKDAY(created_at) dow, HOUR(created_at) h, COUNT(*) n')->groupBy('dow', 'h')->get()
             ->map(fn ($r) => [(int) $r->dow, (int) $r->h, (int) $r->n])->all(), []);
 
         // ── top templates (only when messages record which template they used) ──
         $col = $this->has('message_logs', 'template_name') ? 'template_name' : null;
-        $templates = $col ? $this->safe(fn () => $msgs($from, $to)->where('direction', 'outbound')->whereNotNull($col)->selectRaw("$col name, COUNT(*) sent, SUM(read_at IS NOT NULL) rd")->groupBy('name')->orderByDesc('sent')->limit(5)->get()
+        $templates = ($col && !$mine) ? $this->safe(fn () => $msgs($from, $to)->where('direction', 'outbound')->whereNotNull($col)->selectRaw("$col name, COUNT(*) sent, SUM(read_at IS NOT NULL) rd")->groupBy('name')->orderByDesc('sent')->limit(5)->get()
             ->map(fn ($t) => ['name' => $t->name, 'sent' => (int) $t->sent, 'read_pct' => $t->sent ? round($t->rd / $t->sent * 100) : null, 'reply_pct' => null])->all(), []) : [];
 
         // ── health & alerts ──
         $wallet = $this->safe(fn () => Wallet::where('company_id', $cid)->first(), null);
         $health = [
-            'wallet_balance' => (float) ($wallet->balance ?? 0),
+            'wallet_balance' => $mine ? null : (float) ($wallet->balance ?? 0),
             'templates_pending' => $this->has('wa_templates') ? (int) $this->safe(fn () => DB::table('wa_templates')->where('company_id', $cid)->whereRaw("LOWER(status) = 'pending'")->count(), 0) : 0,
             'templates_rejected' => $this->has('wa_templates') ? (int) $this->safe(fn () => DB::table('wa_templates')->where('company_id', $cid)->whereRaw("LOWER(status) = 'rejected'")->count(), 0) : 0,
             'sessions_disconnected' => $this->has('openwa_sessions') ? (int) $this->safe(fn () => DB::table('openwa_sessions')->where('company_id', $cid)->whereNotIn('status', ['ready', 'READY'])->count(), 0) : 0,
@@ -132,8 +142,12 @@ class MarketingOverviewController extends Controller
         ];
 
         $cost = fn ($s, $l) => $l > 0 && $s > 0 ? round($s / $l, 2) : null;
+        if ($mine) {   // company-level health (wallet, templates, channels, opt-outs) isn't one person's work
+            $health = ['wallet_balance' => null, 'templates_pending' => null, 'templates_rejected' => null, 'sessions_disconnected' => null, 'sessions_total' => null, 'opt_outs_week' => null];
+        }
+
         return response()->json([
-            'days' => $days, 'channel' => $channel,
+            'days' => $days, 'channel' => $channel, 'scope' => $mine ? 'mine' : 'company', 'can_see_company' => $wide,
             'kpis' => [
                 'sent' => $this->delta($now['sent'], $prev['sent']) + ['spark' => $spark('sent')],
                 'delivered_rate' => $this->delta($rate($now['deliv'], $now['sent']), $rate($prev['deliv'], $prev['sent'])) + ['read_rate' => $rate($now['read'], $now['sent'])],

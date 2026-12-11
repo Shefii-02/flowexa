@@ -21,7 +21,8 @@ export default function HrAttendanceRegisterPage() {
       <PageHeader icon="📋" title="Attendance Register" sub="The month at a glance — who was present, absent, on leave or off, day by day" />
       <div className="flex flex-wrap items-center gap-2">
         <input type="month" value={month} max={thisMonth()} onChange={e => setMonth(e.target.value)} className={inp} />
-        <button onClick={csv} className="text-sm border border-gray-200 rounded-lg px-3 py-2">⬇ Download CSV</button>
+        <button onClick={async () => { try { const r = await api.get('/hr/attendance/export', { params: { month }, responseType: 'blob' }); downloadBlob(new Blob([r.data]), `attendance-register-${month}.xlsx`) } catch (e) { toast.error(err(e)) } }} className="text-sm border border-gray-200 rounded-lg px-3 py-2">⬇ Excel (with totals)</button>
+        <button onClick={csv} className="text-sm border border-gray-200 rounded-lg px-3 py-2">⬇ CSV</button>
         <button onClick={() => window.print()} className="text-sm border border-gray-200 rounded-lg px-3 py-2">🖨 Print</button>
         <button onClick={() => setImporting(true)} className="text-sm bg-indigo-600 text-white rounded-lg px-3 py-2">⬆ Import attendance (CSV)</button>
       </div>

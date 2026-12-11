@@ -34,6 +34,7 @@ Schedule::command('accounts:post-reversals')->dailyAt('00:10')->withoutOverlappi
 Schedule::command('subscriptions:sweep')->dailyAt('00:30')->withoutOverlapping();
 
 // Lead Assignment
+Schedule::command('hr:mark-absent')->everyFifteenMinutes()->withoutOverlapping();   // no clock-in after shift end + grace → absent
 Schedule::command('leads:handover-on-leave')->hourly()->withoutOverlapping();   // companies that turned it on: leads of people on approved leave go to colleagues
 Schedule::command('reports:morning')->dailyAt('09:30');   // day start: today's follow-ups, overdue and new leads, per person
 Schedule::command('reports:daily')->dailyAt('20:30');   // staff who worked and sent no day report: sent for them (marked auto)

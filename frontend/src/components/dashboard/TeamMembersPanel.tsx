@@ -11,7 +11,9 @@ const STATE: Record<string, { text: string; cls: string }> = {
   working:  { text: 'Working',  cls: 'bg-green-50 text-green-700' },
   out:      { text: 'Clocked out', cls: 'bg-gray-100 text-gray-600' },
   on_leave: { text: 'On leave', cls: 'bg-purple-50 text-purple-700' },
-  not_in:   { text: 'Not in',   cls: 'bg-amber-50 text-amber-700' },
+  not_in:   { text: 'Not in yet', cls: 'bg-amber-50 text-amber-700' },
+  absent:   { text: 'Absent',   cls: 'bg-red-50 text-red-700' },
+  weekly_off: { text: 'No clock-in', cls: 'bg-gray-100 text-gray-500' },
 }
 const money = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
 /** Minutes as H:MM — 687 → 11:27 */

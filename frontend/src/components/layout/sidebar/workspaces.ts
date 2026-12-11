@@ -7,7 +7,7 @@ export const WORKSPACE_GROUPS: Record<string, MenuGroup[]> = {
   administrators: ['workspace', 'staff', 'system'],
   sales: ['channels', 'sales', 'workspace'],
   marketing: ['channels', 'marketing', 'workspace'],        // no Sales group: leads/payroll/HR/accounts are not marketing's
-  hr: ['hr', 'workspace', 'staff'],           // the HR team sees HR (and the staff list) — not Accounts
+  hr: ['hr', 'staff'],                         // the HR team sees HR and the staff list — not Accounts, Sales or the marketing tools (short links, media)
   accounts: ['accounts', 'workspace'],        // the Accounts team sees Accounts — not HR
 }
 

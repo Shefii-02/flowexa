@@ -17,7 +17,8 @@ class MarketingAccessAudit extends Command
 
     public const FORBIDDEN = ['hr.manage', 'hr.attendance.view_all', 'hr.attendance.edit', 'hr.leave.approve', 'accounts.read', 'accounts.manage', 'wallet.manage', 'plans.manage',
         'staff.manage', 'roles.manage', 'settings.manage', 'leads.manage', 'leads.view_all', 'otp.view', 'otp.manage', 'wa_chat.api_keys.view', 'wa_chat.api_keys.manage',
-        'wa_chat.webhooks.view', 'wa_chat.sessions.manage', 'phone_numbers.manage'];
+        'wa_chat.webhooks.view', 'wa_chat.sessions.manage', 'phone_numbers.manage',
+        'wa_agent.ai.manage', 'wa_agent.pipelines.manage', 'meta_ads.view_all', 'instagram.view_all'];
 
     public function handle(): int
     {

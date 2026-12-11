@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import { money } from './hrShared'
+import { printPayslip } from '@/lib/printPayslip'
+import { useAppSelector } from '@/store'
 
 type Adjustment = { label: string; amount: number }
 type Payslip = {
@@ -22,6 +24,7 @@ const rs = (v: number) => `₹${money(v)}`
  *  Drafts stay admin-only. Mirrors the mobile app's Payroll screen
  *  (GET /hr/payroll/me, /hr/payroll/me/history). */
 export default function MyPayrollPage() {
+  const user = useAppSelector(st => st.auth.user)
   const [slip, setSlip] = useState<Payslip | null>(null)
   const [history, setHistory] = useState<Payslip[]>([])
   const [loading, setLoading] = useState(true)
@@ -51,7 +54,10 @@ export default function MyPayrollPage() {
       ) : (
         <>
           <div className="bg-rose-50 rounded-2xl p-6">
-            <p className="text-xs text-rose-700">Net pay · {periodLabel(slip.run.period)}</p>
+            <div className="flex items-start justify-between">
+              <p className="text-xs text-rose-700">Net pay · {periodLabel(slip.run.period)}</p>
+              <button onClick={() => printPayslip({ ...slip, period: slip.run.period, company: user?.company?.name, name: user?.name })} className="text-xs px-2.5 py-1 rounded-lg bg-white/70 text-rose-800 hover:bg-white">⬇ Download / print</button>
+            </div>
             <p className="text-2xl font-bold text-rose-950 mt-1 mb-3">{rs(slip.net_pay)}</p>
             <div className="flex gap-6 text-xs">
               <div><p className="text-rose-700">Gross</p><p className="font-semibold text-rose-950">{rs(slip.gross_pay)}</p></div>
@@ -103,7 +109,8 @@ export default function MyPayrollPage() {
           {history.map(h => (
             <div key={h.id} className="flex items-center justify-between text-sm py-1.5 border-b border-gray-50 last:border-0">
               <span className="text-gray-500">{periodLabel(h.run.period)}</span>
-              <span className="font-medium">{rs(h.net_pay)}</span>
+              <span className="font-medium">{rs(h.net_pay)}
+                <button onClick={() => printPayslip({ ...h, period: h.run.period, company: user?.company?.name, name: user?.name })} className="ml-3 text-xs text-indigo-600 hover:underline">Download</button></span>
             </div>
           ))}
         </div>

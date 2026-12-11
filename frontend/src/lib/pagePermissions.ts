@@ -81,6 +81,7 @@ export const PAGE_SECTIONS: PageSection[] = [
     p('/hr/admin/incentives', 'Incentives', 'hr.manage'), p('/hr/admin/leave', 'Leave Requests', 'hr.leave.approve', 'hr.manage'), p('/hr/admin/staff-setup', 'Staff Setup', 'hr.manage'),
     p('/hr/admin/staff-availability', 'Staff Availability', 'staff.view'), p('/hr/admin/installment-rules', 'Installment Rules', 'hr.manage'), p('/hr/admin/break-types', 'Break Types', 'hr.manage'), p('/hr/admin/leave-types', 'Leave Types', 'hr.manage'),
     p('/hr/admin/office', 'Office Details', 'hr.manage'),
+    p('/hr/loans', 'Loans & Advances', 'hr.manage'), p('/hr/statutory', 'PF / ESI / PT Report', 'hr.manage'), p('/hr/onboarding', 'Onboarding', 'hr.manage'), p('/hr/exits', 'Exits', 'hr.manage'),
   ] },
   { section: 'My workspace', pages: [p('/ask', 'Ask in portal', 'pages.ask'), p('/team-chat', 'Team chat', 'team_chat.view'), p('/sticky-notes', 'Sticky notes', 'pages.sticky_notes'), p('/todo', 'To-do list', 'pages.todo')] },
   { section: 'Staff', pages: [p('/staff/index', 'Staff', 'staff.view'), p('/staff/roles', 'Roles', 'roles.view'), p('/staff/access', 'Staff Access', 'staff.manage')] },

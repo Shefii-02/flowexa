@@ -525,9 +525,8 @@ class AttendanceController extends Controller
         $sched = $this->svc->schedule($settings, $profile, $now);
         $earlyLeave = $now->lt($sched['end']) ? (int) round($now->diffInSeconds($sched['end']) / 60) : 0;
         // overtime is time worked AFTER the shift end — and never from before the person clocked in (in 23:00, out 23:59 is 59 minutes, not 359)
-        $otFrom = $att->clock_in_at && $att->clock_in_at->gt($sched['end']) ? $att->clock_in_at : $sched['end'];
-        $overtime = $now->gt($otFrom) ? (int) round($otFrom->diffInSeconds($now) / 60) : 0;
-        if ($overtime < (int) $settings->overtime_min_minutes) { $overtime = 0; }   // below the company's minimum: not overtime
+        $breaks = (int) $att->breaks()->whereNotNull('end_at')->sum('minutes');
+        $overtime = $this->svc->overtimeMinutes($att->clock_in_at, $now, $sched, $breaks, (int) $settings->overtime_min_minutes);   // only past the shift end AND beyond a full shift's worked hours
         $isEarly = $earlyLeave > $settings->clock_out_early_window_minutes;
         $isLate = $overtime > $settings->clock_out_grace_minutes;
 
@@ -556,6 +555,11 @@ class AttendanceController extends Controller
             'overtime_note'        => $overtime > 0 ? ($data['note'] ?? null) : null,
             'overtime_status'      => $overtime > 0 ? ($settings->overtime_needs_approval ? 'pending' : 'approved') : 'none',
         ])->save();
+        // the day's verdict once the person has clocked out: less than half the shift worked is a half day / absent, not "present"
+        if (in_array($att->status, ['present', 'half_day', 'absent'], true)) {
+            $verdict = $this->svc->dayVerdict(max(0, (int) round($att->clock_in_at->diffInSeconds($now) / 60) - $breaks), $sched);
+            $att->update(['status' => $verdict] + ($verdict === 'absent' ? ['late_minutes' => 0] : []));
+        }
 
         $session->update([
             'clock_out_at' => $now,
@@ -865,8 +869,10 @@ class AttendanceController extends Controller
     public function index(Request $request): JsonResponse
     {
         abort_unless($this->canManage(), 403, 'No HR permission.');
+        $scope = auth()->user()->hrScopeIds();   // "my team only" managers
 
         $rows = HrAttendance::where('company_id', $this->companyId())
+            ->when($scope !== null, fn ($q) => $q->whereIn('user_id', $scope))
             ->with('user:id,name,avatar,department', 'breaks:id,attendance_id,break_type_id,start_at,end_at,minutes,over_limit', 'breaks.breakType:id,name', 'sessions')
             ->when($request->filled('user_id'), fn ($q) => $q->where('user_id', $request->integer('user_id')))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
@@ -1217,9 +1223,14 @@ class AttendanceController extends Controller
         }
         if ($att->clock_out_at) {
             $att->early_leave_minutes = $att->clock_out_at->lt($sched['end']) ? (int) round($att->clock_out_at->diffInSeconds($sched['end']) / 60) : 0;
-            $otFrom = $att->clock_in_at && $att->clock_in_at->gt($sched['end']) ? $att->clock_in_at : $sched['end'];
-            $att->overtime_minutes = $att->clock_out_at->gt($otFrom) ? (int) round($otFrom->diffInSeconds($att->clock_out_at) / 60) : 0;
-            if ($att->overtime_minutes < (int) $settings->overtime_min_minutes) { $att->overtime_minutes = 0; }   // below the minimum: not overtime
+            $breaks = (int) $att->breaks()->whereNotNull('end_at')->sum('minutes');
+            $att->overtime_minutes = $att->clock_in_at ? $this->svc->overtimeMinutes($att->clock_in_at, $att->clock_out_at, $sched, $breaks, (int) $settings->overtime_min_minutes) : 0;
+            // a day that is mostly not worked is a half day / absent — not "present", and its late minutes mean nothing (in 23:00 for a 09:00 shift is not "840 late")
+            if ($att->clock_in_at && in_array($att->status, ['present', 'half_day', 'absent'], true)) {
+                $worked = max(0, (int) round($att->clock_in_at->diffInSeconds($att->clock_out_at) / 60) - $breaks);
+                $att->status = $this->svc->dayVerdict($worked, $sched);
+                if ($att->status === 'absent') { $att->late_minutes = 0; }
+            }
             // overtime on a hand-made / corrected day enters the same approval flow as a live clock-out (it used to stay "none": never listed, never paid)
             if ($att->overtime_minutes > 0 && in_array($att->overtime_status, [null, 'none'], true)) { $att->overtime_status = $settings->overtime_needs_approval ? 'pending' : 'approved'; }
             elseif ($att->overtime_minutes <= 0 && $att->overtime_status === 'pending') { $att->overtime_status = 'none'; }
@@ -1390,6 +1401,15 @@ class AttendanceController extends Controller
             $line = array_merge($line, [$c['P'], $c['A'], $c['L'], $c['HD'], $c['O'], $c['late'], round($this->svc->workedHours($mine), 2),
                 round($mine->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 2), $c['miss']]);
             $grid[] = $line;
+        }
+
+        // totals row: people present each day (P / half day), then the sum of every summary column
+        if (count($grid) > 1) {
+            $body = array_slice($grid, 1);
+            $total = ['Total', ''];
+            for ($d = 0; $d < $days; $d++) { $total[] = count(array_filter($body, fn ($row) => str_starts_with((string) ($row[2 + $d] ?? ''), 'P') || str_starts_with((string) ($row[2 + $d] ?? ''), 'HD'))) ?: ''; }
+            for ($c = 2 + $days; $c < count($head); $c++) { $total[] = round(array_sum(array_map(fn ($row) => (float) ($row[$c] ?? 0), $body)), 2); }
+            $grid[] = $total;
         }
 
         $widths = array_merge([24, 16], array_fill(0, $days, 6), [9, 9, 8, 9, 13, 10, 11, 14, 14]);

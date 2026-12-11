@@ -68,6 +68,8 @@ class HrConfigController extends Controller
             'auto_clock_out_enabled'  => 'boolean',
             'auto_handover_on_leave'  => 'boolean',
             'overtime_min_minutes'    => 'nullable|integer|min:0|max:480',
+            'payday_dom'              => 'nullable|integer|min:1|max:31',
+            'probation_months'        => 'nullable|integer|min:0|max:24',
             'auto_clock_out_after_minutes' => 'nullable|integer|min:15|max:720',
             'auto_availability'       => 'boolean',
             'leave_auto_approve'      => 'boolean',
@@ -313,11 +315,12 @@ class HrConfigController extends Controller
     {
         $this->guard();
 
-        $profiles = HrStaffProfile::where('company_id', $this->companyId())
+        $scope = auth()->user()->hrScopeIds();   // "my team only" managers see their own people (and their salaries) only
+        $profiles = HrStaffProfile::where('company_id', $this->companyId())->when($scope !== null, fn ($q) => $q->whereIn('user_id', $scope))
             ->with('user:id,name,email,department,avatar,is_active')->get()->keyBy('user_id');
 
         // include staff who don't have a profile row yet
-        $staff = \App\Models\User::where('company_id', $this->companyId())
+        $staff = \App\Models\User::where('company_id', $this->companyId())->when($scope !== null, fn ($q) => $q->whereIn('id', $scope))
             ->get(['id', 'name', 'email', 'department', 'avatar', 'is_active']);
 
         $rows = $staff->map(function ($u) use ($profiles) {

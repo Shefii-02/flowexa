@@ -348,6 +348,27 @@ class AttendanceService
     }
 
     /** Recompute break_minutes / worked_minutes on an attendance row. */
+    /**
+     * Overtime = minutes worked past the shift end, and only the part beyond a FULL shift's worked hours — so a late arrival who works
+     * 7h40 of a 9h shift gets none, and a 59-minute punch after closing time gets none. Below the company's minimum it is not overtime.
+     */
+    public function overtimeMinutes(Carbon $in, Carbon $out, array $sched, int $breakMinutes, int $minimum): int
+    {
+        $otFrom = $in->gt($sched['end']) ? $in : $sched['end'];
+        $pastEnd = $out->gt($otFrom) ? (int) round($otFrom->diffInSeconds($out) / 60) : 0;
+        $worked = max(0, (int) round($in->diffInSeconds($out) / 60) - $breakMinutes);
+        $shift = (int) round($sched['start']->diffInSeconds($sched['end']) / 60);
+        $ot = max(0, min($pastEnd, $worked - $shift));
+        return $ot < $minimum ? 0 : $ot;
+    }
+
+    /** What a finished day counts as: a full day's presence, a half day, or absent (less than a quarter of the shift worked). */
+    public function dayVerdict(int $workedMinutes, array $sched): string
+    {
+        $shift = max(1, (int) round($sched['start']->diffInSeconds($sched['end']) / 60));
+        return $workedMinutes >= $shift * 0.5 ? 'present' : ($workedMinutes >= $shift * 0.25 ? 'half_day' : 'absent');
+    }
+
     public function recomputeTotals(HrAttendance $att): void
     {
         $breakMinutes = (int) $att->breaks()->whereNotNull('end_at')->sum('minutes');

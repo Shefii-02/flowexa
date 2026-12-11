@@ -43,6 +43,8 @@ export default function HrOfficeDetailsPage() {
         clock_out_grace_minutes: Number(s.clock_out_grace_minutes ?? 15),
         overtime_multiplier: Number(s.overtime_multiplier),
         overtime_min_minutes: Math.max(0, Math.floor(Number(s.overtime_min_minutes)) || 0),
+        payday_dom: s.payday_dom === '' || s.payday_dom == null ? null : Math.min(31, Math.max(1, Math.floor(Number(s.payday_dom)) || 1)),
+        probation_months: Math.max(0, Math.floor(Number(s.probation_months)) || 0),
         late_penalty_amount: Number(s.late_penalty_amount ?? 0),
         payroll_working_days: Number(s.payroll_working_days ?? 26),
         late_note_mode: s.late_note_mode ?? (s.require_late_note === false ? 'off' : 'required'), require_early_leave_note: s.require_early_leave_note,
@@ -198,6 +200,8 @@ export default function HrOfficeDetailsPage() {
                 <label className="text-xs text-gray-500">Working days / month<input type="number" value={s.payroll_working_days ?? 26} onChange={e => setF('payroll_working_days', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
                 <label className="text-xs text-gray-500">Late penalty / day<input type="number" value={s.late_penalty_amount ?? 0} onChange={e => setF('late_penalty_amount', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
                 <label className="text-xs text-gray-500">Overtime multiplier<input type="number" step="0.1" value={s.overtime_multiplier} onChange={e => setF('overtime_multiplier', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
+                <label className="text-xs text-gray-500" title="Day of the month salaries are paid. Shown as next payday on HR Home. 31 = the month's last day.">Payday (day of month)<input type="number" min={1} max={31} value={s.payday_dom ?? ''} onChange={e => setF('payday_dom', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
+                <label className="text-xs text-gray-500" title="Joining date + this many months is the probation end for anyone without a date of their own. 0 = no default.">Default probation (months)<input type="number" min={0} max={24} value={s.probation_months ?? 0} onChange={e => setF('probation_months', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
                 <label className="text-xs text-gray-500" title="Finishing later than the scheduled end by less than this is not counted as overtime">Minimum overtime (minutes)<input type="number" min={0} max={480} value={s.overtime_min_minutes ?? 0} onChange={e => setF('overtime_min_minutes', e.target.value)} className={`block mt-1 w-full ${inp}`} /></label>
               </div>
               {[

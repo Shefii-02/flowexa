@@ -42,7 +42,7 @@ $sections = [
         'label' => 'Marketing Team', 'icon' => '📣', 'color' => '#f97316',
         'description' => 'Campaigns, templates, flows, social and ads.',
         'permissions' => [
-            'dashboard.view', 'campaigns.view', 'campaigns.manage', 'templates.view', 'templates.manage', 'contacts.view',
+            'dashboard.view', 'leads.view', 'campaigns.view', 'campaigns.manage', 'templates.view', 'templates.manage', 'contacts.view',
             'labels.view', 'labels.manage', 'surveys.view', 'surveys.manage', 'message_logs.view', 'flow_builder.view',
             'flow_builder.manage', 'meta_ads.view', 'meta_ads.manage', 'instagram.view', 'instagram.manage', 
             'catalog.view', 'catalog.manage', 'wa_cloud.view', 'wa_agent.automations.view', 'wa_agent.automations.manage',
@@ -50,10 +50,10 @@ $sections = [
             // newer permissions
             'wa_chat.templates.view', 'wa_chat.templates.manage', 'wa_chat.sessions.view', 
             'wa_cloud.manage', 'phone_numbers.view', 
-            'wa_agent.ai.view', 'wa_agent.ai.manage', 'wa_agent.pipelines.view', 'wa_agent.pipelines.manage',
+            'wa_agent.ai.view', 'wa_agent.pipelines.view', 
             'wa_chat.chats.view', 'wa_chat.chats.manage', 'wa_chat.message_sender.view', 'wa_chat.message_sender.manage',
             'inbox.view', 'inbox.manage', 'contacts.manage', 'blacklist.view', 'blacklist.manage',
-            'meta_ads.view_all', 'instagram.view_all', 'team_chat.view', 'team_chat.groups', 'widget_chat.review',
+            'team_chat.view', 'team_chat.groups', 'widget_chat.review',
         ],
     ],
     'hr' => [

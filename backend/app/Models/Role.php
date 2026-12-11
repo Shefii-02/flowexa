@@ -11,7 +11,7 @@ class Role extends Model
 {
     protected $fillable = [
         'company_id', 'name', 'label', 'description', 'color',
-        'permissions', 'is_system', 'is_active', 'sort_order', 'protected', 'access_main', 'access_subs',
+        'permissions', 'is_system', 'is_active', 'sort_order', 'protected', 'access_main', 'access_subs', 'hr_scope',
     ];
 
     protected $casts = [

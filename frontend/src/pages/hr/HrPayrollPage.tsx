@@ -140,6 +140,8 @@ export default function HrPayrollPage() {
               <button onClick={() => exportCsv(open.id)} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Export CSV</button>
               {open.status !== 'released' && <>
                 {!(open.seq > 0) && <button onClick={() => generate()} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5">Re-generate</button>}
+                <button onClick={async () => { try { const r = await api.post(`/hr/payroll/runs/${open.id}/review`, { reviewed: !open.reviewed_at }); setOpen({ ...open, reviewed_at: r.data.data.reviewed_at }); load() } catch (e) { toast.error(err(e)) } }}
+                  className={`text-sm rounded-lg px-3 py-1.5 border ${open.reviewed_at ? 'border-green-300 text-green-700 bg-green-50' : 'border-gray-200'}`}>{open.reviewed_at ? '✓ Reviewed (undo)' : 'Mark reviewed'}</button>
                 <button onClick={() => release(open.id)} className="text-sm bg-green-600 text-white rounded-lg px-3 py-1.5">Release payroll</button>
               </>}
             </div>

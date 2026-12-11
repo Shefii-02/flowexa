@@ -15,7 +15,7 @@ class HrSetting extends Model
         'office_start', 'office_end', 'early_window_minutes', 'grace_minutes',
         'clock_out_early_window_minutes', 'clock_out_grace_minutes',
         'require_late_note', 'late_note_mode', 'require_early_leave_note', 'overtime_needs_approval',
-        'overtime_multiplier', 'post_payroll_to_accounts', 'auto_clock_out_enabled', 'auto_clock_out_after_minutes', 'auto_handover_on_leave', 'overtime_min_minutes', 'late_penalty_amount', 'payroll_working_days', 'deduct_unpaid_leave', 'deduct_absent_days', 'auto_availability', 'leave_auto_approve', 'reopen_auto_approve', 'timezone',
+        'overtime_multiplier', 'post_payroll_to_accounts', 'auto_clock_out_enabled', 'auto_clock_out_after_minutes', 'auto_handover_on_leave', 'overtime_min_minutes', 'payday_dom', 'probation_months', 'late_penalty_amount', 'payroll_working_days', 'deduct_unpaid_leave', 'deduct_absent_days', 'auto_availability', 'leave_auto_approve', 'reopen_auto_approve', 'timezone',
         'selfie_required_clock_in', 'selfie_required_clock_out',
         'selfie_required_break_start', 'selfie_required_break_end', 'selfie_storage', 'attendance_sheet_enabled', 'attendance_sheet_id', 'attendance_sheet_url',
         'late_clockin_notify_user_ids', 'late_clockout_notify_user_ids',

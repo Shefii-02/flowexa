@@ -23,7 +23,7 @@ class MarketingAccessTest extends TestCase
     {
         $perms = $this->marketing();
         // Gated inside the controller instead of by middleware (team views need hr.manage / staff.view / a team to oversee; the rest are the caller's own rows).
-        $selfOrControllerGated = ['hr/team-day', 'hr/day-reports', 'hr/dashboard', 'hr/my-day', 'hr/comp-off', 'hr/documents/me', 'hr/sales/me'];
+        $selfOrControllerGated = ['hr/overview', 'hr/leave-balances', 'hr/loans', 'hr/goals', 'hr/checklists', 'hr/employees', '/statutory', 'hr/team-day', 'hr/day-reports', 'hr/dashboard', 'hr/my-day', 'hr/comp-off', 'hr/documents/me', 'hr/sales/me'];
         $open = [];
         foreach (Route::getRoutes() as $r) {
             if (!preg_match('#^api/v1/(accounts|hr)/|payroll#', $r->uri())) continue;
@@ -50,8 +50,31 @@ class MarketingAccessTest extends TestCase
             $mw = collect($r->gatherMiddleware())->filter(fn ($m) => is_string($m));
             if ($mw->contains('company.wide')) continue;   // managers / admins only
             $required = $mw->filter(fn ($m) => str_starts_with($m, 'permission:'))->map(fn ($m) => explode(',', substr($m, 11)))->flatten()->all();
+            // leads.view alone = the signed-in person's own leads / team (reports, list, personal tools) — marketing reads lead reports with it, but cannot manage or see all leads
+            if ($required === ['leads.view']) continue;
             if (!$required || array_intersect($required, $perms)) $open[] = implode('|', $r->methods()) . ' ' . $r->uri() . ' [' . implode(',', $required) . ']';
         }
         $this->assertSame([], $open, "Sales-side routes open to marketing:\n" . implode("\n", $open));
+    }
+
+    public function test_channel_connection_and_widget_writes_are_admin_only(): void
+    {
+        $adminOnly = ['#^api/v1/widgets(/.*)?$#' => ['POST', 'PUT', 'DELETE'], '#^api/v1/meta-ads/accounts#' => ['POST', 'PUT', 'DELETE'], '#^api/v1/instagram/accounts#' => ['POST', 'PUT', 'DELETE']];
+        $open = [];
+        foreach (Route::getRoutes() as $r) {
+            foreach ($adminOnly as $re => $methods) {
+                if (!preg_match($re, $r->uri()) || !array_intersect($methods, $r->methods())) continue;
+                if (str_contains($r->uri(), 'comments') || str_contains($r->uri(), 'conversations') || str_contains($r->uri(), 'widgets/live')) continue;   // replying to comments / chats is day-to-day work
+                if (!in_array('permission:settings.manage', $r->gatherMiddleware(), true)) $open[] = implode('|', $r->methods()) . ' ' . $r->uri();
+            }
+        }
+        $this->assertSame([], $open, "Not admin-gated:\n" . implode("\n", $open));
+    }
+
+    public function test_marketing_executive_role_exists_with_marketing_section(): void
+    {
+        $src = file_get_contents(base_path('app/Services/CompanySetupService.php'));
+        $this->assertStringContainsString("'name'        => 'Marketing Executive'", $src);
+        $this->assertStringContainsString("'access_main' => 'marketing'", $src);
     }
 }

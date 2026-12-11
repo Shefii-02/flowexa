@@ -7,13 +7,14 @@ import { logoutThunk } from '@/store/slices'
 import { cn, fmt } from '@/utils'
 import { toast } from 'react-hot-toast'
 import { SidebarPrefsContext, useSidebarPrefs } from './sidebarPrefs'
-import { useWorkspace } from '@/lib/workspace'
+import { useWorkspace, WORKSPACE_LABELS } from '@/lib/workspace'
 import { FlatLink, GroupHeader } from './sidebar/primitives'
 import { AccordionCtx, type AccordionId } from './sidebar/accordionContext'
 import { WORKSPACE_GROUPS, showGroup, type MenuGroup } from './sidebar/workspaces'
 import ChannelsMenu from './sidebar/ChannelsMenu'
 import MarketingMenu from './sidebar/MarketingMenu'
 import { MarketingNav } from './sidebar/MarketingNav'
+import { HrNav } from './sidebar/HrNav'
 import SalesMenu from './sidebar/SalesMenu'
 import AccountsMenu from './sidebar/AccountsMenu'
 import HrMenu from './sidebar/HrMenu'
@@ -130,7 +131,7 @@ const SidebarInner = () => {
   // The sidebar follows the workspace picked in the topbar (same sections as the app). Sales gets the short lead-first menu;
   // the rest show only the groups their team works in. Company Admin sees everything.
   const { active: workspace } = useWorkspace()
-  const isSalesStaff = workspace === 'sales' || workspace === 'marketing'   // both teams get a short, task-first menu with a "Show full menu" switch
+  const isSalesStaff = workspace === 'sales' || workspace === 'marketing' || workspace === 'hr'   // both teams get a short, task-first menu with a "Show full menu" switch
   const [fullMenu, setFullMenu] = useState(() => { try { return localStorage.getItem('sidebar_full_menu') === '1' } catch { return false } })
   const salesMenu = !isSuperAdmin && isSalesStaff && !fullMenu
   const flipMenu = () => setFullMenu(v => { const n = !v; try { localStorage.setItem('sidebar_full_menu', n ? '1' : '0') } catch { /* private mode */ } return n })
@@ -149,7 +150,7 @@ const SidebarInner = () => {
             <p className="text-sm font-semibold text-gray-900 truncate">
               {user?.company?.name ?? 'Teamzo'}
             </p>
-            <p className="text-xs text-gray-400 truncate">{user?.role?.label}</p>
+            <p className="text-xs text-gray-400 truncate">{user?.role?.label}{workspace && workspace !== 'company_admin' && WORKSPACE_LABELS[workspace] && !(user?.role?.label ?? '').toLowerCase().includes(workspace) ? ` · ${WORKSPACE_LABELS[workspace]} view` : ''}</p>
           </div>
         </div>
       </div>
@@ -185,7 +186,7 @@ const SidebarInner = () => {
           </div>
         )}
 
-        {!isSuperAdmin && salesMenu && (workspace === 'marketing' ? <MarketingNav /> : <SalesNav />)}
+        {!isSuperAdmin && salesMenu && (workspace === 'marketing' ? <MarketingNav /> : workspace === 'hr' ? <HrNav /> : <SalesNav />)}
 
         {!isSuperAdmin && !salesMenu && (
           <>
@@ -207,7 +208,7 @@ const SidebarInner = () => {
 
       {!isSuperAdmin && isSalesStaff && (
         <button onClick={flipMenu} className="mx-3 mb-1 text-xs text-gray-400 hover:text-brand-600 text-left px-2 py-1">
-          {salesMenu ? 'Show full menu' : `← Back to ${workspace === 'marketing' ? 'marketing' : 'sales'} menu`}
+          {salesMenu ? 'Show full menu' : `← Back to ${workspace === 'marketing' ? 'marketing' : workspace === 'hr' ? 'HR' : 'sales'} menu`}
         </button>
       )}
 
