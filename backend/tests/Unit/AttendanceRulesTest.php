@@ -74,4 +74,16 @@ class AttendanceRulesTest extends TestCase
         $this->assertNull($call(0));                                       // not set
         Carbon::setTestNow();
     }
+
+    public function test_own_attendance_and_leave_are_outside_the_hr_plan_gate_but_admin_routes_are_not(): void
+    {
+        foreach (['api/v1/hr/attendance/me', 'api/v1/hr/attendance/me/history', 'api/v1/hr/attendance/clock-in', 'api/v1/hr/attendance/clock-out', 'api/v1/hr/attendance/break/start',
+            'api/v1/hr/attendance/regularize', 'api/v1/hr/leave', 'api/v1/hr/leave/types', 'api/v1/hr/leave/12/cancel'] as $open) {
+            $this->assertNull(\App\Support\Modules::forPath($open), "$open should not need the HR module");
+        }
+        foreach (['api/v1/hr/attendance', 'api/v1/hr/attendance/register', 'api/v1/hr/attendance/export', 'api/v1/hr/attendance/overtime', 'api/v1/hr/leave/12/review',
+            'api/v1/hr/leave/encashments', 'api/v1/hr/payroll/runs', 'api/v1/hr/admin/anything', 'api/v1/hr/leave-balances'] as $gated) {
+            $this->assertSame('hr', \App\Support\Modules::forPath($gated), "$gated should still need the HR module");
+        }
+    }
 }

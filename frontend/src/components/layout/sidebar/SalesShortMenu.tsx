@@ -79,8 +79,8 @@ export function SalesNav() {
         <QLink to="/hr/visits" icon="📍" label="Field Visits" />
       </NestedAccordion>
       <NestedAccordion id="s-hr" icon="🕒" label="Attendance & Leave" basePaths={['/hr/attendance']}>
-        <QLink to="/hr/attendance" icon="🕒" label="My Attendance" />
-        <QLink to="/hr/attendance?tab=leave" icon="🌴" label="Leaves" />
+        <QLink personal to="/hr/attendance" icon="🕒" label="My Attendance" />
+        <QLink personal to="/hr/attendance?tab=leave" icon="🌴" label="Leaves" />
       </NestedAccordion>
       <QLink top to="/hr/payroll" icon="💰" label="Payslips" />
 

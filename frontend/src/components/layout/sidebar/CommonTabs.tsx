@@ -2,6 +2,16 @@ import { NestedAccordion, SectionHeader } from './primitives'
 import { QLink, SettingsLinks } from './SalesShortMenu'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 
+/** "Attendance & Leave" — the person's own attendance and leave, for every staff member whatever their team or role (so `personal`: no page-permission check). */
+export function AttendanceLeaveLinks({ prefix }: { prefix: string }) {
+  return (
+    <NestedAccordion id={`${prefix}-hr`} icon="🕒" label="Attendance & Leave" basePaths={['/hr/attendance']}>
+      <QLink personal to="/hr/attendance" icon="🕒" label="My Attendance" />
+      <QLink personal to="/hr/attendance?tab=leave" icon="🌴" label="Leaves" />
+    </NestedAccordion>
+  )
+}
+
 /** The tabs every short menu shares: team chat, tasks, calendar, notes, attendance, and (optionally) integrations + settings. */
 export function CommonTabs({ prefix, integrations = true }: { prefix: string; integrations?: boolean }) {
   const { counts } = useNotificationCounts(true)
@@ -15,10 +25,7 @@ export function CommonTabs({ prefix, integrations = true }: { prefix: string; in
         <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" />
         <QLink to="/todo" icon="☑️" label="To-do List" />
       </NestedAccordion>
-      <NestedAccordion id={`${prefix}-hr`} icon="🕒" label="Attendance & Leave" basePaths={['/hr/attendance']}>
-        <QLink to="/hr/attendance" icon="🕒" label="My Attendance" />
-        <QLink to="/hr/attendance?tab=leave" icon="🌴" label="Leaves" />
-      </NestedAccordion>
+      <AttendanceLeaveLinks prefix={prefix} />
       {integrations && <QLink top to="/settings/integrations" icon="🔌" label="Integrations" />}
       {integrations && <SettingsLinks id={`${prefix}-settings`} />}
     </>

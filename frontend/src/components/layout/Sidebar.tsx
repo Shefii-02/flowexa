@@ -15,6 +15,7 @@ import ChannelsMenu from './sidebar/ChannelsMenu'
 import MarketingMenu from './sidebar/MarketingMenu'
 import { MarketingNav } from './sidebar/MarketingNav'
 import { HrNav } from './sidebar/HrNav'
+import { AttendanceLeaveLinks } from './sidebar/CommonTabs'
 import SalesMenu from './sidebar/SalesMenu'
 import AccountsMenu from './sidebar/AccountsMenu'
 import HrMenu from './sidebar/HrMenu'
@@ -198,6 +199,7 @@ const SidebarInner = () => {
             {show('accounts') && <AccountsMenu />}
             {show('hr') && <HrMenu />}
             {show('workspace') && <WorkspaceMenu />}
+            {!show('hr') && <AttendanceLeaveLinks prefix="all" />}   {/* every staff member gets their own attendance & leave, even in Accounts / Administrators views */}
             {show('staff') && <StaffMenu />}
             {show('system') && <SystemMenu />}
           </>

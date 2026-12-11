@@ -112,6 +112,26 @@ class Modules
         $seg = array_values(array_filter(explode('/', trim($path, '/'))));
         if (($seg[0] ?? null) === 'api') { array_shift($seg); }
         if (($seg[0] ?? null) === 'v1') { array_shift($seg); }
+        if (self::isSelfService($seg)) { return null; }
         return isset($seg[0]) ? (self::prefixMap()[$seg[0]] ?? null) : null;
+    }
+
+    /**
+     * A person's own attendance and leave are open to every staff member whatever the plan — the HR module (team attendance, register, payroll,
+     * approvals …) stays a plan feature. Only the self-service endpoints, which return the caller's own rows, are listed here; everything else
+     * under hr/ still needs the module (and its permission).
+     *
+     * @param list<string> $seg path segments after api/v1
+     */
+    private static function isSelfService(array $seg): bool
+    {
+        if (($seg[0] ?? null) !== 'hr') { return false; }
+        if (($seg[1] ?? null) === 'attendance') {
+            return in_array($seg[2] ?? '', ['me', 'clock-in', 'clock-out', 'break', 'late-note', 'precheck', 'regularize', 'request-reopen'], true);
+        }
+        if (($seg[1] ?? null) === 'leave') {
+            return count($seg) === 2 || in_array($seg[2] ?? '', ['types', 'calendar'], true) || (($seg[3] ?? null) === 'cancel');
+        }
+        return false;
     }
 }

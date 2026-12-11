@@ -55,9 +55,7 @@ export function HrNav() {
       <CommonTabs prefix="h" integrations={false} />
 
       <SectionHeader label="My self-service" />
-      <NestedAccordion id="h-self" icon="🙋" label="My self-service" basePaths={['/hr/attendance', '/hr/payroll', '/hr/expense-claims']}>
-        <QLink to="/hr/attendance" icon="🕒" label="My attendance" />
-        <QLink to="/hr/attendance?tab=leave" icon="🌴" label="My leave" />
+      <NestedAccordion id="h-self" icon="🙋" label="My self-service" basePaths={['/hr/payroll', '/hr/expense-claims']}>
         <QLink to="/hr/payroll" icon="💰" label="My payroll" />
         <QLink to="/hr/expense-claims" icon="🧾" label="My expenses" />
       </NestedAccordion>

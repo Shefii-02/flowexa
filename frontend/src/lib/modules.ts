@@ -21,6 +21,7 @@ export function anyModulesForPath(pathname: string): string[] | null {
 
 /** The module a URL needs, or null when the page is part of every plan. Longest prefix wins (/crm/leads before /crm). */
 export function moduleForPath(pathname: string): string | null {
+  if (pathname === '/hr/attendance') return null   // a person's own attendance & leave: every staff member, whatever the plan (the server exempts the same self-service endpoints)
   let best: [string, string] | null = null
   for (const [prefix, mod] of PATH_MODULES) {
     if ((pathname === prefix || pathname.startsWith(prefix + '/')) && (!best || prefix.length > best[0].length)) best = [prefix, mod]
