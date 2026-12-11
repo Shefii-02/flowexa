@@ -115,6 +115,17 @@ class LeadAssignmentAuthorizationTest extends TestCase
         $this->assertSame(403, $this->code(fn () => $this->ctl->decline($a->id)));
     }
 
+    public function test_declining_an_offer_that_already_moved_on_is_calm_not_an_error(): void
+    {
+        $a = $this->assignment(['status' => 'notified', 'staff_id' => null]);
+        LeadAssignmentNotification::create(['assignment_id' => $a->id, 'staff_id' => 30, 'company_id' => 1, 'response' => 'timeout', 'responded_at' => now()]);   // it timed out and went to someone else
+        $this->as($this->user(30));
+        $this->assertSame(200, $this->code(fn () => $this->ctl->decline($a->id)), 'a late click on a stale popup is not a 403');
+        $this->assertSame('timeout', LeadAssignmentNotification::where('assignment_id', $a->id)->where('staff_id', 30)->value('response'), 'and it changes nothing');
+        $this->as($this->user(31));   // never offered this lead: still refused
+        $this->assertSame(403, $this->code(fn () => $this->ctl->decline($a->id)));
+    }
+
     public function test_only_the_assigned_staff_or_a_manager_can_complete(): void
     {
         $a = $this->assignment();                      // staff 10

@@ -252,7 +252,13 @@ class LeadAssignmentController extends Controller
             ->whereNull('responded_at')
             ->update(['response' => 'declined', 'responded_at' => now()]);
         // only a staff member this lead is currently offered to can decline it (otherwise anyone could re-trigger the cascade)
-        abort_if($declined === 0, 403, 'This lead is not currently offered to you.');
+        if ($declined === 0) {
+            // an offer this person DID have, but already answered / timed out / passed on (a stale popup or a double click): nothing to undo, nothing to re-trigger — say so calmly
+            if (LeadAssignmentNotification::where('assignment_id', $id)->where('staff_id', $user->id)->exists()) {
+                return response()->json(['message' => 'This offer is no longer open — it was already answered or has moved on.', 'stale' => true]);
+            }
+            abort(403, 'This lead is not currently offered to you.');
+        }
 
         $this->activity->log($assignment, 'lead_assignment_declined', ['staff_id' => $user->id, 'staff_name' => $user->name], $user->id);
 
