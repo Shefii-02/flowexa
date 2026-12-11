@@ -754,7 +754,7 @@ export default function CampaignsPage() {
           </div>)}
 
           {!editCampaign && (<>
-          <Input label="Campaign name *" placeholder="Univexa July Promo 2024"
+          <Input label="Campaign name *" placeholder="e.g. Diwali Offer"
             value={form.name} onChange={e => set('name', e.target.value)} />
 
           <TemplateSelector value={selectedTemplate} onChange={setSelectedTemplate} />
@@ -1649,7 +1649,7 @@ export default function CampaignsPage() {
 //         }
 //       >
 //         <div className="space-y-4">
-//           <Input label="Campaign name *" placeholder="Univexa July Promo 2024"
+//           <Input label="Campaign name *" placeholder="e.g. Diwali Offer"
 //             value={form.name} onChange={e => set('name', e.target.value)} />
 
 //           <TemplateSelector value={selectedTemplate} onChange={setSelectedTemplate} />
@@ -2186,7 +2186,7 @@ export default function CampaignsPage() {
 //         }
 //       >
 //         <div className="space-y-4">
-//           <Input label="Campaign name *" placeholder="Univexa July Promo 2024"
+//           <Input label="Campaign name *" placeholder="e.g. Diwali Offer"
 //             value={form.name} onChange={e => set('name', e.target.value)} />
 
 //           <TemplateSelector value={selectedTemplate} onChange={setSelectedTemplate} />

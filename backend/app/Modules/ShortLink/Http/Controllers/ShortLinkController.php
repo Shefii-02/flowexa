@@ -114,6 +114,11 @@ class ShortLinkController extends Controller
 
     private function validated(Request $request, ?ShortLink $existing = null): array
     {
+        // "slug" is accepted as an alias of "code" — API callers send the custom slug under that name and it was silently ignored.
+        if (!$request->filled('code') && $request->filled('slug')) {
+            $request->merge(['code' => $request->input('slug')]);
+        }
+
         return $request->validate([
             'target_url' => ['required', 'url:http,https', 'max:2000'],
             'code'       => ['nullable', 'string', 'min:3', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/',

@@ -148,7 +148,13 @@ class WaOtpServiceController extends Controller
 
     public function logs(Request $request): JsonResponse
     {
-        $service = WaOtpService::where('company_id', auth()->user()->company_id)->firstOrFail();
+        $service = WaOtpService::where('company_id', auth()->user()->company_id)->first();
+        $perPage = min(max((int) $request->integer('per_page', 50), 1), 5000);
+
+        // No API service set up yet → nothing logged yet, not a 404.
+        if (!$service) {
+            return response()->json(WaOtpLog::whereRaw('1 = 0')->paginate($perPage));
+        }
 
         $query = WaOtpLog::where('service_id', $service->id)
             ->when($request->filled('session_id'), fn ($q) => $q->where('session_id', $request->string('session_id')))
@@ -156,8 +162,6 @@ class WaOtpServiceController extends Controller
             ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->date('from')))
             ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->date('to')))
             ->orderBy('created_at', 'desc');
-
-        $perPage = min(max((int) $request->integer('per_page', 50), 1), 5000);
 
         return response()->json($query->paginate($perPage));
     }

@@ -162,6 +162,7 @@ Route::prefix('v1')->group(function () {
         Route::get('home/sales/feed', [\App\Http\Controllers\WorkspaceHomeController::class, 'salesFeed']);   // the Sales dashboard's tabbed lists, 10 at a time
         Route::get('inbox/counts', \App\Http\Controllers\InboxCountsController::class);   // waiting messages per channel (Inbox hub)
         Route::get('search', \App\Http\Controllers\GlobalSearchController::class)->middleware('throttle:60,1');   // top-bar search: leads + contacts by name or phone
+        Route::get('marketing/overview', [\App\Http\Controllers\MarketingOverviewController::class, 'show']);   // Marketing home: KPIs, trends, funnel, campaigns, sources, heatmap, health
         Route::get('home/{workspace}', [\App\Http\Controllers\WorkspaceHomeController::class, 'show'])->where('workspace', 'sales|hr|administrators|marketing|accounts');   // one workspace's Home content in one call
         Route::get('company-package', [\App\Http\Controllers\CompanyPackageController::class, 'show'])->middleware('permission:dashboard.view');   // dashboard "Active package" panel
         Route::get('web-config', [\App\Http\Controllers\MobileAppConfigController::class, 'web']);   // web menu sections to hide for me

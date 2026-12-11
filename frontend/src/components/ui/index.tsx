@@ -1,5 +1,5 @@
 // src/components/ui/index.tsx
-import { ReactNode, useState, forwardRef, InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes } from 'react'
+import { ReactNode, useState, useEffect, useRef, forwardRef, InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes } from 'react'
 import { cn } from '@/utils'
 import { useCloseGuard, CloseConfirm } from './useCloseGuard'
 
@@ -109,8 +109,20 @@ Select.displayName = 'Select'
 // visible behind it). `Modal` is kept as the name because ~50 call sites already
 // use it; `Drawer` is the same component for call sites written with that name.
 interface DrawerProps { open: boolean; onClose: () => void; title: string; children: ReactNode; size?: 'sm'|'md'|'lg'|'xl'|'default'; footer?: ReactNode }
+const openDrawers: object[] = []
 const DrawerImpl = ({ open, onClose, title, children, size = 'default', footer }: DrawerProps) => {
   const guard = useCloseGuard(open, onClose)
+  // Escape closes the panel (through the same unsaved-changes guard as clicking outside). Only the topmost open panel reacts.
+  const requestClose = useRef(guard.requestClose)
+  requestClose.current = guard.requestClose
+  useEffect(() => {
+    if (!open) return
+    const token = {}
+    openDrawers.push(token)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openDrawers[openDrawers.length - 1] === token) requestClose.current() }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey); openDrawers.splice(openDrawers.indexOf(token), 1) }
+  }, [open])
   if (!open) return null
   const width = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', default: 'max-w-[85%]' }[size]
 

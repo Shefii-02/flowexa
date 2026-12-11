@@ -208,6 +208,7 @@ export default function WidgetPage() {
 
   const save = async () => {
     if (!editor) return
+    if (!editor.allowed_origins.split(/[\s,]+/).some(Boolean)) return toast.error('Add at least one allowed website domain (e.g. acme.com).')
     setSaving(true)
     try {
       const payload = {
@@ -414,7 +415,7 @@ export default function WidgetPage() {
                 <input className="input" type="number" min={0} max={500} value={editor.side_offset} onChange={e => setEditor({ ...editor, side_offset: e.target.value })} />
               </div>
             </div>
-            <Textarea label="Allowed website domains (one per line, blank = any)" rows={2}
+            <Textarea label="Allowed website domains * (one per line, at least one)" rows={2}
               placeholder={'acme.com\nwww.acme.com'}
               value={editor.allowed_origins} onChange={e => setEditor({ ...editor, allowed_origins: e.target.value })} />
 

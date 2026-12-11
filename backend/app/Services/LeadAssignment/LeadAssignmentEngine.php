@@ -336,6 +336,13 @@ class LeadAssignmentEngine
 
     public function startAiAgent(LeadAssignment $assignment, Company $company, Contact $contact): void
     {
+        // No active AI agent set up → nothing can handle this lead, so don't open a phantom session (it inflated the AI conversation counts).
+        // The lead stays pending for staff routing instead.
+        if (!\App\Modules\WaChat\Models\AgentPlaybook::where('company_id', $company->id)->where('is_active', true)->exists()) {
+            $assignment->update(['transfer_reason' => trim(($assignment->transfer_reason ?? '') . ' No AI agent is set up, so the lead is waiting for staff.')]);
+            return;
+        }
+
         $session = AiAgentSession::create([
             'company_id'      => $company->id,
             'contact_phone'   => $contact->phone,

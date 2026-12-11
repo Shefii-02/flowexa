@@ -13,6 +13,7 @@ import { AccordionCtx, type AccordionId } from './sidebar/accordionContext'
 import { WORKSPACE_GROUPS, showGroup, type MenuGroup } from './sidebar/workspaces'
 import ChannelsMenu from './sidebar/ChannelsMenu'
 import MarketingMenu from './sidebar/MarketingMenu'
+import { MarketingNav } from './sidebar/MarketingNav'
 import SalesMenu from './sidebar/SalesMenu'
 import AccountsMenu from './sidebar/AccountsMenu'
 import HrMenu from './sidebar/HrMenu'
@@ -129,7 +130,7 @@ const SidebarInner = () => {
   // The sidebar follows the workspace picked in the topbar (same sections as the app). Sales gets the short lead-first menu;
   // the rest show only the groups their team works in. Company Admin sees everything.
   const { active: workspace } = useWorkspace()
-  const isSalesStaff = workspace === 'sales'
+  const isSalesStaff = workspace === 'sales' || workspace === 'marketing'   // both teams get a short, task-first menu with a "Show full menu" switch
   const [fullMenu, setFullMenu] = useState(() => { try { return localStorage.getItem('sidebar_full_menu') === '1' } catch { return false } })
   const salesMenu = !isSuperAdmin && isSalesStaff && !fullMenu
   const flipMenu = () => setFullMenu(v => { const n = !v; try { localStorage.setItem('sidebar_full_menu', n ? '1' : '0') } catch { /* private mode */ } return n })
@@ -184,7 +185,7 @@ const SidebarInner = () => {
           </div>
         )}
 
-        {!isSuperAdmin && salesMenu && <SalesNav />}
+        {!isSuperAdmin && salesMenu && (workspace === 'marketing' ? <MarketingNav /> : <SalesNav />)}
 
         {!isSuperAdmin && !salesMenu && (
           <>
@@ -206,7 +207,7 @@ const SidebarInner = () => {
 
       {!isSuperAdmin && isSalesStaff && (
         <button onClick={flipMenu} className="mx-3 mb-1 text-xs text-gray-400 hover:text-brand-600 text-left px-2 py-1">
-          {salesMenu ? 'Show full menu' : '← Back to sales menu'}
+          {salesMenu ? 'Show full menu' : `← Back to ${workspace === 'marketing' ? 'marketing' : 'sales'} menu`}
         </button>
       )}
 

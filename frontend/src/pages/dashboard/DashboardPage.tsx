@@ -13,6 +13,7 @@ import { useWorkspace } from '@/lib/workspace'
 import { useAppSelector, usePermission } from '@/store'
 import { fmt } from '@/utils'
 import SalesStaffDashboard from './SalesStaffDashboard'
+import MarketingDashboard from './MarketingDashboard'
 import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 
@@ -65,7 +66,19 @@ const RED   = '#dc2626'
 const GRAY  = '#6b7280'
 
 const STAGE_COLORS: Record<string, string> = {
-  new: BRAND, contacted: '#0ea5e9', follow_up: AMBER, enrolled: GREEN, lost: RED,
+  new: BRAND, contacted: '#0ea5e9', follow_up: AMBER, demo: '#8b5cf6', proposal: '#ec4899', negotiation: '#14b8a6', enrolled: GREEN, lost: RED,
+}
+const STAGE_ORDER = ['new', 'contacted', 'follow_up', 'demo', 'proposal', 'negotiation', 'enrolled', 'lost']
+const SOURCE_LABELS: Record<string, string> = { wa_chat: 'WA Chat', wa_cloud: 'WhatsApp Cloud', whatsapp_cloud: 'WhatsApp Cloud', meta_ads: 'Meta Ads', instagram: 'Instagram', messenger: 'Messenger', facebook: 'Messenger', website_widget: 'Website', widget: 'Website', survey_form: 'Survey form', manual: 'Manual', import: 'Import', referral: 'Referral' }
+const sourceLabel = (s: string) => SOURCE_LABELS[s] ?? (s ? s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Unknown')
+/** The last 6 calendar months, zeros included, labelled "Jul … Dec" — the API only returns months that have leads. */
+function lastSixMonths(rows: { month: string; total: number }[]) {
+  const by = new Map(rows.map(r => [r.month.slice(0, 7), r.total]))
+  return Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5 - i))
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    return { month: d.toLocaleString('en', { month: 'short' }), total: by.get(key) ?? 0 }
+  })
 }
 const PIE_PALETTE = [BRAND, '#0ea5e9', GREEN, AMBER, RED, '#8b5cf6', '#ec4899', GRAY]
 
@@ -175,7 +188,7 @@ function CompanyDashboard() {
 
   // Lead funnel data for pie
   const leadStageData = leads
-    ? Object.entries(leads.by_stage).map(([stage, count]) => ({
+    ? Object.entries(leads.by_stage).sort(([a], [b]) => (STAGE_ORDER.indexOf(a) + 99) % 99 - (STAGE_ORDER.indexOf(b) + 99) % 99).map(([stage, count]) => ({
         name: stage.replace('_', ' '),
         value: count as number,
         color: STAGE_COLORS[stage] ?? GRAY,
@@ -262,7 +275,7 @@ function CompanyDashboard() {
           <div className="flex items-center gap-2">
             <span>⚠️</span>
             <p className="text-sm text-red-800 font-medium">
-              Low wallet — {fmt.number(overview.wallet.balance)} messages left
+              Low wallet — {fmt.number(overview.wallet.balance)} {overview.wallet.balance === 1 ? 'message' : 'messages'} left
             </p>
           </div>
           <button onClick={() => navigate('/wallet')} className="text-xs text-red-700 font-medium hover:underline">
@@ -287,7 +300,7 @@ function CompanyDashboard() {
           {waConfig === 'wallet' ? (canWallet &&
             <StatCard icon="💳" label="Wallet balance"
               value={fmt.number(overview.wallet.balance)}
-              sub={`${fmt.number(overview.wallet.total_used)} used of ${fmt.number(overview.wallet.total_purchased)} purchased`}
+              sub={overview.wallet.total_purchased > 0 ? `${fmt.number(overview.wallet.total_used)} used of ${fmt.number(overview.wallet.total_purchased)} purchased` : (overview.wallet.balance === 1 ? 'message left · Recharge' : 'messages left · Recharge')}
  subColor={overview.wallet.balance < 500 ? 'text-red-500' : 'text-gray-400'} />
           ) : (canViewCamp &&
             <StatCard icon="📢" label="Campaigns"
@@ -316,7 +329,13 @@ function CompanyDashboard() {
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-48 flex items-center justify-center text-sm text-gray-400">No message data yet</div>
+            <div className="h-48 flex flex-col items-center justify-center gap-2 text-sm text-gray-400">
+              <p>No message data yet</p>
+              <div className="flex gap-2">
+                <button onClick={() => navigate('/wa-chat/sessions')} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs">Connect WhatsApp</button>
+                <button onClick={() => navigate('/wa-chat/message-sender')} className="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 text-xs">Send first campaign</button>
+              </div>
+            </div>
           )}
         </div>}
 
@@ -560,7 +579,7 @@ function CompanyDashboard() {
                   .map(([source, count], i) => (
                     <div key={source}>
                       <div className="flex justify-between text-xs mb-1">
-                        <span className="text-gray-600 capitalize">{source || 'Unknown'}</span>
+                        <span className="text-gray-600">{sourceLabel(source)}</span>
                         <span className="font-medium text-gray-800">{fmt.number(count as number)}</span>
                       </div>
                       <MiniBar value={count as number} max={leads.total} color={PIE_PALETTE[i % PIE_PALETTE.length]} />
@@ -592,11 +611,12 @@ function CompanyDashboard() {
           )}
 
           {/* Monthly new leads trend */}
-          {leads.monthly_new.length > 0 && (
+          {(
+
             <div className="card p-5">
               <SectionHeader title="New leads (6 months)" />
               <ResponsiveContainer width="100%" height={160}>
-                <BarChart data={leads.monthly_new.slice(-6)} barSize={20}>
+                <BarChart data={lastSixMonths(leads.monthly_new)} barSize={20}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={28} />
@@ -720,6 +740,7 @@ function CompanyDashboard() {
 /** Home: the Sales Team workspace shows the person's OWN overview; every other workspace keeps the company dashboard. */
 export default function DashboardPage() {
   const { active: workspace } = useWorkspace()
+  if (workspace === 'marketing') return <MarketingDashboard />
   if (workspace !== 'sales') return <CompanyDashboard />
   return <SalesHome />
 }

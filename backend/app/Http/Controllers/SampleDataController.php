@@ -128,8 +128,8 @@ class SampleDataController extends Controller
                 'root_type'   => 'button',
                 'root_msg'    => 'Hi 👋 Welcome! How can we help you today?',
                 'children'    => [
-                    ['Sales',        "Great! Our sales team will contact you shortly. Please share what you're looking for."],
-                    ['Support',      'Sorry for the trouble. Please describe the issue and we will get back to you.'],
+                    ['Sales',        "Great! Our sales team has been notified and will message you here shortly."],
+                    ['Support',      'Sorry for the trouble. Our support team has been notified and will message you here shortly.'],
                     ['Talk to agent', 'Connecting you with a team member. Please hold on.'],
                 ],
             ],

@@ -22,6 +22,7 @@ class WidgetController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $this->requireOrigins($request);
         $data = $this->withAiGuard($this->validated($request));
 
         $w = ChatWidget::create(array_merge($data, [
@@ -30,9 +31,23 @@ class WidgetController extends Controller
         return response()->json(['message' => 'Widget created.', 'widget' => $this->present($w)], 201);
     }
 
+    /** An open widget lets any website spend the company's AI credits and create fake leads — at least one allowed domain is required. */
+    private function requireOrigins(Request $request): void
+    {
+        $origins = array_filter((array) $request->input('allowed_origins', []), fn ($o) => is_string($o) && trim($o) !== '');
+        if (!$origins) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'allowed_origins' => 'Add at least one allowed website domain (e.g. acme.com) — otherwise any site could embed your widget and use your AI credits.',
+            ]);
+        }
+    }
+
     public function update(Request $request, int $id): JsonResponse
     {
         $w = $this->find($id);
+        if ($request->has('allowed_origins') || $request->boolean('is_active', $w->is_active)) {
+            $this->requireOrigins($request);
+        }
         $w->update($this->withAiGuard($this->validated($request, false)));
         return response()->json(['message' => 'Widget updated.', 'widget' => $this->present($w->fresh())]);
     }

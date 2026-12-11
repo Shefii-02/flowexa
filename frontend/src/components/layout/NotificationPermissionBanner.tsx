@@ -5,7 +5,7 @@ import { registerWebPush, resyncWebPush, webPushSupport } from '@/lib/push'
 const SNOOZE_KEY = 'wa_push_snooze_until'
 const DAY = 24 * 60 * 60 * 1000
 // "Not now" hides the banner for a while, then it asks again. A blocked browser can't be re-prompted, so it is reminded less often.
-const SNOOZE = { default: 3 * DAY, denied: 7 * DAY }
+const SNOOZE = { default: 3 * DAY, denied: 30 * DAY }
 
 const snoozedUntil = () => { try { return Number(localStorage.getItem(SNOOZE_KEY)) || 0 } catch { return 0 } }
 
