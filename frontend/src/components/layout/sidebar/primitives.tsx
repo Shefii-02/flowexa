@@ -137,8 +137,13 @@ export function FlatLink({ to, icon, label, end, section, badge }: { to: string;
   )
 }
 
+export function CountBadge({ n }: { n?: number | null }) {
+  if (!n) return null
+  return <span className="min-w-[1.25rem] text-center rounded-full bg-red-500 text-white text-[10px] font-semibold px-1.5 leading-[1.1rem]">{n > 99 ? '99+' : n}</span>
+}
+
 // ── Accordion sub-link ─────────────────────────────────────────────────────────
-export function SubLink({ to, icon, label, end }: { to: string; icon: string; label: string; end?: boolean }) {
+export function SubLink({ to, icon, label, end, badge }: { to: string; icon: string; label: string; end?: boolean; badge?: number | null }) {
   const allowed = usePermissionAny(PAGE_PERMS[to])
   if (!useEntitled(to) || !allowed) return null
   return (
@@ -156,14 +161,16 @@ export function SubLink({ to, icon, label, end }: { to: string; icon: string; la
     >
       <span className="text-sm leading-none w-4 text-center">{icon}</span>
       <span className="flex-1">{label}</span>
+      <CountBadge n={badge} />
     </NavLink>
   )
 }
 
 // ── Nested accordion (depth 1 inside top-level accordion) ─────────────────────
 export function NestedAccordion({
-  id, icon, label, basePaths, children, defaultOpen,
+  id, icon, label, basePaths, children, defaultOpen, badge,
 }: {
+  badge?: number | null
   id?: string
   icon: string
   label: string
@@ -197,6 +204,7 @@ export function NestedAccordion({
         <span className="flex items-center gap-2">
           <span className="text-sm leading-none w-4 text-center">{icon}</span>
           <span>{label}</span>
+          {!open && <CountBadge n={badge} />}
         </span>
         <svg
           className={cn('w-3 h-3 text-gray-400 transition-transform', open && 'rotate-90')}
@@ -216,8 +224,9 @@ export function NestedAccordion({
 
 // ── Top-level accordion ────────────────────────────────────────────────────────
 export function Accordion({
-  id, icon, label, basePaths, isOpen, onToggle, extra, children,
+  id, icon, label, basePaths, isOpen, onToggle, extra, children, badge,
 }: {
+  badge?: number | null
   id?: string
   icon: string
   label: string
@@ -250,6 +259,7 @@ export function Accordion({
         <span className="flex items-center gap-2.5">
           <span className="text-base leading-none">{icon}</span>
           <span>{label}</span>
+          {!isOpen && <CountBadge n={badge} />}
         </span>
         <svg
           className={cn('w-3.5 h-3.5 text-gray-400 transition-transform', isOpen && 'rotate-90')}

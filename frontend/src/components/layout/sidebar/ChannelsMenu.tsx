@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useAppSelector, usePermission, usePermissionAny, useModule, useAnyModule } from '@/store'
 import { ACCOUNTS_NAV } from '@/pages/accounts/accountsNav'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
+import { useChannelUnread } from '@/lib/useChannelUnread'
 import { FlatLink, FlatGroup, SectionHeader, GroupHeader, SubLink, NestedAccordion, Accordion, WaSessionSelector } from './primitives'
 import { useAccordion } from './accordionContext'
 import { SidebarPrefsContext } from '../sidebarPrefs'
@@ -28,6 +29,7 @@ export default function ChannelsMenu() {
   const canViewSurveys = usePermission('surveys.view')
   const canViewOtp = usePermission('otp.view')
   const { openAccordion, toggle } = useAccordion()
+  const unread = useChannelUnread()   // background, after first paint
 
   return (
     <>
@@ -90,6 +92,7 @@ export default function ChannelsMenu() {
           id="wa-cloud"
           icon="☁️"
           label="WA Cloud"
+          badge={unread.wa_cloud}
           basePaths={['/wa-cloud', '/phone-numbers', '/flow']}
           isOpen={openAccordion === 'wa-cloud'}
           onToggle={() => toggle('wa-cloud')}
@@ -107,7 +110,7 @@ export default function ChannelsMenu() {
           {/* } */}
           <SubLink to="/wa-cloud/phone-numbers" icon="📱" label="Phone Numbers" />
           <SubLink to="/wa-cloud/automations" icon="⚙️" label="Agent Automations" />
-          <SubLink to="/wa-cloud/inbox" icon="📥" label="Inbox" />
+          <SubLink to="/wa-cloud/inbox" icon="📥" label="Inbox" badge={unread.wa_cloud} />
           <SubLink to="/wa-cloud/settings" icon="⚙️" label="Settings" />
 
           {/* ── ANALYTICS ── */}
@@ -140,6 +143,7 @@ export default function ChannelsMenu() {
           id="instagram"
           icon="📸"
           label="Instagram"
+          badge={unread.instagram}
           basePaths={['/instagram']}
           isOpen={openAccordion === 'instagram'}
           onToggle={() => toggle('instagram')}
@@ -149,7 +153,7 @@ export default function ChannelsMenu() {
           <SubLink to="/instagram/autodm" icon="🚀" label="AutoDM" />
           <SubLink to="/instagram/flows" icon="🧩" label="Flows" />
           <SubLink to="/instagram/automations" icon="⚡" label="Auto-DM Rules" />
-          <SubLink to="/instagram/inbox" icon="💬" label="DM Inbox" />
+          <SubLink to="/instagram/inbox" icon="💬" label="DM Inbox" badge={unread.instagram} />
           <SubLink to="/instagram/leads" icon="🎯" label="Leads" />
           <SubLink to="/instagram/comments" icon="🗨️" label="Comments" />
           <SubLink to="/instagram/insights" icon="📊" label="Insights" />
@@ -159,6 +163,7 @@ export default function ChannelsMenu() {
           id="messenger"
           icon="💬"
           label="Messenger"
+          badge={unread.messenger}
           basePaths={['/messenger']}
           isOpen={openAccordion === 'messenger'}
           onToggle={() => toggle('messenger')}
@@ -167,15 +172,15 @@ export default function ChannelsMenu() {
           <SubLink to="/messenger/pages" icon="🔗" label="Pages" />
           <SubLink to="/messenger/autodm" icon="🚀" label="AutoDM" />
           <SubLink to="/messenger/flows" icon="🧩" label="Flows" />
-          <SubLink to="/messenger/inbox" icon="📥" label="Inbox" />
+          <SubLink to="/messenger/inbox" icon="📥" label="Inbox" badge={unread.messenger} />
           <SubLink to="/messenger/leads" icon="🎯" label="Leads" />
         </Accordion>
 
         {/* Catalog is a top-level item now (📦 Catalog under CRM) */}
         {!sidebarPrefs.hidden.includes('website-widget') && (
-          <NestedAccordion id="website-widget" icon="🌐" label="Website Widget" basePaths={['/website-widget']}>
+          <NestedAccordion id="website-widget" icon="🌐" label="Website Widget" badge={unread.website} basePaths={['/website-widget']}>
             <SubLink to="/website-widget" icon="🧩" label="Widgets" end />
-            <SubLink to="/website-widget/chats" icon="💬" label="Chats" />
+            <SubLink to="/website-widget/chats" icon="💬" label="Chats" badge={unread.website} />
             <SubLink to="/website-widget/leads" icon="🎯" label="Leads" />
             <SubLink to="/website-widget/analytics" icon="📊" label="Chat analytics & review" />
           </NestedAccordion>
