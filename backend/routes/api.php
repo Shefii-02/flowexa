@@ -159,6 +159,8 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['jwt.auth', 'module.gate', 'screen.gate'])->group(function () {
 
         Route::get('mobile-modules/hidden', [\App\Http\Controllers\MobileModulesController::class, 'hidden']);
+        Route::get('home/sales/team', [\App\Http\Controllers\SalesTeamHomeController::class, 'show']);          // Sales Team control panel (team leads only)
+        Route::get('home/sales/team/list', [\App\Http\Controllers\SalesTeamHomeController::class, 'list']);    // drill-down lists behind each Team card
         Route::get('home/sales/feed', [\App\Http\Controllers\WorkspaceHomeController::class, 'salesFeed']);   // the Sales dashboard's tabbed lists, 10 at a time
         // ── Administrators view: overview, audit log, sign-in history & sessions, security policy, departments & branches, user hand-over, data export ──
         Route::prefix('admin')->middleware('company.active')->group(function () {
