@@ -12,9 +12,9 @@ export default function WorkspaceMenu() {
   return (
     <>
         <SectionHeader label="My workspace" />
-        <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" />
+        <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" badge={notifCounts.todo_open} />
         <FlatLink to="/team-chat" icon="💬" label="Team chat" section="team-chat" badge={notifCounts.team_chat_unread} />
-        <FlatLink to="/sticky-notes" icon="📝" label="Sticky notes" section="sticky-notes" />
+        <FlatLink to="/sticky-notes" icon="📝" label="Sticky notes" section="sticky-notes" badge={notifCounts.sticky_notes} />
         <FlatLink to="/short-links" icon="🔗" label="Short Links" section="short-links" />
 
         {/* Personal tools — the same things as the floating buttons, as full pages */}

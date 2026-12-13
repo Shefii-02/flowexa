@@ -993,6 +993,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('/stages/{id}',  [\App\Modules\Lead\Http\Controllers\LeadStageController::class, 'destroy'])->middleware('permission:leads.manage')->whereNumber('id');
             Route::get('/',           [LeadController::class, 'index'])->middleware('permission:leads.view')->name('index');
             Route::get('/analytics',  [LeadController::class, 'analytics'])->middleware('permission:leads.view')->name('analytics');
+            Route::get('/sidebar-counts', [LeadController::class, 'sidebarCounts'])->middleware('permission:leads.view')->name('sidebar_counts');
             Route::get('/logs',       [LeadController::class, 'logs'])->middleware(['permission:leads.view', 'advanced:leads.manage'])->name('logs');   // Lead Logs is a team-head screen
             // verification of converted / closed leads — fixed paths, registered before any /{lead} route
             Route::get('/held',          [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'index'])->middleware('permission:leads.manage')->name('held.index');

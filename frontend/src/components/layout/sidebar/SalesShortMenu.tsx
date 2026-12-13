@@ -20,7 +20,7 @@ export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone 
   const extra = usePermissionAny(needs ? [needs] : undefined)
   if (!useEntitled(base) || !allowed || !extra) return null
   const want = new URLSearchParams(query), have = new URLSearchParams(loc.search)
-  const keys = ['stage', 'mine', 'transferred', 'tab']
+  const keys = ['stage', 'mine', 'transferred', 'tab', 'card']
   const active = loc.pathname === base && keys.every(k => (want.get(k) ?? '') === (have.get(k) ?? ''))
   return (
     <NavLink to={to} className={cn(
@@ -87,8 +87,8 @@ export function SalesNav() {
       <SectionHeader label="Team & tools" />
       <QLink top to="/team-chat" icon="🗨️" label="Team Chat" badge={counts.team_chat_unread} badgeTone="red" />
       <NestedAccordion id="s-notes" icon="📝" label="Notes & To-dos" basePaths={['/sticky-notes', '/todo']}>
-        <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" />
-        <QLink to="/todo" icon="☑️" label="To-do List" />
+        <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" badge={counts.sticky_notes} badgeTone="amber" />
+        <QLink to="/todo" icon="☑️" label="To-do List" badge={counts.todo_open} />
       </NestedAccordion>
       <SettingsLinks id="s-settings" />
     </>

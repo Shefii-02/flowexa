@@ -432,6 +432,11 @@ class LeadService
         return $this->leadRepository->logs($companyId, $userId, $viewAll, $filter);
     }
 
+    public function sidebarCounts(int $companyId, ?int $userId = null, bool $viewAll = true): array
+    {
+        return $this->leadRepository->sidebarCounts($companyId, $userId, $viewAll);
+    }
+
     public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true, ?int $staffId = null): array
     {
         return $this->leadRepository->analytics($companyId, $userId, $viewAll, $staffId);

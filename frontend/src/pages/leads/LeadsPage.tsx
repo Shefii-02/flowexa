@@ -161,7 +161,9 @@ export default function LeadsPage() {
   // The summary cards: tapping a number lists exactly those leads ('' = no card picked).
   //   all · unassigned · new[_assigned|_unassigned] · contacts[_pending|_done] (today's new leads) · fu_today[_pending|_done] · fu_missed[_pending|_done]
   const [reasonFor, setReasonFor] = useState<Lead | null>(null)   // the ⓘ on an Enrolled / Lost row: opens the reason it was closed with
-  const [card, setCard] = useState('')
+  const [card, setCard] = useState(() => new URLSearchParams(window.location.search).get('card') ?? '')   // sidebar links: ?card=unassigned · new_assigned · fu_today_pending
+  const urlCard = urlParams.get('card')
+  useEffect(() => { if (urlCard !== null) { setCard(urlCard); setStage(''); setPage(1) } }, [urlCard])
   const day = new Date(); const todayStr = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
   const viewFilters: Record<string, unknown> = (() => {
     const t = { created_from: todayStr, created_to: todayStr }

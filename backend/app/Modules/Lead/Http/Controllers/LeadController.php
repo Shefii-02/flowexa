@@ -307,6 +307,13 @@ class LeadController extends Controller
         return response()->json(['analytics' => $this->leadService->analytics(auth()->user()->company_id, auth()->id(), $this->canViewAll(), $staff ? (int) $staff : null)]);
     }
 
+    /** GET /leads/sidebar-counts — the sidebar's Leads badges (unassigned · new assigned today · follow-ups today). Cached 30 s per person; runs in the background. */
+    public function sidebarCounts(): JsonResponse
+    {
+        $u = auth()->user(); $all = $this->canViewAll();
+        return response()->json(\Illuminate\Support\Facades\Cache::remember("lead_sidebar:{$u->company_id}:{$u->id}", 30, fn () => $this->leadService->sidebarCounts((int) $u->company_id, (int) $u->id, $all)));
+    }
+
     /** GET /leads/staff-overview — every active employee's pipeline, workload and routing stats. */
     public function staffOverview(\App\Modules\Lead\Services\StaffLeadInsights $insights): JsonResponse
     {

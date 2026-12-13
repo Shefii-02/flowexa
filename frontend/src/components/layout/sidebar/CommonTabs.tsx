@@ -22,8 +22,8 @@ export function CommonTabs({ prefix, integrations = true, attendance = true, hea
       <QLink top to="/tasks" icon="📋" label="Tasks" badge={counts.tasks_open} />
       <QLink top to="/tasks/calendar" icon="📅" label="Calendar" />
       <NestedAccordion id={`${prefix}-notes`} icon="📝" label="Notes & To-dos" basePaths={['/sticky-notes', '/todo']}>
-        <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" />
-        <QLink to="/todo" icon="☑️" label="To-do List" />
+        <QLink to="/sticky-notes" icon="📝" label="Sticky Notes" badge={counts.sticky_notes} badgeTone="amber" />
+        <QLink to="/todo" icon="☑️" label="To-do List" badge={counts.todo_open} />
       </NestedAccordion>
       {attendance && <AttendanceLeaveLinks prefix={prefix} />}
       {integrations && <QLink top to="/settings/integrations" icon="🔌" label="Integrations" />}

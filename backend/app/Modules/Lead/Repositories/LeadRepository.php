@@ -360,6 +360,26 @@ class LeadRepository implements LeadRepositoryInterface
             ->paginate((int) ($filter['per_page'] ?? 30), ['*'], 'page', (int) ($filter['page'] ?? 1));
     }
 
+    /** Three light numbers for the sidebar (same reach as analytics()): unassigned open leads, leads assigned to someone today, follow-ups still pending today. */
+    public function sidebarCounts(int $companyId, ?int $userId = null, bool $viewAll = true): array
+    {
+        $scopedOrigin = $viewAll || !$userId ? [] : (($user = User::find($userId)) ? Lead::scopedOriginAccessFor($user) : []);
+        $owners = ($user ?? null) ? $user->leadOwnerIds() : [$userId];
+        $leads = Lead::where('company_id', $companyId)->when(!$viewAll && $userId, fn ($q) => $q->where(function ($qq) use ($scopedOrigin, $owners) {
+            $qq->whereIn('assigned_to', $owners);
+            foreach ($scopedOrigin as $originType => $ids) {
+                $qq->orWhere(fn ($o) => $o->where('origin_type', $originType)->whereIn('origin_id', $ids));
+            }
+        }));
+        $newToday = (clone $leads)->whereDate($viewAll ? 'created_at' : 'assigned_at', today());
+        $ids = (clone $leads)->select('leads.id');
+        return [
+            'unassigned'     => (clone $leads)->whereNull('assigned_to')->where('stage', '!=', 'lost')->count(),
+            'new_assigned'   => (clone $newToday)->whereNotNull('assigned_to')->count(),
+            'followups_today' => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereIn('t.lead_id', $ids), 'today_pending')->distinct()->count('t.lead_id'),
+        ];
+    }
+
     public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true, ?int $staffId = null): array
     {
         // the same reach as the list: everyone's leads for a team head, otherwise their own (+ shared accounts they were given)

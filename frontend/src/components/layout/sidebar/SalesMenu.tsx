@@ -5,10 +5,14 @@ import { ACCOUNTS_NAV } from '@/pages/accounts/accountsNav'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { FlatLink, FlatGroup, SectionHeader, GroupHeader, SubLink, NestedAccordion, Accordion, WaSessionSelector } from './primitives'
 import { useAccordion } from './accordionContext'
+import { useLeadSidebarCounts } from '@/lib/useLeadSidebarCounts'
+import { QLink } from './SalesShortMenu'
 
 export default function SalesMenu() {
   const canVerifyLeads = usePermission('leads.verify')
   const canManageLeads = usePermission('leads.manage')
+  const { counts } = useNotificationCounts(true)
+  const lead = useLeadSidebarCounts()   // background, after first paint
 
   return (
     <>
@@ -46,11 +50,15 @@ export default function SalesMenu() {
           icon="🎯"
           label="Leads"
           basePaths={['/crm/leads']}
+          badge={(lead.unassigned ?? 0) + (lead.new_assigned ?? 0) + (lead.followups_today ?? 0)}
 
         >
           <SubLink to="/crm/leads/dashboard" icon="📊" label="Dashboard" />
           {/* Shared by both views — the lead list itself */}
           <SubLink to="/crm/leads" icon="🎯" label="All Leads" end />
+          <QLink to="/crm/leads?card=unassigned" icon="🙋" label="Unassigned" badge={lead.unassigned} badgeTone="amber" />
+          <QLink to="/crm/leads?card=new_assigned" icon="🆕" label="New Assigned" badge={lead.new_assigned} />
+          <QLink to="/crm/leads?card=fu_today_pending" icon="🔁" label="Today's Follow-ups" badge={lead.followups_today} badgeTone="red" />
           <SubLink to="/crm/leads/categories" icon="📂" label="Lead Categories" />
 
           <SubLink to="/crm/leads/by-staff" icon="👤" label="Leads by Staff" />
@@ -86,10 +94,10 @@ export default function SalesMenu() {
         </NestedAccordion> */}
         </NestedAccordion>
         {/* ── TASKS ── */}
-        <NestedAccordion id="tasks" icon="📋" label="Tasks" basePaths={['/tasks']}>
+        <NestedAccordion id="tasks" icon="📋" label="Tasks" basePaths={['/tasks']} badge={(counts.tasks_open ?? 0) + (counts.followups_due ?? 0)}>
           <SubLink to="/tasks/dashboard" icon="📊" label="Dashboard" />
-          <SubLink to="/tasks" icon="📋" label="Tasks" />
-          <SubLink to="/tasks/followups" icon="🔁" label="Follow-ups" />
+          <SubLink to="/tasks" icon="📋" label="Tasks" end badge={counts.tasks_open} />
+          <SubLink to="/tasks/followups" icon="🔁" label="Follow-ups" badge={counts.followups_due} />
           <SubLink to="/tasks/calendar" icon="📅" label="Calendar" />
         </NestedAccordion>
         {/* ── SALES PERFORMANCE (moved here from HR) ── */}
