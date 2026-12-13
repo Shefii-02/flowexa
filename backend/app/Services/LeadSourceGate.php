@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Switches for incoming lead capture, per source. A source that is OFF does not create leads: the contact is kept in the
- * holding area (held_leads) and staff move it into Leads — one by one or in bulk — when they want it.
+ * Switches for incoming lead capture, per source. A source (or account / campaign) that is OFF captures nothing at all — no lead, no held row.
+ * The holding area (held_leads) is only for a source that is ON but set to review its new contacts.
  *
  * Which sources can be switched, and the plan feature each needs (a feature counts while it is in the plan OR is a
  * complimentary one that has not expired — Entitlements already applies that validity).
@@ -157,7 +157,7 @@ class LeadSourceGate
 
     /**
      * Call right before creating a lead from an incoming channel.
-     * Returns true when the source is OFF — the contact was kept in the holding area and the caller must NOT create the lead.
+     * Returns true when the source / account / campaign is OFF (nothing is captured) or the contact was put on hold for review — the caller must NOT create the lead.
      *
      * @param array<string,mixed> $attrs origin_type / origin_id / origin_label / campaign_id / wa_open_campaign_id / flow_node_id / category / priority / notes
      */
@@ -174,6 +174,12 @@ class LeadSourceGate
         $campType = self::CAMPAIGN_TYPES[$key] ?? null;
         $campaignOff = $campType !== null && ($attrs['origin_type'] ?? null) === $campType && !empty($attrs['origin_id'])
             && !self::accountOn($companyId, $campType, (int) $attrs['origin_id']);
+        // A switch that is OFF captures nothing: no lead and no held row (the contact itself is only a chat contact). Held rows now come
+        // only from a source that is ON but set to review its new contacts. A lapsed feature is never blocked here.
+        if ($sourceOff || $accountOff || $campaignOff) {
+            $company = Company::find($companyId);
+            return !($company && !self::available($company, $key));
+        }
         $review = [];   // set when the source is ON but its new contacts wait for a team head
         if (!$sourceOff && !$accountOff && !$campaignOff) {
             $mode = self::reviewMode($companyId, $key);

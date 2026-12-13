@@ -12,6 +12,17 @@ import { pid } from '@/lib/publicId'
 const DEFAULT_OFFER_SECONDS = 60   // used when the offer does not say (the server sends the rule's timeout)
 const TICK_MS = 100
 
+// "10:42 AM" today, "Yesterday 10:42 AM", else "12 Dec, 10:42 AM"
+function msgTime(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso); if (isNaN(d.getTime())) return ''
+  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000)
+  if (days === 0) return t
+  if (days === 1) return `Yesterday ${t}`
+  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${t}`
+}
+
 function OfferCard({ offer, waiting, onDone }: { offer: AiHandoffOffer; waiting: number; onDone: () => void }) {
   const [responding, setResponding] = useState(false)
   const [paused, setPaused] = useState(false)   // hovering the card holds the countdown so it never closes while being read
@@ -99,7 +110,10 @@ function OfferCard({ offer, waiting, onDone }: { offer: AiHandoffOffer; waiting:
             <p className="text-xs text-purple-500 px-1">Latest messages</p>
             {offer.messages.map((m, i) => (
               <div key={i} className={`flex ${m.from === 'customer' ? 'justify-start' : 'justify-end'}`}>
-                <span className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs whitespace-pre-wrap break-words ${m.from === 'customer' ? 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm' : m.from === 'ai' ? 'bg-purple-600 text-white rounded-br-sm' : 'bg-sky-600 text-white rounded-br-sm'}`}>{m.text}</span>
+                <span className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs whitespace-pre-wrap break-words ${m.from === 'customer' ? 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm' : m.from === 'ai' ? 'bg-purple-600 text-white rounded-br-sm' : 'bg-sky-600 text-white rounded-br-sm'}`}>
+                  {m.text}
+                  {msgTime(m.at) && <span className={`block mt-0.5 text-[10px] text-right tabular-nums ${m.from === 'customer' ? 'text-gray-400' : 'text-white/70'}`}>{msgTime(m.at)}</span>}
+                </span>
               </div>
             ))}
           </div>

@@ -55,7 +55,7 @@ export default function LeadSourcesPanel() {
     <section className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
       <div>
         <h2 className="font-semibold text-gray-800">Lead sources</h2>
-        <p className="text-sm text-gray-500">Choose which incoming channels — and which individual numbers, sessions or accounts inside them — turn new contacts into leads. When a source is <b>off</b>, people who write in are kept in <Link to="/crm/leads/held" className="text-brand-600 hover:underline">Held leads</Link> and nothing is created or assigned until staff move them into Leads — one by one or in bulk.</p>
+        <p className="text-sm text-gray-500">Choose which incoming channels — and which individual numbers, sessions or accounts inside them — turn new contacts into leads. When a source is <b>off</b>, nothing is captured from it — no lead is created and nothing goes to <Link to="/crm/leads/held" className="text-brand-600 hover:underline">Held leads</Link>. Held leads only holds contacts from a source that is on but set to review new contacts.</p>
       </div>
       {totalHeld > 0 && (
         <Link to="/crm/leads/held" className="block rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 hover:bg-amber-100">
@@ -74,12 +74,12 @@ export default function LeadSourcesPanel() {
                   : r.via === 'complimentary' ? <>🎁 Free <b>{r.feature}</b> period — valid until {new Date(r.complimentary_until!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</>
                   : r.via === 'addon' ? <>➕ Included through an add-on</>
                   : <>✓ Included in your plan</>}
-                {r.available && !r.enabled && <span className="ml-2 text-amber-600">· OFF — new contacts are held</span>}
+                {r.available && !r.enabled && <span className="ml-2 text-amber-600">· OFF — nothing is captured</span>}
               </p>
             </div>
             {r.held > 0 && <Link to={`/crm/leads/held?source=${r.source}`} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-200">{r.held} held</Link>}
             <button type="button" role="switch" aria-checked={r.enabled} disabled={!r.available || busy === r.source} onClick={() => toggle(r)}
-              title={!r.available ? 'Not available on your plan' : r.enabled ? 'Turn off — hold new leads' : 'Turn on — create leads'}
+              title={!r.available ? 'Not available on your plan' : r.enabled ? 'Turn off — stop capturing leads' : 'Turn on — create leads'}
               className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${r.enabled && r.available ? 'bg-green-500' : 'bg-gray-300'}`}>
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${r.enabled && r.available ? 'left-[22px]' : 'left-0.5'}`} />
             </button>
@@ -111,12 +111,12 @@ export default function LeadSourcesPanel() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm text-gray-800">{a.label}</p>
                           <p className="text-[11px] text-gray-400">
-                            {a.sub ?? ''}{!r.enabled && ' · the whole source is off'}{r.enabled && !a.enabled && <span className="text-amber-600"> · OFF — new contacts are held</span>}
+                            {a.sub ?? ''}{!r.enabled && ' · the whole source is off'}{r.enabled && !a.enabled && <span className="text-amber-600"> · OFF — nothing is captured</span>}
                           </p>
                         </div>
                         {a.held > 0 && <Link to={`/crm/leads/held?source=${r.source}&account=${a.type}:${a.id}`} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-200">{a.held} held</Link>}
                         <button type="button" role="switch" aria-checked={a.enabled} disabled={!r.available || busy === `${r.source}:${a.id}`} onClick={() => toggleAccount(r, a)}
-                          title={!r.available ? 'Not available on your plan' : a.enabled ? 'Turn off — hold new leads from this account' : 'Turn on — create leads from this account'}
+                          title={!r.available ? 'Not available on your plan' : a.enabled ? 'Turn off — stop capturing leads from this account' : 'Turn on — create leads from this account'}
                           className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${a.enabled && live ? 'bg-green-500' : a.enabled ? 'bg-green-300' : 'bg-gray-300'}`}>
                           <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${a.enabled ? 'left-[18px]' : 'left-0.5'}`} />
                         </button>
@@ -145,7 +145,7 @@ export default function LeadSourcesPanel() {
           </div>
         ))}
       </div>
-      <p className="text-xs text-gray-400">Manual leads, CSV imports, referrals and walk-ins are always created. A contact who already has an open lead is never held — their message just continues that lead. Switching a source back on does not release what is already held.</p>
+      <p className="text-xs text-gray-400">Manual leads, CSV imports, referrals and walk-ins are always created. A contact who already has an open lead is never held — their message just continues that lead. Anything already held from before stays in Held leads; switching a source back on does not release it.</p>
     </section>
   )
 }

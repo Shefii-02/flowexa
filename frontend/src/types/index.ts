@@ -415,7 +415,7 @@ export interface AiHandoffOffer {
   ai_message_count: number
   widget_conversation_id?: number | null   // the website-widget chat this person is in (when there is one) — taking the chat opens it
   lead_id?: number | null                  // otherwise taking the chat opens this lead
-  messages?: { from: 'customer' | 'ai' | 'staff'; text: string }[]   // the last few messages, shown as chat bubbles
+  messages?: { from: 'customer' | 'ai' | 'staff'; text: string; at?: string | null }[]   // the last few messages, shown as chat bubbles
   timeout_seconds?: number                 // how long this person has to answer before it moves to the next in the queue
   source_label?: string | null             // lead source: Website Widget, WhatsApp Cloud …
   source_icon?: string | null

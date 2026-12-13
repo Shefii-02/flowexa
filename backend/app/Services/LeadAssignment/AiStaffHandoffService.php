@@ -237,26 +237,26 @@ class AiStaffHandoffService
         $clip = fn (string $t) => mb_strimwidth(trim($t), 0, 140, '…');
         try {
             if ($wid = $this->widgetConversationId($assignment)) {
-                $rows = \App\Models\WidgetMessage::where('widget_conversation_id', $wid)->whereIn('role', ['visitor', 'agent', 'staff'])->orderByDesc('id')->limit($limit)->get(['role', 'text'])->reverse();
-                $out = $rows->filter(fn ($m) => trim((string) $m->text) !== '')->map(fn ($m) => ['from' => $m->role === 'visitor' ? 'customer' : ($m->role === 'agent' ? 'ai' : 'staff'), 'text' => $clip((string) $m->text)])->values()->all();
+                $rows = \App\Models\WidgetMessage::where('widget_conversation_id', $wid)->whereIn('role', ['visitor', 'agent', 'staff'])->orderByDesc('id')->limit($limit)->get(['role', 'text', 'created_at'])->reverse();
+                $out = $rows->filter(fn ($m) => trim((string) $m->text) !== '')->map(fn ($m) => ['from' => $m->role === 'visitor' ? 'customer' : ($m->role === 'agent' ? 'ai' : 'staff'), 'text' => $clip((string) $m->text), 'at' => $m->created_at?->toIso8601String()])->values()->all();
                 if ($out) { $this->channel = 'Website chat'; return $out; }
             }
             $contact = $assignment->contact;
             if (!$contact) { return []; }
             $rows = \Illuminate\Support\Facades\DB::table('wa_messages as m')->join('wa_conversations as c', 'c.id', '=', 'm.conversation_id')
                 ->where('m.company_id', $assignment->company_id)->where('c.contact_id', $contact->id)->where('m.type', 'text')
-                ->orderByDesc('m.id')->limit($limit)->get(['m.direction', 'm.sender_type', 'm.content'])->reverse();
+                ->orderByDesc('m.id')->limit($limit)->get(['m.direction', 'm.sender_type', 'm.content', 'm.created_at'])->reverse();
             $out = $rows->map(function ($m) use ($clip) {
                 $a = json_decode((string) $m->content, true) ?: [];
                 $t = (string) ($a['body'] ?? $a['text']['body'] ?? '');
-                return $t === '' ? null : ['from' => $m->direction === 'inbound' ? 'customer' : ($m->sender_type === 'bot' ? 'ai' : 'staff'), 'text' => $clip($t)];
+                return $t === '' ? null : ['from' => $m->direction === 'inbound' ? 'customer' : ($m->sender_type === 'bot' ? 'ai' : 'staff'), 'text' => $clip($t), 'at' => $m->created_at ? \Carbon\Carbon::parse($m->created_at)->toIso8601String() : null];
             })->filter()->values()->all();
             if ($out) { $this->channel = 'WhatsApp Cloud'; return $out; }
             $session = \App\Modules\WaChat\Models\WahaSession::where('company_id', $assignment->company_id)->first();
             if ($session) {
                 $chatId = $contact->wa_id ?: preg_replace('/\D+/', '', (string) $contact->phone) . '@c.us';
                 $hist = \App\Services\Topics\GatewayChatHistory::recent($assignment->company, $session, (string) $chatId, $limit);
-                if ($hist) { $this->channel = 'WhatsApp'; return array_map(fn ($m) => ['from' => $m['from'] === 'us' ? 'staff' : 'customer', 'text' => $clip($m['text'])], $hist); }   // the gateway cannot say who wrote an outgoing message (the AI, a person, or the phone itself) — never counted as AI
+                if ($hist) { $this->channel = 'WhatsApp'; return array_map(fn ($m) => ['from' => $m['from'] === 'us' ? 'staff' : 'customer', 'text' => $clip($m['text']), 'at' => $m['at'] ?? null], $hist); }   // the gateway cannot say who wrote an outgoing message (the AI, a person, or the phone itself) — never counted as AI
             }
         } catch (\Throwable) {
             // the preview is a nicety — the offer goes out without it

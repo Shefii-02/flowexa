@@ -9,7 +9,16 @@ use Illuminate\Support\Facades\Http;
 /** The last few text messages of one WA Chat conversation, read from the chat gateway (Laravel does not keep WA Chat messages itself). */
 class GatewayChatHistory
 {
-    /** @return array<int,array{from:string,text:string}>|null oldest → newest; null when the gateway could not be read */
+    /** createdAt (ISO / ms) or timestamp (s) → ISO 8601, null when unknown. */
+    private static function iso(mixed $v): ?string
+    {
+        try {
+            if (is_numeric($v)) { $n = (float) $v; if ($n <= 0) { return null; } return \Carbon\Carbon::createFromTimestamp($n > 1e11 ? (int) ($n / 1000) : (int) $n)->toIso8601String(); }
+            return $v ? \Carbon\Carbon::parse((string) $v)->toIso8601String() : null;
+        } catch (\Throwable) { return null; }
+    }
+
+    /** @return array<int,array{from:string,text:string,at:?string}>|null oldest → newest; null when the gateway could not be read */
     public static function recent(Company $company, WahaSession $session, string $chatId, int $limit = 8): ?array
     {
         if (!filled($company->wa_chat_token)) { return null; }
@@ -29,6 +38,6 @@ class GatewayChatHistory
                 'at'   => $m['createdAt'] ?? (isset($m['timestamp']) ? (int) $m['timestamp'] : 0),
             ])
             ->sortBy('at')->values()->take(-$limit)
-            ->map(fn ($m) => ['from' => $m['from'], 'text' => $m['text']])->all();
+            ->map(fn ($m) => ['from' => $m['from'], 'text' => $m['text'], 'at' => self::iso($m['at'])])->all();
     }
 }
