@@ -13,6 +13,7 @@ import { useWorkspace } from '@/lib/workspace'
 import { useAppSelector, usePermission } from '@/store'
 import { fmt } from '@/utils'
 import SalesStaffDashboard from './SalesStaffDashboard'
+import ClockBar from '@/components/dashboard/ClockBar'
 import MarketingDashboard from './MarketingDashboard'
 import HrDashboard from './HrDashboard'
 import AdminDashboard from '@/pages/admin/AdminDashboard'
@@ -760,11 +761,12 @@ function SalesHome() {
   if (!head) return <SalesStaffDashboard />
   return (
     <div className="space-y-4">
+      <ClockBar />
       <div className="flex gap-1 border-b border-gray-200">
         {([['me', '🙋 My dashboard'], ['team', '👥 Team today']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 text-sm border-b-2 -mb-px ${cur === k ? 'border-indigo-600 text-indigo-700 font-medium' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>{l}</button>))}
       </div>
-      {cur === 'me' ? <SalesStaffDashboard /> : <TeamDayOverviewPage />}
+      {cur === 'me' ? <SalesStaffDashboard hideClock /> : <TeamDayOverviewPage />}
     </div>
   )
 }

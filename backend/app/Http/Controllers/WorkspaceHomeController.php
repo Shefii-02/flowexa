@@ -64,24 +64,41 @@ class WorkspaceHomeController extends Controller
         $endOfToday = Carbon::today()->endOfDay()->toDateTimeString();
         $today = Carbon::today()->toDateString();
 
-        $rows = $this->safe(function () use ($tab, $u, $cid, $offset, $limit, $endOfToday, $today) {
+        // the Tasks list is split Overdue / Today / Completed today — counts for all three ride along so the app can hide an empty one
+        $scope = $tab === 'tasks' && in_array($r->query('scope'), ['overdue', 'today', 'done'], true) ? (string) $r->query('scope') : null;
+        $startOfToday = Carbon::today()->toDateTimeString();
+        $taskBase = fn () => DB::table('crm_tasks as t')->where('t.company_id', $cid)->where('t.assigned_to', $u->id)->where('t.type', '!=', 'followup');
+        $counts = $tab === 'tasks' ? $this->safe(fn () => [
+            'overdue' => $taskBase()->where('t.status', 'open')->where('t.due_at', '<', $startOfToday)->count(),
+            'today'   => $taskBase()->where('t.status', 'open')->whereBetween('t.due_at', [$startOfToday, $endOfToday])->count(),
+            'done'    => $taskBase()->where('t.status', 'done')->where('t.completed_at', '>=', $startOfToday)->count(),
+        ], ['overdue' => 0, 'today' => 0, 'done' => 0]) : null;
+
+        $rows = $this->safe(function () use ($tab, $u, $cid, $offset, $limit, $endOfToday, $today, $scope, $startOfToday) {
             if ($tab === 'hot') {
                 return DB::table('leads')->leftJoin('contacts as c', 'c.id', '=', 'leads.contact_id')->where('leads.company_id', $cid)->whereNull('leads.deleted_at')
                     ->where('leads.assigned_to', $u->id)->whereNotIn('leads.stage', ['enrolled', 'lost'])
-                    ->orderByDesc('leads.updated_at')->orderByDesc('leads.id')->offset($offset)->limit($limit + 1)
-                    ->get(['leads.id', 'leads.stage', 'leads.updated_at', 'c.name', 'c.phone'])
+                    ->orderByRaw("FIELD(leads.priority, 'urgent', 'high', 'medium', 'low') = 0")->orderByRaw("FIELD(leads.priority, 'urgent', 'high', 'medium', 'low')")->orderByDesc('leads.updated_at')->orderByDesc('leads.id')->offset($offset)->limit($limit + 1)
+                    ->get(['leads.id', 'leads.stage', 'leads.updated_at', 'leads.source', 'leads.priority', 'leads.origin_label', 'c.name', 'c.phone', 'c.email'])
                     ->map(fn ($l) => ['id' => $l->id, 'lead_id' => $l->id, 'name' => $l->name ?: $l->phone, 'phone' => $l->phone, 'title' => $l->name ?: $l->phone,
-                        'subtitle' => str_replace('_', ' ', (string) $l->stage), 'at' => $l->updated_at, 'badge' => null, 'overdue' => false])->all();
+                        'subtitle' => str_replace('_', ' ', (string) $l->stage), 'at' => $l->updated_at, 'badge' => null, 'overdue' => false,
+                        'stage' => $l->stage, 'priority' => $l->priority, 'source' => $l->source, 'origin' => $l->origin_label, 'email' => $l->email])->all();
             }
             if ($tab === 'tasks' || $tab === 'followups') {
                 // open items due today or already late; the person's own
                 return DB::table('crm_tasks as t')->leftJoin('contacts as c', 'c.id', '=', 't.contact_id')->leftJoin('leads as l', 'l.id', '=', 't.lead_id')->leftJoin('contacts as lc', 'lc.id', '=', 'l.contact_id')
-                    ->where('t.company_id', $cid)->where('t.assigned_to', $u->id)->where('t.status', 'open')->where('t.due_at', '<=', $endOfToday)
+                    ->where('t.company_id', $cid)->where('t.assigned_to', $u->id)
+                    ->when($scope === 'done', fn ($q) => $q->where('t.status', 'done')->where('t.completed_at', '>=', $startOfToday),
+                        fn ($q) => $q->where('t.status', 'open')->where('t.due_at', '<=', $endOfToday))
+                    ->when($scope === 'overdue', fn ($q) => $q->where('t.due_at', '<', $startOfToday))
+                    ->when($scope === 'today', fn ($q) => $q->where('t.due_at', '>=', $startOfToday))
                     ->when($tab === 'followups', fn ($q) => $q->where('t.type', 'followup'), fn ($q) => $q->where('t.type', '!=', 'followup'))
-                    ->orderBy('t.due_at')->orderBy('t.id')->offset($offset)->limit($limit + 1)
-                    ->get(['t.id', 't.title', 't.type', 't.due_at', 't.lead_id', 'c.name as cname', 'c.phone as cphone', 'lc.name as lname', 'lc.phone as lphone'])
+                    ->when($scope === 'done', fn ($q) => $q->orderByDesc('t.completed_at'), fn ($q) => $q->orderBy('t.due_at'))->orderBy('t.id')->offset($offset)->limit($limit + 1)
+                    ->get(['t.id', 't.title', 't.type', 't.due_at', 't.lead_id', 't.description', 't.priority as tpriority', 'l.source', 'l.priority', 'l.stage', 'l.origin_label', 'c.name as cname', 'c.phone as cphone', 'lc.name as lname', 'lc.phone as lphone', 'lc.email as lemail'])
                     ->map(fn ($t) => ['id' => $t->id, 'lead_id' => $t->lead_id, 'name' => $t->lname ?: $t->cname, 'phone' => $t->lphone ?: $t->cphone, 'title' => $t->title,
-                        'subtitle' => trim(($t->lname ?: $t->cname ?: '') . ' · ' . $t->type, ' ·'), 'at' => $t->due_at, 'badge' => null, 'overdue' => $t->due_at < now()->startOfDay()->toDateTimeString()])->all();
+                        'subtitle' => trim(($t->lname ?: $t->cname ?: '') . ' · ' . $t->type, ' ·'), 'at' => $t->due_at, 'badge' => null, 'overdue' => $scope !== 'done' && $t->due_at < now()->startOfDay()->toDateTimeString(), 'done' => $scope === 'done',
+                        'type' => $t->type, 'description' => $t->description, 'task_priority' => $t->tpriority, 'priority' => $t->priority, 'source' => $t->source,
+                        'origin' => $t->origin_label, 'stage' => $t->stage, 'email' => $t->lemail])->all();
             }
             // installments to follow up today (or late) — same "who follows up" rule as the Installments page
             return DB::table('lead_installments as i')->join('lead_installment_plans as p', 'p.id', '=', 'i.plan_id')->join('leads as l', 'l.id', '=', 'i.lead_id')
@@ -90,14 +107,15 @@ class WorkspaceHomeController extends Controller
                 ->whereIn('i.status', ['pending', 'partial'])->where('i.due_date', '<=', $today)
                 ->where(fn ($w) => $w->where('i.assigned_to', $u->id)->orWhere(fn ($x) => $x->whereNull('i.assigned_to')->where('l.assigned_to', $u->id)))
                 ->orderBy('i.due_date')->orderBy('i.id')->offset($offset)->limit($limit + 1)
-                ->get(['i.id', 'i.lead_id', 'i.seq', 'i.amount', 'i.due_date', 'c.name as cname', 'c.phone as cphone'])
+                ->get(['i.id', 'i.lead_id', 'i.seq', 'i.amount', 'i.due_date', 'l.source', 'l.priority', 'l.stage', 'l.origin_label', 'c.name as cname', 'c.phone as cphone', 'c.email as cemail'])
                 ->map(fn ($i) => ['id' => $i->id, 'lead_id' => $i->lead_id, 'name' => $i->cname ?: $i->cphone, 'phone' => $i->cphone, 'title' => $i->cname ?: $i->cphone,
-                    'subtitle' => 'Installment #' . $i->seq . ' · ₹' . number_format((float) $i->amount), 'at' => $i->due_date, 'badge' => null, 'overdue' => $i->due_date < $today])->all();
+                    'subtitle' => 'Installment #' . $i->seq . ' · ₹' . number_format((float) $i->amount), 'at' => $i->due_date, 'badge' => null, 'overdue' => $i->due_date < $today,
+                    'amount' => (float) $i->amount, 'seq' => $i->seq, 'priority' => $i->priority, 'source' => $i->source, 'origin' => $i->origin_label, 'stage' => $i->stage, 'email' => $i->cemail])->all();
         }, []);
 
         $more = count($rows) > $limit;
 
-        return response()->json(['tab' => $tab, 'items' => array_slice($rows, 0, $limit), 'has_more' => $more]);
+        return response()->json(['tab' => $tab, 'items' => array_slice($rows, 0, $limit), 'has_more' => $more, 'counts' => $counts]);
     }
 
     // ───────────────────────────── Sales ─────────────────────────────

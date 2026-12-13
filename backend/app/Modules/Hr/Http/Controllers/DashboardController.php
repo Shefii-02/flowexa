@@ -101,12 +101,18 @@ class DashboardController extends Controller
             ->whereYear('sold_at', now()->year)->whereMonth('sold_at', now()->month)
             ->sum('amount');
 
+        $remaining = max(0, round($target - $achieved, 2));
+        $daysLeft  = (int) now()->diffInDays(now()->endOfMonth()->startOfDay()) + 1; // today included
+
         return [
-            'month'    => $month,
-            'target'   => $target,
-            'achieved' => round($achieved, 2),
-            'progress' => $target > 0 ? round(min($achieved / $target * 100, 999), 1) : null,
-            'currency' => 'INR',
+            'month'        => $month,
+            'target'       => $target,
+            'achieved'     => round($achieved, 2),
+            'remaining'    => $remaining,
+            'days_left'    => $daysLeft,
+            'need_per_day' => $remaining > 0 ? round($remaining / $daysLeft, 2) : 0,
+            'progress'     => $target > 0 ? round(min($achieved / $target * 100, 999), 1) : null,
+            'currency'     => 'INR',
         ];
     }
 

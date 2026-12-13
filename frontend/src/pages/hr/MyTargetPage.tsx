@@ -10,6 +10,7 @@ type SalesMe = {
 }
 
 const money = (v: number) => `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(v)}`
+const short = (v: number) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(1)}Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(1)}L` : v >= 1e3 ? `₹${(v / 1e3).toFixed(1)}K` : `₹${Math.round(v)}`).replace('.0', '')
 const monthLabel = (m: string) => {
   const d = new Date(`${m}-01T00:00:00`)
   return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
@@ -32,6 +33,7 @@ export default function MyTargetPage() {
 
   const pct = data.progress
   const noTarget = data.target <= 0
+  const myRank = data.leaderboard.find(r => r.is_me)
 
   return (
     <div className="p-6 mx-auto space-y-5">
@@ -55,6 +57,12 @@ export default function MyTargetPage() {
               <p className="text-xs text-indigo-200">Sales target this month</p>
               <p className="text-2xl font-bold mt-1">{pct?.toFixed(0)}% <span className="text-sm font-normal text-indigo-200">of {money(data.target)}</span></p>
               <p className="text-xs text-indigo-200 mt-1">{money(data.achieved)} achieved · {money(data.remaining)} remaining</p>
+              {(myRank || (data.remaining > 0 && data.days_left > 0)) && (
+                <p className="text-xs font-semibold text-white mt-1">
+                  {myRank && `Rank #${myRank.rank}`}{myRank && data.remaining > 0 && data.days_left > 0 && ' · '}
+                  {data.remaining > 0 && data.days_left > 0 && `need ${short(data.remaining / data.days_left)}/day`}
+                </p>
+              )}
             </div>
             <div className="relative w-16 h-16 shrink-0">
               <svg viewBox="0 0 36 36" className="w-16 h-16 -rotate-90">

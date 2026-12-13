@@ -166,7 +166,7 @@ function LeadList({ title, rows, empty, link, right }: { title: string; rows: an
 
 const Empty = ({ text }: { text: string }) => <p className="text-xs text-gray-400 py-6 text-center">{text}</p>
 
-export default function SalesStaffDashboard() {
+export default function SalesStaffDashboard({ hideClock = false }: { hideClock?: boolean }) {
   const user = useAppSelector((s) => s.auth.user)
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState(false)
@@ -201,7 +201,7 @@ export default function SalesStaffDashboard() {
             <p className="text-sm text-white/80 mt-1">{fu.today > 0 ? `${fu.today} follow-up${fu.today === 1 ? '' : 's'} to do today` : 'No follow-ups due today'}{fu.overdue > 0 ? ` · ${fu.overdue} overdue` : ''}</p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className={`px-3 py-1.5 rounded-full ${clock.c}`}>🕒 {clock.t}</span>
+            {!hideClock && <span className={`px-3 py-1.5 rounded-full ${clock.c}`}>🕒 {clock.t}</span>}
             <Link to="/crm/leads?mine=1&add=1" className="px-3 py-1.5 rounded-full bg-white text-indigo-700 font-semibold hover:bg-indigo-50">+ Add lead</Link>
             <span className="px-3 py-1.5 rounded-full bg-white/20">🔥 {at.streak}-day streak</span>
             {sales.rank && <span className="px-3 py-1.5 rounded-full bg-white/20">🏅 Rank {sales.rank} of {sales.rank_of}</span>}
