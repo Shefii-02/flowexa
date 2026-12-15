@@ -127,7 +127,16 @@ class WorkspaceHomeController extends Controller
         $leads = fn () => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
         $tasks = fn () => DB::table('crm_tasks')->where('company_id', $cid)->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
         $now = now()->toDateTimeString();
-        $calls = fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->when(!$team, fn ($q) => $q->where('user_id', $u->id));
+        // same rule as the Call Logs page: calls on leads that still exist, by me (or the whole team)
+        $calls = fn () => DB::table('lead_activities as a')->join('leads as l', 'l.id', '=', 'a.lead_id')->whereNull('l.deleted_at')
+            ->where('a.company_id', $cid)->where('a.kind', 'call')->when(!$team, fn ($q) => $q->where('a.user_id', $u->id));
+        // a lead handed from one person to another (a single transfer or a bulk reassign) — counted per lead; $col is 'from' or 'to'
+        $moves = fn (string $col, ?string $since = null) => DB::table('lead_events as e')->join('leads as l', 'l.id', '=', 'e.lead_id')->whereNull('l.deleted_at')
+            ->where('e.company_id', $cid)->whereIn('e.event', ['assigned', 'reassigned_bulk'])
+            ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.from')) REGEXP '^[0-9]+$'")
+            ->when($since, fn ($q) => $q->where('e.created_at', '>=', $since))
+            ->when(!$team, fn ($q) => $q->whereRaw("CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.{$col}')) AS UNSIGNED) = ?", [(int) $u->id]))
+            ->distinct()->count('e.lead_id');
 
         // "today" is counted the same way as "missed" below and the Leads page's Today's follow-ups card: leads whose follow-up is due today and still pending
         $dueToday = $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(
@@ -158,28 +167,24 @@ class WorkspaceHomeController extends Controller
                 'untouched' => $this->safe(fn () => $leads()->where('stage', 'new')->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 'leads.id'))->count(), 0),
                 // missed calls: the last 2 days (today + yesterday) vs anything older
                 'missed_calls' => [
-                    'recent' => $this->safe(fn () => $calls()->where('direction', 'missed')->where('happened_at', '>=', $today->copy()->subDay()->toDateTimeString())->count(), 0),
-                    'old'    => $this->safe(fn () => $calls()->where('direction', 'missed')->where('happened_at', '<', $today->copy()->subDay()->toDateTimeString())->count(), 0),
+                    'recent' => $this->safe(fn () => $calls()->where('a.direction', 'missed')->where('a.happened_at', '>=', $today->copy()->subDay()->toDateTimeString())->count(), 0),
+                    'old'    => $this->safe(fn () => $calls()->where('a.direction', 'missed')->where('a.happened_at', '<', $today->copy()->subDay()->toDateTimeString())->count(), 0),
                 ],
                 // called: calls made today vs open (not won / lost) leads that have been called
-                'called_open_leads' => $this->safe(fn () => $calls()->where('direction', '!=', 'missed')->whereIn('lead_id', $leads()->whereNotIn('stage', ['enrolled', 'lost'])->select('id'))->distinct()->count('lead_id'), 0),
+                'called_open_leads' => $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->whereIn('a.lead_id', $leads()->whereNotIn('stage', ['enrolled', 'lost'])->select('id'))->distinct()->count('a.lead_id'), 0),
                 'lost'      => ['today' => $this->safe(fn () => $leads()->where('stage', 'lost')->where('lost_at', '>=', $today->toDateTimeString())->count(), 0),
                     'total' => $this->safe(fn () => $leads()->where('stage', 'lost')->count(), 0)],
                 'transferred' => [
-                    'from_me' => $this->safe(fn () => DB::table('lead_events')->where('company_id', $cid)->where('event', 'assigned')->where('created_at', '>=', now()->startOfMonth()->toDateTimeString())
-                        ->whereRaw("JSON_EXTRACT(payload, '$.from') IS NOT NULL AND JSON_EXTRACT(payload, '$.from') != CAST('null' AS JSON)")
-                        ->when(!$team, fn ($q) => $q->whereRaw("JSON_EXTRACT(payload, '$.from') = ?", [(int) $u->id]))->count(), 0),
-                    'to_me' => $this->safe(fn () => DB::table('lead_events')->where('company_id', $cid)->where('event', 'assigned')->where('created_at', '>=', now()->startOfMonth()->toDateTimeString())
-                        ->whereRaw("JSON_EXTRACT(payload, '$.from') IS NOT NULL AND JSON_EXTRACT(payload, '$.from') != CAST('null' AS JSON)")
-                        ->when(!$team, fn ($q) => $q->whereRaw("JSON_EXTRACT(payload, '$.to') = ?", [(int) $u->id]))->count(), 0),
+                    'from_me' => $this->safe(fn () => $moves('from', now()->startOfMonth()->toDateTimeString()), 0),
+                    'to_me' => $this->safe(fn () => $moves('to', now()->startOfMonth()->toDateTimeString()), 0),
                 ],
             ],
             // today's counts for the round icons on a sales member's home: new leads, follow-ups to do, missed / made calls, leads won
             'today' => [
                 'new_leads' => $this->safe(fn () => $leads()->where('created_at', '>=', $today->toDateTimeString())->count(), 0),
                 'followups' => $dueToday + $overdue,
-                'missed'    => $this->safe(fn () => (fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->where('happened_at', '>=', $today->toDateTimeString())->when(!$team, fn ($q) => $q->where('user_id', $u->id)))()->where('direction', 'missed')->count(), 0),
-                'called'    => $this->safe(fn () => (fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->where('happened_at', '>=', $today->toDateTimeString())->when(!$team, fn ($q) => $q->where('user_id', $u->id)))()->where('direction', '!=', 'missed')->count(), 0),
+                'missed'    => $this->safe(fn () => $calls()->where('a.direction', 'missed')->where('a.happened_at', '>=', $today->toDateTimeString())->count(), 0),
+                'called'    => $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->where('a.happened_at', '>=', $today->toDateTimeString())->count(), 0),
                 'closed'    => $this->safe(fn () => $leads()->where('stage', 'enrolled')->where('enrolled_at', '>=', $today->toDateTimeString())->count(), 0),
             ],
             'followups' => ['done' => $doneToday, 'due_today' => $dueToday, 'overdue' => $overdue, 'total_today' => $doneToday + $dueToday],
@@ -187,16 +192,12 @@ class WorkspaceHomeController extends Controller
             'totals' => [
                 'leads'        => $this->safe(fn () => $leads()->count(), 0),
                 'followups_open' => $this->safe(fn () => $tasks()->where('status', 'open')->count(), 0),
-                'missed'       => $this->safe(fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->where('direction', 'missed')->when(!$team, fn ($q) => $q->where('user_id', $u->id))->count(), 0),
-                'called'       => $this->safe(fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->where('direction', '!=', 'missed')->when(!$team, fn ($q) => $q->where('user_id', $u->id))->count(), 0),
+                'missed'       => $this->safe(fn () => $calls()->where('a.direction', 'missed')->count(), 0),
+                'called'       => $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->count(), 0),
                 'closed'       => $this->safe(fn () => $leads()->where('stage', 'enrolled')->count(), 0),
                 'transferred'  => [
-                    'from_me' => $this->safe(fn () => DB::table('lead_events')->where('company_id', $cid)->where('event', 'assigned')
-                        ->whereRaw("JSON_EXTRACT(payload, '$.from') IS NOT NULL AND JSON_EXTRACT(payload, '$.from') != CAST('null' AS JSON)")
-                        ->when(!$team, fn ($q) => $q->whereRaw("JSON_EXTRACT(payload, '$.from') = ?", [(int) $u->id]))->count(), 0),
-                    'to_me' => $this->safe(fn () => DB::table('lead_events')->where('company_id', $cid)->where('event', 'assigned')
-                        ->whereRaw("JSON_EXTRACT(payload, '$.from') IS NOT NULL AND JSON_EXTRACT(payload, '$.from') != CAST('null' AS JSON)")
-                        ->when(!$team, fn ($q) => $q->whereRaw("JSON_EXTRACT(payload, '$.to') = ?", [(int) $u->id]))->count(), 0),
+                    'from_me' => $this->safe(fn () => $moves('from'), 0),
+                    'to_me' => $this->safe(fn () => $moves('to'), 0),
                 ],
             ],
             'kpis' => [
