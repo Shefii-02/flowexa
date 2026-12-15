@@ -106,11 +106,13 @@ class TaskController extends Controller
         $data = $this->validated($request, isUpdate: true);
         if (!$this->canManage($task)) {
             // the assignee may move the status along and snooze (change the due time); nothing else
-            $data = array_intersect_key($data, ['status' => 1] + ((int) $task->assigned_to === (int) auth()->id() ? ['due_at' => 1] : []));
+            $data = array_intersect_key($data, ['status' => 1, 'cancel_reason' => 1] + ((int) $task->assigned_to === (int) auth()->id() ? ['due_at' => 1] : []));
         }
         unset($data['sync_todo']);
         if (isset($data['status'])) {
             $data['completed_at'] = $data['status'] === 'done' ? ($task->completed_at ?? now()) : null;
+            $data['cancelled_at'] = $data['status'] === 'cancelled' ? now() : null;
+            if ($data['status'] !== 'cancelled') { unset($data['cancel_reason']); }
         }
         $task->update($data);
         if (array_key_exists('due_at', $data)) { $task->forceFill(['reminder_sent_at' => null])->saveQuietly(); }   // a moved / snoozed task is reminded again at its new time
@@ -206,6 +208,7 @@ class TaskController extends Controller
             'type'        => ['nullable', Rule::in(CrmTask::TYPES)],
             'priority'    => ['nullable', 'string', 'max:10', Rule::in(array_unique(array_merge(['low', 'medium', 'high'], \App\Modules\Lead\Services\LeadPriorityService::keys($this->companyId()))))],
             'status'      => ['nullable', 'in:open,done,cancelled'],
+            'cancel_reason' => ['nullable', 'string', 'max:200'],   // why a task was rejected / cancelled (status = cancelled)
             'due_at'      => [$request->input('type') === 'followup' && $request->filled('lead_id') && !$isUpdate ? 'required' : 'nullable', 'date'],   // a lead follow-up is always for a date
             'contact_id'  => ['nullable', 'integer', Rule::exists('contacts', 'id')->where('company_id', $this->companyId())],
             'deal_id'     => ['nullable', 'integer', Rule::exists('crm_deals', 'id')->where('company_id', $this->companyId())],

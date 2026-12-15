@@ -74,7 +74,8 @@ class WorkspaceHomeController extends Controller
             'done'    => $taskBase()->where('t.status', 'done')->where('t.completed_at', '>=', $startOfToday)->count(),
         ], ['overdue' => 0, 'today' => 0, 'done' => 0]) : null;
 
-        $rows = $this->safe(function () use ($tab, $u, $cid, $offset, $limit, $endOfToday, $today, $scope, $startOfToday) {
+        $isHr = $u->isOwner() || $u->hasPermission('hr.manage');   // HR may edit / waive installments, anyone following one up may record a payment or a follow-up
+        $rows = $this->safe(function () use ($tab, $u, $cid, $offset, $limit, $endOfToday, $today, $scope, $startOfToday, $isHr) {
             if ($tab === 'hot') {
                 return DB::table('leads')->leftJoin('contacts as c', 'c.id', '=', 'leads.contact_id')->where('leads.company_id', $cid)->whereNull('leads.deleted_at')
                     ->where('leads.assigned_to', $u->id)->whereNotIn('leads.stage', ['enrolled', 'lost'])
@@ -102,15 +103,15 @@ class WorkspaceHomeController extends Controller
             }
             // installments to follow up today (or late) — same "who follows up" rule as the Installments page
             return DB::table('lead_installments as i')->join('lead_installment_plans as p', 'p.id', '=', 'i.plan_id')->join('leads as l', 'l.id', '=', 'i.lead_id')
-                ->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')
+                ->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->leftJoin('users as au', 'au.id', '=', 'i.assigned_to')
                 ->where('i.company_id', $cid)->where('p.status', '!=', 'cancelled')->whereNull('l.deleted_at')->where('i.no_followup', false)
                 ->whereIn('i.status', ['pending', 'partial'])->where('i.due_date', '<=', $today)
                 ->where(fn ($w) => $w->where('i.assigned_to', $u->id)->orWhere(fn ($x) => $x->whereNull('i.assigned_to')->where('l.assigned_to', $u->id)))
                 ->orderBy('i.due_date')->orderBy('i.id')->offset($offset)->limit($limit + 1)
-                ->get(['i.id', 'i.lead_id', 'i.seq', 'i.amount', 'i.due_date', 'l.source', 'l.priority', 'l.stage', 'l.origin_label', 'c.name as cname', 'c.phone as cphone', 'c.email as cemail'])
+                ->get(['i.*', 'au.name as assigned_name', 'l.source', 'l.priority', 'l.stage', 'l.origin_label', 'c.name as cname', 'c.phone as cphone', 'c.email as cemail'])
                 ->map(fn ($i) => ['id' => $i->id, 'lead_id' => $i->lead_id, 'name' => $i->cname ?: $i->cphone, 'phone' => $i->cphone, 'title' => $i->cname ?: $i->cphone,
                     'subtitle' => 'Installment #' . $i->seq . ' · ₹' . number_format((float) $i->amount), 'at' => $i->due_date, 'badge' => null, 'overdue' => $i->due_date < $today,
-                    'amount' => (float) $i->amount, 'seq' => $i->seq, 'priority' => $i->priority, 'source' => $i->source, 'origin' => $i->origin_label, 'stage' => $i->stage, 'email' => $i->cemail])->all();
+                    'amount' => (float) $i->amount, 'seq' => $i->seq, 'inst' => app(\App\Modules\Lead\Services\InstallmentService::class)->decorate($i), 'is_hr' => $isHr, 'assigned_name' => $i->assigned_name, 'last_followup_at' => $i->last_followup_at, 'priority' => $i->priority, 'source' => $i->source, 'origin' => $i->origin_label, 'stage' => $i->stage, 'email' => $i->cemail])->all();
         }, []);
 
         $more = count($rows) > $limit;
@@ -126,8 +127,11 @@ class WorkspaceHomeController extends Controller
         $leads = fn () => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
         $tasks = fn () => DB::table('crm_tasks')->where('company_id', $cid)->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
         $now = now()->toDateTimeString();
+        $calls = fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->when(!$team, fn ($q) => $q->where('user_id', $u->id));
 
-        $dueToday = $this->safe(fn () => $tasks()->where('status', 'open')->whereDate('due_at', $today)->count(), 0);
+        // "today" is counted the same way as "missed" below and the Leads page's Today's follow-ups card: leads whose follow-up is due today and still pending
+        $dueToday = $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(
+            DB::table('crm_tasks as t')->where('t.company_id', $cid), 'today_pending', $team ? null : (int) $u->id)->distinct()->count('t.lead_id'), 0);
         // "missed" means the same thing here as on the Leads page: a lead follow-up whose day passed and the lead was not called on it or within the
         // grace days after (not every open task of any kind that is merely past its date)
         $overdue = $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(
@@ -150,6 +154,15 @@ class WorkspaceHomeController extends Controller
                 'my_leads'  => ['active' => $this->safe(fn () => $leads()->whereNotIn('stage', ['enrolled', 'lost'])->count(), 0), 'total' => $this->safe(fn () => $leads()->count(), 0)],
                 'new_leads' => ['today' => $this->safe(fn () => $leads()->where('created_at', '>=', $today->toDateTimeString())->count(), 0),
                     'prev' => $this->safe(fn () => $leads()->where('created_at', '>=', $today->copy()->subDay()->toDateTimeString())->where('created_at', '<', $today->toDateTimeString())->count(), 0)],
+                // pending = still in the New stage and nobody has logged a call / note on it yet
+                'untouched' => $this->safe(fn () => $leads()->where('stage', 'new')->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 'leads.id'))->count(), 0),
+                // missed calls: the last 2 days (today + yesterday) vs anything older
+                'missed_calls' => [
+                    'recent' => $this->safe(fn () => $calls()->where('direction', 'missed')->where('happened_at', '>=', $today->copy()->subDay()->toDateTimeString())->count(), 0),
+                    'old'    => $this->safe(fn () => $calls()->where('direction', 'missed')->where('happened_at', '<', $today->copy()->subDay()->toDateTimeString())->count(), 0),
+                ],
+                // called: calls made today vs open (not won / lost) leads that have been called
+                'called_open_leads' => $this->safe(fn () => $calls()->where('direction', '!=', 'missed')->whereIn('lead_id', $leads()->whereNotIn('stage', ['enrolled', 'lost'])->select('id'))->distinct()->count('lead_id'), 0),
                 'lost'      => ['today' => $this->safe(fn () => $leads()->where('stage', 'lost')->where('lost_at', '>=', $today->toDateTimeString())->count(), 0),
                     'total' => $this->safe(fn () => $leads()->where('stage', 'lost')->count(), 0)],
                 'transferred' => [
@@ -170,6 +183,22 @@ class WorkspaceHomeController extends Controller
                 'closed'    => $this->safe(fn () => $leads()->where('stage', 'enrolled')->where('enrolled_at', '>=', $today->toDateTimeString())->count(), 0),
             ],
             'followups' => ['done' => $doneToday, 'due_today' => $dueToday, 'overdue' => $overdue, 'total_today' => $doneToday + $dueToday],
+            // "all over" figures shown inside the Home cards next to today's
+            'totals' => [
+                'leads'        => $this->safe(fn () => $leads()->count(), 0),
+                'followups_open' => $this->safe(fn () => $tasks()->where('status', 'open')->count(), 0),
+                'missed'       => $this->safe(fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->where('direction', 'missed')->when(!$team, fn ($q) => $q->where('user_id', $u->id))->count(), 0),
+                'called'       => $this->safe(fn () => DB::table('lead_activities')->where('company_id', $cid)->where('kind', 'call')->where('direction', '!=', 'missed')->when(!$team, fn ($q) => $q->where('user_id', $u->id))->count(), 0),
+                'closed'       => $this->safe(fn () => $leads()->where('stage', 'enrolled')->count(), 0),
+                'transferred'  => [
+                    'from_me' => $this->safe(fn () => DB::table('lead_events')->where('company_id', $cid)->where('event', 'assigned')
+                        ->whereRaw("JSON_EXTRACT(payload, '$.from') IS NOT NULL AND JSON_EXTRACT(payload, '$.from') != CAST('null' AS JSON)")
+                        ->when(!$team, fn ($q) => $q->whereRaw("JSON_EXTRACT(payload, '$.from') = ?", [(int) $u->id]))->count(), 0),
+                    'to_me' => $this->safe(fn () => DB::table('lead_events')->where('company_id', $cid)->where('event', 'assigned')
+                        ->whereRaw("JSON_EXTRACT(payload, '$.from') IS NOT NULL AND JSON_EXTRACT(payload, '$.from') != CAST('null' AS JSON)")
+                        ->when(!$team, fn ($q) => $q->whereRaw("JSON_EXTRACT(payload, '$.to') = ?", [(int) $u->id]))->count(), 0),
+                ],
+            ],
             'kpis' => [
                 'leads'    => ['total' => $this->safe(fn () => $leads()->count(), 0), 'new_today' => $this->safe(fn () => $leads()->where('created_at', '>=', $today->toDateTimeString())->count(), 0)],
                 'contacts' => ['total' => $this->safe(fn () => $contacts()->count(), 0), 'new_week' => $this->safe(fn () => $contacts()->where('created_at', '>=', now()->subDays(7)->toDateTimeString())->count(), 0)],
