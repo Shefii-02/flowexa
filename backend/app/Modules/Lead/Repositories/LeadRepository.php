@@ -392,7 +392,7 @@ class LeadRepository implements LeadRepositoryInterface
             }
         }));
         // one staff member picked (team heads): every number below is theirs
-        if ($staffId && $viewAll) { $leads->where('assigned_to', $staffId); }
+        if ($staffId && ($viewAll || (int) $staffId === (int) $userId)) { $leads->where('assigned_to', $staffId); }   // a salesperson asking for their own numbers gets only the leads assigned to them
         $total = (clone $leads)->count();
 
         // ── today's work board ──

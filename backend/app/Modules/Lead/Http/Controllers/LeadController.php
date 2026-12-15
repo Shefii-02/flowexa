@@ -301,7 +301,7 @@ class LeadController extends Controller
 
     public function analytics(\Illuminate\Http\Request $request): JsonResponse
     {
-        $staff = $this->canViewAll() && $request->filled('staff_id')
+        $staff = ($this->canViewAll() || $request->integer('staff_id') === (int) auth()->id()) && $request->filled('staff_id')
             ? (\Illuminate\Support\Facades\DB::table('users')->where('company_id', auth()->user()->company_id)->where('id', $request->integer('staff_id'))->value('id') ?: null) : null;
 
         return response()->json(['analytics' => $this->leadService->analytics(auth()->user()->company_id, auth()->id(), $this->canViewAll(), $staff ? (int) $staff : null)]);
