@@ -158,6 +158,8 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware(['jwt.auth', 'module.gate', 'screen.gate'])->group(function () {
 
+        require __DIR__ . '/app.php';   // the Flutter app's own endpoints (/api/v1/app/*)
+
         Route::get('mobile-modules/hidden', [\App\Http\Controllers\MobileModulesController::class, 'hidden']);
         Route::get('home/sales/team', [\App\Http\Controllers\SalesTeamHomeController::class, 'show']);          // Sales Team control panel (team leads only)
         Route::get('home/sales/team/list', [\App\Http\Controllers\SalesTeamHomeController::class, 'list']);    // drill-down lists behind each Team card
