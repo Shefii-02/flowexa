@@ -165,10 +165,12 @@ class WorkspaceHomeController extends Controller
                     'prev' => $this->safe(fn () => $leads()->where('created_at', '>=', $today->copy()->subDay()->toDateTimeString())->where('created_at', '<', $today->toDateTimeString())->count(), 0)],
                 // pending = still in the New stage and nobody has logged a call / note on it yet
                 'untouched' => $this->safe(fn () => $leads()->where('stage', 'new')->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 'leads.id'))->count(), 0),
-                // missed calls: the last 2 days (today + yesterday) vs anything older
-                'missed_calls' => [
-                    'recent' => $this->safe(fn () => $calls()->where('a.direction', 'missed')->where('a.happened_at', '>=', $today->copy()->subDay()->toDateTimeString())->count(), 0),
-                    'old'    => $this->safe(fn () => $calls()->where('a.direction', 'missed')->where('a.happened_at', '<', $today->copy()->subDay()->toDateTimeString())->count(), 0),
+                // missed follow-ups (same rule as the Leads page): due in the last 2 days before today vs older than that
+                'missed_followups' => [
+                    'recent' => $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending', $team ? null : (int) $u->id)
+                        ->where('t.due_at', '>=', $today->copy()->subDays(2)->toDateTimeString())->distinct()->count('t.lead_id'), 0),
+                    'old'    => $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending', $team ? null : (int) $u->id)
+                        ->where('t.due_at', '<', $today->copy()->subDays(2)->toDateTimeString())->distinct()->count('t.lead_id'), 0),
                 ],
                 // called: calls made today vs open (not won / lost) leads that have been called
                 'called_open_leads' => $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->whereIn('a.lead_id', $leads()->whereNotIn('stage', ['enrolled', 'lost'])->select('id'))->distinct()->count('a.lead_id'), 0),
