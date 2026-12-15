@@ -127,6 +127,10 @@ class WorkspaceHomeController extends Controller
         $leads = fn () => DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
         $tasks = fn () => DB::table('crm_tasks')->where('company_id', $cid)->when(!$team, fn ($q) => $q->where('assigned_to', $u->id));
         $now = now()->toDateTimeString();
+        // the Leads page's own summary numbers (GET /leads/analytics) — Home reads the same function so a card here always equals the one there
+        $an = $this->safe(fn () => app(\App\Modules\Lead\Repositories\Interfaces\LeadRepositoryInterface::class)
+            ->analytics($cid, (int) $u->id, $team || $u->hasPermission('leads.view_all'), $team ? null : (int) $u->id), []);
+        $byStage = collect($an['by_stage'] ?? []);
         // same rule as the Call Logs page: calls on leads that still exist, by me (or the whole team)
         $calls = fn () => DB::table('lead_activities as a')->join('leads as l', 'l.id', '=', 'a.lead_id')->whereNull('l.deleted_at')
             ->where('a.company_id', $cid)->where('a.kind', 'call')->when(!$team, fn ($q) => $q->where('a.user_id', $u->id));
@@ -138,16 +142,12 @@ class WorkspaceHomeController extends Controller
             ->when(!$team, fn ($q) => $q->whereRaw("CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.{$col}')) AS UNSIGNED) = ?", [(int) $u->id]))
             ->distinct()->count('e.lead_id');
 
-        // "today" is counted the same way as "missed" below and the Leads page's Today's follow-ups card: leads whose follow-up is due today and still pending
-        $dueToday = $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(
-            DB::table('crm_tasks as t')->where('t.company_id', $cid), 'today_pending', $team ? null : (int) $u->id)->distinct()->count('t.lead_id'), 0);
-        // "missed" means the same thing here as on the Leads page: a lead follow-up whose day passed and the lead was not called on it or within the
-        // grace days after (not every open task of any kind that is merely past its date)
-        $overdue = $this->safe(fn () => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(
-            DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending', $team ? null : (int) $u->id)->distinct()->count('t.lead_id'), 0);
+        // today's pending / missed follow-ups, counted exactly like the Leads page cards
+        $dueToday = (int) ($an['followups_today']['pending'] ?? 0);
+        $overdue = (int) ($an['followups_missed']['pending'] ?? 0);
         $doneToday = $this->safe(fn () => $tasks()->where('status', 'done')->whereDate('completed_at', $today)->count(), 0);
 
-        $stageCounts = $this->safe(fn () => $leads()->selectRaw('stage, COUNT(*) n')->groupBy('stage')->pluck('n', 'stage')->all(), []);
+        $stageCounts = $byStage->all();
         $stages = [];
         foreach (['new' => 'New', 'contacted' => 'Contacted', 'follow_up' => 'Follow-up', 'enrolled' => 'Won', 'lost' => 'Lost'] as $k => $label) {
             $stages[] = ['key' => $k, 'label' => $label, 'count' => (int) ($stageCounts[$k] ?? 0)];
@@ -160,8 +160,8 @@ class WorkspaceHomeController extends Controller
         return [
             // the stat cards on a sales member's home: active/total leads, new today vs yesterday, lost, and leads handed over this month
             'cards' => [
-                'my_leads'  => ['active' => $this->safe(fn () => $leads()->whereNotIn('stage', ['enrolled', 'lost'])->count(), 0), 'total' => $this->safe(fn () => $leads()->count(), 0)],
-                'new_leads' => ['today' => $this->safe(fn () => $leads()->where('created_at', '>=', $today->toDateTimeString())->count(), 0),
+                'my_leads'  => ['active' => max(0, (int) ($an['total'] ?? 0) - (int) $byStage->get('enrolled', 0) - (int) $byStage->get('lost', 0)), 'total' => (int) ($an['total'] ?? 0)],
+                'new_leads' => ['today' => (int) ($an['new_today']['total'] ?? 0),
                     'prev' => $this->safe(fn () => $leads()->where('created_at', '>=', $today->copy()->subDay()->toDateTimeString())->where('created_at', '<', $today->toDateTimeString())->count(), 0)],
                 // pending = still in the New stage and nobody has logged a call / note on it yet
                 'untouched' => $this->safe(fn () => $leads()->where('stage', 'new')->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 'leads.id'))->count(), 0),
@@ -175,7 +175,7 @@ class WorkspaceHomeController extends Controller
                 // called: calls made today vs open (not won / lost) leads that have been called
                 'called_open_leads' => $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->whereIn('a.lead_id', $leads()->whereNotIn('stage', ['enrolled', 'lost'])->select('id'))->distinct()->count('a.lead_id'), 0),
                 'lost'      => ['today' => $this->safe(fn () => $leads()->where('stage', 'lost')->where('lost_at', '>=', $today->toDateTimeString())->count(), 0),
-                    'total' => $this->safe(fn () => $leads()->where('stage', 'lost')->count(), 0)],
+                    'total' => (int) $byStage->get('lost', 0)],
                 'transferred' => [
                     'from_me' => $this->safe(fn () => $moves('from', now()->startOfMonth()->toDateTimeString()), 0),
                     'to_me' => $this->safe(fn () => $moves('to', now()->startOfMonth()->toDateTimeString()), 0),
@@ -192,11 +192,11 @@ class WorkspaceHomeController extends Controller
             'followups' => ['done' => $doneToday, 'due_today' => $dueToday, 'overdue' => $overdue, 'total_today' => $doneToday + $dueToday],
             // "all over" figures shown inside the Home cards next to today's
             'totals' => [
-                'leads'        => $this->safe(fn () => $leads()->count(), 0),
+                'leads'        => (int) ($an['total'] ?? 0),
                 'followups_open' => $this->safe(fn () => $tasks()->where('status', 'open')->count(), 0),
                 'missed'       => $this->safe(fn () => $calls()->where('a.direction', 'missed')->count(), 0),
                 'called'       => $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->count(), 0),
-                'closed'       => $this->safe(fn () => $leads()->where('stage', 'enrolled')->count(), 0),
+                'closed'       => (int) $byStage->get('enrolled', 0),
                 'transferred'  => [
                     'from_me' => $this->safe(fn () => $moves('from'), 0),
                     'to_me' => $this->safe(fn () => $moves('to'), 0),
