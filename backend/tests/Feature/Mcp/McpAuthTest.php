@@ -185,6 +185,15 @@ class McpAuthTest extends TestCase
         $this->assertRefused($t, 'session_revoked');
     }
 
+    public function test_grant_without_created_at_refused_after_sessions_revoked(): void
+    {
+        [$grant, $t] = $this->token();
+        DB::table('mcp_oauth_grants')->where('id', $grant->id)->update(['created_at' => null]);
+        $this->rpc($t, 'tools/list')->assertOk();   // no "log out everywhere" yet: nothing to compare against
+        DB::table('users')->where('id', $this->user->id)->update(['sessions_revoked_at' => now()->subDay()]);
+        $this->assertRefused($t, 'session_revoked');
+    }
+
     public function test_reconnecting_after_sessions_revoked_works(): void
     {
         DB::table('users')->where('id', $this->user->id)->update(['sessions_revoked_at' => now()->subMinute()]);

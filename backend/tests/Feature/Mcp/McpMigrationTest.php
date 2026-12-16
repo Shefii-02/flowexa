@@ -17,5 +17,11 @@ class McpMigrationTest extends TestCase
 
         $unique = collect(Schema::getIndexes('mcp_oauth_grants'))->first(fn ($i) => $i['unique'] && $i['columns'] === ['user_id', 'client_id']);
         $this->assertNotNull($unique, 'mcp_oauth_grants needs a unique (user_id, client_id) index');
+
+        // Refresh-reuse detection looks grants up by prev_refresh_hash under a row lock: it must be an indexed column, not JSON.
+        $this->assertTrue(Schema::hasColumns('mcp_oauth_grants', ['prev_refresh_hash', 'rotated_at']));
+        $this->assertFalse(Schema::hasColumn('mcp_oauth_grants', 'meta'));
+        $prev = collect(Schema::getIndexes('mcp_oauth_grants'))->first(fn ($i) => $i['columns'] === ['prev_refresh_hash']);
+        $this->assertNotNull($prev, 'prev_refresh_hash must be indexed');
     }
 }

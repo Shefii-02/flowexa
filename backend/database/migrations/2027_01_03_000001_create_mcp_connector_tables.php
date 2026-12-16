@@ -44,7 +44,8 @@ return new class extends Migration {
             $t->timestamp('refresh_expires_at')->nullable();
             $t->timestamp('last_used_at')->nullable();
             $t->timestamp('revoked_at')->nullable();
-            $t->json('meta')->nullable();                     // prev_refresh_hash + rotated_at (refresh-token reuse detection)
+            $t->string('prev_refresh_hash', 64)->nullable()->index(); // the rotated-out refresh token (reuse detection)
+            $t->timestamp('rotated_at')->nullable();          // when it was rotated out (parallel-refresh grace)
             $t->timestamps();
             $t->unique(['user_id', 'client_id']);            // one connection per user per AI app; re-connecting replaces it
         });

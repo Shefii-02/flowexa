@@ -36,6 +36,10 @@ class ConsentController extends Controller
         if (! $company) {
             return $this->refuse('AI apps can only be connected to a company account.', 'no_company');
         }
+        // Same lock rule (and super-admin exemption) as McpAuthenticate: suspended, cancelled, or plan/trial past its grace.
+        if ($company->lockReason() !== null && ! $user->isSuperAdmin()) {
+            return $this->refuse('Your company account is not active. Please contact support or renew your plan.', 'company_inactive');
+        }
         if (! Entitlements::has($company, 'ai_connector')) {
             return $this->refuse('Your plan does not include AI connectors.', 'module_not_available');
         }

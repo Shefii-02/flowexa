@@ -51,7 +51,8 @@ trait BuildsGateTables
             $t->string('client_id', 64)->index(); $t->string('client_name', 150); $t->json('scopes');
             $t->string('access_hash', 64)->nullable(); $t->timestamp('access_expires_at')->nullable();
             $t->string('refresh_hash', 64)->nullable(); $t->timestamp('refresh_expires_at')->nullable();
-            $t->timestamp('last_used_at')->nullable(); $t->timestamp('revoked_at')->nullable(); $t->json('meta')->nullable(); $t->timestamps();
+            $t->timestamp('last_used_at')->nullable(); $t->timestamp('revoked_at')->nullable();
+            $t->string('prev_refresh_hash', 64)->nullable()->index(); $t->timestamp('rotated_at')->nullable(); $t->timestamps();
         });
         Schema::create('mcp_tool_settings', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id'); $t->string('tool', 80); $t->boolean('enabled')->default(true);

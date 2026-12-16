@@ -36,7 +36,8 @@ class OAuthFlowTest extends TestCase
         });
         Schema::create('companies', function (Blueprint $t) {
             $t->id(); $t->string('name')->nullable(); $t->unsignedBigInteger('plan_id')->nullable(); $t->json('security_policy')->nullable();
-            $t->boolean('ai_connectors_enabled')->default(false); $t->timestamps(); $t->softDeletes();
+            $t->boolean('ai_connectors_enabled')->default(false); $t->string('status')->nullable();
+            $t->timestamp('trial_ends_at')->nullable(); $t->timestamp('plan_expires_at')->nullable(); $t->timestamps(); $t->softDeletes();
         });
         Schema::create('roles', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('company_id')->nullable(); $t->string('name'); $t->timestamps(); });
         Schema::create('users', function (Blueprint $t) {
@@ -64,7 +65,8 @@ class OAuthFlowTest extends TestCase
             $t->string('client_id', 64)->index(); $t->string('client_name', 150); $t->json('scopes');
             $t->string('access_hash', 64)->nullable()->index(); $t->timestamp('access_expires_at')->nullable();
             $t->string('refresh_hash', 64)->nullable()->unique(); $t->timestamp('refresh_expires_at')->nullable();
-            $t->timestamp('last_used_at')->nullable(); $t->timestamp('revoked_at')->nullable(); $t->json('meta')->nullable(); $t->timestamps();
+            $t->timestamp('last_used_at')->nullable(); $t->timestamp('revoked_at')->nullable();
+            $t->string('prev_refresh_hash', 64)->nullable()->index(); $t->timestamp('rotated_at')->nullable(); $t->timestamps();
         });
         Schema::create('mcp_tool_calls', function (Blueprint $t) {
             $t->id(); $t->string('kind', 20)->default('tool_call'); $t->unsignedBigInteger('grant_id')->nullable();
@@ -324,7 +326,9 @@ class OAuthFlowTest extends TestCase
     {
         [$clientId, $t1] = $this->tokens();
         $t2 = $this->refresh($t1['refresh_token'], $clientId)->assertOk()->json();
-        $this->assertIsInt(McpOAuthGrant::firstOrFail()->meta['rotated_at'] ?? null);
+        $rotated = McpOAuthGrant::firstOrFail();
+        $this->assertNotNull($rotated->rotated_at);
+        $this->assertSame(McpOAuthService::hash($t1['refresh_token']), $rotated->prev_refresh_hash);
 
         $this->travel(31)->seconds();
         $this->refresh($t1['refresh_token'], $clientId)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
@@ -374,6 +378,24 @@ class OAuthFlowTest extends TestCase
         [, $challenge] = $this->pkce();
         $this->approve($clientId, $challenge)->assertStatus(403)->assertJsonPath('error_code', 'ai_connectors_disabled');
         $this->assertDatabaseCount('mcp_oauth_codes', 0);
+    }
+
+    public function test_approve_refused_when_company_locked(): void
+    {
+        $this->company->forceFill(['status' => 'suspended'])->save();
+        $clientId = $this->register();
+        [, $challenge] = $this->pkce();
+        $this->approve($clientId, $challenge)->assertStatus(403)->assertJsonPath('error_code', 'company_inactive');
+        $this->assertDatabaseCount('mcp_oauth_codes', 0);
+        $this->assertDatabaseCount('mcp_oauth_grants', 0);
+    }
+
+    public function test_approve_refused_when_plan_expired_past_grace(): void
+    {
+        $this->company->forceFill(['status' => 'active', 'plan_expires_at' => now()->subDays(30)])->save();
+        $clientId = $this->register();
+        [, $challenge] = $this->pkce();
+        $this->approve($clientId, $challenge)->assertStatus(403)->assertJsonPath('error_code', 'company_inactive');
     }
 
     public function test_approve_refused_when_ai_access_off(): void

@@ -77,7 +77,7 @@ class McpOAuthService
             [
                 'company_id' => $u->company_id, 'client_name' => $c->name, 'scopes' => self::normalizeScopes($scopes),
                 'access_hash' => null, 'access_expires_at' => null, 'refresh_hash' => null, 'refresh_expires_at' => null,
-                'revoked_at' => null, 'meta' => null,
+                'revoked_at' => null, 'prev_refresh_hash' => null, 'rotated_at' => null,
             ],
         );
         // A re-connect reuses the row, so restart its clock: "log out everywhere" compares sessions_revoked_at with created_at.
@@ -130,7 +130,7 @@ class McpOAuthService
             }
 
             $grant->scopes = $row->scopes;
-            return $this->issueTokens($grant, []);
+            return $this->issueTokens($grant, null);
         });
 
         // Thrown outside the transaction so the code stays burned.
@@ -146,8 +146,9 @@ class McpOAuthService
             if (! $grant) {
                 // A rotated-out refresh token being replayed: assume theft and kill the whole connection — unless it is
                 // within REFRESH_GRACE seconds of the rotation, which is an AI app refreshing in parallel, not a thief.
-                $stale = McpOAuthGrant::where('meta->prev_refresh_hash', $hash)->lockForUpdate()->first();
-                $rotatedAt = (int) ($stale?->meta['rotated_at'] ?? 0);
+                // prev_refresh_hash is indexed, so this locks one row, not the table.
+                $stale = McpOAuthGrant::where('prev_refresh_hash', $hash)->lockForUpdate()->first();
+                $rotatedAt = $stale?->rotated_at?->getTimestamp() ?? 0;
                 if ($stale && $stale->isActive() && now()->getTimestamp() - $rotatedAt > self::REFRESH_GRACE) {
                     $this->revokeGrant($stale, 'Refresh token reused; connection revoked.');
                 }
@@ -157,7 +158,7 @@ class McpOAuthService
                 || ! $grant->refresh_expires_at || $grant->refresh_expires_at->isPast() || ! $this->userActive((int) $grant->user_id)) {
                 return null;
             }
-            return $this->issueTokens($grant, ['prev_refresh_hash' => $hash, 'rotated_at' => now()->getTimestamp()]);
+            return $this->issueTokens($grant, $hash);
         });
 
         // Thrown outside the transaction so a reuse revocation is committed, not rolled back.
@@ -196,14 +197,15 @@ class McpOAuthService
     public static function hash(#[\SensitiveParameter] string $token): string { return hash('sha256', $token); }
 
     // ── internals ──────────────────────────────────────────────────────────
-    private function issueTokens(McpOAuthGrant $grant, array $meta): array
+    /** $rotatedFrom is the refresh hash being rotated out (null on a code exchange). */
+    private function issueTokens(McpOAuthGrant $grant, ?string $rotatedFrom): array
     {
         $access = 'tzm_' . Str::random(48);
         $refresh = 'tzm_' . Str::random(48);
         $grant->forceFill([
             'access_hash' => self::hash($access), 'access_expires_at' => now()->addSeconds(self::ACCESS_TTL),
             'refresh_hash' => self::hash($refresh), 'refresh_expires_at' => now()->addDays(self::REFRESH_TTL_DAYS),
-            'meta' => $meta ?: null,
+            'prev_refresh_hash' => $rotatedFrom, 'rotated_at' => $rotatedFrom === null ? null : now(),
         ])->save();
 
         return [

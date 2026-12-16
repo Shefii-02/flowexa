@@ -58,7 +58,8 @@ class McpAuthenticate implements AuthenticatesRequests
         if (! $user->is_active) {
             return ['Your Teamzo account is deactivated.', 'user_inactive'];
         }
-        if ($user->sessions_revoked_at && $grant->created_at && $grant->created_at->lt($user->sessions_revoked_at)) {
+        if ($user->sessions_revoked_at && (! $grant->created_at || $grant->created_at->lt($user->sessions_revoked_at))) {
+            // Fail closed: a grant with no created_at cannot prove it postdates "log out everywhere".
             return ['You were signed out everywhere. Reconnect the AI app to Teamzo.', 'session_revoked'];
         }
 

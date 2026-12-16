@@ -351,6 +351,15 @@ class McpConnectionsApiTest extends TestCase
         $this->assertSame("'@SUM(A1)", $row[8]);
     }
 
+    public function test_export_neutralises_leading_tab_and_carriage_return(): void
+    {
+        $this->logRow($this->staff, ['client_name' => "\t=1+1", 'result_summary' => "\r=cmd|' /C calc'!A0"]);
+        $csv = $this->as($this->owner)->get(self::BASE . '/activity/export')->assertOk()->streamedContent();
+        $rows = array_map('str_getcsv', array_slice(preg_split('/\n(?=(?:[^"]*"[^"]*")*[^"]*$)/', trim($csv)), 1));
+        $this->assertSame("'\t=1+1", $rows[0][2]);
+        $this->assertSame("'\r=cmd|' /C calc'!A0", $rows[0][7]);
+    }
+
     // ── staff channel + plan gate ──────────────────────────────────────────
     public function test_staff_update_sets_ai_access(): void
     {

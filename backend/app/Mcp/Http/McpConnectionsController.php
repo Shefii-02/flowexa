@@ -307,9 +307,9 @@ class McpConnectionsController extends Controller
         ];
     }
 
-    /** Text that a spreadsheet would run as a formula (= + - @) is prefixed with a single quote. */
+    /** Text that a spreadsheet would run as a formula (= + - @, or a leading tab / carriage return) is prefixed with a single quote. */
     private function csvCell(mixed $v): mixed
     {
-        return is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@'], true) ? "'" . $v : $v;
+        return is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'" . $v : $v;
     }
 }
