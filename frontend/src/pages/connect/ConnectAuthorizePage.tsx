@@ -4,13 +4,19 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAppDispatch, useAppSelector } from '@/store'
 import { fetchMeThunk } from '@/store/slices'
-import { mcpApi, McpClientInfo } from '@/api/mcpApi'
+import { isTrustedRedirectHost, mcpApi, McpClientInfo } from '@/api/mcpApi'
 import { Button, Spinner } from '@/components/ui'
 
 const ERROR_COPY: Record<string, string> = {
   ai_connectors_disabled: 'AI connectors are turned off for your company. Ask your owner to turn them on in Settings → AI connections.',
   ai_access_disabled: 'AI app access is turned off for your account. Ask your admin to enable it in Staff → Access.',
   module_not_available: 'AI connectors are not part of your plan.',
+  company_inactive: 'Your company account is not active.',
+}
+
+// Inside another site's frame the Allow button could be clickjacked: show nothing actionable there.
+function isFramed(): boolean {
+  try { return window.top !== window.self } catch { return true }
 }
 
 function errorText(err: any): string {
@@ -30,33 +36,51 @@ export default function ConnectAuthorizePage() {
   const clientId = q.get('client_id') ?? ''
   const redirectUri = q.get('redirect_uri') ?? ''
   const incomplete = !clientId || !redirectUri
+  const [framed] = useState(isFramed)
 
   const [client, setClient] = useState<McpClientInfo | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [write, setWrite] = useState(true)
+  const [meFailed, setMeFailed] = useState(false)
+  const [meAttempt, setMeAttempt] = useState(0)
+  const [write, setWrite] = useState(false)   // spec: "Make changes" starts unchecked
   const [send, setSend] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   // Signed out → login, then come straight back here.
   useEffect(() => {
+    if (framed) return
     if (!token) navigate('/login?next=' + encodeURIComponent(location.pathname + location.search), { replace: true })
-  }, [token, navigate, location.pathname, location.search])
+  }, [framed, token, navigate, location.pathname, location.search])
 
-  // Hard load: token is in storage but the user isn't loaded yet.
+  // Hard load: token is in storage but the user isn't loaded yet. A 401 signs out (the slice clears the token → login above);
+  // anything else (offline, 5xx) shows a retry instead of spinning forever.
   useEffect(() => {
-    if (token && !user) dispatch(fetchMeThunk())
-  }, [token, user, dispatch])
+    if (framed || !token || user) return
+    let live = true
+    setMeFailed(false)
+    dispatch(fetchMeThunk()).then((a) => {
+      if (live && fetchMeThunk.rejected.match(a) && (a.payload as { status?: number } | undefined)?.status !== 401) setMeFailed(true)
+    })
+    return () => { live = false }
+  }, [framed, token, user, dispatch, meAttempt])
+
+  // Back from the AI app via the browser's back button: the page comes out of the bfcache with busy still true.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false) }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [])
 
   useEffect(() => {
-    if (!token || incomplete) return
+    if (framed || !token || incomplete) return
     let live = true
     setLoadError('')
     mcpApi.client(clientId, redirectUri)
       .then((r) => { if (live) setClient(r.data) })
       .catch((e) => { if (live) setLoadError(errorText(e)) })
     return () => { live = false }
-  }, [token, incomplete, clientId, redirectUri])
+  }, [framed, token, incomplete, clientId, redirectUri])
 
   const shell = (children: React.ReactNode) => (
     <div className="min-h-screen bg-gradient-to-br from-brand-50 via-white to-blue-50 flex items-center justify-center p-4">
@@ -69,11 +93,22 @@ export default function ConnectAuthorizePage() {
     </div>
   )
 
+  if (framed) {
+    return shell(<p className="text-sm text-gray-700 text-center">This page can't be shown inside another site.</p>)
+  }
   if (incomplete) {
     return shell(<p className="text-sm text-gray-700 text-center">This connection link is incomplete. Start again from your AI app.</p>)
   }
   if (!token) return null
   if (loadError) return shell(<div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded-lg">{loadError}</div>)
+  if (!user && meFailed) {
+    return shell(
+      <>
+        <p className="text-sm text-gray-700 text-center">Couldn't load your account. Check your connection and try again.</p>
+        <Button className="w-full" onClick={() => setMeAttempt((n) => n + 1)}>Retry</Button>
+      </>
+    )
+  }
   if (!user || !client) {
     return shell(<div className="flex justify-center py-6"><Spinner size="lg" /></div>)
   }
@@ -100,14 +135,24 @@ export default function ConnectAuthorizePage() {
   }
 
   const companyName = (user.company as any)?.name
+  const unverified = !isTrustedRedirectHost(client.redirect_host)
 
   return shell(
     <>
       <div className="text-center">
         <h1 className="text-lg font-bold text-gray-900">{client.client_name} wants to access Teamzo</h1>
         <p className="text-sm text-gray-600 mt-1">as {user.name}{companyName ? ` · ${companyName}` : ''}</p>
-        <p className="text-xs text-gray-400 mt-1">{client.redirect_host}</p>
+        <p className="text-sm text-gray-700 mt-3">
+          After you allow, Teamzo will send you back to <strong className="font-semibold text-gray-900 break-all">{client.redirect_host}</strong>.
+        </p>
       </div>
+
+      {unverified && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm px-3 py-2 rounded-lg">
+          <p className="font-semibold">Unverified app</p>
+          <p>This app is not Claude. Only continue if you started this connection yourself.</p>
+        </div>
+      )}
 
       {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded-lg">{error}</div>}
 
@@ -122,7 +167,7 @@ export default function ConnectAuthorizePage() {
         </label>
         <label className="flex items-start gap-2 text-sm text-gray-700">
           <input type="checkbox" className="mt-0.5" checked={send} disabled={busy} onChange={(e) => setSend(e.target.checked)} />
-          <span>Send WhatsApp messages and spend wallet balance</span>
+          <span>Send WhatsApp messages</span>
         </label>
       </div>
 

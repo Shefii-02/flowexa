@@ -12,6 +12,20 @@ export interface McpAuthorizeBody {
 
 export interface McpClientInfo { client_name: string; redirect_host: string }
 
+/**
+ * Redirect hosts the consent screen treats as known AI apps. claude.ai and claude.com also cover their subdomains; localhost and
+ * 127.0.0.1 are local MCP clients (Claude Code, Claude Desktop). Any other host gets the amber "Unverified app" warning.
+ */
+export const TRUSTED_REDIRECT_HOSTS = ['claude.ai', 'claude.com', 'localhost', '127.0.0.1'] as const
+
+const SUBDOMAIN_TRUSTED = new Set<string>(['claude.ai', 'claude.com'])
+
+export function isTrustedRedirectHost(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/\.$/, '')
+  if (!h) return false
+  return TRUSTED_REDIRECT_HOSTS.some((t) => h === t || (SUBDOMAIN_TRUSTED.has(t) && h.endsWith('.' + t)))
+}
+
 // `_quiet403` keeps a refused consent on the consent screen (inline message) instead of the global Access Denied page.
 const quiet = { _quiet403: true } as Record<string, unknown>
 
