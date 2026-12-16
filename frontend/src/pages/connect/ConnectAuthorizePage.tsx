@@ -1,0 +1,135 @@
+// src/pages/connect/ConnectAuthorizePage.tsx — "Claude wants to access Teamzo" consent screen.
+// Lives outside DashboardLayout; checks auth itself and bounces to /login?next=… when signed out.
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { useAppDispatch, useAppSelector } from '@/store'
+import { fetchMeThunk } from '@/store/slices'
+import { mcpApi, McpClientInfo } from '@/api/mcpApi'
+import { Button, Spinner } from '@/components/ui'
+
+const ERROR_COPY: Record<string, string> = {
+  ai_connectors_disabled: 'AI connectors are turned off for your company. Ask your owner to turn them on in Settings → AI connections.',
+  ai_access_disabled: 'AI app access is turned off for your account. Ask your admin to enable it in Staff → Access.',
+  module_not_available: 'AI connectors are not part of your plan.',
+}
+
+function errorText(err: any): string {
+  const d = err?.response?.data
+  const code = d?.error_code
+  if (code && ERROR_COPY[code]) return ERROR_COPY[code]
+  return d?.message || d?.error_description || err?.message || 'Something went wrong. Please try again.'
+}
+
+export default function ConnectAuthorizePage() {
+  const dispatch = useAppDispatch()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { token, user } = useAppSelector((s) => s.auth)
+
+  const q = new URLSearchParams(location.search)
+  const clientId = q.get('client_id') ?? ''
+  const redirectUri = q.get('redirect_uri') ?? ''
+  const incomplete = !clientId || !redirectUri
+
+  const [client, setClient] = useState<McpClientInfo | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [write, setWrite] = useState(true)
+  const [send, setSend] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  // Signed out → login, then come straight back here.
+  useEffect(() => {
+    if (!token) navigate('/login?next=' + encodeURIComponent(location.pathname + location.search), { replace: true })
+  }, [token, navigate, location.pathname, location.search])
+
+  // Hard load: token is in storage but the user isn't loaded yet.
+  useEffect(() => {
+    if (token && !user) dispatch(fetchMeThunk())
+  }, [token, user, dispatch])
+
+  useEffect(() => {
+    if (!token || incomplete) return
+    let live = true
+    setLoadError('')
+    mcpApi.client(clientId, redirectUri)
+      .then((r) => { if (live) setClient(r.data) })
+      .catch((e) => { if (live) setLoadError(errorText(e)) })
+    return () => { live = false }
+  }, [token, incomplete, clientId, redirectUri])
+
+  const shell = (children: React.ReactNode) => (
+    <div className="min-h-screen bg-gradient-to-br from-brand-50 via-white to-blue-50 flex items-center justify-center p-4">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-6">
+          <img src="/teamzo-icon.png" alt="Teamzo" className="w-14 h-14 rounded-2xl mx-auto mb-3 shadow-lg" />
+        </div>
+        <div className="card p-6 space-y-4">{children}</div>
+      </div>
+    </div>
+  )
+
+  if (incomplete) {
+    return shell(<p className="text-sm text-gray-700 text-center">This connection link is incomplete. Start again from your AI app.</p>)
+  }
+  if (!token) return null
+  if (loadError) return shell(<div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded-lg">{loadError}</div>)
+  if (!user || !client) {
+    return shell(<div className="flex justify-center py-6"><Spinner size="lg" /></div>)
+  }
+
+  const body = () => ({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    code_challenge: q.get('code_challenge') ?? '',
+    code_challenge_method: q.get('code_challenge_method') ?? '',
+    state: q.get('state') ?? '',
+    scopes: ['teamzo.read', ...(write ? ['teamzo.write'] : []), ...(send ? ['teamzo.send'] : [])],
+  })
+
+  const submit = async (action: 'approve' | 'deny') => {
+    if (busy) return
+    setBusy(true); setError('')
+    try {
+      const res = await mcpApi[action](body())
+      window.location.href = res.data.redirect
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(false)
+    }
+  }
+
+  const companyName = (user.company as any)?.name
+
+  return shell(
+    <>
+      <div className="text-center">
+        <h1 className="text-lg font-bold text-gray-900">{client.client_name} wants to access Teamzo</h1>
+        <p className="text-sm text-gray-600 mt-1">as {user.name}{companyName ? ` · ${companyName}` : ''}</p>
+        <p className="text-xs text-gray-400 mt-1">{client.redirect_host}</p>
+      </div>
+
+      {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded-lg">{error}</div>}
+
+      <div className="space-y-3">
+        <label className="flex items-start gap-2 text-sm text-gray-700">
+          <input type="checkbox" className="mt-0.5" checked disabled readOnly />
+          <span>Read your data</span>
+        </label>
+        <label className="flex items-start gap-2 text-sm text-gray-700">
+          <input type="checkbox" className="mt-0.5" checked={write} disabled={busy} onChange={(e) => setWrite(e.target.checked)} />
+          <span>Make changes (create and update; nothing is ever deleted)</span>
+        </label>
+        <label className="flex items-start gap-2 text-sm text-gray-700">
+          <input type="checkbox" className="mt-0.5" checked={send} disabled={busy} onChange={(e) => setSend(e.target.checked)} />
+          <span>Send WhatsApp messages and spend wallet balance</span>
+        </label>
+      </div>
+
+      <div className="flex gap-3 pt-2">
+        <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => submit('deny')}>Deny</Button>
+        <Button className="flex-1" disabled={busy} loading={busy} onClick={() => submit('approve')}>Allow</Button>
+      </div>
+    </>
+  )
+}

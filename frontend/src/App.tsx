@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui'
 // Auth pages
 import HomePage from '@/pages/home/HomePage'
 import LoginPage from '@/pages/auth/LoginPage'
+import ConnectAuthorizePage from '@/pages/connect/ConnectAuthorizePage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import SignupPage from '@/pages/auth/SignupPage'
 import ForgotPassword from '@/pages/auth/ForgotPassword'
@@ -312,6 +313,7 @@ export default function App() {
             <Route path="/instagram/deletion-status" element={<InstagramDeletionStatusPage />} />
             <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/connect/authorize" element={<ConnectAuthorizePage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
