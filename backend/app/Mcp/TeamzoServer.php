@@ -51,6 +51,17 @@ class TeamzoServer extends Server
         \App\Modules\Analytics\Mcp\Tools\GetDashboardSummary::class,
         \App\Modules\Hr\Mcp\Tools\GetAttendanceToday::class,
         \App\Modules\Hr\Mcp\Tools\ListLeaveRequests::class,
+        \App\Modules\MetaAds\Mcp\Tools\ListAdAccounts::class,
+        \App\Modules\MetaAds\Mcp\Tools\ListMetaCampaigns::class,
+        \App\Modules\MetaAds\Mcp\Tools\CreateCampaign::class,
+        \App\Modules\MetaAds\Mcp\Tools\SetCampaignStatus::class,
+        \App\Modules\MetaAds\Mcp\Tools\ListAudienceSets::class,
+        \App\Modules\MetaAds\Mcp\Tools\CreateAdSet::class,
+        \App\Modules\MetaAds\Mcp\Tools\GetCampaignInsights::class,
+        \App\Modules\MetaAds\Mcp\Tools\SyncCampaignInsights::class,
+        \App\Modules\MetaAds\Mcp\Tools\PlanCampaignWithAi::class,
+        \App\Modules\MetaAds\Mcp\Tools\ListLeadForms::class,
+        \App\Modules\MetaAds\Mcp\Tools\ListRecentLeads::class,
     ];
 
     // Every tool in one tools/list page (the package default is 15).

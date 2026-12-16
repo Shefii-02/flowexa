@@ -15,6 +15,9 @@ use Illuminate\Http\{JsonResponse, Request};
  * meta-ads API, so every call is already company-scoped to the token's user.
  *
  * Implemented methods: initialize, notifications/initialized, ping, tools/list, tools/call.
+ *
+ * @deprecated use /mcp (the Teamzo MCP server, OAuth-authenticated). This endpoint is kept for existing clients; its tools are the same
+ *             App\Modules\MetaAds\Mcp\Tools classes, run through McpToolRegistry with a transient in-memory grant for the JWT user.
  */
 class McpController extends Controller
 {
