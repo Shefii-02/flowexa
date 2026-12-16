@@ -83,6 +83,7 @@ export interface User {
   public_id_key?: string       // the key for random-looking record codes in addresses (lib/publicId.ts)
   portal_access?: boolean
   mobile_access?: boolean
+  ai_access?: boolean
   is_active: boolean
   max_leads: number
   total_leads?: number

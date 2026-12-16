@@ -21,7 +21,7 @@ export default function SystemMenu() {
           id="integrations"
           icon="🔌"
           label="Integrations"
-          basePaths={['/settings/integrations']}
+          basePaths={['/settings/integrations', '/settings/ai-connections']}
           isOpen={openAccordion === 'integrations'}
           onToggle={() => toggle('integrations')}
         >
@@ -29,6 +29,7 @@ export default function SystemMenu() {
           <SubLink to="/settings/integrations/drive" icon="🗂️" label="Drive" />
           <SubLink to="/settings/integrations/calendar" icon="📅" label="Calendar" />
           <SubLink to="/settings/integrations/email" icon="✉️" label="Email" />
+          <SubLink to="/settings/ai-connections" icon="🤖" label="AI connections" />
         </Accordion>
         {/* } */}
         <FlatLink to="/plan-purchase" icon="💳" label="Plans & Billing" section="billing" />

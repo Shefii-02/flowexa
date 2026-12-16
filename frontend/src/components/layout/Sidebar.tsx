@@ -92,7 +92,7 @@ const SidebarInner = () => {
     if (path.startsWith('/meta-ads')) return 'meta-ads'
     if (path.startsWith('/instagram')) return 'instagram'
     if (path.startsWith('/messenger')) return 'messenger'
-    if (path.startsWith('/settings/integrations')) return 'integrations'
+    if (path.startsWith('/settings/integrations') || path.startsWith('/settings/ai-connections')) return 'integrations'
     return null
   }
 
