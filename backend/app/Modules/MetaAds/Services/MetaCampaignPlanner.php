@@ -4,6 +4,7 @@ namespace App\Modules\MetaAds\Services;
 
 use App\Models\Company;
 use App\Models\MetaAdAccount;
+use App\Modules\MetaAds\Exceptions\MetaAdsException;
 use App\Modules\WaChat\Services\Rag\LlmClient;
 use Illuminate\Support\Facades\Log;
 
@@ -43,13 +44,13 @@ class MetaCampaignPlanner
 
         $raw = $this->llm->chat($company, $system, [['role' => 'user', 'content' => $user]], 1500);
         if (!$raw) {
-            throw new \RuntimeException('The AI provider is not configured or did not respond. Set your AI key in WA Agent → Settings.');
+            throw new MetaAdsException('The AI provider is not configured or did not respond. Set your AI key in WA Agent → Settings.');
         }
 
         $plan = $this->decodeJson($raw);
         if (!$plan) {
             Log::warning('MetaCampaignPlanner: unparseable model output', ['raw' => mb_substr($raw, 0, 500)]);
-            throw new \RuntimeException('The AI response could not be understood. Try rephrasing the brief.');
+            throw new MetaAdsException('The AI response could not be understood. Try rephrasing the brief.');
         }
 
         return $this->normalize($plan, $account);

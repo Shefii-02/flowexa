@@ -16,7 +16,8 @@ class CompanyWide
     {
         $u = auth()->user();
         if (!$u) { return response()->json(['message' => 'Unauthenticated.'], 401); }
-        if ($u->isSuperAdmin() || $u->isOwner() || $u->hasAnyPermission(['leads.view_all', 'hr.manage'])) { return $next($request); }
-        return response()->json(['message' => 'This is a company-wide action — ask your manager or the company admin.', 'required_permission' => ['leads.view_all']], 403);
+        $deny = \App\Support\AccessGate::companyWide($u);
+        if ($deny === null) { return $next($request); }
+        return response()->json(['message' => $deny['message'], 'required_permission' => $deny['required_permission']], 403);
     }
 }

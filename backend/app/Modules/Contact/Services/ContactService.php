@@ -36,13 +36,19 @@ class ContactService
     }
 
     // ─── Create ───────────────────────────────────────────────────────────────
-    public function create(int $companyId, CreateContactDTO $dto): Contact
+    /** `$createdBy`: the person adding it, so they keep seeing it (a salesperson only sees contacts of their leads and ones they added). */
+    public function create(int $companyId, CreateContactDTO $dto, ?int $createdBy = null): Contact
     {
         if ($this->contactRepository->phoneExists($dto->phone, $companyId)) {
             throw ContactException::phoneDuplicate($dto->phone);
         }
 
-        return $this->contactRepository->create($companyId, $dto);
+        $contact = $this->contactRepository->create($companyId, $dto);
+        if ($createdBy !== null) {
+            Contact::whereKey($contact->id)->update(['created_by' => $createdBy]);
+        }
+
+        return $contact;
     }
 
     // ─── Update ───────────────────────────────────────────────────────────────

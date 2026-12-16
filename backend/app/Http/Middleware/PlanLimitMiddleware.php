@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\PlanLimits;
+use App\Support\AccessGate;
 use Closure;
 use Illuminate\Http\Request;
 
@@ -17,11 +17,8 @@ class PlanLimitMiddleware
 
     public function handle(Request $request, Closure $next, string $resource): mixed
     {
-        $ctx = PlanLimits::context(auth()->user());
-        if (!$ctx || !isset(PlanLimits::REGISTRY[$resource])) { return $next($request); }
-        [$companyId, $plan] = $ctx;
-
-        $violation = PlanLimits::violation($companyId, $plan, $resource);
+        $user = auth()->user();
+        $violation = $user ? AccessGate::planLimit($user, $resource) : null;
         return $violation ? response()->json($violation, 403) : $next($request);
     }
 }

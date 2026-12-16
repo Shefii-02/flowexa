@@ -135,29 +135,7 @@ class AnalyticsController extends Controller
             'last_3_months' => [now()->subMonthsNoOverflow(2)->startOfMonth(), now()->endOfDay()],
             default         => [now()->startOfMonth(), now()->endOfDay()],
         };
-        $keys = ['leads', 'converted', 'closed', 'rejected', 'pending', 'followups'];
-        $days = [];
-        $hourly = $range === 'today';
-        for ($d = $from->copy()->startOfDay(); $d <= $to; $hourly ? $d->addHour() : $d->addDay()) { $days[$hourly ? $d->format('Y-m-d H') : $d->toDateString()] = array_fill_keys($keys, 0); }
-        $base = fn () => \DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at');
-        $fill = function ($q, string $col, string $key) use (&$days, $from, $to, $hourly) {
-            $expr = $hourly ? "DATE_FORMAT($col,'%Y-%m-%d %H')" : "DATE($col)";
-            foreach ($q->whereBetween($col, [$from, $to])->select(\DB::raw("$expr as d"), \DB::raw('count(*) as c'))->groupBy('d')->get() as $r) {
-                if (isset($days[$r->d])) { $days[$r->d][$key] += (int) $r->c; }
-            }
-        };
-        $fill($base(), 'created_at', 'leads');
-        $fill($base()->where('stage', 'enrolled'), 'enrolled_at', 'converted');
-        $fill($base()->where('stage', 'enrolled'), 'enrolled_at', 'closed');
-        $fill($base()->where('stage', 'lost'), 'lost_at', 'closed');
-        $fill($base()->where('stage', 'lost'), 'lost_at', 'rejected');
-        $fill($base()->whereIn('stage', ['new', 'contacted']), 'created_at', 'pending');
-        $fill($base()->where('stage', 'follow_up'), 'created_at', 'followups');
-
-        $series = [];
-        foreach ($days as $date => $v) { $series[] = ['date' => $date] + $v; }
-        $totals = [];
-        foreach ($keys as $k) { $totals[$k] = array_sum(array_column($series, $k)); }
+        ['series' => $series, 'totals' => $totals] = $this->analyticsService->leadsSeries($cid, $from, $to, $range === 'today');
         return response()->json(['range' => $range, 'series' => $series, 'totals' => $totals]);
     }
 

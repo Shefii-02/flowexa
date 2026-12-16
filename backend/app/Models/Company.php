@@ -60,6 +60,7 @@ class Company extends Model
         'max_devices_per_user',
         'max_web_devices_per_user',
         'industry_template',
+        'ai_connectors_enabled',
     ];
 
     protected $hidden = ['private_token', 'wa_access_token'];
@@ -67,6 +68,7 @@ class Company extends Model
     protected $casts = [
         'wa_cloud_rates'   => 'array',
         'settings'         => 'array',
+        'ai_connectors_enabled' => 'boolean',
         'trial_ends_at'    => 'datetime',
         'plan_expires_at'  => 'datetime',
         // Was uncast: wa_chat_token_expires_at came back as a plain string, so any

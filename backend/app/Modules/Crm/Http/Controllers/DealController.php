@@ -4,14 +4,15 @@ namespace App\Modules\Crm\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\CrmDeal;
-use App\Modules\Hr\Models\HrIncentive;
-use App\Modules\Hr\Models\HrIncentiveRule;
+use App\Modules\Crm\Services\DealService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class DealController extends Controller
 {
+    public function __construct(private readonly DealService $deals) {}
+
     private function companyId(): int
     {
         return (int) auth()->user()->company_id;
@@ -63,7 +64,7 @@ class DealController extends Controller
         }
 
         $deal = CrmDeal::create($data);
-        $this->awardIncentiveIfWon($deal, false);
+        $this->deals->awardIncentiveIfWon($deal, false);
 
         return response()->json(['data' => $deal->load('contact:id,name,phone', 'owner:id,name')], 201);
     }
@@ -103,7 +104,7 @@ class DealController extends Controller
         }
 
         $deal->update($data);
-        $this->syncIncentive($deal->fresh(), $wasWon);
+        $this->deals->syncIncentive($deal->fresh(), $wasWon);
 
         return response()->json(['data' => $deal->fresh()->load('contact:id,name,phone', 'owner:id,name')]);
     }
@@ -116,92 +117,18 @@ class DealController extends Controller
             'lost_reason' => ['nullable', 'string', 'max:200'],
         ]);
         $deal = $this->scoped()->findOrFail($id);
-        if ($data['stage'] === 'lost' && trim((string) ($data['lost_reason'] ?? $deal->lost_reason)) === '') {
-            throw \Illuminate\Validation\ValidationException::withMessages(['lost_reason' => 'Say why the deal was lost.']);
-        }
+        $deal = $this->deals->moveStage($deal, $data['stage'], $data['lost_reason'] ?? null);
 
-        $wasWon = $deal->status === 'won';
-        $status = CrmDeal::statusForStage($data['stage']);
-        $deal->update([
-            'stage'       => $data['stage'],
-            'status'      => $status,
-            'lost_reason' => $data['stage'] === 'lost' ? ($data['lost_reason'] ?? $deal->lost_reason) : null,
-            'closed_at'   => in_array($status, ['won', 'lost'], true) ? ($deal->closed_at ?? now()) : null,
-        ]);
-        $this->syncIncentive($deal->fresh(), $wasWon);
-
-        return response()->json(['data' => $deal->fresh()->load('contact:id,name,phone', 'owner:id,name')]);
+        return response()->json(['data' => $deal->load('contact:id,name,phone', 'owner:id,name')]);
     }
 
     public function destroy(int $id): JsonResponse
     {
         $deal = $this->scoped()->findOrFail($id);
-        $this->pendingIncentives($deal)->delete();   // an incentive nobody has approved yet must not outlive its deal
+        $this->deals->dropPendingIncentives($deal);   // an incentive nobody has approved yet must not outlive its deal
         $deal->delete();
 
         return response()->json(['message' => 'Deleted.']);
-    }
-
-    /** The deal's incentive rows that have not been approved or paid yet. */
-    private function pendingIncentives(CrmDeal $deal)
-    {
-        return HrIncentive::where('company_id', $deal->company_id)->where('source_type', 'deal')->where('source_id', $deal->id)->where('status', 'pending');
-    }
-
-    /**
-     * Keep the HR incentive in step with the deal: won → award it; no longer won (reopened or lost) → withdraw it while it is
-     * still pending; still won but the value / owner / rule changed → refresh the pending amount. Approved or paid incentives are
-     * never touched — that money is already committed.
-     */
-    private function syncIncentive(CrmDeal $deal, bool $wasWon): void
-    {
-        if ($wasWon && $deal->status !== 'won') {
-            $this->pendingIncentives($deal)->delete();
-            return;
-        }
-        if ($wasWon && $deal->status === 'won') {
-            $pending = $this->pendingIncentives($deal)->first();
-            $rule = $deal->incentive_rule_id ? HrIncentiveRule::where('company_id', $deal->company_id)->find($deal->incentive_rule_id) : null;
-            if ($pending && $rule && $deal->owner_id && (float) $deal->value > 0) {
-                $pending->update(['user_id' => $deal->owner_id, 'incentive_rule_id' => $rule->id, 'base_amount' => (float) $deal->value, 'amount' => $rule->amountFor((float) $deal->value), 'title' => "{$deal->title} — {$rule->name}"]);
-            } elseif ($pending) {
-                $pending->delete();   // owner, rule or value was removed — nothing left to pay on
-            }
-            return;
-        }
-        $this->awardIncentiveIfWon($deal, $wasWon);
-    }
-
-    /**
-     * When a deal first becomes "won" and carries an incentive rule + owner +
-     * value, drop a pending incentive into the HR ledger for that staff member.
-     */
-    private function awardIncentiveIfWon(CrmDeal $deal, bool $wasWon): void
-    {
-        if ($wasWon || $deal->status !== 'won' || !$deal->incentive_rule_id || !$deal->owner_id || (float) $deal->value <= 0) {
-            return;
-        }
-        if (HrIncentive::where('source_type', 'deal')->where('source_id', $deal->id)->exists()) {
-            return;
-        }
-
-        $rule = HrIncentiveRule::where('company_id', $deal->company_id)->find($deal->incentive_rule_id);
-        if (!$rule) {
-            return;
-        }
-
-        HrIncentive::create([
-            'company_id'        => $deal->company_id,
-            'user_id'           => $deal->owner_id,
-            'incentive_rule_id' => $rule->id,
-            'source_type'       => 'deal',
-            'source_id'         => $deal->id,
-            'title'             => "{$deal->title} — {$rule->name}",
-            'base_amount'       => (float) $deal->value,
-            'amount'            => $rule->amountFor((float) $deal->value),
-            'earned_on'         => now()->toDateString(),
-            'status'            => 'pending',
-        ]);
     }
 
     /** @return array<string, mixed> */

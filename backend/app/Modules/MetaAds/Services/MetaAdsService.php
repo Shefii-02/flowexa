@@ -13,6 +13,7 @@ use App\Models\MetaAd;
 use App\Models\MetaInsight;
 use App\Models\MetaMediaLibrary;
 use App\Models\MetaAudienceSet;
+use App\Modules\MetaAds\Exceptions\MetaAdsException;
 
 class MetaAdsService
 {
@@ -42,7 +43,7 @@ class MetaAdsService
         Log::info("MetaAdsService: fetched account info for {$data['ad_account_id']}");
 
         if (!isset($info['name'])) {
-            throw new \Exception('Invalid ad account or access token. Please check your credentials.');
+            throw new MetaAdsException('Invalid ad account or access token. Please check your credentials.');
         }
 
         // Make first connected account the default
@@ -298,7 +299,7 @@ class MetaAdsService
         }
 
         if (empty($data['targeting'])) {
-            throw new \InvalidArgumentException('An ad set needs a targeting spec or a valid audience set.');
+            throw new MetaAdsException('An ad set needs a targeting spec or a valid audience set.');
         }
 
         $adSet = MetaAdSet::create([
@@ -455,7 +456,7 @@ class MetaAdsService
             'image'    => $this->buildImageSpec($data, $account),
             'video'    => $this->buildVideoSpec($data, $account),
             'carousel' => $this->buildCarouselSpec($data, $account),
-            default    => throw new \Exception("Unknown format: {$data['format']}"),
+            default    => throw new MetaAdsException("Unknown format: {$data['format']}"),
         };
 
         $response = $this->post("/{$account->ad_account_id}/adcreatives", $account->access_token, [

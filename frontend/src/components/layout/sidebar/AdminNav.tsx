@@ -27,7 +27,7 @@ export function AdminNav() {
       </NestedAccordion>
 
       <SectionHeader label="Integrations" />
-      <NestedAccordion id="a-integ" icon="🔌" label="Integrations" basePaths={['/settings/integrations', '/wa-chat/sessions', '/wa-cloud/phone-numbers', '/wa-chat/api-services']}>
+      <NestedAccordion id="a-integ" icon="🔌" label="Integrations" basePaths={['/settings/integrations', '/settings/ai-connections', '/wa-chat/sessions', '/wa-cloud/phone-numbers', '/wa-chat/api-services']}>
         <QLink to="/settings/integrations" icon="🔌" label="All integrations" />
         <QLink to="/wa-chat/sessions" icon="💬" label="WhatsApp Chat numbers" />
         <QLink to="/wa-cloud/phone-numbers" icon="☁️" label="WhatsApp Cloud numbers" />
@@ -36,6 +36,7 @@ export function AdminNav() {
         <QLink to="/settings/integrations/calendar" icon="📅" label="Calendar" />
         <QLink to="/settings/integrations/email" icon="✉️" label="Email" />
         <QLink to="/wa-chat/api-services" icon="🔌" label="API services & tokens" />
+        <QLink personal to="/settings/ai-connections" icon="🤖" label="AI connections" />
       </NestedAccordion>
 
       <SectionHeader label="Security" />

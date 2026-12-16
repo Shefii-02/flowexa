@@ -43,6 +43,7 @@ export default function StaffAccessPage() {
   const [busy, setBusy] = useState(false)
   const [portal, setPortal] = useState(true)
   const [mobile, setMobile] = useState(true)
+  const [ai, setAi] = useState(true)
   const [main, setMain] = useState<string | null>(null)
   const [subs, setSubs] = useState<string[]>([])
   const [followsRole, setFollowsRole] = useState(true)
@@ -67,7 +68,7 @@ export default function StaffAccessPage() {
   const load = useCallback((id: number) => {
     setBusy(true)
     staffAccessApi.show(id)
-      .then((r) => { setPortal(r.data.portal_access); setMobile(r.data.mobile_access); setMain(r.data.main ?? null); setSubs(r.data.subs ?? []); setFollowsRole(r.data.follows_role !== false); setExtraPerms(r.data.extra_permissions ?? []); setSectionPerms(r.data.section_permissions ?? []); setPermCatalogue(r.data.permission_catalogue ?? []); setRoleAccess(r.data.role_access ?? { main: null, subs: [] }); setRolePerms(r.data.role_permissions ?? []); setAllPerms(r.data.all_permissions ?? []); setScreens(r.data.mobile_screens ?? null); setScreensMeta({ tab_labels: r.data.tab_labels ?? {}, profile_item_labels: r.data.profile_item_labels ?? {}, catalogue: r.data.catalogue ?? [] }); setWebScreens(r.data.web_screens?.sections ?? null); setWebSections(r.data.web_sections ?? []) })
+      .then((r) => { setPortal(r.data.portal_access); setMobile(r.data.mobile_access); setAi(r.data.ai_access !== false); setMain(r.data.main ?? null); setSubs(r.data.subs ?? []); setFollowsRole(r.data.follows_role !== false); setExtraPerms(r.data.extra_permissions ?? []); setSectionPerms(r.data.section_permissions ?? []); setPermCatalogue(r.data.permission_catalogue ?? []); setRoleAccess(r.data.role_access ?? { main: null, subs: [] }); setRolePerms(r.data.role_permissions ?? []); setAllPerms(r.data.all_permissions ?? []); setScreens(r.data.mobile_screens ?? null); setScreensMeta({ tab_labels: r.data.tab_labels ?? {}, profile_item_labels: r.data.profile_item_labels ?? {}, catalogue: r.data.catalogue ?? [] }); setWebScreens(r.data.web_screens?.sections ?? null); setWebSections(r.data.web_sections ?? []) })
       .catch((e) => toast.error(getError(e)))
       .finally(() => setBusy(false))
   }, [])
@@ -151,8 +152,9 @@ export default function StaffAccessPage() {
                 <div className="card-body space-y-2">
                   <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={portal} onChange={(e) => setPortal(e.target.checked)} /> 🖥️ Web portal</label>
                   <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={mobile} onChange={(e) => setMobile(e.target.checked)} /> 📱 Mobile app</label>
+                  <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={ai} onChange={(e) => setAi(e.target.checked)} /> 🤖 AI apps (Claude)</label>
                   <p className="text-xs text-gray-400">Owners are never locked out.</p>
-                  {cardSave('channels', { portal_access: portal, mobile_access: mobile }, 'Sign-in access saved.')}
+                  {cardSave('channels', { portal_access: portal, mobile_access: mobile, ai_access: ai }, 'Sign-in access saved.')}
                 </div>
               </div>
 

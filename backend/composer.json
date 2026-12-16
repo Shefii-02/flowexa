@@ -13,6 +13,7 @@
         "dompdf/dompdf": "^3.1",
         "laravel/framework": "^13.8",
         "laravel/horizon": "^5.47",
+        "laravel/mcp": "^1.4",
         "laravel/tinker": "^3.0",
         "php-open-source-saver/jwt-auth": "^2.9",
         "predis/predis": "^3.6",

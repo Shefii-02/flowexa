@@ -4,6 +4,7 @@ namespace App\Modules\Crm\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\CrmTask;
+use App\Modules\Crm\Services\TaskService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
@@ -11,6 +12,8 @@ use Illuminate\Validation\Rule;
 
 class TaskController extends Controller
 {
+    public function __construct(private readonly TaskService $tasks) {}
+
     private function companyId(): int
     {
         return (int) auth()->user()->company_id;
@@ -19,15 +22,13 @@ class TaskController extends Controller
     /** Admin / owner / team lead (the "parent" staff) monitor every task in the company. */
     private function isMonitor(): bool
     {
-        $u = auth()->user();
-        return $u->isSuperAdmin() || $u->isOwner() || in_array($u->role?->name, ['admin', 'team_lead'], true);
+        return $this->tasks->isMonitor(auth()->user());
     }
 
     /** Company tasks; everyone else only sees tasks assigned to them or created by them. */
     private function scoped()
     {
-        return CrmTask::where('company_id', $this->companyId())
-            ->when(!$this->isMonitor(), fn ($q) => $q->where(fn ($w) => $w->where('assigned_to', auth()->id())->orWhere('created_by', auth()->id())));
+        return $this->tasks->scopedFor(auth()->user());
     }
 
     /** Full edit/delete: monitors and whoever created the task. The assignee can only update progress (see update/toggle). */
@@ -62,40 +63,7 @@ class TaskController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $this->validated($request);
-        $sync = (bool) ($data['sync_todo'] ?? false);
-        unset($data['sync_todo']);
-        $data['company_id'] = $this->companyId();
-        $data['created_by'] = auth()->id();
-        $data['assigned_to'] = $data['assigned_to'] ?? auth()->id();   // nobody picked (or the person can't see the staff list): it is theirs
-
-        // a lead-based follow-up carries the lead's contact so it shows who to call
-        if (!empty($data['lead_id']) && empty($data['contact_id'])) {
-            $data['contact_id'] = \App\Models\Lead::where('company_id', $this->companyId())->whereKey($data['lead_id'])->value('contact_id');
-        }
-
-        // plan cap on open to-do items per person (a "also add to my to-do list" copy counts too)
-        $isTodo = ($data['type'] ?? null) === 'todo';
-        $wantsTodoFor = fn () => (int) ($data['assigned_to'] ?? auth()->id());
-        if ($isTodo && ($data['status'] ?? 'open') === 'open') { \App\Support\PlanLimits::assertUserCanAdd(auth()->user(), 'todos_per_user', 1, $wantsTodoFor()); }
-        if ($sync && ($data['type'] ?? null) === 'followup') { \App\Support\PlanLimits::assertUserCanAdd(auth()->user(), 'todos_per_user', 1, $wantsTodoFor()); }
-
-        // a lead has ONE live follow-up: the new one replaces (cancels) the earlier open one(s), and the answer says which were cancelled
-        $cancelled = [];
-        $isLeadFollowup = ($data['type'] ?? null) === 'followup' && !empty($data['lead_id']);
-
-        $task = DB::transaction(function () use ($data, $sync, $isLeadFollowup, &$cancelled) {
-            $task = CrmTask::create($data);
-            if ($isLeadFollowup) { $cancelled = \App\Modules\Lead\Services\LeadFollowUpService::cancelOthers($task); }
-            // "Also add to my to-do list": a linked to-do copy for whoever owns the follow-up; completing either completes both
-            if ($sync && ($data['type'] ?? null) === 'followup') {
-                $todo = CrmTask::create(array_merge($data, [
-                    'type' => 'todo', 'assigned_to' => $data['assigned_to'] ?? auth()->id(), 'synced_task_id' => $task->id,
-                ]));
-                $task->update(['synced_task_id' => $todo->id]);
-            }
-            return $task;
-        });
+        [$task, $cancelled] = $this->tasks->create(auth()->user(), $this->validated($request));
 
         return response()->json(['data' => $task->fresh()->load($this->with()), 'cancelled' => $cancelled, 'leave_warning' => $this->leaveWarning($task), 'clash_warning' => $this->clashWarning($task)], 201);
     }
@@ -186,9 +154,7 @@ class TaskController extends Controller
     /** Keep the paired follow-up ⇄ to-do copy in step. */
     private function mirror(CrmTask $task, array $patch): void
     {
-        if ($task->synced_task_id && $patch) {
-            CrmTask::where('company_id', $this->companyId())->whereKey($task->synced_task_id)->update($patch);
-        }
+        $this->tasks->mirror($task, $patch);
     }
 
     /** @return list<string> */

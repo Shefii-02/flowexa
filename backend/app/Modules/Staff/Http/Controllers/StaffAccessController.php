@@ -41,6 +41,7 @@ class StaffAccessController extends Controller
             'user_id'       => $user->id,
             'portal_access' => (bool) $user->portal_access,
             'mobile_access' => (bool) $user->mobile_access,
+            'ai_access'     => (bool) $user->ai_access,   // may connect Claude / other AI apps (MCP); owners always may
             // null = this person follows the company's mobile layout; otherwise the screens picked for them alone
             'mobile_screens' => $user->mobile_screens,
             'web_screens' => $user->web_screens,   // null = follows the company's web menu; managed separately from the app
@@ -73,6 +74,7 @@ class StaffAccessController extends Controller
         $data = $request->validate([
             'portal_access' => ['sometimes', 'boolean'],   // every block is optional so each card on the page can save on its own
             'mobile_access' => ['sometimes', 'boolean'],
+            'ai_access'     => ['sometimes', 'boolean'],
             'extra_permissions'   => ['sometimes', 'array'],
             'extra_permissions.*' => ['string', 'max:100'],
             'follow_role'   => ['sometimes', 'boolean'],   // true = drop their own sections and follow the role's defaults
@@ -95,9 +97,9 @@ class StaffAccessController extends Controller
             return response()->json(['message' => 'You cannot turn off your own web portal access.'], 422);
         }
 
-        $beforeSections = User::find($user->id)->accessSectionKeys(); $beforeExtras = (array) $user->extra_permissions; $beforeAccess = [(bool) $user->portal_access, (bool) $user->mobile_access];
+        $beforeSections = User::find($user->id)->accessSectionKeys(); $beforeExtras = (array) $user->extra_permissions; $beforeAccess = [(bool) $user->portal_access, (bool) $user->mobile_access, (bool) $user->ai_access];
         DB::transaction(function () use ($user, $data, $actor) {
-            $user->update(array_intersect_key($data, array_flip(['portal_access', 'mobile_access'])));
+            $user->update(array_intersect_key($data, array_flip(['portal_access', 'mobile_access', 'ai_access'])));
             if (array_key_exists('extra_permissions', $data)) {
                 // Only real permissions, and nobody can hand out more than they hold themselves (owners / superadmins excepted).
                 $valid = \App\Models\Permission::pluck('key')->all();
@@ -135,7 +137,7 @@ class StaffAccessController extends Controller
         if ($beforeSections !== $afterSections) { $bits[] = 'sections ' . (implode(', ', $beforeSections) ?: 'none') . ' → ' . (implode(', ', $afterSections) ?: 'none'); }
         $addedExtras = array_diff((array) $fresh->extra_permissions, $beforeExtras); $removedExtras = array_diff($beforeExtras, (array) $fresh->extra_permissions);
         if ($addedExtras || $removedExtras) { $bits[] = count($addedExtras) . ' permission(s) granted, ' . count($removedExtras) . ' removed'; }
-        if ($beforeAccess !== [(bool) $fresh->portal_access, (bool) $fresh->mobile_access]) { $bits[] = 'web/app access changed'; }
+        if ($beforeAccess !== [(bool) $fresh->portal_access, (bool) $fresh->mobile_access, (bool) $fresh->ai_access]) { $bits[] = 'web/app/AI access changed'; }
         if ($bits) { \App\Support\AuditLog::record('staff', 'access_changed', "Access for {$user->name}: " . implode('; ', $bits), ['user_id' => $user->id, 'granted' => array_values($addedExtras), 'removed' => array_values($removedExtras)]); }
 
         return response()->json(['message' => 'Access updated.']);

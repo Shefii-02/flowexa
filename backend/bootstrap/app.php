@@ -12,7 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__ . '/../routes/console.php',
         channels: __DIR__ . '/../routes/channels.php',
         health: '/up',
-        then: function () { require __DIR__ . '/../routes/app_mirror.php'; },   // /api/v1/app/* twins of every api/v1 route, for the Flutter app
+        then: function () {
+            require __DIR__ . '/../routes/app_mirror.php';
+            \Illuminate\Support\Facades\Route::group([], __DIR__ . '/../routes/mcp.php');   // MCP connector: OAuth discovery/register/authorize/token + /mcp, at the host root
+        },   // /api/v1/app/* twins of every api/v1 route, for the Flutter app
     )
     ->withCommands([
         \App\Modules\WaChat\Console\Commands\ProcessScheduledMessages::class,
@@ -73,6 +76,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Auth
             'jwt.auth'       => \App\Modules\Auth\Http\Middleware\JwtMiddleware::class,
             'jwt.refresh'    => \PHPOpenSourceSaver\JWTAuth\Http\Middleware\RefreshToken::class,
+            'mcp.auth'       => \App\Mcp\Http\McpAuthenticate::class,   // MCP connector bearer token (/mcp)
             'superadmin'     => \App\Http\Middleware\SuperAdmin::class,
             'superadmin.only'=> \App\Http\Middleware\SuperAdminOnly::class,
             'company.active' => \App\Modules\Auth\Http\Middleware\EnsureCompanyActive::class,
@@ -159,9 +163,9 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // Force JSON responses for API routes
+        // Force JSON responses for API routes (and the MCP connector's root-level OAuth endpoints and /mcp)
         $exceptions->shouldRenderJsonWhen(
-            fn(Request $request) => $request->is('api/*')
+            fn(Request $request) => $request->is('api/*', 'oauth/*', '.well-known/*', 'mcp')
         );
 
         // Register module exception renderers
@@ -189,8 +193,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // Global API exception handler
         $exceptions->render(function (\Throwable $e, Request $request) {
 
-            if (! $request->expectsJson() && ! $request->is('api/*')) {
+            if (! $request->expectsJson() && ! $request->is('api/*', 'mcp')) {
                 return null;
+            }
+
+            // A ready-made response thrown from middleware (e.g. a rate limiter's JSON 429): send it as is, as Laravel would.
+            if ($e instanceof \Illuminate\Http\Exceptions\HttpResponseException) {
+                return $e->getResponse();
             }
 
             if ($e instanceof \Illuminate\Validation\ValidationException) {

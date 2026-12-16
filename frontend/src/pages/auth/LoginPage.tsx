@@ -66,7 +66,9 @@ export default function LoginPage() {
     if (loginThunk.fulfilled.match(result)) {
       setLimit(null)
       const role = result.payload.user.role?.name
-      navigate(role === 'superadmin' || role === 'superadmin_staff' ? '/superadmin' : '/dashboard')
+      const next = new URLSearchParams(location.search).get('next')
+      const safeNext = next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : null
+      navigate(safeNext ?? (role === 'superadmin' || role === 'superadmin_staff' ? '/superadmin' : '/dashboard'))
     } else if (loginThunk.rejected.match(result) && result.payload === DEVICE_LIMIT_ERROR) {
       setLimit(result.meta as unknown as LimitInfo)
     }

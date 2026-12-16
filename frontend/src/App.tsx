@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui'
 // Auth pages
 import HomePage from '@/pages/home/HomePage'
 import LoginPage from '@/pages/auth/LoginPage'
+import ConnectAuthorizePage from '@/pages/connect/ConnectAuthorizePage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import SignupPage from '@/pages/auth/SignupPage'
 import ForgotPassword from '@/pages/auth/ForgotPassword'
@@ -73,6 +74,7 @@ import HrStatutoryPage from '@/pages/hr/HrStatutoryPage'
 import HrTodayPage from '@/pages/hr/HrTodayPage'
 import AuditLogPage from '@/pages/admin/AuditLogPage'
 import IntegrationsOverviewPage from '@/pages/settings/IntegrationsOverviewPage'
+import AiConnectionsPage from '@/pages/settings/AiConnectionsPage'
 import OpeningBalancesPage from '@/pages/accounts/setup/OpeningBalancesPage'
 import ReturnsCalendarPage from '@/pages/accounts/extras/ReturnsCalendarPage'
 import { CustomersPage, SuppliersPage } from '@/pages/accounts/extras/PartiesPage'
@@ -312,6 +314,7 @@ export default function App() {
             <Route path="/instagram/deletion-status" element={<InstagramDeletionStatusPage />} />
             <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/connect/authorize" element={<ConnectAuthorizePage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -440,6 +443,7 @@ export default function App() {
               <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="settings/index" element={<SettingsPage />} />
               <Route path="settings/integrations" element={<IntegrationsOverviewPage />} />
+              <Route path="settings/ai-connections" element={<AiConnectionsPage />} />
               <Route path="settings/integrations/google-sheets" element={<GoogleSheetsPage />} />
               <Route path="settings/integrations/drive" element={<DrivePage />} />
               <Route path="settings/integrations/calendar" element={<CalendarIntegrationPage />} />

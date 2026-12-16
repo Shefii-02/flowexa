@@ -5,7 +5,9 @@ namespace App\Modules\Lead\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
 use App\Modules\Lead\Services\LeadService;
+use App\Modules\WaChat\Exceptions\WaChatGatewayException;
 use App\Modules\WaChat\Models\WahaSession;
+use App\Modules\WaChat\Services\WaChatSendService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\Http;
  */
 class LeadWaChatController extends Controller
 {
-    public function __construct(private readonly LeadService $leads) {}
+    public function __construct(private readonly LeadService $leads, private readonly WaChatSendService $sender) {}
 
     private function base(): string
     {
@@ -107,7 +109,7 @@ class LeadWaChatController extends Controller
         $contact = $l->contact;
         $token = $u->company?->wa_chat_token;
         if (!$contact || !$token || !config('services.open_wa.base_url')) {
-            return response()->json(['message' => 'WhatsApp Chat is not set up for this company.'], 409);
+            return response()->json(['message' => WaChatSendService::NOT_SET_UP], 409);
         }
         if (!in_array($data['chat_id'], $this->chatCandidates($contact), true)) {
             return response()->json(['message' => 'That chat does not belong to this lead.'], 422);
@@ -118,14 +120,9 @@ class LeadWaChatController extends Controller
         }
 
         try {
-            $res = (new \App\Modules\WaChat\Services\OpenWaMessageService())
-                ->sendText($session->session_name, $token, $data['chat_id'], $data['text'], null, null, 'manual');
-        } catch (\Throwable $e) {
-            return response()->json(['message' => 'Could not reach the WhatsApp gateway.'], 502);
-        }
-        if (!$res->successful()) {
-            $msg = $res->json('message') ?: "Message not sent (gateway returned HTTP {$res->status()}).";
-            return response()->json(['message' => is_string($msg) ? $msg : 'Message not sent.'], 422);
+            $this->sender->sendText($u->company, $session, $data['chat_id'], $data['text']);   // a free chat message, the same send the AI connector uses
+        } catch (WaChatGatewayException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status);
         }
         return response()->json(['message' => 'Sent.']);
     }
