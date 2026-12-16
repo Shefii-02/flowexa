@@ -450,7 +450,8 @@ class LeadAssignmentController extends Controller
             return response()->json(['message' => 'Pick at least one employee, or choose "All staff" / "Attendance-online staff".', 'errors' => ['staff_ids' => ['Pick at least one employee.']]], 422);
         }
 
-        $rule->update($request->only([
+        $rrCols = \Illuminate\Support\Facades\Schema::hasColumn('lead_assignment_rules', 'rr_check_available') ? ['rr_check_available', 'rr_check_load', 'rr_check_idle'] : [];   // until the migration has run
+        $rule->update($request->only(array_merge($rrCols, [
             'auto_assign_enabled', 'strategy', 'staff_scope', 'staff_ids',
             'weight_availability', 'weight_max_leads', 'weight_performance', 'weight_workload',
             'sla_minutes', 'ai_takeover_after_minutes',
@@ -458,7 +459,7 @@ class LeadAssignmentController extends Controller
             'duplicate_window_days', 'duplicate_action',
             'working_hours_start', 'working_hours_end', 'working_days', 'timezone',
             'auto_assign_run_mode', 'auto_assign_interval_minutes', 'auto_assign_run_start', 'auto_assign_run_end', 'assign_outside_hours',
-        ]));
+        ])));
 
         return response()->json(['data' => $this->ruleWithSchedule($rule->fresh())]);
     }

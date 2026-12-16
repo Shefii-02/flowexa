@@ -23,6 +23,9 @@ class StaffScorer
             return 0;
         }
 
+        // Each factor is a checkbox on the rule: unticked = weight 0 = not considered at all (an unticked Availability no longer rules out offline / away staff)
+        if ((int) $rule->weight_availability <= 0) $ignoreAvailability = true;
+
         // Factor 1: Availability
         $availScore = match ($availability->status) {
             'online'  => $availability->is_available ? 100 : 0,

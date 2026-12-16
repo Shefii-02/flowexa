@@ -17,15 +17,28 @@ class LeadAssignmentRule extends Model
         'auto_assign_run_mode', 'auto_assign_interval_minutes', 'auto_assign_run_start', 'auto_assign_run_end',
         'auto_assign_last_run_at', 'auto_assign_last_run_count',
         'staff_scope', 'staff_ids', 'assign_outside_hours',
+        'rr_check_available', 'rr_check_load', 'rr_check_idle',
     ];
 
     protected $casts = [
         'auto_assign_enabled' => 'boolean',
         'assign_outside_hours' => 'boolean',
+        'rr_check_available' => 'boolean', 'rr_check_load' => 'boolean', 'rr_check_idle' => 'boolean',
         'working_days'        => 'array',
         'staff_ids'           => 'array',
         'auto_assign_last_run_at' => 'datetime',
     ];
+
+    /** Simple round robin's three checkboxes (available / least-loaded / longest-idle). Not saved yet, or the column is missing = ticked. */
+    public static function rrChecks(int $companyId): array
+    {
+        $r = static::where('company_id', $companyId)->first();
+        return [
+            'available' => (bool) ($r?->rr_check_available ?? true),
+            'load'      => (bool) ($r?->rr_check_load ?? true),
+            'idle'      => (bool) ($r?->rr_check_idle ?? true),
+        ];
+    }
 
     public function company(): BelongsTo { return $this->belongsTo(Company::class); }
 

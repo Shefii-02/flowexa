@@ -23,6 +23,12 @@ function msgTime(iso?: string | null): string {
   return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${t}`
 }
 
+// "16 Dec 2026, 10:42 AM"
+function fullTime(iso: string): string {
+  const d = new Date(iso); if (isNaN(d.getTime())) return ''
+  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+}
+
 function OfferCard({ offer, waiting, onDone }: { offer: AiHandoffOffer; waiting: number; onDone: () => void }) {
   const [responding, setResponding] = useState(false)
   const [paused, setPaused] = useState(false)   // hovering the card holds the countdown so it never closes while being read
@@ -37,6 +43,9 @@ function OfferCard({ offer, waiting, onDone }: { offer: AiHandoffOffer; waiting:
   }, [paused, responding])
   // time ran out = skipped: the card closes here, and the server passes the lead to the next staff member in the queue
   useEffect(() => { if (msLeft <= 0) onDone() }, [msLeft])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // when the customer's newest message arrived (falls back to the newest message of any kind)
+  const lastCustomerAt = [...(offer.messages ?? [])].reverse().find(m => m.from === 'customer' && m.at)?.at ?? [...(offer.messages ?? [])].reverse().find(m => m.at)?.at ?? null
 
   const pct = (msLeft / (total * 1000)) * 100
   const secs = Math.ceil(msLeft / 1000)
@@ -92,11 +101,12 @@ function OfferCard({ offer, waiting, onDone }: { offer: AiHandoffOffer; waiting:
       </div>
 
       <div className="p-4 space-y-3">
-        {(offer.source_label || offer.origin_label || offer.campaign_name) && (
+        {(offer.source_label || offer.origin_label || offer.campaign_name || lastCustomerAt) && (
           <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs space-y-0.5">
             {offer.source_label && <p className="text-gray-700"><span className="text-gray-400">Lead source: </span><span className="font-semibold">{offer.source_icon ? `${offer.source_icon} ` : ''}{offer.source_label}</span></p>}
             {offer.origin_label && <p className="text-gray-700"><span className="text-gray-400">Account: </span><span className="font-medium">{offer.origin_label}</span></p>}
             {offer.campaign_name && <p className="text-gray-700"><span className="text-gray-400">Campaign: </span><span className="font-medium">{offer.campaign_name}</span></p>}
+            {lastCustomerAt && <p className="text-gray-700"><span className="text-gray-400">Message came: </span><span className="font-medium">{fullTime(lastCustomerAt)}</span></p>}
           </div>
         )}
         <div>

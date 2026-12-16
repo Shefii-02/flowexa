@@ -113,6 +113,17 @@ export default function AssignmentRulesPage() {
               : 'Simple round robin — offer it to the least-loaded, longest-idle available agent'}</span>
           </label>
         ))}
+        {rule.strategy === 'round_robin' && (
+          <div className="ml-6 rounded-lg border border-gray-200 bg-gray-50 p-3 space-y-1.5">
+            <p className="text-xs text-gray-500">Round robin checks (untick one to leave it out):</p>
+            {([['rr_check_available', 'Available — only staff who are online / available'], ['rr_check_load', 'Least-loaded — fewest leads today first (staff weightage counts)'], ['rr_check_idle', 'Longest idle — then the one idle the longest']] as const).map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" disabled={!autoOn} checked={rule[k] !== false && rule[k] !== 0} onChange={e => set(k, e.target.checked)} />{label}
+              </label>
+            ))}
+            <p className="text-xs text-gray-400">A person at their lead limit is always skipped.</p>
+          </div>
+        )}
         <div className="rounded-lg border border-gray-200 p-4">
           <StaffScopePicker scope={scope} staffIds={rule.staff_ids ?? []} staff={staffList}
             onChange={(sc, ids) => setRule(r => ({ ...r, staff_scope: sc, staff_ids: ids }))} />
@@ -204,12 +215,29 @@ export default function AssignmentRulesPage() {
             <h2 className="font-semibold text-gray-800">Algorithm weights</h2>
             <span className={`text-sm font-semibold ${totalWeight === 100 ? 'text-green-600' : 'text-red-500'}`}>Total {totalWeight}% {totalWeight === 100 ? '✅' : '⚠ must be 100'}</span>
           </div>
-          {([['weight_availability', 'Availability'], ['weight_max_leads', 'Capacity'], ['weight_performance', 'Performance'], ['weight_workload', 'Workload']] as const).map(([k, label]) => (
-            <div key={k}>
-              <div className="flex justify-between text-sm mb-1"><span className="text-gray-600">{label}</span><span className="font-medium">{rule[k] ?? 0}%</span></div>
-              <input type="range" min={0} max={100} step={5} value={rule[k] ?? 0} onChange={e => set(k, Number(e.target.value))} className="w-full accent-indigo-600" />
-            </div>
-          ))}
+          <p className="text-xs text-gray-500">Tick the factors that decide who is offered the lead first. An unticked factor is not considered at all; the ticked ones share 100%.</p>
+          {([['weight_availability', 'Availability'], ['weight_max_leads', 'Capacity'], ['weight_performance', 'Performance'], ['weight_workload', 'Workload']] as const).map(([k, label]) => {
+            const on = (rule[k] ?? 0) > 0
+            const toggle = (checked: boolean) => setRule(r => {
+              const keys = ['weight_availability', 'weight_max_leads', 'weight_performance', 'weight_workload'] as const
+              const ticked = keys.filter(x => x === k ? checked : (r?.[x] ?? 0) > 0)
+              if (ticked.length === 0) { toast.error('Keep at least one factor ticked'); return r }
+              const base = Math.floor(100 / ticked.length / 5) * 5   // even split in steps of 5, the remainder goes to the first
+              const next: Record<string, number> = {}
+              keys.forEach(x => { next[x] = ticked.includes(x) ? base : 0 })
+              next[ticked[0]] += 100 - base * ticked.length
+              return { ...r, ...next }
+            })
+            return (
+              <div key={k}>
+                <div className="flex justify-between text-sm mb-1">
+                  <label className="flex items-center gap-2 text-gray-600 cursor-pointer"><input type="checkbox" checked={on} onChange={e => toggle(e.target.checked)} />{label}</label>
+                  <span className="font-medium">{on ? `${rule[k] ?? 0}%` : 'not considered'}</span>
+                </div>
+                <input type="range" min={5} max={100} step={5} disabled={!on} value={rule[k] ?? 0} onChange={e => set(k, Number(e.target.value))} className="w-full accent-indigo-600 disabled:opacity-30" />
+              </div>
+            )
+          })}
         </section>
             )}
             {id === 'sla' && (

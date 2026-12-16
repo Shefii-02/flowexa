@@ -362,8 +362,9 @@ class LeadAssignmentEngine
     /** Least-loaded available staff member, then longest-idle (round-robin) — optionally skipping candidates already tried for this assignment. */
     public function roundRobinPick(Company $company, array $excludeStaffIds = [], array $onlyStaffIds = [], bool $ignoreAvailability = false): ?User
     {
-        if ($ignoreAvailability) {
-            return $this->pickIgnoringAvailability($company, $excludeStaffIds, $onlyStaffIds);
+        $rr = LeadAssignmentRule::rrChecks((int) $company->id);   // the three Simple round robin checkboxes
+        if ($ignoreAvailability || !$rr['available']) {
+            return $this->pickIgnoringAvailability($company, $excludeStaffIds, $onlyStaffIds, $rr);
         }
 
         // Round robin reads staff_availability rows — but a staff member who has never been routed to has none yet, so they
@@ -381,10 +382,11 @@ class LeadAssignmentEngine
             ->when($excludeStaffIds, fn ($q) => $q->whereNotIn('staff_id', $excludeStaffIds))
             ->when($onlyStaffIds, fn ($q) => $q->whereIn('staff_id', $onlyStaffIds))
             ->whereHas('staff', fn ($q) => $q->where('is_active', true)->where('max_leads', '>', 0)->whereRaw('(SELECT COUNT(*) FROM leads WHERE leads.assigned_to = users.id AND leads.deleted_at IS NULL AND leads.stage NOT IN (\'enrolled\', \'lost\')) < users.max_leads'))
-            ->orderByRaw('today_leads_count / GREATEST(COALESCE((SELECT lead_weight FROM users WHERE users.id = staff_availability.staff_id), 1), 1)')   // weightage: a weight-2 person is due twice the leads of a weight-1 colleague
-            ->orderBy('today_leads_count')
-            ->orderByRaw('last_seen_at IS NULL DESC')
-            ->orderBy('last_seen_at')
+            ->when($rr['load'], fn ($q) => $q
+                ->orderByRaw('today_leads_count / GREATEST(COALESCE((SELECT lead_weight FROM users WHERE users.id = staff_availability.staff_id), 1), 1)')   // weightage: a weight-2 person is due twice the leads of a weight-1 colleague
+                ->orderBy('today_leads_count'))
+            ->when($rr['idle'], fn ($q) => $q->orderByRaw('last_seen_at IS NULL DESC')->orderBy('last_seen_at'))
+            ->orderBy('staff_id')
             ->lockForUpdate()   // inside assign()'s transaction: a concurrent lead waits, then sees the bumped count and picks someone else
             ->first();
 
@@ -395,7 +397,7 @@ class LeadAssignmentEngine
      * Round robin over exactly the people asked for, whether or not they are marked online: active, able to open leads and under
      * their lead cap, fewest leads today first, then the one idle longest. Used when an admin picks the staff by hand.
      */
-    private function pickIgnoringAvailability(Company $company, array $excludeStaffIds, array $onlyStaffIds): ?User
+    private function pickIgnoringAvailability(Company $company, array $excludeStaffIds, array $onlyStaffIds, array $rr = ['load' => true, 'idle' => true]): ?User
     {
         $users = User::where('company_id', $company->id)->where('is_active', true)
             ->when($excludeStaffIds, fn ($q) => $q->whereNotIn('id', $excludeStaffIds))
@@ -411,7 +413,11 @@ class LeadAssignmentEngine
 
         return $users
             ->filter(fn (User $u) => $u->max_leads > 0 && (int) ($rows[$u->id]->current_leads_count ?? 0) < $u->max_leads)
-            ->sortBy(fn (User $u) => [(int) ($rows[$u->id]->today_leads_count ?? 0) / max(1, (int) ($u->lead_weight ?? 1)), (int) ($rows[$u->id]->today_leads_count ?? 0), $rows[$u->id]->last_seen_at?->getTimestamp() ?? 0, $u->id])
+            ->sortBy(fn (User $u) => [
+                ($rr['load'] ?? true) ? (int) ($rows[$u->id]->today_leads_count ?? 0) / max(1, (int) ($u->lead_weight ?? 1)) : 0,
+                ($rr['load'] ?? true) ? (int) ($rows[$u->id]->today_leads_count ?? 0) : 0,
+                ($rr['idle'] ?? true) ? ($rows[$u->id]->last_seen_at?->getTimestamp() ?? 0) : 0,
+                $u->id])
             ->first();
     }
 
