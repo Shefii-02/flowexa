@@ -44,6 +44,7 @@ return new class extends Migration {
             $t->timestamp('refresh_expires_at')->nullable();
             $t->timestamp('last_used_at')->nullable();
             $t->timestamp('revoked_at')->nullable();
+            $t->json('meta')->nullable();                     // prev_refresh_hash (refresh-token reuse detection)
             $t->timestamps();
         });
 

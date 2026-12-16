@@ -162,9 +162,9 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // Force JSON responses for API routes
+        // Force JSON responses for API routes (and the MCP connector's root-level OAuth endpoints)
         $exceptions->shouldRenderJsonWhen(
-            fn(Request $request) => $request->is('api/*')
+            fn(Request $request) => $request->is('api/*', 'oauth/*', '.well-known/*')
         );
 
         // Register module exception renderers

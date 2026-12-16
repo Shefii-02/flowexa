@@ -156,6 +156,13 @@ Route::prefix('v1')->group(function () {
     // this actually working for an expired token, not just a still-valid one.
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->name('auth.refresh');
 
+    // MCP connector consent screen (SPA). jwt.auth only: not tied to a module screen, and approve does its own plan/switch/access checks.
+    Route::middleware('jwt.auth')->prefix('oauth')->group(function () {
+        Route::get('client',   [\App\Mcp\OAuth\ConsentController::class, 'client']);
+        Route::post('approve', [\App\Mcp\OAuth\ConsentController::class, 'approve'])->middleware('throttle:30,1');
+        Route::post('deny',    [\App\Mcp\OAuth\ConsentController::class, 'deny']);
+    });
+
     Route::middleware(['jwt.auth', 'module.gate', 'screen.gate'])->group(function () {
 
         require __DIR__ . '/app.php';   // the Flutter app's own endpoints (/api/v1/app/*)
