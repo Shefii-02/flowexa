@@ -52,6 +52,12 @@ class HumanHandoffService
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first()
             ?? LeadAssignmentRule::create(LeadAssignmentRule::defaultForCompany($company->id));
 
+        // the source / account this chat came through is switched off: no transfer, no task, no notification
+        $wa = $waSessionId ? \App\Modules\WaChat\Models\WahaSession::where('company_id', $company->id)->where('session_name', $waSessionId)->first() : null;
+        if (\App\Services\LeadSourceGate::channelIsOff($company->id, $waSessionId ? 'wa_chat' : 'whatsapp_cloud', $wa ? 'wa_session' : null, $wa?->id)) {
+            return null;
+        }
+
         $contact = Contact::forPhone($company->id, $phone, ['name' => $phone, 'source' => $waSessionId ? 'wa_chat' : 'whatsapp_cloud']);
 
         if ($this->assignmentEngine->withinWorkingHours($company, $rule)) {

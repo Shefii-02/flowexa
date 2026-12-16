@@ -36,7 +36,7 @@ class CheckLeadSla implements ShouldQueue
         }
 
         // If staff is assigned but hasn't replied → hand to AI
-        if ($assignment->staff_id && $assignment->status === 'assigned') {
+        if ($assignment->staff_id && $assignment->status === 'assigned' && !\App\Services\LeadSourceGate::assignmentIsOff($assignment)) {
             $engine->startAiAgent($assignment, $assignment->company, $assignment->contact);
         }
     }

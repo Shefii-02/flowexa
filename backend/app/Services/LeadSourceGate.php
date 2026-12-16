@@ -167,6 +167,16 @@ class LeadSourceGate
         return false;
     }
 
+    /** A channel + the single account it arrived on (WA session / phone number …): is either switched OFF? For AI-agent paths that run before any lead exists. */
+    public static function channelIsOff(int $companyId, string $source, ?string $originType = null, ?int $originId = null): bool
+    {
+        $key = self::canonical($source);
+        if ($key === null) { return false; }
+        self::forgetMemo();
+        if (!self::isOn($companyId, $key)) { return true; }
+        return $originType !== null && $originId ? !self::accountOn($companyId, $originType, $originId) : false;
+    }
+
     /** Same, for an assignment (its lead, else the open lead of its contact). */
     public static function assignmentIsOff(\App\Models\LeadAssignment $a): bool
     {

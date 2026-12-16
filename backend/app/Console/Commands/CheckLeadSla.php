@@ -42,7 +42,7 @@ class CheckLeadSla extends Command
                 'sla_minutes' => $assignment->response_sla_minutes,
             ]);
 
-            if ($assignment->status !== 'ai_handling' && $assignment->company && $assignment->contact) {
+            if ($assignment->status !== 'ai_handling' && $assignment->company && $assignment->contact && !\App\Services\LeadSourceGate::assignmentIsOff($assignment)) {
                 try {
                     $engine->startAiAgent($assignment, $assignment->company, $assignment->contact);
                     $this->info("  → AI agent started for #{$assignment->id}");

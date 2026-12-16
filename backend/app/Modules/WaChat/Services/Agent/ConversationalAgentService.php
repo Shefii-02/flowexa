@@ -564,7 +564,11 @@ class ConversationalAgentService
                 $lead    = Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])->latest('id')->first();
                 $why     = match ($reason) { 'ai_unavailable' => 'The AI could not answer (AI service unavailable) — see Activity for the reason', 'unsatisfied' => 'Customer was not satisfied with the AI answers', 'keyword' => 'Customer used an escalation keyword', default => 'Customer asked for a person' };
 
-                if (!$rule->auto_assign_enabled) {
+                [$oType, $oId] = $this->resolveOrigin($in);
+                $sourceOff = \App\Services\LeadSourceGate::channelIsOff($company->id, $in->channel === 'open_wa' ? 'wa_chat' : 'whatsapp_cloud', $oType, $oId ? (int) $oId : null);
+                if ($sourceOff) {
+                    // this source / account is switched off: no transfer to staff, no task, no notification (the conversation stays with the AI)
+                } elseif (!$rule->auto_assign_enabled) {
                     $this->leadNote($lead, "🤝 {$why} — auto-assign is off, so nobody was assigned or notified.");
                 } elseif ($inHours) {
                     $this->assignmentEngine->assign($company, $contact, $in->channel === 'open_wa' ? 'wa_chat' : 'whatsapp_cloud', null, null, 'auto', $lead);
