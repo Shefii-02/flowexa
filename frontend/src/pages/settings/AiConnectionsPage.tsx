@@ -7,11 +7,13 @@ import { CompanySwitch, HowToConnect } from './ai-connections/OverviewSections'
 import ConnectionsTable from './ai-connections/ConnectionsTable'
 import FeaturesCard from './ai-connections/FeaturesCard'
 import ActivityLog from './ai-connections/ActivityLog'
+import UsageGuide from './ai-connections/UsageGuide'
 
-export type McpSection = 'connect' | 'features' | 'logs'
+export type McpSection = 'connect' | 'guide' | 'features' | 'logs'
 
 const SECTION_TITLES: Record<McpSection, [string, string]> = {
   connect:  ['🔗 MCP Connection', 'How to connect Claude and other AI apps to Teamzo, and who is connected.'],
+  guide:    ['📖 How to use MCP', 'How to talk to Claude through the connector, what each permission means, and how to manage usage.'],
   features: ['🎛️ MCP features & controls', 'Switch the connector on or off and choose which features AI apps may use.'],
   logs:     ['📜 MCP activity logs', 'Everything AI apps did in Teamzo through the connector.'],
 }
@@ -69,6 +71,7 @@ export default function AiConnectionsPage({ section = 'connect' }: { section?: M
         <CompanySwitch settings={settings} saving={saving} onToggle={toggle} />
         <FeaturesCard modules={modules} setModules={setModules} canManage={admin} />
       </>)}
+      {section === 'guide' && <UsageGuide canManage={admin} />}
       {section === 'logs' && <ActivityLog refresh={logKey} isAdmin={admin} modules={modules} />}
     </div>
   )

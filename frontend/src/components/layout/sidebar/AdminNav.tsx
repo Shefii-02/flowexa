@@ -38,6 +38,7 @@ export function AdminNav() {
         <QLink to="/wa-chat/api-services" icon="🔌" label="API services & tokens" />
         <NestedAccordion id="a-mcp" icon="🤖" label="MCP Connection" basePaths={['/settings/ai-connections']}>
           <QLink personal to="/settings/ai-connections" icon="🔗" label="Connect & instructions" />
+          <QLink personal to="/settings/ai-connections/guide" icon="📖" label="How to use" />
           <QLink personal to="/settings/ai-connections/features" icon="🎛️" label="Features & controls" />
           <QLink personal to="/settings/ai-connections/logs" icon="📜" label="Activity logs" />
         </NestedAccordion>
