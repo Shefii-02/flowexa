@@ -29,7 +29,9 @@ export default function SystemMenu() {
           <SubLink to="/settings/integrations/drive" icon="🗂️" label="Drive" />
           <SubLink to="/settings/integrations/calendar" icon="📅" label="Calendar" />
           <SubLink to="/settings/integrations/email" icon="✉️" label="Email" />
-          <SubLink to="/settings/ai-connections" icon="🤖" label="AI connections" />
+          <SubLink to="/settings/ai-connections" end icon="🔗" label="MCP · Connect" />
+          <SubLink to="/settings/ai-connections/features" icon="🎛️" label="MCP · Features & controls" />
+          <SubLink to="/settings/ai-connections/logs" icon="📜" label="MCP · Activity logs" />
         </Accordion>
         {/* } */}
         <FlatLink to="/plan-purchase" icon="💳" label="Plans & Billing" section="billing" />

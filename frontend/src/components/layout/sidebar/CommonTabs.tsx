@@ -27,7 +27,7 @@ export function CommonTabs({ prefix, integrations = true, attendance = true, hea
       </NestedAccordion>
       {attendance && <AttendanceLeaveLinks prefix={prefix} />}
       {integrations && <QLink top to="/settings/integrations" icon="🔌" label="Integrations" />}
-      {integrations && <QLink top personal to="/settings/ai-connections" icon="🤖" label="AI connections" />}
+      {integrations && <QLink top personal to="/settings/ai-connections" icon="🤖" label="MCP Connection" />}
       {integrations && <SettingsLinks id={`${prefix}-settings`} />}
     </>
   )

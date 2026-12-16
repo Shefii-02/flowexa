@@ -443,7 +443,9 @@ export default function App() {
               <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="settings/index" element={<SettingsPage />} />
               <Route path="settings/integrations" element={<IntegrationsOverviewPage />} />
-              <Route path="settings/ai-connections" element={<AiConnectionsPage />} />
+              <Route path="settings/ai-connections" element={<AiConnectionsPage section="connect" />} />
+              <Route path="settings/ai-connections/features" element={<AiConnectionsPage section="features" />} />
+              <Route path="settings/ai-connections/logs" element={<AiConnectionsPage section="logs" />} />
               <Route path="settings/integrations/google-sheets" element={<GoogleSheetsPage />} />
               <Route path="settings/integrations/drive" element={<DrivePage />} />
               <Route path="settings/integrations/calendar" element={<CalendarIntegrationPage />} />
