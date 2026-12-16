@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 #[IsDestructive(false)]
 class CreateCampaign extends MetaAdsTool
 {
-    protected string $name = 'create_campaign';
+    protected string $name = 'create_meta_campaign';
 
     protected string $description = 'Create a Meta campaign (starts PAUSED). Returns the new campaign.';
 

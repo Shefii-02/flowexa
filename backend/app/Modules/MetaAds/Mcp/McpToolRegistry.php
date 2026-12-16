@@ -38,8 +38,15 @@ class McpToolRegistry
         T\ListRecentLeads::class,
     ];
 
-    /** Legacy tool name => name on the Teamzo server (`list_campaigns` is taken there by the WhatsApp campaigns tool). */
-    private const RENAMED = ['list_campaigns' => 'list_meta_campaigns'];
+    /**
+     * Legacy tool name => name on the Teamzo server (`list_campaigns` is taken there by the WhatsApp campaigns tool; the write tools
+     * say "meta" so an AI app can't mistake them for WhatsApp campaigns). The legacy endpoint keeps the old names.
+     */
+    private const RENAMED = [
+        'list_campaigns'      => 'list_meta_campaigns',
+        'create_campaign'     => 'create_meta_campaign',
+        'set_campaign_status' => 'set_meta_campaign_status',
+    ];
 
     /** @return array<int, array{name:string, description:string, inputSchema:array}> */
     public function list(): array

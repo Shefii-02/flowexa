@@ -89,9 +89,13 @@ abstract class TeamzoTool extends Tool
         } catch (ValidationException $e) {
             $response = Response::error(ValidationMessages::from($e));
         } catch (Throwable $e) {
-            report($e);
-            $response = Response::error(self::MSG_UNEXPECTED);
-            $logError = 'Unexpected error';
+            if (($message = $this->userFacingError($e)) !== null) {
+                $response = Response::error($message);   // logged with this same message
+            } else {
+                report($e);
+                $response = Response::error(self::MSG_UNEXPECTED);
+                $logError = 'Unexpected error';
+            }
         }
 
         $isError = $this->isError($response);
@@ -148,6 +152,15 @@ abstract class TeamzoTool extends Tool
     protected function summarize(array $result): ?string
     {
         return isset($result['items']) && is_array($result['items']) ? count($result['items']) . ' items' : null;
+    }
+
+    /**
+     * A message safe and useful to show the user for an exception the tool's own service layer throws on purpose, or null to treat it
+     * as unexpected (reported, generic message). Subclasses opt in to their module's exception types.
+     */
+    protected function userFacingError(Throwable $e): ?string
+    {
+        return null;
     }
 
     private function isError(Response|ResponseFactory $r): bool

@@ -2,13 +2,14 @@
 
 namespace App\Modules\MetaAds\Services;
 
-use RuntimeException;
+use App\Modules\MetaAds\Exceptions\MetaAdsException;
 
 /**
  * A failed Meta Graph API call. Carries Meta's own error taxonomy so callers can branch on it
- * (expired token vs. rate limit vs. invalid parameter) and support can quote the `fbtrace_id`.
+ * (expired token vs. rate limit vs. invalid parameter) and support can quote the `fbtrace_id`. Its message is Meta's own refusal
+ * text, so it is a user-facing MetaAdsException (still a RuntimeException for older callers).
  */
-class MetaApiException extends RuntimeException
+class MetaApiException extends MetaAdsException
 {
     public function __construct(
         string $message,

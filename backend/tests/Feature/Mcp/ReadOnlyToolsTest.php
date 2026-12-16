@@ -178,6 +178,17 @@ class ReadOnlyToolsTest extends TestCase
         $this->assertSame(3, $custom['totals']['leads']);
     }
 
+    public function test_dashboard_summary_accepts_exactly_92_days_and_refuses_93(): void
+    {
+        $t = $this->bearerFor($this->admin);
+
+        $ok = $this->toolJson($this->callTool($t, 'get_dashboard_summary', ['from' => '2026-01-01', 'to' => '2026-04-03']));   // from + 92 days
+        $this->assertSame('2026-04-03', $ok['to']);
+        $this->assertCount(93, $ok['series']);
+
+        $this->assertSame('Choose a range of at most 92 days.', $this->toolError($this->callTool($t, 'get_dashboard_summary', ['from' => '2026-01-01', 'to' => '2026-04-04'])));
+    }
+
     // ── HR ─────────────────────────────────────────────────────────────
 
     public function test_hr_team_scope_limits_attendance(): void

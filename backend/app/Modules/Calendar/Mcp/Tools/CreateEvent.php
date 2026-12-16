@@ -9,6 +9,7 @@ use App\Modules\Calendar\Services\CalendarService;
 use App\Modules\Lead\Services\LeadService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -82,29 +83,33 @@ class CreateEvent extends CalendarTool
 
             $calendar = app(CalendarService::class);
             $company = Company::findOrFail($cid);
-            foreach ($attendees as $staffId) {
-                if ($calendar->hasConflict($company, $starts, $ends, $staffId)) {
-                    return Response::error('This staff member already has something booked in that window.');
+
+            // Clash check and every booking in one transaction: a failure part-way through the attendees leaves no partial bookings.
+            return DB::transaction(function () use ($calendar, $company, $data, $user, $attendees, $starts, $ends, $contactId) {
+                foreach ($attendees as $staffId) {
+                    if ($calendar->hasConflict($company, $starts, $ends, $staffId)) {
+                        return Response::error('This staff member already has something booked in that window.');
+                    }
                 }
-            }
 
-            $events = [];
-            foreach ($attendees as $staffId) {
-                $events[] = $this->shape($calendar->book($company, [
-                    'title'       => $data['title'],
-                    'description' => $data['description'] ?? null,
-                    'location'    => $data['location'] ?? null,
-                    'type'        => $data['type'] ?? 'appointment',
-                    'starts_at'   => $starts->toIso8601String(),
-                    'ends_at'     => $ends->toIso8601String(),
-                    'lead_id'     => $data['lead_id'] ?? null,
-                    'contact_id'  => $contactId,
-                    'assigned_to' => $staffId,
-                    'created_by'  => $user->id,
-                ])->load('assignee:id,name'));
-            }
+                $events = [];
+                foreach ($attendees as $staffId) {
+                    $events[] = $this->shape($calendar->book($company, [
+                        'title'       => $data['title'],
+                        'description' => $data['description'] ?? null,
+                        'location'    => $data['location'] ?? null,
+                        'type'        => $data['type'] ?? 'appointment',
+                        'starts_at'   => $starts->toIso8601String(),
+                        'ends_at'     => $ends->toIso8601String(),
+                        'lead_id'     => $data['lead_id'] ?? null,
+                        'contact_id'  => $contactId,
+                        'assigned_to' => $staffId,
+                        'created_by'  => $user->id,
+                    ])->load('assignee:id,name'));
+                }
 
-            return ['events' => $events];
+                return ['events' => $events];
+            });
         });
     }
 

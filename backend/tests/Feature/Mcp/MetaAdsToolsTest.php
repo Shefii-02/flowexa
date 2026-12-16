@@ -19,9 +19,9 @@ class MetaAdsToolsTest extends TestCase
     use BuildsGateTables;
     use BuildsCrmTables;
 
-    // On /mcp the campaign list is list_meta_campaigns (list_campaigns is the WhatsApp campaigns tool); the legacy endpoint still says list_campaigns.
+    // On /mcp the campaign tools say "meta" (list_campaigns is the WhatsApp campaigns tool); the legacy endpoint keeps the old names.
     private const NAMES = [
-        'list_ad_accounts', 'list_meta_campaigns', 'create_campaign', 'set_campaign_status', 'list_audience_sets', 'create_ad_set',
+        'list_ad_accounts', 'list_meta_campaigns', 'create_meta_campaign', 'set_meta_campaign_status', 'list_audience_sets', 'create_ad_set',
         'get_campaign_insights', 'sync_campaign_insights', 'plan_campaign_with_ai', 'list_lead_forms', 'list_recent_leads',
     ];
 
@@ -104,7 +104,8 @@ class MetaAdsToolsTest extends TestCase
         $this->actingAs($this->manager);
         $tools = app(McpToolRegistry::class)->list();
 
-        $legacy = array_map(fn ($n) => $n === 'list_meta_campaigns' ? 'list_campaigns' : $n, self::NAMES);
+        $old = ['list_meta_campaigns' => 'list_campaigns', 'create_meta_campaign' => 'create_campaign', 'set_meta_campaign_status' => 'set_campaign_status'];
+        $legacy = array_map(fn ($n) => $old[$n] ?? $n, self::NAMES);
         $this->assertEqualsCanonicalizing($legacy, array_column($tools, 'name'));
         $create = collect($tools)->firstWhere('name', 'create_campaign');
         $this->assertSame(['account_id', 'name', 'objective'], $create['inputSchema']['required']);
@@ -117,7 +118,7 @@ class MetaAdsToolsTest extends TestCase
         $acc = $this->account($this->company);
         Http::fake();
 
-        $text = $this->toolError($this->callTool($this->bearerFor($this->manager, ['teamzo.read']), 'create_campaign', ['account_id' => $acc, 'name' => 'X', 'objective' => 'REACH']));
+        $text = $this->toolError($this->callTool($this->bearerFor($this->manager, ['teamzo.read']), 'create_meta_campaign', ['account_id' => $acc, 'name' => 'X', 'objective' => 'REACH']));
 
         $this->assertStringContainsString('permission to make changes', $text);
         $this->assertSame(0, DB::table('meta_campaigns')->count());
@@ -131,7 +132,7 @@ class MetaAdsToolsTest extends TestCase
         $t = $this->bearerFor($this->viewer);
 
         $this->assertCount(1, $this->toolJson($this->callTool($t, 'list_meta_campaigns'))['items']);
-        $this->toolError($this->callTool($t, 'set_campaign_status', ['campaign_id' => 1, 'status' => 'ACTIVE']));
+        $this->toolError($this->callTool($t, 'set_meta_campaign_status', ['campaign_id' => 1, 'status' => 'ACTIVE']));
     }
 
     public function test_list_tools_return_only_own_company(): void
@@ -151,11 +152,11 @@ class MetaAdsToolsTest extends TestCase
         $t = $this->bearerFor($this->manager);
         Http::fake();
 
-        foreach (['get_campaign_insights', 'sync_campaign_insights', 'set_campaign_status'] as $tool) {
+        foreach (['get_campaign_insights', 'sync_campaign_insights', 'set_meta_campaign_status'] as $tool) {
             $text = $this->toolError($this->callTool($t, $tool, ['campaign_id' => $foreign, 'status' => 'ACTIVE']));
             $this->assertSame('Not found.', $text, $tool);
         }
-        $this->assertSame('Not found.', $this->toolError($this->callTool($t, 'create_campaign', ['account_id' => $this->account($this->other), 'name' => 'X', 'objective' => 'REACH'])));
+        $this->assertSame('Not found.', $this->toolError($this->callTool($t, 'create_meta_campaign', ['account_id' => $this->account($this->other), 'name' => 'X', 'objective' => 'REACH'])));
         $this->assertSame('PAUSED', DB::table('meta_campaigns')->where('id', $foreign)->value('status'));
         Http::assertNothingSent();
     }
@@ -250,7 +251,7 @@ class MetaAdsToolsTest extends TestCase
         $acc = $this->account($this->company);
         Http::fake(['graph.facebook.com/*' => Http::response(['id' => '777'])]);
 
-        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager), 'create_campaign', ['account_id' => $acc, 'name' => 'Spring sale', 'objective' => 'reach']));
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager), 'create_meta_campaign', ['account_id' => $acc, 'name' => 'Spring sale', 'objective' => 'reach']));
 
         $this->assertEqualsCanonicalizing(['id', 'name', 'objective', 'status', 'meta_campaign_id'], array_keys($out));
         $this->assertSame('Spring sale', $out['name']);
@@ -267,7 +268,7 @@ class MetaAdsToolsTest extends TestCase
         $id = $this->campaign($this->company, $this->account($this->company));
         Http::fake(['graph.facebook.com/*' => Http::response(['success' => true])]);
 
-        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager), 'set_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
 
         $this->assertSame(['id' => $id, 'status' => 'ACTIVE'], $out);
         $this->assertSame('ACTIVE', DB::table('meta_campaigns')->where('id', $id)->value('status'));
@@ -294,6 +295,82 @@ class MetaAdsToolsTest extends TestCase
         $this->assertSame([20, 30], array_column($out, 'clicks'));
         $this->assertEqualsCanonicalizing(['date', 'impressions', 'reach', 'clicks', 'link_clicks', 'spend', 'leads', 'cost_per_lead', 'ctr', 'cpm'], array_keys($out[0]));
         Http::assertNothingSent();
+    }
+
+    // ── user-facing service errors (not the generic "unexpected error") ──
+
+    public function test_create_ad_set_without_targeting_returns_the_real_message(): void
+    {
+        $id = $this->campaign($this->company, $this->account($this->company));
+        Http::fake();
+        $msg = 'An ad set needs a targeting spec or a valid audience set.';
+
+        $text = $this->toolError($this->callTool($this->bearerFor($this->manager), 'create_ad_set', [
+            'campaign_id' => $id, 'name' => 'Set', 'daily_budget' => 500, 'audience_set_id' => 999,
+        ]));
+
+        $this->assertSame($msg, $text);
+        $row = McpToolCall::where('tool', 'create_ad_set')->firstOrFail();
+        $this->assertFalse((bool) $row->ok);
+        $this->assertSame($msg, $row->error);
+        Http::assertNothingSent();
+    }
+
+    public function test_legacy_endpoint_also_returns_the_real_message(): void
+    {
+        $id = $this->campaign($this->company, $this->account($this->company));
+        $this->actingAs($this->manager);
+
+        $out = app(McpToolRegistry::class)->call('create_ad_set', ['campaign_id' => $id, 'name' => 'Set', 'daily_budget' => 500, 'audience_set_id' => 999]);
+
+        $this->assertTrue($out['isError']);
+        $this->assertSame('An ad set needs a targeting spec or a valid audience set.', $out['content'][0]['text']);
+    }
+
+    public function test_meta_graph_refusal_text_reaches_the_user(): void
+    {
+        $id = $this->campaign($this->company, $this->account($this->company));
+        Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['message' => 'Invalid parameter: budget too low', 'code' => 100]], 400)]);
+
+        $text = $this->toolError($this->callTool($this->bearerFor($this->manager), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
+
+        $this->assertSame('Invalid parameter: budget too low', $text);
+        $this->assertSame('PAUSED', DB::table('meta_campaigns')->where('id', $id)->value('status'));
+    }
+
+    public function test_planner_without_ai_provider_returns_the_real_message(): void
+    {
+        $acc = $this->account($this->company);
+        $this->mock(\App\Modules\WaChat\Services\Rag\LlmClient::class, fn ($m) => $m->shouldReceive('chat')->andReturn(null));
+
+        $text = $this->toolError($this->callTool($this->bearerFor($this->manager), 'plan_campaign_with_ai', ['account_id' => $acc, 'goal' => 'leads']));
+
+        $this->assertStringStartsWith('The AI provider is not configured', $text);
+    }
+
+    public function test_other_exceptions_stay_generic(): void
+    {
+        $id = $this->campaign($this->company, $this->account($this->company));
+        $this->mock(\App\Modules\MetaAds\Services\MetaAdsService::class, fn ($m) => $m->shouldReceive('updateCampaignStatus')->andThrow(new \RuntimeException('SQLSTATE secret detail')));
+
+        $text = $this->toolError($this->callTool($this->bearerFor($this->manager), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
+
+        $this->assertStringNotContainsString('SQLSTATE', $text);
+        $this->assertSame('Unexpected error', McpToolCall::where('tool', 'set_meta_campaign_status')->value('error'));
+    }
+
+    public function test_old_campaign_tool_names_only_on_legacy_endpoint(): void
+    {
+        $names = array_column($this->rpc($this->bearerFor($this->manager), 'tools/list')->json('result.tools'), 'name');
+        $this->assertNotContains('create_campaign', $names);
+        $this->assertNotContains('set_campaign_status', $names);
+
+        $id = $this->campaign($this->company, $this->account($this->company));
+        Http::fake(['graph.facebook.com/*' => Http::response(['success' => true])]);
+        $this->actingAs($this->manager);
+        $out = app(McpToolRegistry::class)->call('set_campaign_status', ['campaign_id' => $id, 'status' => 'ACTIVE']);
+        $this->assertArrayNotHasKey('isError', $out);
+        $this->assertSame('ACTIVE', DB::table('meta_campaigns')->where('id', $id)->value('status'));
     }
 
     // ── the real legacy HTTP route ─────────────────────────────────────

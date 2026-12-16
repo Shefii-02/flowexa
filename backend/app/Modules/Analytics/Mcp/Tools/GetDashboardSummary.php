@@ -47,7 +47,8 @@ class GetDashboardSummary extends TeamzoTool
         if ($to->lt($from)) {
             return Response::error('"to" must not be before "from".');
         }
-        if ($from->diffInDays($to) > self::MAX_DAYS) {
+        // Whole days between the two calendar dates ($to is end-of-day, so a float diff would make from + 92 read as 92.99 and fail).
+        if ((int) $from->diffInDays($to->copy()->startOfDay()) > self::MAX_DAYS) {
             return Response::error('Choose a range of at most ' . self::MAX_DAYS . ' days.');
         }
 

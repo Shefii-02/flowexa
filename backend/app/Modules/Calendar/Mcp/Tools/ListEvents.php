@@ -9,6 +9,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
@@ -17,15 +18,18 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsDestructive(false)]
 class ListEvents extends CalendarTool
 {
+    /** Same cap as get_dashboard_summary: a wider span loads every booking in it before paging. */
+    private const MAX_DAYS = 92;
+
     protected string $name = 'list_events';
 
-    protected string $description = 'List calendar bookings (appointments, follow-ups, callbacks, meetings) in a date range. Without access to everyone\'s calendar you only see your own. Defaults to the last 7 days and the next 30.';
+    protected string $description = 'List calendar bookings (appointments, follow-ups, callbacks, meetings) in a date range. Without access to everyone\'s calendar you only see your own. Defaults to the last 7 days and the next 30; at most 92 days at a time.';
 
     public function schema(JsonSchema $schema): array
     {
         return [
             'from'     => $schema->string()->description('Start of the range (ISO 8601 date or time).'),
-            'to'       => $schema->string()->description('End of the range (ISO 8601 date or time).'),
+            'to'       => $schema->string()->description('End of the range (ISO 8601 date or time). At most 92 days after from.'),
             'staff_id' => $schema->integer()->description('Only this staff member\'s bookings (needs access to everyone\'s calendar).'),
             'mine'     => $schema->boolean()->description('Only your own bookings.'),
             'lead_id'  => $schema->integer()->description('Only bookings made for this lead.'),
@@ -33,7 +37,7 @@ class ListEvents extends CalendarTool
         ];
     }
 
-    protected function run(Request $request, User $user): array
+    protected function run(Request $request, User $user): array|Response
     {
         $data = $request->validate([
             'from'     => ['nullable', 'date'],
@@ -46,6 +50,13 @@ class ListEvents extends CalendarTool
 
         $from = !empty($data['from']) ? Carbon::parse($data['from']) : now()->subDays(7);
         $to   = !empty($data['to']) ? Carbon::parse($data['to']) : now()->addDays(30);
+        if ($to->lt($from)) {
+            return Response::error('"to" must not be before "from".');
+        }
+        if ($from->diffInDays($to) > self::MAX_DAYS) {
+            return Response::error('Choose a range of at most ' . self::MAX_DAYS . ' days.');
+        }
+
         $all = $this->canViewAll($user);
         $onlyMine = !$all || !empty($data['mine']);
 

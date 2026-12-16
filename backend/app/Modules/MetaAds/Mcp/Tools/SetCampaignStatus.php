@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 #[IsDestructive(false)]
 class SetCampaignStatus extends MetaAdsTool
 {
-    protected string $name = 'set_campaign_status';
+    protected string $name = 'set_meta_campaign_status';
 
     protected string $description = 'Pause, resume (ACTIVE) or archive a campaign.';
 

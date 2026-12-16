@@ -6,9 +6,11 @@ use App\Mcp\TeamzoTool;
 use App\Models\MetaAdAccount;
 use App\Models\MetaCampaign;
 use App\Models\User;
+use App\Modules\MetaAds\Exceptions\MetaAdsException;
 use App\Modules\MetaAds\Services\MetaAdsService;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Mcp\Request;
+use Throwable;
 
 /**
  * Shared by the Meta Ads tools: module `meta_ads`, the portal's permissions (meta-ads routes: meta_ads.view to read, meta_ads.manage
@@ -73,6 +75,15 @@ abstract class MetaAdsTool extends TeamzoTool
         ['page' => $page, 'per_page' => $per] = $this->page($request);
 
         return $this->paginated($q->paginate($per, $columns, 'page', $page), fn ($m) => $m->toArray());
+    }
+
+    /** MetaAdsService / MetaCampaignPlanner failures (incl. Meta's own refusal text) and their argument checks reach the user verbatim. */
+    protected function userFacingError(Throwable $e): ?string
+    {
+        if (($e instanceof MetaAdsException || $e instanceof \InvalidArgumentException) && trim($e->getMessage()) !== '') {
+            return $e->getMessage();
+        }
+        return null;
     }
 
     protected function summarize(array $result): ?string

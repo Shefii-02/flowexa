@@ -265,6 +265,31 @@ class CrmTaskToolsTest extends TestCase
         $this->assertSame(2, DB::table('calendar_events')->count());
     }
 
+    public function test_create_event_failure_mid_loop_leaves_no_partial_bookings(): void
+    {
+        $calls = 0;
+        $this->partialMock(\App\Modules\Calendar\Services\CalendarService::class, function ($m) use (&$calls) {
+            $m->shouldReceive('book')->andReturnUsing(function ($company, array $data) use (&$calls) {
+                if (++$calls === 2) throw new \RuntimeException('google sync blew up');
+                return \App\Models\CalendarEvent::create(['company_id' => $company->id, 'status' => 'scheduled'] + \Illuminate\Support\Arr::only($data, ['title', 'type', 'starts_at', 'ends_at', 'assigned_to', 'created_by']));
+            });
+        });
+
+        $this->toolError($this->callTool($this->bearerFor($this->manager), 'create_event', ['title' => 'Team sync', 'start' => '2026-12-18T10:00:00+05:30', 'attendee_ids' => [$this->staff->id, $this->manager->id]]));
+
+        $this->assertSame(2, $calls);
+        $this->assertSame(0, DB::table('calendar_events')->count(), 'the first attendee\'s booking must be rolled back');
+    }
+
+    public function test_list_events_refuses_a_span_over_92_days(): void
+    {
+        $t = $this->bearerFor($this->manager);
+
+        $this->assertSame('Choose a range of at most 92 days.', $this->toolError($this->callTool($t, 'list_events', ['from' => '2026-01-01', 'to' => '2026-04-04'])));
+        $this->assertSame('"to" must not be before "from".', $this->toolError($this->callTool($t, 'list_events', ['from' => '2026-02-01', 'to' => '2026-01-01'])));
+        $this->toolJson($this->callTool($t, 'list_events', ['from' => '2026-01-01', 'to' => '2026-04-03']));   // exactly 92 days is fine
+    }
+
     public function test_create_event_with_other_company_attendee_refused(): void
     {
         $foreign = $this->makeUser($this->other, 'counsellor', []);
