@@ -24,7 +24,7 @@ class AiStaffHandoffService
     public function offerToAvailableStaff(Company $company): void
     {
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
-        if (!$rule) return;
+        if (!$rule || !$rule->auto_assign_enabled) return;   // "Auto-assign new leads" off: nobody is offered anything, nobody is notified
 
         $this->expireStaleOffers($company, $rule);
 
@@ -61,6 +61,12 @@ class AiStaffHandoffService
         return $owned ? 'Another assignment for this person is already with staff — no AI hand-off offer.' : null;
     }
 
+    /** Is the source (or the single account / campaign) this conversation came through switched off on Lead Assignment → Sources? */
+    private function sourceIsOff(LeadAssignment $assignment): bool
+    {
+        return \App\Services\LeadSourceGate::assignmentIsOff($assignment);
+    }
+
     public function offerTimeout(?LeadAssignmentRule $rule): int
     {
         return max(10, (int) ($rule?->notification_timeout_seconds ?: 60));
@@ -70,13 +76,16 @@ class AiStaffHandoffService
     public function offerNext(LeadAssignment $assignment, Company $company, ?LeadAssignmentRule $rule = null): bool
     {
         $rule ??= LeadAssignmentRule::where('company_id', $company->id)->first();
-        if (!$rule) return false;
+        if (!$rule || !$rule->auto_assign_enabled) return false;   // auto-assign off = no offers, no notifications
 
         // a lead that has an owner already (assigned by hand, by a rule, or switched meanwhile), was closed or was deleted is nobody's to "take over from the AI"
         if ($why = $this->noLongerOffered($assignment)) {
             $assignment->update(['status' => 'dropped', 'transfer_reason' => $why]);
             return false;
         }
+
+        // a source / account switched OFF captures nothing and notifies nobody. Not dropped: switching it back on resumes the offers.
+        if ($this->sourceIsOff($assignment)) return false;
 
         // "Take over from the AI?" only makes sense once the AI has actually said something. A chat where it has handled 0 messages is not offered
         // (it is looked at again on the next run, after the AI replies). If the messages cannot be read at all the offer still goes out.

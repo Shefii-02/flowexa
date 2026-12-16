@@ -81,6 +81,11 @@ class ScheduledAutoAssigner
                     $found--;   // owned since the batch was read (e.g. routed instantly as it arrived) — nothing to do
                     continue;
                 }
+                // the source (or account) this lead came through is switched off: not considered, nobody notified
+                if (\App\Services\LeadSourceGate::leadIsOff($lead)) {
+                    $found--;
+                    continue;
+                }
                 // nobody can be reached on this lead — close it with the reason instead of leaving it unassigned forever
                 if (!self::hasValidPhone($lead->contact)) {
                     $lost += $this->markLostNoPhone($lead) ? 1 : 0;

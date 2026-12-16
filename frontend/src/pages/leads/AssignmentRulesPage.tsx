@@ -67,6 +67,7 @@ export default function AssignmentRulesPage() {
   const card = 'bg-white rounded-xl border border-gray-200 p-6 space-y-4'
   const input = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm'
 
+  const autoOn = rule.auto_assign_enabled !== false   // no saved value = the default, on
   const algo = (rule.strategy ?? 'algorithm') === 'algorithm'
   const notifying = rule.notification_mode === 'uber' || rule.notification_mode === 'hybrid'
   const tabs: VTab[] = [
@@ -105,8 +106,8 @@ export default function AssignmentRulesPage() {
         <h2 className="font-semibold text-gray-800">Routing</h2>
         <p className="text-sm text-gray-500">How the next lead picks its staff member.</p>
         {(['algorithm', 'round_robin'] as const).map(s => (
-          <label key={s} className={`flex items-start gap-2 text-sm ${can(s) ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`} title={can(s) ? undefined : 'Not included in your plan'}>
-            <input type="radio" name="strategy" disabled={!can(s)} checked={(rule.strategy ?? 'algorithm') === s} onChange={() => set('strategy', s)} className="mt-0.5" />
+          <label key={s} className={`flex items-start gap-2 text-sm ${can(s) && autoOn ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`} title={can(s) ? undefined : 'Not included in your plan'}>
+            <input type="radio" name="strategy" disabled={!can(s) || !autoOn} checked={(rule.strategy ?? 'algorithm') === s} onChange={() => set('strategy', s)} className="mt-0.5" />
             <span>{s === 'algorithm'
               ? 'Weighted algorithm — score every available agent (availability, capacity, performance, workload) and offer it to the top scorer first'
               : 'Simple round robin — offer it to the least-loaded, longest-idle available agent'}</span>
@@ -119,7 +120,7 @@ export default function AssignmentRulesPage() {
         </div>
         <div>
           <label className="block text-sm text-gray-600 mb-1">Notification mode</label>
-          <select className={input} value={rule.notification_mode ?? 'hybrid'} onChange={e => set('notification_mode', e.target.value)}>
+          <select className={input} disabled={!autoOn} value={rule.notification_mode ?? 'hybrid'} onChange={e => set('notification_mode', e.target.value)}>
             <option value="uber" disabled={!can('uber')}>Notify one at a time — staff must Accept/Decline; declines and timeouts move to the next agent{can('uber') ? '' : ' (not in your plan)'}</option>
             <option value="hybrid" disabled={!can('uber')}>Hybrid — same notify → Accept/Decline → cascade flow (kept for older saved rules)</option>
             <option value="auto" disabled={!can('auto')}>Auto-assign — skip the accept/decline step, assign the top pick directly{can('auto') ? '' : ' (not in your plan)'}</option>
@@ -127,9 +128,10 @@ export default function AssignmentRulesPage() {
           </select>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={!!rule.auto_assign_enabled} disabled={!can('algorithm') && !can('round_robin') && !can('uber') && !can('auto')} onChange={e => set('auto_assign_enabled', e.target.checked)} />
+          <input type="checkbox" checked={autoOn} disabled={!can('algorithm') && !can('round_robin') && !can('uber') && !can('auto')} onChange={e => set('auto_assign_enabled', e.target.checked)} />
           Auto-assign new leads{!can('algorithm') && !can('round_robin') && !can('uber') && !can('auto') ? ' (not in your plan — leads are assigned manually)' : ''}
         </label>
+        {!autoOn && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Auto-assign is off — new leads are not assigned and no staff are notified or offered AI chats. The routing method and notification mode above apply only when it is on; staff pick leads up manually.</p>}
         {rule.auto_assign_enabled && (
           <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
             <div>

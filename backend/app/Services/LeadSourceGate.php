@@ -155,6 +155,30 @@ class LeadSourceGate
         return self::$memo[$companyId][$source] ?? true;
     }
 
+    /** Is the source / account / campaign this lead came through switched OFF? An off source is not considered for assignment and notifies nobody. Not memoised: queue workers live long. */
+    public static function leadIsOff(?\App\Models\Lead $lead, ?string $fallbackSource = null): bool
+    {
+        $key = self::canonical($lead?->source ?: $fallbackSource);
+        if ($key === null) { return false; }
+        $cid = (int) ($lead?->company_id);
+        self::forgetMemo();
+        if ($lead && !self::isOn($cid, $key)) { return true; }
+        if ($lead && $lead->origin_type && $lead->origin_id) { return !self::accountOn($cid, (string) $lead->origin_type, (int) $lead->origin_id); }
+        return false;
+    }
+
+    /** Same, for an assignment (its lead, else the open lead of its contact). */
+    public static function assignmentIsOff(\App\Models\LeadAssignment $a): bool
+    {
+        $lead = $a->lead_id ? \App\Models\Lead::find($a->lead_id)
+            : \App\Models\Lead::where('company_id', $a->company_id)->where('contact_id', $a->contact_id)->whereNotIn('stage', ['enrolled', 'lost'])->latest('id')->first();
+        if (!$lead) {
+            $key = self::canonical((string) $a->source_type);
+            return $key !== null && (self::forgetMemo() || !self::isOn((int) $a->company_id, $key));
+        }
+        return self::leadIsOff($lead, (string) $a->source_type);
+    }
+
     /**
      * Call right before creating a lead from an incoming channel.
      * Returns true when the source / account / campaign is OFF (nothing is captured) or the contact was put on hold for review — the caller must NOT create the lead.

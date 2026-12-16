@@ -564,7 +564,9 @@ class ConversationalAgentService
                 $lead    = Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])->latest('id')->first();
                 $why     = match ($reason) { 'ai_unavailable' => 'The AI could not answer (AI service unavailable) — see Activity for the reason', 'unsatisfied' => 'Customer was not satisfied with the AI answers', 'keyword' => 'Customer used an escalation keyword', default => 'Customer asked for a person' };
 
-                if ($inHours) {
+                if (!$rule->auto_assign_enabled) {
+                    $this->leadNote($lead, "🤝 {$why} — auto-assign is off, so nobody was assigned or notified.");
+                } elseif ($inHours) {
                     $this->assignmentEngine->assign($company, $contact, $in->channel === 'open_wa' ? 'wa_chat' : 'whatsapp_cloud', null, null, 'auto', $lead);
                     $this->leadNote($lead, "🤝 {$why} — handed to the team during office hours.");
                 } else {

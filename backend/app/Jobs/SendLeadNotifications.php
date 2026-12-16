@@ -28,6 +28,7 @@ class SendLeadNotifications implements ShouldQueue
         $rule       = LeadAssignmentRule::find($this->ruleId);
 
         if (!$assignment || !$rule) return;
+        if (\App\Services\LeadSourceGate::assignmentIsOff($assignment)) return;   // source switched off: no notification
         if ($assignment->status === 'accepted' || $assignment->status === 'completed') return;
 
         $alreadyNotified = LeadAssignmentNotification::where('assignment_id', $assignment->id)

@@ -25,6 +25,7 @@ class NotifyStaffNewLead implements ShouldQueue
         $staff      = User::find($this->staffId);
 
         if (!$assignment || !$staff) return;
+        if (\App\Services\LeadSourceGate::assignmentIsOff($assignment)) return;   // source switched off: no notification
 
         $contact = $assignment->contact;
         $rule    = \App\Models\LeadAssignmentRule::where('company_id', $assignment->company_id)->first();

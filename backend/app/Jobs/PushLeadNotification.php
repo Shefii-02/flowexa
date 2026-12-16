@@ -28,6 +28,7 @@ class PushLeadNotification implements ShouldQueue
         if (!$notification || !$staff) return;
 
         $assignment = $notification->assignment;
+        if ($assignment && \App\Services\LeadSourceGate::assignmentIsOff($assignment)) return;   // source switched off: no notification
         $contact    = $assignment?->contact;
         $rule       = \App\Models\LeadAssignmentRule::where('company_id', $assignment->company_id)->first();
 
