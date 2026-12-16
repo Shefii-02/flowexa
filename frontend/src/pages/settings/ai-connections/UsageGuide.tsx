@@ -25,9 +25,12 @@ export default function UsageGuide({ canManage }: { canManage: boolean }) {
             Add the connector in Claude using the URL on the <Link className="text-brand-600 underline" to="/settings/ai-connections">Connect page</Link>, then sign in to Teamzo and approve.
           </Step>
           <Step n={2} title="Ask in plain words">
-            Start a chat in Claude and ask for what you need. If you are unsure what is available, ask:
-            <pre className="mt-1 rounded-lg bg-gray-900 text-gray-100 text-xs p-3 whitespace-pre-wrap">Who am I in Teamzo, and what can you do for me here?</pre>
-            Claude calls the <code>whoami</code> tool and tells you your user, role, company and which features this connection may use.
+            Start a chat in Claude and ask for what you need, for example:
+            <pre className="mt-1 rounded-lg bg-gray-900 text-gray-100 text-xs p-3 whitespace-pre-wrap">{`Who am I in Teamzo, and what can you do for me here?
+Show today's new leads and assign the unassigned ones to Priya.
+Create a task "Call Rahul" for tomorrow 11 AM.
+Summarise my dashboard for this week.`}</pre>
+            Claude picks the right tool itself. The <code>whoami</code> tool tells you your user, role, company and what this connection may use.
           </Step>
           <Step n={3} title="Use the features that are switched on">
             Claude can only use the features listed (and ticked) under <Link className="text-brand-600 underline" to="/settings/ai-connections/features">Features &amp; controls</Link>. Ask for something that is switched off and Claude will say it has no access.
