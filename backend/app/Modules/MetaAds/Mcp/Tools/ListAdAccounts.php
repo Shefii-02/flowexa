@@ -19,11 +19,11 @@ class ListAdAccounts extends MetaAdsTool
 
     public function schema(JsonSchema $schema): array
     {
-        return [];
+        return [...$this->pageSchema($schema)];
     }
 
     protected function run(Request $request, User $user): array
     {
-        return $this->accounts($user)->get(['id', 'ad_account_id', 'ad_account_name', 'currency', 'is_default', 'account_status'])->toArray();
+        return $this->listing($this->accounts($user)->orderBy('id'), $request, ['id', 'ad_account_id', 'ad_account_name', 'currency', 'is_default', 'account_status']);
     }
 }

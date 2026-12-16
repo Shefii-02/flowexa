@@ -20,15 +20,15 @@ class ListRecentLeads extends MetaAdsTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['limit' => $schema->number()->description('default 20, max 100')];
+        return [...$this->pageSchema($schema)];
     }
 
     protected function run(Request $request, User $user): array
     {
-        return MetaLead::where('company_id', (int) $user->company_id)
-            ->with(['campaign:id,name'])
-            ->latest()->limit(min((int) ($request->get('limit') ?? 20), 100))
-            ->get(['id', 'full_name', 'phone', 'email', 'process_status', 'meta_campaign_id', 'meta_created_time'])
-            ->toArray();
+        return $this->listing(
+            MetaLead::where('company_id', (int) $user->company_id)->with(['campaign:id,name'])->latest()->orderByDesc('id'),
+            $request,
+            ['id', 'full_name', 'phone', 'email', 'process_status', 'meta_campaign_id', 'meta_created_time'],
+        );
     }
 }

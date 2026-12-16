@@ -20,12 +20,15 @@ class ListLeadForms extends MetaAdsTool
 
     public function schema(JsonSchema $schema): array
     {
-        return [];
+        return [...$this->pageSchema($schema)];
     }
 
     protected function run(Request $request, User $user): array
     {
-        return MetaLeadForm::where('company_id', (int) $user->company_id)
-            ->get(['id', 'meta_form_id', 'name', 'status', 'leads_count'])->toArray();
+        return $this->listing(
+            MetaLeadForm::where('company_id', (int) $user->company_id)->orderBy('id'),
+            $request,
+            ['id', 'meta_form_id', 'name', 'status', 'leads_count'],
+        );
     }
 }

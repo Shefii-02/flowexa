@@ -20,13 +20,15 @@ class ListAudienceSets extends MetaAdsTool
 
     public function schema(JsonSchema $schema): array
     {
-        return [];
+        return [...$this->pageSchema($schema)];
     }
 
     protected function run(Request $request, User $user): array
     {
-        return MetaAudienceSet::where('company_id', (int) $user->company_id)
-            ->orderByDesc('use_count')
-            ->get(['id', 'name', 'age_min', 'age_max', 'genders', 'use_count', 'reach_min', 'reach_max'])->toArray();
+        return $this->listing(
+            MetaAudienceSet::where('company_id', (int) $user->company_id)->orderByDesc('use_count')->orderBy('id'),
+            $request,
+            ['id', 'name', 'age_min', 'age_max', 'genders', 'use_count', 'reach_min', 'reach_max'],
+        );
     }
 }

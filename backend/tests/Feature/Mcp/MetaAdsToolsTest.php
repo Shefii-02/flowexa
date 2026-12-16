@@ -3,6 +3,7 @@
 namespace Tests\Feature\Mcp;
 
 use App\Models\McpToolCall;
+use App\Models\MetaAdAccount;
 use App\Models\User;
 use App\Modules\MetaAds\Mcp\McpToolRegistry;
 use Illuminate\Database\Schema\Blueprint;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
-/** The 12 Meta Ads tools over /mcp, and the legacy POST /meta-ads/mcp endpoint that now delegates to the same classes. */
+/** The 11 Meta Ads tools over /mcp, and the legacy POST /meta-ads/mcp endpoint that now delegates to the same classes. */
 class MetaAdsToolsTest extends TestCase
 {
     use BuildsGateTables;
@@ -43,7 +44,15 @@ class MetaAdsToolsTest extends TestCase
         });
         Schema::create('meta_campaigns', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('meta_ad_account_id')->nullable(); $t->string('name');
-            $t->string('objective')->nullable(); $t->string('status')->default('PAUSED'); $t->string('meta_campaign_id')->nullable(); $t->timestamps(); $t->softDeletes();
+            $t->string('objective')->nullable(); $t->string('status')->default('PAUSED'); $t->string('meta_campaign_id')->nullable(); $t->unsignedBigInteger('created_by')->nullable();
+            $t->string('buying_type')->nullable(); $t->boolean('special_ad_category')->default(false); $t->json('special_ad_categories')->nullable(); $t->json('special_ad_category_country')->nullable();
+            $t->decimal('spend_cap', 12, 2)->nullable(); $t->json('meta_response')->nullable(); $t->timestamps(); $t->softDeletes();
+        });
+        Schema::create('meta_insights', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('company_id'); $t->string('object_type'); $t->unsignedBigInteger('object_id'); $t->date('date');
+            foreach (['impressions', 'reach', 'clicks', 'link_clicks', 'leads'] as $c) { $t->unsignedBigInteger($c)->default(0); }
+            foreach (['spend', 'cost_per_lead', 'ctr', 'cpm'] as $c) { $t->decimal($c, 12, 4)->default(0); }
+            $t->timestamps();
         });
         Schema::create('meta_audience_sets', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id'); $t->string('name'); $t->integer('age_min')->nullable(); $t->integer('age_max')->nullable();
@@ -65,7 +74,7 @@ class MetaAdsToolsTest extends TestCase
 
     private function account(int $companyId, string $name = 'Main'): int
     {
-        return DB::table('meta_ad_accounts')->insertGetId(['company_id' => $companyId, 'ad_account_id' => 'act_1', 'ad_account_name' => $name, 'currency' => 'INR', 'created_at' => now(), 'updated_at' => now()]);
+        return MetaAdAccount::forceCreate(['company_id' => $companyId, 'ad_account_id' => 'act_1', 'ad_account_name' => $name, 'currency' => 'INR', 'access_token' => 'tok_test'])->id;
     }
 
     private function campaign(int $companyId, int $accountId, string $name = 'Spring', string $status = 'PAUSED'): int
@@ -121,7 +130,7 @@ class MetaAdsToolsTest extends TestCase
         $this->campaign($this->company, $acc);
         $t = $this->bearerFor($this->viewer);
 
-        $this->assertCount(1, $this->toolJson($this->callTool($t, 'list_meta_campaigns')));
+        $this->assertCount(1, $this->toolJson($this->callTool($t, 'list_meta_campaigns'))['items']);
         $this->toolError($this->callTool($t, 'set_campaign_status', ['campaign_id' => 1, 'status' => 'ACTIVE']));
     }
 
@@ -132,8 +141,8 @@ class MetaAdsToolsTest extends TestCase
         $this->campaign($this->other, $this->account($this->other), 'Foreign');
         $t = $this->bearerFor($this->manager);
 
-        $this->assertSame(['Mine'], array_column($this->toolJson($this->callTool($t, 'list_meta_campaigns')), 'name'));
-        $this->assertCount(1, $this->toolJson($this->callTool($t, 'list_ad_accounts')));
+        $this->assertSame(['Mine'], array_column($this->toolJson($this->callTool($t, 'list_meta_campaigns'))['items'], 'name'));
+        $this->assertCount(1, $this->toolJson($this->callTool($t, 'list_ad_accounts'))['items']);
     }
 
     public function test_meta_ads_campaign_of_other_company_not_found(): void
@@ -160,8 +169,8 @@ class MetaAdsToolsTest extends TestCase
         DB::table('staff_account_access')->insert(['user_id' => $this->viewer->id, 'account_type' => 'meta_ads_account', 'account_id' => $a]);
         $t = $this->bearerFor($this->viewer);
 
-        $this->assertSame(['A'], array_column($this->toolJson($this->callTool($t, 'list_ad_accounts')), 'ad_account_name'));
-        $this->assertSame(['CampA'], array_column($this->toolJson($this->callTool($t, 'list_meta_campaigns')), 'name'));
+        $this->assertSame(['A'], array_column($this->toolJson($this->callTool($t, 'list_ad_accounts'))['items'], 'ad_account_name'));
+        $this->assertSame(['CampA'], array_column($this->toolJson($this->callTool($t, 'list_meta_campaigns'))['items'], 'name'));
         $this->assertSame('Not found.', $this->toolError($this->callTool($t, 'get_campaign_insights', ['campaign_id' => $cb])));
     }
 
@@ -200,5 +209,118 @@ class MetaAdsToolsTest extends TestCase
         $this->assertSame('PAUSED', DB::table('meta_campaigns')->value('status'));
 
         $this->assertTrue($reg->call('nope', [])['isError']);
+    }
+
+    // ── paging ─────────────────────────────────────────────────────────
+
+    public function test_list_tools_page_with_cursor_and_limit_on_mcp(): void
+    {
+        $a = $this->account($this->company);
+        foreach (range(1, 3) as $i) { $this->campaign($this->company, $a, "C{$i}"); }
+        $t = $this->bearerFor($this->manager);
+
+        $p1 = $this->toolJson($this->callTool($t, 'list_meta_campaigns', ['limit' => 2]));
+        $this->assertSame(['C3', 'C2'], array_column($p1['items'], 'name'));
+        $this->assertSame(3, $p1['total']);
+        $this->assertNotNull($p1['next_cursor']);
+
+        $p2 = $this->toolJson($this->callTool($t, 'list_meta_campaigns', ['limit' => 2, 'cursor' => $p1['next_cursor']]));
+        $this->assertSame(['C1'], array_column($p2['items'], 'name'));
+        $this->assertNull($p2['next_cursor']);
+    }
+
+    public function test_old_endpoint_returns_plain_capped_lists(): void
+    {
+        $a = $this->account($this->company);
+        foreach (range(1, 60) as $i) { $this->campaign($this->company, $a, "C{$i}"); }
+        $this->actingAs($this->manager);
+        $reg = app(McpToolRegistry::class);
+
+        $all = json_decode($reg->call('list_campaigns', [])['content'][0]['text'], true);
+        $this->assertCount(50, $all);
+        $this->assertArrayHasKey('name', $all[0]);
+        $this->assertCount(5, json_decode($reg->call('list_campaigns', ['limit' => 5])['content'][0]['text'], true));
+        $this->assertCount(50, json_decode($reg->call('list_campaigns', ['limit' => 500])['content'][0]['text'], true));
+    }
+
+    // ── happy paths through the service layer ──────────────────────────
+
+    public function test_create_campaign_calls_graph_and_returns_campaign_fields(): void
+    {
+        $acc = $this->account($this->company);
+        Http::fake(['graph.facebook.com/*' => Http::response(['id' => '777'])]);
+
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager), 'create_campaign', ['account_id' => $acc, 'name' => 'Spring sale', 'objective' => 'reach']));
+
+        $this->assertEqualsCanonicalizing(['id', 'name', 'objective', 'status', 'meta_campaign_id'], array_keys($out));
+        $this->assertSame('Spring sale', $out['name']);
+        $this->assertSame('REACH', $out['objective']);
+        $this->assertSame('PAUSED', $out['status']);
+        $this->assertSame('777', $out['meta_campaign_id']);
+        $this->assertDatabaseHas('meta_campaigns', ['id' => $out['id'], 'company_id' => $this->company, 'meta_ad_account_id' => $acc]);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/act_1/campaigns') && $r['name'] === 'Spring sale' && $r['objective'] === 'REACH' && $r['status'] === 'PAUSED' && $r['special_ad_categories'] === ['NONE']);
+    }
+
+    public function test_set_campaign_status_calls_graph_and_returns_id_and_status(): void
+    {
+        $id = $this->campaign($this->company, $this->account($this->company));
+        Http::fake(['graph.facebook.com/*' => Http::response(['success' => true])]);
+
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager), 'set_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
+
+        $this->assertSame(['id' => $id, 'status' => 'ACTIVE'], $out);
+        $this->assertSame('ACTIVE', DB::table('meta_campaigns')->where('id', $id)->value('status'));
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/123') && $r['status'] === 'ACTIVE');
+    }
+
+    public function test_get_campaign_insights_returns_stored_rows_in_old_shape(): void
+    {
+        $id = $this->campaign($this->company, $this->account($this->company));
+        $row = fn (int $obj, string $date, int $clicks) => ['company_id' => $this->company, 'object_type' => 'campaign', 'object_id' => $obj, 'date' => $date,
+            'impressions' => 1000, 'reach' => 800, 'clicks' => $clicks, 'link_clicks' => 7, 'spend' => 12.5, 'leads' => 3, 'cost_per_lead' => 4.1667, 'ctr' => 1.5, 'cpm' => 12.5,
+            'created_at' => now(), 'updated_at' => now()];
+        DB::table('meta_insights')->insert([
+            $row($id, now()->subDays(2)->toDateString(), 20),
+            $row($id, now()->subDays(1)->toDateString(), 30),
+            $row($id, now()->subDays(90)->toDateString(), 99),   // outside the default 30 days
+            $row($id + 1, now()->subDays(1)->toDateString(), 55), // another campaign
+        ]);
+        Http::fake();
+
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->viewer), 'get_campaign_insights', ['campaign_id' => $id]));
+
+        $this->assertSame([20, 30], array_column($out, 'clicks'));
+        $this->assertEqualsCanonicalizing(['date', 'impressions', 'reach', 'clicks', 'link_clicks', 'spend', 'leads', 'cost_per_lead', 'ctr', 'cpm'], array_keys($out[0]));
+        Http::assertNothingSent();
+    }
+
+    // ── the real legacy HTTP route ─────────────────────────────────────
+
+    public function test_old_endpoint_over_http_with_jwt(): void
+    {
+        $acc = $this->account($this->company);
+        $this->campaign($this->company, $acc, 'Spring');
+        // the portal's request logger writes to this table; the shape is irrelevant here
+        Schema::create('api_request_logs', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('company_id')->nullable(); $t->unsignedBigInteger('user_id')->nullable(); $t->string('actor_role')->nullable();
+            $t->string('method')->nullable(); $t->text('path')->nullable(); $t->string('route_name')->nullable(); $t->integer('status_code')->nullable(); $t->integer('duration_ms')->nullable();
+            $t->string('ip')->nullable(); $t->text('user_agent')->nullable(); $t->string('client')->nullable(); $t->text('request_summary')->nullable(); $t->text('response_summary')->nullable();
+            $t->boolean('is_error')->default(false); $t->timestamp('created_at')->nullable();
+        });
+        Schema::create('platform_settings', function (Blueprint $t) { $t->id(); $t->string('key')->unique(); $t->text('value')->nullable(); $t->timestamps(); });
+        $jwt = \PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth::fromUser($this->manager);
+
+        $r = $this->withoutMiddleware(['module.gate', 'screen.gate', 'company.active'])
+            ->withHeaders(['Authorization' => 'Bearer ' . $jwt, 'Accept' => 'application/json'])
+            ->postJson('/api/v1/meta-ads/mcp', ['jsonrpc' => '2.0', 'id' => 7, 'method' => 'tools/call', 'params' => ['name' => 'list_campaigns', 'arguments' => (object) []]]);
+
+        $r->assertOk();
+        $this->assertSame(7, $r->json('id'));
+        $this->assertNotTrue($r->json('result.isError'));
+        $this->assertSame('Spring', json_decode($r->json('result.content.0.text'), true)[0]['name']);
+        $this->assertNull(McpToolCall::where('tool', 'list_meta_campaigns')->value('grant_id'));
+        $this->assertSame('Meta Ads MCP (legacy)', McpToolCall::where('tool', 'list_meta_campaigns')->value('client_name'));
     }
 }

@@ -73,9 +73,11 @@ class McpToolRegistry
         $attrs = request()->attributes;
         $previous = $attrs->get('mcp_grant');
         $attrs->set('mcp_grant', $grant);
+        $attrs->set('mcp_legacy', true);   // list tools answer with plain lists here, not the paged shape
         try {
             $response = $tool->handle(new Request($args));
         } finally {
+            $attrs->remove('mcp_legacy');
             $previous === null ? $attrs->remove('mcp_grant') : $attrs->set('mcp_grant', $previous);
         }
 

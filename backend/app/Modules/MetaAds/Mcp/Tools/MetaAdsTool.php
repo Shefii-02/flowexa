@@ -8,6 +8,7 @@ use App\Models\MetaCampaign;
 use App\Models\User;
 use App\Modules\MetaAds\Services\MetaAdsService;
 use Illuminate\Database\Eloquent\Builder;
+use Laravel\Mcp\Request;
 
 /**
  * Shared by the Meta Ads tools: module `meta_ads`, the portal's permissions (meta-ads routes: meta_ads.view to read, meta_ads.manage
@@ -53,8 +54,30 @@ abstract class MetaAdsTool extends TeamzoTool
         return $this->campaigns($user)->where('id', $id)->firstOrFail();
     }
 
+    /** True when the call came in on the legacy POST /meta-ads/mcp endpoint (McpToolRegistry flags it), which returns plain lists. */
+    protected function isLegacy(): bool
+    {
+        return (bool) request()->attributes->get('mcp_legacy');
+    }
+
+    /**
+     * A list result. On /mcp: {items, next_cursor, total} paged by `cursor` + `limit` (20 default, 50 max). On the legacy endpoint: a plain
+     * list of at most 50 rows (`limit` honoured up to 50), as before. The query must have a stable order.
+     */
+    protected function listing(Builder $q, Request $request, array $columns): array
+    {
+        if ($this->isLegacy()) {
+            $limit = is_numeric($request->get('limit')) ? max(1, min(50, (int) $request->get('limit'))) : 50;
+            return $q->limit($limit)->get($columns)->toArray();
+        }
+        ['page' => $page, 'per_page' => $per] = $this->page($request);
+
+        return $this->paginated($q->paginate($per, $columns, 'page', $page), fn ($m) => $m->toArray());
+    }
+
     protected function summarize(array $result): ?string
     {
+        if (isset($result['items']) && is_array($result['items'])) { return count($result['items']) . ' items'; }
         return array_is_list($result) ? count($result) . ' items' : null;
     }
 }

@@ -22,14 +22,17 @@ class ListMetaCampaigns extends MetaAdsTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['status' => $schema->string()->description('ACTIVE | PAUSED | ARCHIVED')];
+        return ['status' => $schema->string()->description('ACTIVE | PAUSED | ARCHIVED'), ...$this->pageSchema($schema)];
     }
 
     protected function run(Request $request, User $user): array
     {
-        return $this->campaigns($user)
-            ->when($request->get('status'), fn ($q, $s) => $q->where('status', strtoupper((string) $s)))
-            ->latest()->limit(50)
-            ->get(['id', 'name', 'objective', 'status', 'meta_campaign_id', 'created_at'])->toArray();
+        return $this->listing(
+            $this->campaigns($user)
+                ->when($request->get('status'), fn ($q, $s) => $q->where('status', strtoupper((string) $s)))
+                ->latest()->orderByDesc('id'),
+            $request,
+            ['id', 'name', 'objective', 'status', 'meta_campaign_id', 'created_at'],
+        );
     }
 }
