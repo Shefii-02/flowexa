@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\Entitlements;
+use App\Support\AccessGate;
 use App\Support\Modules;
 use Closure;
 use Illuminate\Http\Request;
@@ -17,17 +17,9 @@ class ModuleGate
     {
         $module = Modules::forPath($request->path());
         $user = $module ? auth()->user() : null;
-        if (!$user || (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())) { return $next($request); }
+        if (!$user) { return $next($request); }
 
-        if (!Entitlements::has($user->company, $module)) {
-            $m = Modules::get($module);
-            return response()->json([
-                'message'    => "{$m['label']} is not part of your plan. Upgrade your plan or buy the add-on to use it.",
-                'error_code' => 'module_not_available',
-                'module'     => $module,
-                'label'      => $m['label'],
-            ], 403);
-        }
-        return $next($request);
+        $deny = AccessGate::module($user, $module);   // superadmin passes; otherwise Entitlements::has
+        return $deny ? response()->json($deny, 403) : $next($request);
     }
 }
