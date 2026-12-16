@@ -22,6 +22,8 @@ class McpOAuthService
     public const CODE_TTL = 60;
     public const ACCESS_TTL = 3600;
     public const REFRESH_TTL_DAYS = 30;
+    /** Seconds after a rotation during which replaying the previous refresh token is refused without revoking (parallel refreshes). */
+    public const REFRESH_GRACE = 30;
 
     /** Validates an authorize request (also re-checked on approve/deny). Client and redirect first, so later errors may be redirected. */
     public function validateAuthorizeRequest(array $q): McpOAuthClient
@@ -78,6 +80,10 @@ class McpOAuthService
                 'revoked_at' => null, 'meta' => null,
             ],
         );
+        // A re-connect reuses the row, so restart its clock: "log out everywhere" compares sessions_revoked_at with created_at.
+        if (! $grant->wasRecentlyCreated) {
+            $grant->forceFill(['created_at' => now()])->save();
+        }
         McpActivity::record('connected', ['grant_id' => $grant->id, 'user_id' => $u->id, 'company_id' => $u->company_id, 'client_name' => $c->name]);
         return $grant;
     }
@@ -94,7 +100,7 @@ class McpOAuthService
         return $code;
     }
 
-    public function exchangeCode(string $code, string $clientId, string $redirectUri, string $verifier): array
+    public function exchangeCode(#[\SensitiveParameter] string $code, string $clientId, string $redirectUri, #[\SensitiveParameter] string $verifier): array
     {
         $result = DB::transaction(function () use ($code, $clientId, $redirectUri, $verifier) {
             $used = new OAuthException('invalid_grant', 'The authorization code is invalid or was already used.');
@@ -132,15 +138,17 @@ class McpOAuthService
         return $result;
     }
 
-    public function refresh(string $refreshToken, string $clientId): array
+    public function refresh(#[\SensitiveParameter] string $refreshToken, string $clientId): array
     {
         $hash = self::hash($refreshToken);
         $result = DB::transaction(function () use ($hash, $clientId) {
             $grant = McpOAuthGrant::where('refresh_hash', $hash)->lockForUpdate()->first();
             if (! $grant) {
-                // A rotated-out refresh token being replayed: assume theft and kill the whole connection.
+                // A rotated-out refresh token being replayed: assume theft and kill the whole connection — unless it is
+                // within REFRESH_GRACE seconds of the rotation, which is an AI app refreshing in parallel, not a thief.
                 $stale = McpOAuthGrant::where('meta->prev_refresh_hash', $hash)->lockForUpdate()->first();
-                if ($stale && $stale->isActive()) {
+                $rotatedAt = (int) ($stale?->meta['rotated_at'] ?? 0);
+                if ($stale && $stale->isActive() && now()->getTimestamp() - $rotatedAt > self::REFRESH_GRACE) {
                     $this->revokeGrant($stale, 'Refresh token reused; connection revoked.');
                 }
                 return null;
@@ -149,7 +157,7 @@ class McpOAuthService
                 || ! $grant->refresh_expires_at || $grant->refresh_expires_at->isPast() || ! $this->userActive((int) $grant->user_id)) {
                 return null;
             }
-            return $this->issueTokens($grant, ['prev_refresh_hash' => $hash]);
+            return $this->issueTokens($grant, ['prev_refresh_hash' => $hash, 'rotated_at' => now()->getTimestamp()]);
         });
 
         // Thrown outside the transaction so a reuse revocation is committed, not rolled back.
@@ -160,7 +168,7 @@ class McpOAuthService
     }
 
     /** RFC 7009: accepts an access or refresh token; unknown tokens are ignored. */
-    public function revoke(string $token, ?string $clientId = null): void
+    public function revoke(#[\SensitiveParameter] string $token, ?string $clientId = null): void
     {
         $hash = self::hash($token);
         $grant = McpOAuthGrant::where('access_hash', $hash)->orWhere('refresh_hash', $hash)->first();
@@ -170,7 +178,7 @@ class McpOAuthService
     }
 
     /** The active grant behind a bearer token, or null if unknown, expired or revoked. */
-    public function resolveAccessToken(string $bearer): ?McpOAuthGrant
+    public function resolveAccessToken(#[\SensitiveParameter] string $bearer): ?McpOAuthGrant
     {
         if (! str_starts_with($bearer, 'tzm_')) return null;
         $hash = self::hash($bearer);
@@ -180,12 +188,12 @@ class McpOAuthService
         return $grant;
     }
 
-    public static function challengeFor(string $verifier): string
+    public static function challengeFor(#[\SensitiveParameter] string $verifier): string
     {
         return rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
     }
 
-    public static function hash(string $token): string { return hash('sha256', $token); }
+    public static function hash(#[\SensitiveParameter] string $token): string { return hash('sha256', $token); }
 
     // ── internals ──────────────────────────────────────────────────────────
     private function issueTokens(McpOAuthGrant $grant, array $meta): array

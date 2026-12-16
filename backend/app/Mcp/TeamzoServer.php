@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Mcp;
+
+use App\Mcp\Methods\ListTeamzoTools;
+use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Methods\CallTool;
+use Laravel\Mcp\Server\Methods\Discover;
+use Laravel\Mcp\Server\Methods\Initialize;
+use Laravel\Mcp\Server\Methods\Listen;
+use Laravel\Mcp\Server\Methods\Ping;
+
+/**
+ * The Teamzo MCP server at ${APP_URL}/mcp. Every request has already passed the mcp.auth middleware, which put the grant in
+ * request()->attributes('mcp_grant'). Tools only: no resources, prompts or completions.
+ *
+ * To add a tool: create a TeamzoTool subclass in App\Mcp\Tools and append its class to $tools.
+ */
+class TeamzoServer extends Server
+{
+    protected string $name = 'teamzo';
+
+    protected string $version = '1.0.0';
+
+    protected string $instructions = 'Tools for managing this Teamzo company: leads, contacts, WhatsApp chats, CRM deals, tasks, calendar, campaigns, analytics and HR. You act as the signed-in user with their permissions. Nothing can be deleted.';
+
+    /** @var array<int, class-string<TeamzoTool>> */
+    protected array $tools = [
+        Tools\WhoAmI::class,
+    ];
+
+    // Every tool in one tools/list page (the package default is 15).
+    public int $defaultPaginationLength = 100;
+
+    public int $maxPaginationLength = 100;
+
+    protected array $capabilities = [
+        self::CAPABILITY_TOOLS => ['listChanged' => false],
+    ];
+
+    protected array $methods = [
+        'tools/list' => ListTeamzoTools::class,
+        'tools/call' => CallTool::class,
+        'server/discover' => Discover::class,
+        'initialize' => Initialize::class,
+        'ping' => Ping::class,
+        'subscriptions/listen' => Listen::class,
+    ];
+}

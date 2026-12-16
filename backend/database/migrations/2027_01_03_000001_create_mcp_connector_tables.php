@@ -44,8 +44,9 @@ return new class extends Migration {
             $t->timestamp('refresh_expires_at')->nullable();
             $t->timestamp('last_used_at')->nullable();
             $t->timestamp('revoked_at')->nullable();
-            $t->json('meta')->nullable();                     // prev_refresh_hash (refresh-token reuse detection)
+            $t->json('meta')->nullable();                     // prev_refresh_hash + rotated_at (refresh-token reuse detection)
             $t->timestamps();
+            $t->unique(['user_id', 'client_id']);            // one connection per user per AI app; re-connecting replaces it
         });
 
         // The activity log: tool calls plus connected / revoked / settings_changed events.

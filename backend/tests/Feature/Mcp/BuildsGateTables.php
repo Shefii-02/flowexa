@@ -26,7 +26,8 @@ trait BuildsGateTables
         });
         Schema::create('companies', function (Blueprint $t) {
             $t->id(); $t->string('name')->nullable(); $t->unsignedBigInteger('plan_id')->nullable(); $t->json('security_policy')->nullable();
-            $t->boolean('ai_connectors_enabled')->default(false); $t->timestamps(); $t->softDeletes();
+            $t->boolean('ai_connectors_enabled')->default(false); $t->string('status')->default('active');
+            $t->timestamp('plan_expires_at')->nullable(); $t->timestamp('trial_ends_at')->nullable(); $t->timestamps(); $t->softDeletes();
         });
         Schema::create('roles', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id')->nullable(); $t->string('name'); $t->json('permissions')->nullable();
@@ -35,12 +36,16 @@ trait BuildsGateTables
         Schema::create('users', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id')->nullable(); $t->unsignedBigInteger('role_id')->nullable();
             $t->string('name')->nullable(); $t->string('email')->nullable(); $t->string('password')->nullable(); $t->json('extra_permissions')->nullable();
-            $t->boolean('is_active')->default(true); $t->boolean('ai_access')->default(true); $t->timestamps(); $t->softDeletes();
+            $t->boolean('is_active')->default(true); $t->boolean('ai_access')->default(true); $t->timestamp('sessions_revoked_at')->nullable();
+            $t->boolean('portal_access')->default(true); $t->boolean('mobile_access')->default(true); $t->timestamps(); $t->softDeletes();
         });
         Schema::create('staff_access_sections', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id')->nullable(); $t->unsignedBigInteger('user_id'); $t->string('section_key'); $t->boolean('is_main')->default(false); $t->timestamps();
         });
         Schema::create('contacts', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('company_id'); $t->timestamps(); $t->softDeletes(); });
+        Schema::create('mcp_oauth_clients', function (Blueprint $t) {
+            $t->id(); $t->string('client_id', 64)->unique(); $t->string('name', 150); $t->json('redirect_uris'); $t->string('created_ip', 45)->nullable(); $t->timestamps();
+        });
         Schema::create('mcp_oauth_grants', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('user_id')->index(); $t->unsignedBigInteger('company_id')->index();
             $t->string('client_id', 64)->index(); $t->string('client_name', 150); $t->json('scopes');

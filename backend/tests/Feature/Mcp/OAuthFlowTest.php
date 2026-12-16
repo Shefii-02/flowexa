@@ -295,6 +295,7 @@ class OAuthFlowTest extends TestCase
         [$clientId, $t1] = $this->tokens();
         $t2 = $this->refresh($t1['refresh_token'], $clientId)->assertOk()->json();
 
+        $this->travel(31)->seconds();   // past the parallel-refresh grace
         $this->refresh($t1['refresh_token'], $clientId)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
 
         $grant = McpOAuthGrant::firstOrFail();
@@ -302,6 +303,34 @@ class OAuthFlowTest extends TestCase
         $this->assertNull($this->service()->resolveAccessToken($t2['access_token']));
         $this->refresh($t2['refresh_token'], $clientId)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
         $this->assertDatabaseHas('mcp_tool_calls', ['kind' => 'revoked', 'grant_id' => $grant->id]);
+    }
+
+    public function test_parallel_refresh_within_grace_does_not_revoke(): void
+    {
+        [$clientId, $t1] = $this->tokens();
+        $t2 = $this->refresh($t1['refresh_token'], $clientId)->assertOk()->json();
+
+        $this->travel(29)->seconds();
+        $this->refresh($t1['refresh_token'], $clientId)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
+
+        $grant = McpOAuthGrant::firstOrFail();
+        $this->assertNull($grant->revoked_at);
+        $this->assertNotNull($this->service()->resolveAccessToken($t2['access_token']));
+        $this->assertDatabaseMissing('mcp_tool_calls', ['kind' => 'revoked']);
+        $this->refresh($t2['refresh_token'], $clientId)->assertOk();
+    }
+
+    public function test_reuse_after_grace_revokes(): void
+    {
+        [$clientId, $t1] = $this->tokens();
+        $t2 = $this->refresh($t1['refresh_token'], $clientId)->assertOk()->json();
+        $this->assertIsInt(McpOAuthGrant::firstOrFail()->meta['rotated_at'] ?? null);
+
+        $this->travel(31)->seconds();
+        $this->refresh($t1['refresh_token'], $clientId)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
+
+        $this->assertNotNull(McpOAuthGrant::firstOrFail()->revoked_at);
+        $this->assertNull($this->service()->resolveAccessToken($t2['access_token']));
     }
 
     public function test_refresh_with_wrong_client_is_invalid_grant(): void

@@ -76,6 +76,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Auth
             'jwt.auth'       => \App\Modules\Auth\Http\Middleware\JwtMiddleware::class,
             'jwt.refresh'    => \PHPOpenSourceSaver\JWTAuth\Http\Middleware\RefreshToken::class,
+            'mcp.auth'       => \App\Mcp\Http\McpAuthenticate::class,   // MCP connector bearer token (/mcp)
             'superadmin'     => \App\Http\Middleware\SuperAdmin::class,
             'superadmin.only'=> \App\Http\Middleware\SuperAdminOnly::class,
             'company.active' => \App\Modules\Auth\Http\Middleware\EnsureCompanyActive::class,
@@ -162,9 +163,9 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // Force JSON responses for API routes (and the MCP connector's root-level OAuth endpoints)
+        // Force JSON responses for API routes (and the MCP connector's root-level OAuth endpoints and /mcp)
         $exceptions->shouldRenderJsonWhen(
-            fn(Request $request) => $request->is('api/*', 'oauth/*', '.well-known/*')
+            fn(Request $request) => $request->is('api/*', 'oauth/*', '.well-known/*', 'mcp')
         );
 
         // Register module exception renderers
@@ -192,8 +193,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // Global API exception handler
         $exceptions->render(function (\Throwable $e, Request $request) {
 
-            if (! $request->expectsJson() && ! $request->is('api/*')) {
+            if (! $request->expectsJson() && ! $request->is('api/*', 'mcp')) {
                 return null;
+            }
+
+            // A ready-made response thrown from middleware (e.g. a rate limiter's JSON 429): send it as is, as Laravel would.
+            if ($e instanceof \Illuminate\Http\Exceptions\HttpResponseException) {
+                return $e->getResponse();
             }
 
             if ($e instanceof \Illuminate\Validation\ValidationException) {

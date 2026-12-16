@@ -182,12 +182,22 @@ class TeamzoToolGateTest extends TestCase
         $this->assertSame(['leads.manage'], $t->permissions());
     }
 
+    public function test_plan_limit_cache_cleared_each_call(): void
+    {
+        $bonus = new \ReflectionProperty(\App\Support\PlanLimits::class, 'bonus');
+        $bonus->setValue(null, ['stale' => 99]);
+        $this->invokeTool($this->makeGrant($this->user, ['teamzo.read', 'teamzo.write']));
+        $this->assertSame([], $bonus->getValue());
+    }
+
     public function test_page_and_paginated_helpers(): void
     {
         $t = new GateProbeTool();
         $this->assertSame(['page' => 1, 'per_page' => 20], $t->pageFor(new Request([])));
         $this->assertSame(['page' => 3, 'per_page' => 50], $t->pageFor(new Request(['cursor' => base64_encode('3'), 'limit' => 500])));
         $this->assertSame(['page' => 1, 'per_page' => 1], $t->pageFor(new Request(['cursor' => 'garbage!', 'limit' => 0])));
+        $this->assertSame(['page' => 1, 'per_page' => 20], $t->pageFor(new Request(['cursor' => ['x' => 1]])));
+        $this->assertSame(['page' => 1, 'per_page' => 20], $t->pageFor(new Request(['cursor' => 3])));
 
         $p = new LengthAwarePaginator([['id' => 1], ['id' => 2]], 5, 2, 1);
         $out = $t->paginatedFor($p, fn ($row) => ['n' => $row['id']]);

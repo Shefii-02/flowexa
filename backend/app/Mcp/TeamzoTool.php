@@ -7,6 +7,7 @@ use App\Models\McpToolSetting;
 use App\Models\User;
 use App\Support\AccessGate;
 use App\Support\Entitlements;
+use App\Support\PlanLimits;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -39,6 +40,9 @@ abstract class TeamzoTool extends Tool
     /** PlanLimits::REGISTRY key checked before a create, or null. */
     protected ?string $planLimit = null;
 
+    /** True for a tool the company cannot switch off (whoami): always listed, never refused as switched off. */
+    protected bool $alwaysOn = false;
+
     public const MSG_SWITCHED_OFF = 'This feature is switched off for your company.';
     public const MSG_NOT_SIGNED_IN = 'This AI connection is not signed in to Teamzo any more. Reconnect it and try again.';
     public const MSG_NO_WRITE = 'Your AI connection does not have permission to make changes in Teamzo. Reconnect it and allow changes to do this.';
@@ -55,6 +59,13 @@ abstract class TeamzoTool extends Tool
     public function moduleKey(): ?string { return $this->module; }
     public function permissions(): array { return $this->permissions; }
     public function planLimitKey(): ?string { return $this->planLimit; }
+    public function alwaysOn(): bool { return $this->alwaysOn; }
+
+    /** Whether the company has this tool switched on (read fresh; a missing row means on). Used by tools/list and the gate. */
+    public function enabledFor(int $companyId): bool
+    {
+        return $this->alwaysOn || McpToolSetting::isEnabled($companyId, $this->name());
+    }
 
     final public function handle(Request $request): Response|ResponseFactory
     {
@@ -99,8 +110,9 @@ abstract class TeamzoTool extends Tool
         if (!$user || (int) $user->company_id !== (int) $grant->company_id) { return [null, self::MSG_NOT_SIGNED_IN]; }
         McpToolSetting::forgetCache();
         Entitlements::forget();
+        if (method_exists(PlanLimits::class, 'forgetCache')) { PlanLimits::forgetCache(); }
 
-        if (!McpToolSetting::isEnabled((int) $grant->company_id, $this->name())) { return [$user, self::MSG_SWITCHED_OFF]; }
+        if (!$this->enabledFor((int) $grant->company_id)) { return [$user, self::MSG_SWITCHED_OFF]; }
         if (!$grant->hasScope($this->scope)) {
             return [$user, match ($this->scope) { 'teamzo.write' => self::MSG_NO_WRITE, 'teamzo.send' => self::MSG_NO_SEND, default => self::MSG_NO_READ }];
         }
@@ -169,7 +181,8 @@ abstract class TeamzoTool extends Tool
     /** Page number from the opaque `cursor` (base64 of the page number) and page size from `limit` (default 20, 1..50). */
     protected function page(Request $r): array
     {
-        $decoded = base64_decode((string) $r->get('cursor', ''), true);
+        $cursor = $r->get('cursor');
+        $decoded = is_string($cursor) ? base64_decode($cursor, true) : false;
         $page = ($decoded !== false && ctype_digit($decoded) && (int) $decoded >= 1) ? (int) $decoded : 1;
         $limit = $r->get('limit');
         $perPage = is_numeric($limit) ? max(1, min(50, (int) $limit)) : 20;

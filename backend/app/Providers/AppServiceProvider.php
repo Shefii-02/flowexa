@@ -18,6 +18,16 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // MCP connector (/mcp): 120 requests a minute per AI connection (grant), JSON when over.
+        \Illuminate\Support\Facades\RateLimiter::for('mcp', function (\Illuminate\Http\Request $request) {
+            $grant = $request->attributes->get('mcp_grant');
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)
+                ->by($grant ? 'mcp:grant:' . $grant->id : 'mcp:ip:' . $request->ip())
+                ->response(fn (\Illuminate\Http\Request $r, array $headers) => response()->json(
+                    ['message' => 'Too many requests from this AI connection. Try again in a minute.', 'error_code' => 'rate_limited'], 429, $headers,
+                ));
+        });
+
         if (str_starts_with((string) config('app.url'), 'https://')) {
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
