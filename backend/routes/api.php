@@ -171,6 +171,25 @@ Route::prefix('v1')->group(function () {
         Route::get('home/sales/team', [\App\Http\Controllers\SalesTeamHomeController::class, 'show']);          // Sales Team control panel (team leads only)
         Route::get('home/sales/team/list', [\App\Http\Controllers\SalesTeamHomeController::class, 'list']);    // drill-down lists behind each Team card
         Route::get('home/sales/feed', [\App\Http\Controllers\WorkspaceHomeController::class, 'salesFeed']);   // the Sales dashboard's tabbed lists, 10 at a time
+        // ── AI connections (MCP connector): company switch, feature switches, connections + revoke, activity log. Plan module `ai_connector`
+        //    (module.gate maps the prefix). Admin = owner, or settings.manage + company-wide. DELETE mine/{id} has no permission: middleware on purpose
+        //    (CheckPermission maps DELETE to `.delete`; revoking your own connection needs no delete permission).
+        Route::prefix('mcp-connections')->group(function () {
+            $c = \App\Mcp\Http\McpConnectionsController::class;
+            $admin = ['permission:settings.manage', 'company.wide'];
+            Route::get('settings',          [$c, 'settings']);
+            Route::put('settings',          [$c, 'updateSettings'])->middleware($admin);
+            Route::get('tools',             [$c, 'tools']);
+            Route::put('tools',             [$c, 'updateTools'])->middleware($admin);
+            Route::get('mine',              [$c, 'mine']);
+            Route::delete('mine/{id}',      [$c, 'revokeMine'])->whereNumber('id');
+            Route::get('activity',          [$c, 'activity']);
+            Route::get('activity/export',   [$c, 'exportActivity'])->middleware($admin);
+            Route::get('activity/{id}',     [$c, 'activityDetail'])->whereNumber('id');
+            Route::get('/',                 [$c, 'index'])->middleware($admin);
+            Route::delete('{id}',           [$c, 'revoke'])->whereNumber('id')->middleware($admin);
+        });
+
         // ── Administrators view: overview, audit log, sign-in history & sessions, security policy, departments & branches, user hand-over, data export ──
         Route::prefix('admin')->middleware('company.active')->group(function () {
             $ns = '\\App\\Http\\Controllers\\Admin\\';

@@ -212,7 +212,8 @@ class McpOAuthService
         ];
     }
 
-    private function revokeGrant(McpOAuthGrant $grant, string $why): void
+    /** Marks the grant revoked (its tokens stop working at once) and writes a `revoked` activity row. */
+    public function revokeGrant(McpOAuthGrant $grant, string $why): void
     {
         $grant->forceFill(['revoked_at' => now()])->save();
         McpActivity::record('revoked', [

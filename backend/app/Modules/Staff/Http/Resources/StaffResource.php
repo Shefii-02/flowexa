@@ -26,6 +26,7 @@ class StaffResource extends JsonResource
             'access_sections' => $this->accessSectionKeys(),   // main first
             'portal_access'   => (bool) $this->portal_access,
             'mobile_access'   => (bool) $this->mobile_access,
+            'ai_access'       => (bool) ($this->ai_access ?? true),
             'created_at'      => $this->created_at->toIso8601String(),
 
             // Lead counts (from withCount)

@@ -64,6 +64,12 @@ class TeamzoServer extends Server
         \App\Modules\MetaAds\Mcp\Tools\ListRecentLeads::class,
     ];
 
+    /** @return array<int, class-string<TeamzoTool>> every tool class this server serves (for the portal's feature-control catalogue) */
+    public static function toolClasses(): array
+    {
+        return (new \ReflectionClass(static::class))->getDefaultProperties()['tools'];
+    }
+
     // Every tool in one tools/list page (the package default is 15).
     public int $defaultPaginationLength = 100;
 
