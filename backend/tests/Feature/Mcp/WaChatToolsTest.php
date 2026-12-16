@@ -216,6 +216,26 @@ class WaChatToolsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_send_refuses_status_broadcast_and_channel_chats(): void
+    {
+        Http::fake();
+        $t = $this->bearerFor($this->admin, ['teamzo.read', 'teamzo.send']);
+
+        foreach (['status@broadcast', 'x@broadcast', '1234@broadcast', 'x@newsletter', 'status@c.us'] as $chatId) {
+            $this->assertSame("That chat can't be messaged.", $this->toolError($this->callTool($t, 'send_whatsapp_message', ['conversation_id' => "{$this->sessA}:{$chatId}", 'text' => 'Hi'])), $chatId);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_send_to_a_group_is_allowed(): void
+    {
+        Http::fake(['gw.test/api/sessions/sess-a/messages/send-text' => Http::response(['messageId' => 'wamid-g'])]);
+
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->admin, ['teamzo.read', 'teamzo.send']), 'send_whatsapp_message', ['conversation_id' => "{$this->sessA}:120363000000000001@g.us", 'text' => 'Hello team']));
+
+        $this->assertSame('wamid-g', $out['message_id']);
+    }
+
     public function test_send_requires_exactly_one_target_form(): void
     {
         Http::fake();
@@ -230,6 +250,8 @@ class WaChatToolsTest extends TestCase
             ['conversation_id' => $conv],                                                               // no text
             ['conversation_id' => $conv, 'text' => str_repeat('a', 4097)],                              // too long
             ['conversation_id' => 'nonsense', 'text' => 'Hi'],                                          // bad id
+            ['conversation_id' => $conv, 'text' => "   \n\t "],                                         // whitespace only
+            ['conversation_id' => $conv . "\n", 'text' => 'Hi'],                                        // trailing newline in the id
         ] as $args) {
             $this->toolError($this->callTool($t, 'send_whatsapp_message', $args));
         }

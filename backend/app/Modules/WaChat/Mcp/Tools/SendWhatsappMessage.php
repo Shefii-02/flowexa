@@ -20,6 +20,8 @@ class SendWhatsappMessage extends WaChatTool
 
     protected string $scope = 'teamzo.send';
 
+    public const MSG_NOT_MESSAGEABLE = "That chat can't be messaged.";
+
     protected array $permissions = ['wa_chat.chats.manage'];
 
     public function schema(JsonSchema $schema): array
@@ -34,6 +36,8 @@ class SendWhatsappMessage extends WaChatTool
 
     protected function run(Request $request, User $user): array|Response
     {
+        // whitespace-only text is no message (the MCP request does not go through the trim middleware)
+        $request->merge(['text' => is_string($request->get('text')) ? trim($request->get('text')) : $request->get('text')]);
         $data = $request->validate([
             'text'            => ['required', 'string', 'min:1', 'max:4096'],
             'conversation_id' => ['nullable', 'string', 'max:150', 'regex:' . self::CONVERSATION_ID, 'prohibits:session_id,phone', 'required_without_all:session_id,phone'],
@@ -55,6 +59,9 @@ class SendWhatsappMessage extends WaChatTool
                 return Response::error('Enter the phone number with its country code, 7 to 15 digits.');
             }
         }
+        if ($chatId !== null && !$this->messageable($chatId)) {
+            return Response::error(self::MSG_NOT_MESSAGEABLE);
+        }
         $session = $this->inbox()->visibleSession($user, $sessionId);   // another company's or a hidden session: "Not found."
         $company = $this->company($user);
         if ($company instanceof Response) {
@@ -62,9 +69,13 @@ class SendWhatsappMessage extends WaChatTool
         }
         $sender = app(WaChatSendService::class);
 
-        return $this->gateway(fn () => $sender->sendText(
-            $company, $session, $chatId ?? $sender->chatIdForPhone($company, $session, $digits), $data['text'],
-        ));
+        return $this->gateway(function () use ($sender, $company, $session, $chatId, $digits, $data) {
+            $chatId ??= $sender->chatIdForPhone($company, $session, $digits);
+            if (!$this->messageable($chatId)) {
+                return Response::error(self::MSG_NOT_MESSAGEABLE);
+            }
+            return $sender->sendText($company, $session, $chatId, $data['text']);
+        });
     }
 
     protected function summarize(array $result): ?string

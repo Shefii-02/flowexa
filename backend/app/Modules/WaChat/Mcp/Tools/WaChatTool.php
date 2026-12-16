@@ -18,7 +18,7 @@ use Laravel\Mcp\Response;
 abstract class WaChatTool extends TeamzoTool
 {
     /** "{session id}:{WhatsApp chat id}". */
-    public const CONVERSATION_ID = '/^(\d+):([^\s:@]+@[a-z.]+)$/';
+    public const CONVERSATION_ID = '/^(\d+):([^\s:@]+@[a-z.]+)$/D';
 
     protected ?string $module = 'wa_chat';
 
@@ -41,6 +41,20 @@ abstract class WaChatTool extends TeamzoTool
         return $company;
     }
 
+    /**
+     * Can a message be sent to this chat like in the inbox? Only a one-to-one chat (…@c.us, …@lid, …@s.whatsapp.net) or a group
+     * (…@g.us). Never Status ("status@broadcast"), a broadcast list (…@broadcast) or a channel (…@newsletter): those are public posts or
+     * free fan-outs that would escape the billed campaign path.
+     */
+    protected function messageable(string $chatId): bool
+    {
+        if (\App\Support\WaChatId::isIndividual($chatId) && str_contains($chatId, '@')) {
+            return true;
+        }
+        [$user, $server] = array_pad(explode('@', trim($chatId), 2), 2, '');
+        return strtolower($server) === 'g.us' && $user !== '' && strtolower($user) !== 'status';
+    }
+
     /** @return array{0: int, 1: string} [session id, chat id] */
     protected function splitConversationId(string $id): array
     {
@@ -48,7 +62,7 @@ abstract class WaChatTool extends TeamzoTool
         return [(int) $m[1], $m[2]];
     }
 
-    /** @param callable():array $work */
+    /** @param callable():(array|Response) $work */
     protected function gateway(callable $work): array|Response
     {
         try {
