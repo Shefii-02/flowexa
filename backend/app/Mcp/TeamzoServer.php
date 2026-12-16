@@ -46,6 +46,11 @@ class TeamzoServer extends Server
         \App\Modules\Crm\Mcp\Tools\CompleteTask::class,
         \App\Modules\Calendar\Mcp\Tools\ListEvents::class,
         \App\Modules\Calendar\Mcp\Tools\CreateEvent::class,
+        \App\Modules\Campaign\Mcp\Tools\ListCampaigns::class,
+        \App\Modules\Campaign\Mcp\Tools\GetCampaignStats::class,
+        \App\Modules\Analytics\Mcp\Tools\GetDashboardSummary::class,
+        \App\Modules\Hr\Mcp\Tools\GetAttendanceToday::class,
+        \App\Modules\Hr\Mcp\Tools\ListLeaveRequests::class,
     ];
 
     // Every tool in one tools/list page (the package default is 15).
