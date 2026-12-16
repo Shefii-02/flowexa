@@ -23,31 +23,36 @@ class PlanFeatureMiddleware
         'email_integration'  => 'email_integration_enabled',
     ];
 
-    public function handle(Request $request, Closure $next, string $feature): mixed
+    /** Null when `$user` may use the feature; otherwise the refusal body (shared with the MCP tools). Superadmin, no company and no plan are never gated. */
+    public static function denial(?\App\Models\User $user, string $feature): ?array
     {
-        $user = auth()->user();
-        if (!$user || $user->isSuperAdmin()) {
-            return $next($request);
-        }
+        if (!$user || $user->isSuperAdmin()) { return null; }
 
         $company = $user->company;
-        if (!$company) return $next($request);
+        if (!$company) { return null; }
 
         $plan = $company->plan;
-        if (!$plan) return $next($request);
+        if (!$plan) { return null; }
 
         $column = self::FEATURES[$feature] ?? null;
-        if (!$column) return $next($request);
+        if (!$column) { return null; }
 
         if (!$plan->$column) {
             $label = str_replace('_', ' ', $feature);
-            return response()->json([
+            return [
                 'message'    => "The {$label} integration is not available on your plan. Upgrade your plan to enable it.",
                 'error_code' => 'plan_feature_disabled',
                 'feature'    => $feature,
-            ], 403);
+            ];
         }
 
-        return $next($request);
+        return null;
+    }
+
+    public function handle(Request $request, Closure $next, string $feature): mixed
+    {
+        $deny = self::denial(auth()->user(), $feature);
+
+        return $deny ? response()->json($deny, 403) : $next($request);
     }
 }

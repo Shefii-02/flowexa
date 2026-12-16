@@ -39,6 +39,13 @@ class TeamzoServer extends Server
         \App\Modules\WaChat\Mcp\Tools\ListConversations::class,
         \App\Modules\WaChat\Mcp\Tools\GetConversationMessages::class,
         \App\Modules\WaChat\Mcp\Tools\SendWhatsappMessage::class,
+        \App\Modules\Crm\Mcp\Tools\ListDeals::class,
+        \App\Modules\Crm\Mcp\Tools\MoveDealStage::class,
+        \App\Modules\Crm\Mcp\Tools\ListTasks::class,
+        \App\Modules\Crm\Mcp\Tools\CreateTask::class,
+        \App\Modules\Crm\Mcp\Tools\CompleteTask::class,
+        \App\Modules\Calendar\Mcp\Tools\ListEvents::class,
+        \App\Modules\Calendar\Mcp\Tools\CreateEvent::class,
     ];
 
     // Every tool in one tools/list page (the package default is 15).
