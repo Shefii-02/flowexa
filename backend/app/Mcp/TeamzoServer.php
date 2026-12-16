@@ -36,6 +36,9 @@ class TeamzoServer extends Server
         \App\Modules\Contact\Mcp\Tools\SearchContacts::class,
         \App\Modules\Contact\Mcp\Tools\GetContact::class,
         \App\Modules\Contact\Mcp\Tools\CreateContact::class,
+        \App\Modules\WaChat\Mcp\Tools\ListConversations::class,
+        \App\Modules\WaChat\Mcp\Tools\GetConversationMessages::class,
+        \App\Modules\WaChat\Mcp\Tools\SendWhatsappMessage::class,
     ];
 
     // Every tool in one tools/list page (the package default is 15).

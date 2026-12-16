@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Modules\WaChat\Services;
+
+use App\Models\Company;
+use App\Modules\WaChat\Exceptions\WaChatGatewayException;
+use App\Modules\WaChat\Models\WahaSession;
+
+/**
+ * Sends a normal WhatsApp Chat text message from one of the company's sessions, the way a person typing in the inbox does: through
+ * the open-wa gateway with the company's own key and origin "manual". Like the portal's inbox send, it is NOT tagged
+ * OpenWaMessageService::billedAs(...): only campaign / api / test sends are charged to the wallet (see WaChatBilling); a chat message
+ * is free. The gateway stores the message and pushes it to the inbox socket itself (message.sent).
+ *
+ * Used by the lead page's WhatsApp tab (LeadWaChatController::send) and the AI connector's send_whatsapp_message tool.
+ */
+class WaChatSendService
+{
+    public const NOT_SET_UP = 'WhatsApp Chat is not set up for this company.';
+
+    /**
+     * @return array{message_id: ?string, status: string}
+     * @throws WaChatGatewayException with the portal's sentence when the message was not sent
+     */
+    public function sendText(Company $company, WahaSession $session, string $chatId, string $text): array
+    {
+        $token = $this->token($company);
+        if ((int) $session->company_id !== (int) $company->id) {
+            throw new WaChatGatewayException('That WhatsApp session no longer exists.', 422);
+        }
+
+        try {
+            $res = (new OpenWaMessageService())->sendText($session->session_name, $token, $chatId, $text, null, null, 'manual');
+        } catch (\Throwable) {
+            throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
+        }
+        if (!$res->successful()) {
+            $msg = $res->json('message') ?: "Message not sent (gateway returned HTTP {$res->status()}).";
+            throw new WaChatGatewayException(is_string($msg) ? $msg : 'Message not sent.', 422);
+        }
+
+        $id = $res->json('messageId') ?? $res->json('data.messageId') ?? $res->json('id') ?? $res->json('data.id');
+
+        return ['message_id' => is_scalar($id) ? (string) $id : null, 'status' => 'sent'];
+    }
+
+    /**
+     * The chat id to message `$digits` (a phone number with country code) on, as the gateway knows it (`…@c.us` or `…@lid`).
+     * Falls back to "<digits>@c.us" when the number check itself is unavailable, like the message sender does.
+     *
+     * @throws WaChatGatewayException when WhatsApp says the number is not on WhatsApp
+     */
+    public function chatIdForPhone(Company $company, WahaSession $session, string $digits): string
+    {
+        $check = (new OpenWaMessageService())->checkNumber($session->session_name, $this->token($company), $digits);
+        if ($check !== null && !$check['exists']) {
+            throw new WaChatGatewayException('This number is not on WhatsApp.', 422);
+        }
+
+        return $check['whatsappId'] ?? "{$digits}@c.us";
+    }
+
+    private function token(Company $company): string
+    {
+        $token = (string) $company->wa_chat_token;
+        if ($token === '' || !config('services.open_wa.base_url')) {
+            throw new WaChatGatewayException(self::NOT_SET_UP, 409);
+        }
+
+        return $token;
+    }
+}
