@@ -27,6 +27,15 @@ class TeamzoServer extends Server
     /** @var array<int, class-string<TeamzoTool>> */
     protected array $tools = [
         Tools\WhoAmI::class,
+        \App\Modules\Lead\Mcp\Tools\SearchLeads::class,
+        \App\Modules\Lead\Mcp\Tools\GetLead::class,
+        \App\Modules\Lead\Mcp\Tools\CreateLead::class,
+        \App\Modules\Lead\Mcp\Tools\UpdateLeadStage::class,
+        \App\Modules\Lead\Mcp\Tools\AssignLead::class,
+        \App\Modules\Lead\Mcp\Tools\AddLeadNote::class,
+        \App\Modules\Contact\Mcp\Tools\SearchContacts::class,
+        \App\Modules\Contact\Mcp\Tools\GetContact::class,
+        \App\Modules\Contact\Mcp\Tools\CreateContact::class,
     ];
 
     // Every tool in one tools/list page (the package default is 15).

@@ -86,9 +86,9 @@ class ContactController extends Controller
         $contact = $this->contactService->create(
             companyId: auth()->user()->company_id,
             dto: CreateContactDTO::fromRequest($request->validated()),
+            createdBy: auth()->id(),   // so the person who added it keeps seeing it
         );
 
-        \App\Models\Contact::whereKey($contact->id)->update(['created_by' => auth()->id()]);   // so the person who added it keeps seeing it
         return response()->json([
             'message' => 'Contact created.',
             'contact' => new ContactResource($contact),

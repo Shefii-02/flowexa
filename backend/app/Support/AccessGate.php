@@ -67,4 +67,19 @@ class AccessGate
 
         return PlanLimits::violation($companyId, $plan, $resource);
     }
+
+    /**
+     * For company-wide actions (assign a lead to someone, export …): the owner, the superadmin, or anyone who can see every lead or manage HR.
+     * Someone with "manage leads" for their OWN leads is not enough. Same rule as the `company.wide` middleware.
+     */
+    public static function companyWide(User $u): ?array
+    {
+        if ($u->isSuperAdmin() || $u->isOwner() || $u->hasAnyPermission(['leads.view_all', 'hr.manage'])) { return null; }
+
+        return [
+            'message'             => 'This is a company-wide action — ask your manager or the company admin.',
+            'error_code'          => 'company_wide_required',
+            'required_permission' => ['leads.view_all'],
+        ];
+    }
 }

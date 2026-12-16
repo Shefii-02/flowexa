@@ -66,6 +66,8 @@ class ContactException extends Exception
         return new self("Invalid CSV: {$reason}", 422, 'invalid_csv');
     }
 
+    public function getErrorCode(): ?string { return $this->errorCode; }
+
     public function render(): JsonResponse
     {
         return response()->json([
