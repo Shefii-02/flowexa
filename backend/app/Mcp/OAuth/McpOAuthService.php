@@ -99,7 +99,13 @@ class McpOAuthService
         $result = DB::transaction(function () use ($code, $clientId, $redirectUri, $verifier) {
             $used = new OAuthException('invalid_grant', 'The authorization code is invalid or was already used.');
             $row = McpOAuthCode::where('code_hash', self::hash($code))->lockForUpdate()->first();
-            if (! $row || $row->used_at !== null) return $used;
+            if (! $row) return $used;
+            if ($row->used_at !== null) {
+                // RFC 6749 §4.1.2: a replayed code means it leaked; revoke what it produced.
+                $grant = McpOAuthGrant::where('user_id', $row->user_id)->where('client_id', $row->client_id)->lockForUpdate()->first();
+                if ($grant && $grant->isActive()) $this->revokeGrant($grant, 'Authorization code reused; connection revoked.');
+                return $used;
+            }
             // Burn it on first presentation, whatever happens next (no second guesses at the verifier).
             if (McpOAuthCode::whereKey($row->id)->whereNull('used_at')->update(['used_at' => now()]) !== 1) return $used;
 

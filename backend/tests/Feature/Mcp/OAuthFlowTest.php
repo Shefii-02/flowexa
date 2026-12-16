@@ -227,6 +227,19 @@ class OAuthFlowTest extends TestCase
         $this->exchange($code, $clientId, $verifier)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
     }
 
+    public function test_code_replay_revokes_issued_tokens(): void
+    {
+        [$clientId, $code, $verifier] = $this->codeFor();
+        $t = $this->exchange($code, $clientId, $verifier)->assertOk()->json();
+        $this->exchange($code, $clientId, $verifier)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
+
+        $this->assertNull($this->service()->resolveAccessToken($t['access_token']));
+        $grant = McpOAuthGrant::firstOrFail();
+        $this->assertNotNull($grant->revoked_at);
+        $this->assertDatabaseHas('mcp_tool_calls', ['kind' => 'revoked', 'grant_id' => $grant->id]);
+        $this->refresh($t['refresh_token'], $clientId)->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
+    }
+
     public function test_code_expires_after_60s(): void
     {
         [$clientId, $code, $verifier] = $this->codeFor();
