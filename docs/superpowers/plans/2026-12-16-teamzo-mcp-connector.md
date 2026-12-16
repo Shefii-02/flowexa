@@ -25,6 +25,8 @@
 - Plan gating is a new module key **`ai_connector`** in `App\Support\Modules::REGISTRY`, group `common`. *Plan-writer's call:* the spec said "plan feature `ai_connector`"; a module key reuses `Entitlements` (plans and add-ons) and the existing superadmin plan editor, so no plan column is needed.
 - Tools call module services (e.g. `LeadService`), never controllers or raw `DB::table` writes.
 - Lists return 20 items by default, 50 at most, with an opaque `cursor` (base64 of the page number).
+- Feature control: `mcp_tool_settings(company_id, tool, enabled)`. A missing row means enabled. A disabled tool is hidden from `tools/list` and refused on `tools/call` with "This feature is switched off for your company."
+- Activity log kinds are exactly `tool_call`, `connected`, `revoked` and `settings_changed`.
 - Every tool call is written to `mcp_tool_calls`. Argument keys matching `/token|secret|password|key/i` are stored as `"***"`.
 
 ## Review Focus
@@ -50,7 +52,9 @@
 
 **Interfaces:**
 - Produces:
-  - tables `mcp_oauth_clients`, `mcp_oauth_codes`, `mcp_oauth_grants`, `mcp_tool_calls`, with columns exactly as in spec §5.5;
+  - tables `mcp_oauth_clients`, `mcp_oauth_codes`, `mcp_oauth_grants`, `mcp_tool_calls`, `mcp_tool_settings`, with columns exactly as in spec §5.5;
+  - `McpToolSetting::isEnabled(int $companyId, string $tool): bool` (missing row ⇒ true; memoised per request);
+  - `McpActivity::record(string $kind, array $attrs): void` (static helper on the `McpToolCall` model, or a small class in `app/Mcp/McpActivity.php`) that writes one log row with redaction applied;
   - `companies.ai_connectors_enabled bool default false`, `users.ai_access bool default true`;
   - `User::canUseChannel('ai'): bool`;
   - `McpOAuthGrant::scopes` cast to array;
@@ -64,7 +68,7 @@
   - `test_portal_and_mobile_unchanged`: `portal_access=false` → `canUseChannel('portal')` false, `canUseChannel('ai')` true.
 - [ ] **Step 3: Run** `php artisan test tests/Feature/Mcp/AiChannelTest.php`. Expected: FAIL (`ai_access` unknown, or `ai` falls through to `portal_access`).
 - [ ] **Step 4: Implement.**
-  - Migration with all four tables plus the two columns. Index `mcp_oauth_grants.access_hash` and `refresh_hash` (unique), and `mcp_tool_calls (company_id, created_at)`.
+  - Migration with all five tables plus the two columns (`mcp_tool_settings` unique on `(company_id, tool)`). Index `mcp_oauth_grants.access_hash` and `refresh_hash` (unique), and `mcp_tool_calls (company_id, created_at)`.
   - The four models.
   - `canUseChannel` as a `match` over `mobile` / `ai` / default portal.
   - REGISTRY entry: `'ai_connector' => ['AI connectors (Claude)', '🧠', 'common', 'Connect Claude and other AI apps through MCP', ['mcp-connections']]`.
@@ -131,7 +135,7 @@
   - `test_authorize_redirects_to_spa_with_query`.
   - `test_authorize_with_unregistered_redirect_does_not_redirect` → 400.
 - [ ] **Step 2: Run** `php artisan test tests/Feature/Mcp/OAuthFlowTest.php`. Expected: FAIL.
-- [ ] **Step 3: Implement** `McpOAuthService` and the three controllers.
+- [ ] **Step 3: Implement** `McpOAuthService` and the three controllers. On approve, write a `connected` activity row. On `/oauth/revoke`, write a `revoked` row.
   - PKCE check: `rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=') === $challenge`, compared with `hash_equals`.
   - Tokens: `'tzm_' . Str::random(48)`.
   - Rotation: keep the previous refresh hash in `meta.prev_refresh_hash`, so reuse can be detected.
@@ -156,7 +160,7 @@
   - `protected ?string $module = null`;
   - `protected array $permissions = []` (any-of);
   - `protected ?string $planLimit = null`;
-  - `final public function handle(Request $request): Response` runs the gates in order (scope → module → permission → planLimit), then `run()`, catches `ModelNotFoundException` → `Response::error('Not found.')`, and writes a `McpToolCall` row (tool, redacted args, ok, error, duration_ms);
+  - `final public function handle(Request $request): Response` runs the gates in order (feature enabled for company via `McpToolSetting::isEnabled` → scope → module → permission → planLimit), then `run()`, catches `ModelNotFoundException` → `Response::error('Not found.')`, and writes a `McpToolCall` row (tool, redacted args, ok, error, duration_ms);
   - `abstract protected function run(Request $request, User $user): array|Response`;
   - helpers `protected function grant(): McpOAuthGrant` (from `request()->attributes->get('mcp_grant')`), `protected function page(Request $r): array{page:int,per_page:int}`, `protected function paginated(LengthAwarePaginator $p, callable $shape): array` → `{items, next_cursor|null, total}`, and `protected function portalUrl(string $path): string` (`FRONTEND_URL . $path`).
 - An array returned from `run()` is wrapped as a JSON text response. *Verify the exact `Response` factory names (`Response::text`, `Response::error`, and `Response::json` if present) against the installed `laravel/mcp`.*
@@ -168,7 +172,8 @@
     - `test_module_not_in_plan_refused`;
     - `test_permission_missing_refused`;
     - `test_permission_removed_after_connect_refused_on_next_call` (Review Focus 3: same grant, revoke the role permission, call again → refused);
-    - `test_success_logs_tool_call_with_redacted_args` (`api_key` arg stored as `***`).
+    - `test_success_logs_tool_call_with_redacted_args` (`api_key` arg stored as `***`, `kind` = `tool_call`, `module` set).
+    - `test_tool_switched_off_for_company_refused` (error text "This feature is switched off for your company.").
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement** `AccessGate`, switch the three middleware over to it, and implement `TeamzoTool`.
 - [ ] **Step 4: Run** the new tests **and** the full suite. `LeadAssignmentAuthorizationTest` and `PlanLimitsTest` must stay green.
@@ -194,6 +199,7 @@
 - [ ] **Step 1: Write the failing tests.**
   - `test_no_token_401_with_resource_metadata_header`.
   - `test_valid_token_tools_list_includes_whoami` (POST JSON-RPC `tools/list`).
+  - `test_tools_list_hides_tools_switched_off_for_company`. `whoami` is always on and cannot be switched off. *Implement the hiding by overriding the package's tool listing, or by a `shouldRegister()`-style hook if `laravel/mcp` offers one; check the installed version.*
   - `test_whoami_returns_user_and_company`.
   - Refusals, each 401 or 403 with an `error_code`:
     - `test_inactive_user_refused`;
@@ -320,9 +326,12 @@
 - `GET /mcp-connections/mine` → `[{id, client_name, scopes, created_at, last_used_at}]`.
 - `DELETE /mcp-connections/mine/{id}`: revoke. Only your own grants; a user does not need a delete permission to revoke their own connection.
 - `GET /mcp-connections` and `DELETE /mcp-connections/{id}`: all of the company's grants, with user name. Needs `company.wide` + `settings.manage`.
-- `GET /mcp-connections/activity?user_id&tool&from&to&page`: paginated `mcp_tool_calls`, same permissions.
+- `GET /mcp-connections/tools` → `[{module, module_label, in_plan, tools:[{name, description, scope, enabled}]}]` (from `TeamzoServer`'s tool list, excluding `whoami`). Any user may read it; admins see the switches.
+- `PUT /mcp-connections/tools {changes: [{tool, enabled}]}` (owner, or `settings.manage`) upserts `mcp_tool_settings` and writes one `settings_changed` row. Unknown tool names → 422.
+- `GET /mcp-connections/activity?user_id&client&module&tool&kind&ok&from&to&page&per_page` → paginated `{data:[{id, kind, created_at, user:{id,name}, client_name, module, tool, ok, error, result_summary, duration_ms}]}`. Admins (`company.wide` + `settings.manage`) get the whole company; anyone else gets only their own rows. `GET /mcp-connections/activity/{id}` adds `arguments`. `GET /mcp-connections/activity/export` gives CSV of the same filter, admins only.
+- Toggling the company switch writes a `settings_changed` row. Revoking (mine or admin) writes a `revoked` row.
 
-- [ ] **Step 1: Write the failing tests:** `test_staff_cannot_toggle_company_switch`, `test_revoke_own_grant_kills_token`, `test_cannot_revoke_other_users_grant_via_mine`, `test_admin_lists_all_grants`, `test_activity_is_company_scoped`, `test_staff_update_sets_ai_access`.
+- [ ] **Step 1: Write the failing tests:** `test_staff_cannot_toggle_company_switch`, `test_revoke_own_grant_kills_token`, `test_cannot_revoke_other_users_grant_via_mine`, `test_admin_lists_all_grants`, `test_activity_is_company_scoped`, `test_staff_update_sets_ai_access`, `test_switching_off_tool_hides_and_refuses_it`, `test_tools_catalogue_grouped_by_module`, `test_unknown_tool_in_settings_is_422`, `test_staff_sees_only_own_activity`, `test_activity_filters_by_kind_and_ok`, `test_settings_change_is_logged`, `test_activity_export_csv_admin_only`.
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -366,7 +375,8 @@
   2. How to connect: the MCP URL with a copy button; claude.ai steps (Settings → Connectors → Add custom connector → paste URL → sign in to Teamzo); a Claude Code command block `claude mcp add --transport http teamzo <mcp_url>`.
   3. My connections, with Revoke.
   4. All connections (admin), with Revoke.
-  5. Activity log (admin), filterable by user, tool and dates.
+  5. **Features Claude can use** (admin edits, others view): tools grouped by module, with a module switch and a switch per tool, a Read/Change/Send badge and the description. Modules not in the plan are greyed out with "Not in your plan".
+  6. **Activity log**: a table of time, user, app, module, action, result and duration. Filters: user, app, module, tool, kind, result and date range. A row opens a drawer with the arguments. "Export CSV" is admin only. Non-admins see "My activity" only.
 - The page is hidden when the plan lacks `ai_connector`, the same way other module pages are hidden.
 
 - [ ] **Step 1: Implement.**
@@ -385,6 +395,6 @@
   1. Add a custom connector, sign in, allow read + write only.
   2. Ask Claude to create a task. Expected: it works.
   3. Ask it to send a WhatsApp. Expected: refused with the send-scope message.
-  4. Confirm the activity log shows all three calls.
+  4. Confirm the activity log shows the connect event and all three calls. Switch off `create_task` in Features, confirm Claude no longer offers it, and confirm the switch change is logged.
 - [ ] **Step 4:** Check Anthropic's current docs for the claude.ai OAuth callback URL and DCR behaviour, and adjust the redirect rules if they differ (spec risk).
 - [ ] **Step 5:** Record in memory: what ran, what did not (production migration, deploy).

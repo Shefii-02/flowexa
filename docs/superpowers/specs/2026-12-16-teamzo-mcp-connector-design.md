@@ -24,6 +24,12 @@ the same server for free. Claude is the target we test against.
 - The same access rules as the portal: permissions, enabled modules, plan limits, active company.
 - An owner can turn it on or off for the company, see who connected, and revoke access.
 - Every tool call is logged.
+- **Feature control:** an owner/admin chooses which features (tools) Claude may use for the
+  whole company, switching each tool, or a whole module, on or off. A switched-off tool disappears
+  from Claude's tool list and is refused if called.
+- **Activity log:** a list of everything AI apps did. It shows tool calls, plus connection events
+  (connected, re-connected, revoked) and changes to the company switch or feature control. Each entry
+  has who, which app, what, the result and when.
 
 **Non-goals (v1)**
 - Delete tools of any kind.
@@ -167,7 +173,11 @@ messages and wallet spend.
 - `mcp_oauth_grants`: one row per user+client connection. Columns: user_id, company_id, client_id,
   client_name, scopes, access_hash, access_expires_at, refresh_hash, refresh_expires_at,
   last_used_at, revoked_at, timestamps
-- `mcp_tool_calls`: grant_id, user_id, company_id, tool, arguments (json, secrets redacted), ok, error, duration_ms, created_at
+- `mcp_tool_calls` (the activity log): kind (`tool_call` | `connected` | `revoked` | `settings_changed`),
+  grant_id (nullable), user_id, company_id, client_name, module (nullable), tool (nullable),
+  arguments (json, secrets redacted), result_summary (short text), ok, error, duration_ms, created_at
+- `mcp_tool_settings`: company_id, tool, enabled (bool), updated_by, timestamps. A missing row means
+  the tool is enabled.
 - `companies.ai_connectors_enabled` (bool, default false)
 - The `ai` channel added wherever `canUseChannel` reads its staff switches
 - The plan feature key `ai_connector` added to the plan features catalogue
@@ -183,7 +193,14 @@ messages and wallet spend.
     Connectors → Add custom connector) and the Claude Code command
     `claude mcp add --transport http teamzo https://api.teamzo.io/mcp`.
   - "My connections" (app, scopes, connected and last used, revoke).
-  - Admin: "All connections" with revoke, and an activity log from `mcp_tool_calls` with filters.
+  - Admin: "All connections" with revoke.
+  - Admin: **"Features Claude can use"**. Tools are grouped by module, with a switch on each module and on
+    each tool. Each tool shows its description and a Read / Change / Send badge. Modules not in the
+    plan are shown greyed out.
+  - Admin: **"Activity log"**. A paginated table (time, user, app, module, action/tool, result,
+    duration), filterable by user, app, module, tool, kind, result (ok/failed) and dates. A row
+    opens its arguments, with secrets shown as ***. CSV export of the filtered rows.
+  - Staff (non-admin): "My activity", the same table limited to their own rows.
 - **Staff → Access:** an "AI apps" channel switch next to Portal and Mobile.
 - **Superadmin plans:** an `ai_connector` feature toggle.
 
