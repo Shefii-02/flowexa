@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** One user's connection of one AI app to one company. Tokens are stored only as SHA-256 hashes. */
+class McpOAuthGrant extends Model
+{
+    protected $table = 'mcp_oauth_grants';
+    protected $fillable = [
+        'user_id', 'company_id', 'client_id', 'client_name', 'scopes', 'access_hash', 'access_expires_at',
+        'refresh_hash', 'refresh_expires_at', 'last_used_at', 'revoked_at',
+    ];
+    protected $hidden = ['access_hash', 'refresh_hash'];
+    protected $casts = [
+        'scopes' => 'array', 'access_expires_at' => 'datetime', 'refresh_expires_at' => 'datetime',
+        'last_used_at' => 'datetime', 'revoked_at' => 'datetime',
+    ];
+
+    public function user(): BelongsTo { return $this->belongsTo(User::class); }
+
+    /** Write includes read; send is separate. */
+    public function hasScope(string $scope): bool
+    {
+        $have = (array) $this->scopes;
+        if (in_array($scope, $have, true)) return true;
+        return $scope === 'teamzo.read' && in_array('teamzo.write', $have, true);
+    }
+
+    public function isActive(): bool { return $this->revoked_at === null; }
+}

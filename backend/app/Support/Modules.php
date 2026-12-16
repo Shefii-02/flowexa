@@ -20,6 +20,7 @@ class Modules
         'todo'          => ['To-do list',     '✅', 'common', 'Personal to-do list',                                  ['todos']],
         'team_chat'     => ['Team chat',      '💬', 'common', 'Internal 1:1 and group chat between staff',            ['team-chat']],
         'integrations'  => ['Integrations',   '🔌', 'common', 'Google Sheets, Drive, Calendar and email',             ['google', 'email']],
+        'ai_connector'  => ['AI connectors (Claude)', '🧠', 'common', 'Connect Claude and other AI apps through MCP', ['mcp-connections']],
         // ── WhatsApp ────────────────────────────────────────────────────────────────
         'wa_chat'       => ['WA Chat',        '💬', 'whatsapp', 'WhatsApp sessions, inbox and campaigns',             ['waha', 'wa-chat-templates', 'wa-export']],
         'wa_cloud'      => ['WA Cloud',       '☁️', 'whatsapp', 'WhatsApp Cloud API, templates, surveys and flows',   ['wa-cloud', 'survey-forms', 'phone-numbers']],

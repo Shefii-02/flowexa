@@ -18,7 +18,7 @@ class User extends Authenticatable implements JWTSubject
     protected $fillable = [
         'company_id', 'role_id', 'name', 'email', 'phone',
         'avatar', 'department', 'password', 'is_active',
-        'max_leads', 'lead_weight', 'last_login_at', 'portal_access', 'mobile_access', 'mobile_screens', 'web_screens', 'extra_permissions', 'designation', 'joined_on', 'accessible_user_ids', 'languages',
+        'max_leads', 'lead_weight', 'last_login_at', 'portal_access', 'mobile_access', 'ai_access', 'mobile_screens', 'web_screens', 'extra_permissions', 'designation', 'joined_on', 'accessible_user_ids', 'languages',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -28,6 +28,7 @@ class User extends Authenticatable implements JWTSubject
         'sessions_revoked_at' => 'datetime',
         'portal_access'   => 'boolean',
         'mobile_access'   => 'boolean',
+        'ai_access'       => 'boolean',
         'mobile_screens'  => 'array',
         'web_screens'     => 'array',
         'extra_permissions' => 'array',
@@ -129,11 +130,15 @@ class User extends Authenticatable implements JWTSubject
         return $this->_effectivePerms = $perms;
     }
 
-    /** Whether this account may use the given channel: 'portal' (web) or 'mobile'. Owners/superadmins always can. */
+    /** Whether this account may use the given channel: 'portal' (web), 'mobile' or 'ai' (AI apps over MCP). Owners/superadmins always can. */
     public function canUseChannel(string $channel): bool
     {
         if ($this->isSuperAdmin() || $this->isOwner()) return true;
-        return $channel === 'mobile' ? (bool) $this->mobile_access : (bool) $this->portal_access;
+        return match ($channel) {
+            'mobile' => (bool) $this->mobile_access,
+            'ai'     => (bool) $this->ai_access,
+            default  => (bool) $this->portal_access,
+        };
     }
 
     /** Whose leads this person may see: themselves plus anyone listed under "Accessible users" on their staff profile. */
