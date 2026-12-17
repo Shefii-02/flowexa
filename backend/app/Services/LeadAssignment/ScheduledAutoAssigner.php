@@ -54,7 +54,7 @@ class ScheduledAutoAssigner
     }
 
     /**
-     * @return array{routed:int, found:int, waiting:int, lost:int, failed:int, errors:string[], still_unassigned:int, duration_ms:int}  waiting = leads that were found but still have nobody to take them
+     * @return array{routed:int, found:int, waiting:int, lost:int, failed:int, errors:string[], still_unassigned:int, skipped_off_source:int, duration_ms:int}  waiting = leads that were found but still have nobody to take them
      *
      * Two kinds of unassigned lead are picked up: ones never routed at all, and ones the engine already tried but could not place
      * (nobody online / at capacity / outside working hours → the AI agent held them and the lead stayed ownerless). The second kind
@@ -70,6 +70,16 @@ class ScheduledAutoAssigner
             // No "assignment in progress" condition: every unassigned open lead is considered, whatever assignment rows it has (AI offer,
             // notify attempt, stale 'assigned', declined …). Only a lead that got an owner a moment ago is passed over (checked per lead below).
             ->with('contact');
+        // leads from a switched-off source / account are left alone on purpose (not assigned, nobody notified): counted and reported, never silently dropped
+        $skippedOff = 0;
+        $offBreakdown = [];
+        if ($off = \App\Services\LeadSourceGate::offConstraint((int) $company->id)) {
+            $skippedOff = (clone $query)->where($off)->count();
+            $offBreakdown = \App\Services\LeadSourceGate::offBreakdown((int) $company->id, $query);
+            // excluded by id (not "NOT (source IN …)"): a lead with no source at all must stay in, and SQL's NULL logic would drop it
+            $leads = (new Lead)->getTable();
+            $query->whereNotIn("{$leads}.id", fn ($sub) => $sub->select('id')->from($leads)->where('company_id', $company->id)->where($off));
+        }
 
         // Every waiting lead is considered, oldest first (ids grow with time) — in batches so a big backlog never sits in memory at once.
         // chunkById walks forward by id, so leads that get an owner mid-run (and drop out of the query) can't make it skip any.
@@ -81,7 +91,7 @@ class ScheduledAutoAssigner
                     $found--;   // owned since the batch was read (e.g. routed instantly as it arrived) — nothing to do
                     continue;
                 }
-                // the source (or account) this lead came through is switched off: not considered, nobody notified
+                // safety net: the query above already leaves these out
                 if (\App\Services\LeadSourceGate::leadIsOff($lead)) {
                     $found--;
                     continue;
@@ -130,7 +140,7 @@ class ScheduledAutoAssigner
         $stillUnassigned = Lead::where('company_id', $company->id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->count();
 
         return ['routed' => $routed, 'found' => $found, 'waiting' => $waiting, 'lost' => $lost, 'failed' => $failed, 'errors' => $errors,
-            'still_unassigned' => $stillUnassigned, 'outside_hours' => $closed,
+            'still_unassigned' => $stillUnassigned, 'skipped_off_source' => $skippedOff, 'skipped_off_breakdown' => $offBreakdown, 'outside_hours' => $closed,
             'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000)];
     }
 

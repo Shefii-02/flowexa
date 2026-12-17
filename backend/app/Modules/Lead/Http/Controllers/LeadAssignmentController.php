@@ -477,7 +477,7 @@ class LeadAssignmentController extends Controller
     /** The rule plus when its auto-assign cron last ran / runs next. */
     private function ruleWithSchedule(LeadAssignmentRule $rule): array
     {
-        return $rule->toArray() + ['hr_available' => app(\App\Services\LeadAssignment\StaffPoolResolver::class)->attendanceAvailable($rule->company_id), 'unassigned_today' => \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->where('created_at', '>=', now()->startOfDay())->count(), 'unassigned_total' => \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->count(), 'next_run_at' => app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->nextRunAt($rule)?->toIso8601String()];
+        return $rule->toArray() + ['hr_available' => app(\App\Services\LeadAssignment\StaffPoolResolver::class)->attendanceAvailable($rule->company_id), 'unassigned_today' => \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->where('created_at', '>=', now()->startOfDay())->count(), 'unassigned_total' => \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->count(), 'unassigned_off_breakdown' => \App\Services\LeadSourceGate::offBreakdown((int) $rule->company_id, \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])), 'unassigned_off_source' => ($off = \App\Services\LeadSourceGate::offConstraint((int) $rule->company_id)) ? \App\Models\Lead::where('company_id', $rule->company_id)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost'])->where($off)->count() : 0, 'next_run_at' => app(\App\Services\LeadAssignment\ScheduledAutoAssigner::class)->nextRunAt($rule)?->toIso8601String()];
     }
 
     // PATCH /api/v1/lead-assignment-rules/staff/{staff}/limits — a person's lead cap (0 = no cap) and routing weightage (1–10), from Leads by staff
@@ -509,16 +509,21 @@ class LeadAssignmentController extends Controller
             ['name' => 'Within working hours (or assigning outside them)', 'ok' => true,
                 'detail' => $inHours ? 'inside working hours now' : ($rule->assign_outside_hours ? 'outside working hours, but "assign outside hours" is on' : 'outside working hours — the cron waits, Run now ignores it')],
             ['name' => 'There are unassigned open leads', 'ok' => ($r['still_unassigned'] + $r['routed'] + ($r['lost'] ?? 0)) > 0, 'detail' => "{$r['found']} picked up, {$r['still_unassigned']} still unassigned"],
+            ['name' => 'Lead source / account is switched on', 'ok' => ($r['skipped_off_source'] ?? 0) === 0,
+                'detail' => ($r['skipped_off_source'] ?? 0) === 0 ? 'every unassigned lead comes from a source that is on'
+                    : "{$r['skipped_off_source']} unassigned lead(s) come from a switched-off source or account, so they are skipped on purpose (not assigned, nobody notified): "
+                        . implode('; ', array_map(fn ($b) => $b['source'] . ($b['account'] ? " · {$b['account']}" : '') . ": {$b['count']}", $r['skipped_off_breakdown'] ?? []))
+                        . '. Switch that source on under Lead Sources to assign them, or assign them by hand'],
             ['name' => 'Lead has a valid phone number', 'ok' => ($r['lost'] ?? 0) === 0, 'detail' => ($r['lost'] ?? 0) . ' lead(s) had none and were marked Lost'],
             ['name' => 'A staff member can take the lead', 'ok' => $staffWhy === [], 'detail' => $staffWhy ? implode('; ', $staffWhy) : 'at least one staff member is eligible'],
             ['name' => 'No errors while assigning', 'ok' => ($r['failed'] ?? 0) === 0, 'detail' => ($r['failed'] ?? 0) ? "{$r['failed']} failed (" . implode(' | ', $r['errors']) . ')' : 'none'],
         ];
         $notMet = array_values(array_filter($conditions, fn ($c) => !$c['ok']));
         $reasons = array_map(fn ($c) => "{$c['name']} — {$c['detail']}", $notMet);
-        if ($r['found'] === 0 && $r['still_unassigned'] === 0) {
+        if ($r['found'] === 0 && $r['still_unassigned'] === 0 && ($r['skipped_off_source'] ?? 0) === 0) {
             $reasons[] = 'there were no unassigned open leads to route';
         }
-        $message = "{$r['routed']} lead(s) routed" . ($r['found'] === 0 ? ' — nothing was waiting' : " of {$r['found']} checked") . " · took {$r['duration_ms']} ms."
+        $message = "{$r['routed']} lead(s) routed" . ($r['found'] === 0 ? (($r['skipped_off_source'] ?? 0) > 0 ? ' — the ' . $r['skipped_off_source'] . ' unassigned lead(s) are from switched-off sources' : ' — nothing was waiting') : " of {$r['found']} checked") . " · took {$r['duration_ms']} ms."
             . ($reasons ? ' Conditions not met: ' . implode('. ', $reasons) . '.' : ' All conditions met.');
         return response()->json(['message' => $message, 'reasons' => $reasons, 'conditions' => $conditions, ...$r, 'data' => $this->ruleWithSchedule($rule->fresh())]);
     }

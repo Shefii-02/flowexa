@@ -155,6 +155,53 @@ class LeadSourceGate
         return self::$memo[$companyId][$source] ?? true;
     }
 
+    /**
+     * Which switched-off sources / accounts the given leads came through, with counts, biggest first: [{source, account, count}].
+     * `$leads` is a query already limited to the company's unassigned open leads.
+     */
+    public static function offBreakdown(int $companyId, $leads): array
+    {
+        $off = self::offConstraint($companyId);
+        if (!$off) {
+            return [];
+        }
+
+        return (clone $leads)->where($off)->reorder()->selectRaw('source, origin_label, COUNT(*) as c')->groupBy('source', 'origin_label')->orderByDesc('c')->limit(8)->get()
+            ->map(fn ($r) => [
+                'source'  => (($k = self::canonical($r->source)) !== null ? (self::SOURCES[$k][0] ?? null) : null) ?? ($r->source ?: 'Unknown source'),
+                'account' => $r->origin_label ?: null,
+                'count'   => (int) $r->c,
+            ])->all();
+    }
+
+    /** Every raw lead.source spelling that maps to a gated source. */
+    private const RAW_SOURCES = ['wa_chat', 'whatsapp_cloud', 'instagram', 'instagram_dm', 'website', 'website_widget', 'widget', 'meta_ads', 'flow', 'api'];
+
+    /**
+     * A query constraint for "leads that came through a switched-off source or account" (the same rule as leadIsOff, but as SQL, so counts and
+     * batches never load every lead). Returns null when nothing is switched off. Use: `$q->where($constraint)` for the off ones, `$q->whereNot($constraint)` for the rest.
+     */
+    public static function offConstraint(int $companyId): ?\Closure
+    {
+        self::forgetMemo();
+        $rawOff = array_values(array_filter(self::RAW_SOURCES, fn ($raw) => ($k = self::canonical($raw)) !== null && !self::isOn($companyId, $k)));
+        $pairs = [];
+        if (Schema::hasTable('lead_account_switches')) {
+            $pairs = DB::table('lead_account_switches')->where('company_id', $companyId)->where('is_enabled', false)->get(['origin_type', 'origin_id'])
+                ->map(fn ($r) => [(string) $r->origin_type, (int) $r->origin_id])->all();
+        }
+        if (!$rawOff && !$pairs) {
+            return null;
+        }
+
+        return function ($q) use ($rawOff, $pairs) {
+            $q->where(function ($w) use ($rawOff, $pairs) {
+                if ($rawOff) { $w->whereIn('source', $rawOff); }
+                foreach ($pairs as [$type, $id]) { $w->orWhere(fn ($a) => $a->where('origin_type', $type)->where('origin_id', $id)); }
+            });
+        };
+    }
+
     /** Is the source / account / campaign this lead came through switched OFF? An off source is not considered for assignment and notifies nobody. Not memoised: queue workers live long. */
     public static function leadIsOff(?\App\Models\Lead $lead, ?string $fallbackSource = null): bool
     {

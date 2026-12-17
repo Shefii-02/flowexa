@@ -81,7 +81,7 @@ export default function AssignmentRulesPage() {
       const r = await leadAssignmentApi.runNow()
       const d = r.data ?? {}
       setLastRun({ at: new Date(), message: d.message ?? 'Auto-assign run finished', routed: d.routed ?? 0, found: d.found ?? 0, durationMs: d.duration_ms ?? 0, conditions: d.conditions ?? [] })
-      toast.success(`${d.routed ?? 0} lead(s) routed${d.found === 0 ? ' — nothing was waiting' : ''} · ${d.duration_ms ?? 0} ms`)
+      toast.success(`${d.routed ?? 0} lead(s) routed${d.found === 0 ? ((d.skipped_off_source ?? 0) > 0 ? ` — ${d.skipped_off_source} unassigned lead(s) are from switched-off sources, skipped on purpose` : ' — nothing was waiting') : ''} · ${d.duration_ms ?? 0} ms`)
       setRule((cur: Rule | null) => ({ ...cur, ...r.data?.data }))
     } catch (e) { toast.error(getError(e)) }
     finally { setRunning(false) }
@@ -178,7 +178,12 @@ export default function AssignmentRulesPage() {
                       <p className="text-xs text-gray-500">Tick the conditions that count:</p>
                       {([['rr_check_available', 'Available only — staff who are online / available'], ['rr_check_load', 'Least-loaded first — fewest leads today'], ['rr_check_idle', 'Longest idle next — the one who has waited longest']] as const).map(([k, label]) => (
                         <label key={k} className="flex items-center gap-2 text-sm text-gray-700">
-                          <input type="checkbox" checked={rule[k] !== false && rule[k] !== 0} onChange={e => set(k, e.target.checked)} />{label}
+                          <input type="checkbox" checked={rule[k] !== false && rule[k] !== 0} onChange={e => {
+                            const on = (x: string) => rule[x] !== false && rule[x] !== 0
+                            const stillTicked = (['rr_check_available', 'rr_check_load', 'rr_check_idle'] as const).filter(x => x === k ? e.target.checked : on(x)).length
+                            if (stillTicked === 0) { toast.error('Keep at least one round robin condition ticked, or every lead would go to the same person'); return }
+                            set(k, e.target.checked)
+                          }} />{label}
                         </label>
                       ))}
                     </div>
@@ -279,6 +284,13 @@ export default function AssignmentRulesPage() {
               <span className="mx-2 text-amber-300">|</span>
               📭 Unassigned leads in total: <b>{rule.unassigned_total ?? 0}</b>
               <Link to="/crm/leads?unassigned=1" className="ml-2 text-xs font-medium underline">View →</Link>
+              {(rule.unassigned_off_source ?? 0) > 0 && (
+                <p className="mt-1.5 text-xs text-amber-900">
+                  ⏸️ <b>{rule.unassigned_off_source}</b> of these come from a lead source or account that is <b>switched off</b>, so auto-assign skips them on purpose (nothing is assigned and nobody is notified)
+                  {Array.isArray(rule.unassigned_off_breakdown) && rule.unassigned_off_breakdown.length > 0 && <>: {rule.unassigned_off_breakdown.map((b: { source: string; account?: string | null; count: number }) => `${b.source}${b.account ? ` · ${b.account}` : ''}: ${b.count}`).join('; ')}</>}.
+                  {' '}To assign them, switch that source on under <Link to="/crm/leads/assignment-rules?section=sources" className="font-medium underline">Lead Sources</Link>, or assign them by hand.
+                </p>
+              )}
             </div>
             <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-gray-500">
               <span>

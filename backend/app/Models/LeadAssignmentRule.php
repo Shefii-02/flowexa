@@ -35,12 +35,16 @@ class LeadAssignmentRule extends Model
     public static function rrChecks(int $companyId): array
     {
         $r = static::where('company_id', $companyId)->first();
-        return [
+        $c = [
             'available' => (bool) ($r?->rr_check_available ?? true),
             'load'      => (bool) ($r?->rr_check_load ?? true),
             'idle'      => (bool) ($r?->rr_check_idle ?? true),
             'weightage' => (bool) ($r?->use_staff_weightage ?? true),
         ];
+        // with every condition unticked nothing would rotate and every lead would go to the lowest staff id: fall back to "least-loaded first"
+        if (!$c['available'] && !$c['load'] && !$c['idle']) { $c['load'] = true; }
+
+        return $c;
     }
 
     public function company(): BelongsTo { return $this->belongsTo(Company::class); }
