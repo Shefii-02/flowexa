@@ -119,6 +119,8 @@ class AttendanceController extends Controller
         $monthRows = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)
             ->whereBetween('work_date', [now()->startOfMonth(), now()->endOfMonth()])->get();
 
+        $leaveDays = $this->svc->approvedLeaveDays($companyId, $userId, now()->startOfMonth(), now()->endOfMonth(), $profile);   // date => on_leave | half_day
+
         // while someone is still clocked in the stored worked_minutes is 0 (it is only written at clock-out): show the live figure, not saved
         if ($today && $today->clock_in_at && !$today->clock_out_at) { $today->setAttribute('worked_minutes', $this->svc->liveWorkedMinutes($today)); }
 
@@ -143,11 +145,11 @@ class AttendanceController extends Controller
             'open_break' => $today?->openBreak(),
             'break_types' => HrBreakType::where('company_id', $companyId)->where('is_active', true)->orderBy('sort_order')->get(),
             'month' => [
-                'present_days'     => $monthRows->where('status', 'present')->count(),
+                'present_days'     => $monthRows->filter(fn ($r) => $r->status === 'present' && !isset($leaveDays[$r->work_date->toDateString()]))->count(),   // a day covered by approved leave is a leave day, even with a clock-in
                 'worked_hours'     => round($this->svc->workedHours($monthRows), 1),
                 'late_days'        => $monthRows->where('late_minutes', '>', 0)->count(),
                 'overtime_hours'   => round($monthRows->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 1),
-                'on_leave_days'    => $monthRows->where('status', 'on_leave')->count(),
+                'on_leave_days'    => collect($leaveDays)->filter(fn ($v) => $v === 'on_leave')->count() + $monthRows->filter(fn ($r) => $r->status === 'on_leave' && !isset($leaveDays[$r->work_date->toDateString()]))->count(),
             ],
         ]);
     }
@@ -170,6 +172,17 @@ class AttendanceController extends Controller
             ->with('breaks.breakType:id,name', 'sessions')
             ->orderByDesc('work_date')
             ->get();
+
+        // a day an approved leave covers is a LEAVE day even with a clock-in: show it so, keep the recorded status and flag the clock-in
+        $leaveDays = $this->svc->approvedLeaveDays($companyId, $userId, $start, $end);
+        $days->each(function ($a) use ($leaveDays) {
+            $k = $a->work_date->toDateString();
+            if (isset($leaveDays[$k]) && in_array($a->status, ['present', 'absent'], true)) {
+                $a->setAttribute('recorded_status', $a->status);
+                $a->setAttribute('worked_on_leave', (bool) $a->clock_in_at);
+                $a->status = $leaveDays[$k];
+            }
+        });
 
         $leave = \App\Modules\Hr\Models\HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)
             ->whereIn('status', ['approved', 'pending'])
@@ -202,8 +215,9 @@ class AttendanceController extends Controller
 
         $rows = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)
             ->whereBetween('work_date', [$start, $end])
-            ->get(['work_date', 'status', 'late_minutes'])
+            ->get(['work_date', 'status', 'late_minutes', 'clock_in_at'])
             ->keyBy(fn ($r) => $r->work_date->toDateString());
+        $leaveDays = $this->svc->approvedLeaveDays($companyId, $userId, $start, $end, $profile);   // approved leave decides the day, clock-in or not
 
         $days = [];
         $counts = ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0];
@@ -223,7 +237,9 @@ class AttendanceController extends Controller
             } else {
                 $status = isset($absent[$key]) ? 'absent' : 'on_leave';
             }
-            if ($status === 'absent' && !isset($absent[$key])) { $status = $this->svc->isHoliday($companyId, $d) ? 'holiday' : 'weekly_off'; }   // an "absent" row on a holiday / before joining / today is not an absence
+            if ($status === 'absent' && !isset($absent[$key])) { $status = $this->svc->isHoliday($companyId, $d) ? 'holiday' : 'weekly_off'; }
+            $onLeave = isset($leaveDays[$key]);
+            if ($onLeave) { $status = $leaveDays[$key]; }   // an "absent" row on a holiday / before joining / today is not an absence
 
             if ($status === 'present') {
                 $counts['present']++;
@@ -236,7 +252,7 @@ class AttendanceController extends Controller
                 $counts['leave']++;
             }
 
-            $days[] = ['date' => $key, 'status' => $status, 'late' => $status === 'present' && $row && $row->late_minutes > 0];
+            $days[] = ['date' => $key, 'status' => $status, 'late' => $status === 'present' && $row && $row->late_minutes > 0, 'worked_on_leave' => $onLeave && $row && $row->clock_in_at !== null];
         }
 
         return response()->json(['month' => $start->format('Y-m'), 'days' => $days, 'counts' => $counts]);

@@ -34,8 +34,12 @@ class PayrollController extends Controller
     {
         $this->guard();
 
-        return response()->json(['data' => HrPayrollRun::where('company_id', $this->companyId())
-            ->withCount('items')->with('generator:id,name', 'releaser:id,name')->orderByDesc('period')->orderBy('seq')->get()]);
+        $runs = HrPayrollRun::where('company_id', $this->companyId())
+            ->withCount('items')->with('generator:id,name', 'releaser:id,name')->orderByDesc('period')->orderBy('seq')->get();
+        // what the Accounts payroll says about the same month (a separate record), so a "Paid" there and a "draft" here is visible, not a surprise
+        $acc = \App\Modules\Hr\Support\PayrollCrossStatus::accounts($this->companyId(), $runs->pluck('period')->unique()->values()->all());
+
+        return response()->json(['data' => $runs->map(fn ($r) => array_merge($r->toArray(), ['accounts_payroll' => (int) $r->seq === 0 ? ($acc[$r->period] ?? null) : null]))->values()]);
     }
 
     public function show(int $id): JsonResponse

@@ -262,7 +262,10 @@ class PayrollService
 
     public function runs(int $cid): array
     {
-        return ['rows' => AccPayrollRun::where('company_id', $cid)->orderByDesc('period')->get(),
+        $rows = AccPayrollRun::where('company_id', $cid)->orderByDesc('period')->get();
+        $hr = \App\Modules\Hr\Support\PayrollCrossStatus::hr($cid, $rows->pluck('period')->unique()->values()->all());   // the HR payroll is a separate record for the same month
+
+        return ['rows' => $rows->map(fn ($r) => array_merge($r->toArray(), ['hr_payroll' => $hr[$r->period] ?? null]))->values()->all(),
                 'next_period' => ($l = AccPayrollRun::where('company_id', $cid)->orderByDesc('period')->first())
                     ? Carbon::createFromFormat('Y-m-d', $l->period . '-01')->addMonth()->format('Y-m') : now()->format('Y-m')];
     }

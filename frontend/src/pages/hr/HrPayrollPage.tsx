@@ -8,6 +8,17 @@ import { ConfirmModal } from '@/components/ui'
 import { PageHeader, Modal, err, inp, money } from './hrShared'
 
 const stamp = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+/** The Accounts payroll is a SEPARATE record of the same month. Say so when it is already posted / paid but this HR run is not released, so the two never look like a contradiction. */
+const AccountsNote = ({ r }: { r: any }) => {
+  const a = r?.accounts_payroll
+  if (!a || !['posted', 'paid'].includes(a.status) || r.status === 'released') return null
+  return (
+    <p className="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+      ⚠ <b>Accounts → Monthly payroll already shows {r.period} as {a.status === 'paid' ? 'Paid' : 'Posted'}</b>{a.paid_on ? ` (${String(a.paid_on).slice(0, 10)})` : ''}, but this HR payroll is still <b>{r.status}</b>, so no payslip has been released here.
+      These are two separate records. Releasing here sends the payslips; it does not change Accounts, and it will not book {r.period} in Accounts a second time.
+    </p>
+  )
+}
 /** "Generated 26 Nov 2026, 02:15 pm by Asha · Released …" */
 const RunTimes = ({ r }: { r: any }) => (
   <span className="text-xs text-gray-400">
@@ -130,6 +141,7 @@ export default function HrPayrollPage() {
             <div>
               <h3 className="font-semibold text-gray-800">Payroll {open.period}{open.seq > 0 ? ` · ${open.label || 'Supplementary'}` : ''} · <span className={open.status === 'released' ? 'text-green-600' : 'text-amber-600'}>{open.status}</span></h3>
               <RunTimes r={open} />
+              <AccountsNote r={open} />
               {open.notes && <p className="text-xs text-gray-600 mt-0.5">Note: {open.notes}</p>}
             </div>
             <div className="flex gap-2 flex-wrap">
@@ -214,6 +226,7 @@ export default function HrPayrollPage() {
                   <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${r.status === 'released' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{r.status}</span>
                   <span className="ml-2 text-xs text-gray-400">{r.items_count} staff · net {money(r.totals?.net_pay)}</span>
                   <div><RunTimes r={r} />{r.notes && <span className="text-xs text-gray-500"> · {r.notes}</span>}</div>
+                  <AccountsNote r={r} />
                 </div>
                 <div className="flex items-center gap-3">
                   <button onClick={() => openRun(r.id)} className="text-sm text-indigo-600 hover:underline">Open</button>

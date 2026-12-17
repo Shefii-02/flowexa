@@ -6,7 +6,8 @@ import LimitBadge from '@/components/plan/LimitBadge'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, useDraggable, useDroppable, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { useAppDispatch, useAppSelector, usePermission } from '@/store'
+import { useAppDispatch, useAppSelector, usePermission, usePermissionAny } from '@/store'
+import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { fetchLeadsThunk, fetchLeadAnalyticsThunk, updateLeadInList } from '@/store/slices'
 import { leadApi, leadSwitchApi, staffApi, leadImportExportApi, contactApi, leadCategoryApi } from '@/api'
 import { catalogApi } from '@/pages/wa-agent/catalog/api'
@@ -44,9 +45,16 @@ export default function LeadsPage() {
   const urlTransferred = urlParams.get('transferred') === '1'
   // In the Sales workspace the list is only the leads assigned to you — everywhere, not just from My Leads
   const { active: workspace } = useWorkspace()
-  const onlyMine = workspace === 'sales'
+  // The Sales workspace shows the person's own leads (My Leads, ?mine=1). "Team Leads" (the same page with no ?mine) is for people who may see the team:
+  // they get the whole team's list, with the server deciding exactly which leads that is. Everyone else stays on their own.
+  const { counts: navCounts } = useNotificationCounts(true)
+  const teamPerm = usePermissionAny(['hr.manage', 'leads.view_all', 'staff.view'])
+  const teamView = workspace === 'sales' && !urlMine && (teamPerm || !!navCounts.team_day)
+  const onlyMine = workspace === 'sales' && !teamView
   useEffect(() => { if (urlParams.get('add') === '1') { setShowCreate(true); const p = new URLSearchParams(urlParams); p.delete('add'); setParams(p, { replace: true }) } }, [urlParams.get('add')])   // "+ Add lead" (Home / top bar) opens the form, even when already on this page   // the Home button "+ Add lead" opens the new-lead form straight away
-  const adminTools = !onlyMine   // the Sales view is the person's own list: no import, auto-assign, recall, switch or assignee column
+  const canManageLeads = usePermission('leads.manage')
+  const adminTools = !onlyMine && (!teamView || canManageLeads)   // the Sales view is the person's own list: no import, auto-assign, recall, switch. Team Leads gets them only with manage rights
+  const showAssignee = !onlyMine   // who holds each lead: the team list needs it even without manage rights
 
   const [page,    setPage]    = useState(1)
   const [view,    setView]    = useState<'table'|'kanban'>('table')
@@ -209,26 +217,29 @@ export default function LeadsPage() {
 
   // Kanban: every column loads its own leads (own count, own "load more") instead of slicing the table's single page
   type Col = { items: Lead[]; total: number; page: number; loading: boolean }
+  const EMPTY_COL: Col = { items: [], total: 0, page: 0, loading: false }
   const emptyCols = () => Object.fromEntries(STAGES.map((st) => [st, { items: [] as Lead[], total: 0, page: 0, loading: false }])) as Record<LeadStage, Col>
   const [cols, setCols] = useState<Record<LeadStage, Col>>(emptyCols)
   const [kanbanPer, setKanbanPer] = useState(20)
+  // The stage list loads after the first render (the company's own stages replace the defaults), so a stage can exist before its column does:
+  // always read a column through colOf() and the board never crashes on a stage it has not loaded yet.
+  const colOf = (st: string): Col => cols[st as LeadStage] ?? EMPTY_COL
   const kanbanStages = STAGES.filter((st) => !stage || st === stage)   // a stage filter narrows the board to that column
 
   const fetchColumn = useCallback(async (st: LeadStage, pg: number) => {
-    setCols((c) => ({ ...c, [st]: { ...c[st], loading: true } }))
+    setCols((c) => ({ ...c, [st]: { ...(c[st] ?? EMPTY_COL), loading: true } }))
     try {
       const { data } = await leadApi.list({ ...filters, stage: st, page: pg, per_page: kanbanPer })
       setCols((c) => ({ ...c, [st]: {
-        items: pg === 1 ? data.data : [...c[st].items, ...data.data.filter((n: Lead) => !c[st].items.some((o) => o.id === n.id))],
+        items: pg === 1 ? data.data : [...(c[st]?.items ?? []), ...data.data.filter((n: Lead) => !(c[st]?.items ?? []).some((o) => o.id === n.id))],
         total: data.total, page: data.current_page, loading: false } }))
-    } catch (e) { toast.error(getError(e)); setCols((c) => ({ ...c, [st]: { ...c[st], loading: false } })) }
+    } catch (e) { toast.error(getError(e)); setCols((c) => ({ ...c, [st]: { ...(c[st] ?? EMPTY_COL), loading: false } })) }
   }, [stage, sourceFilter, assignedFilter, categoryFilter, search, createdFrom, createdTo, closedFrom, closedTo, kanbanPer, onlyStarred, card, urlExtra]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadKanban = useCallback(() => { kanbanStages.forEach((st) => void fetchColumn(st, 1)) }, [fetchColumn, stage]) // eslint-disable-line react-hooks/exhaustive-deps
+  const loadKanban = useCallback(() => { kanbanStages.forEach((st) => void fetchColumn(st, 1)) }, [fetchColumn, stage, STAGES.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (view === 'kanban') loadKanban() }, [view, loadKanban])
 
   useEffect(() => { load() }, [load])
-  useEffect(() => { dispatch(fetchLeadAnalyticsThunk()) }, [dispatch])
   useEffect(() => { setSelectedIds(new Set()) }, [list])
 
   useEffect(() => {
@@ -533,7 +544,7 @@ export default function LeadsPage() {
     const { active, over } = e
     if (!over) return
     const newStage = over.id as LeadStage
-    const lead = STAGES.flatMap((st) => cols[st].items).find((l) => l.id === Number(active.id))
+    const lead = STAGES.flatMap((st) => colOf(st).items).find((l) => l.id === Number(active.id))
     if (!lead || lead.stage === newStage) return
     const note = await askNote(lead.stage, newStage)   // dropping a card on "Lost" (or out of Won / Lost) asks why first
     if (note === null) return
@@ -542,11 +553,14 @@ export default function LeadsPage() {
       const { data } = await leadApi.update(lead.id, { stage: newStage, reason: note || undefined })
       dispatch(updateLeadInList(data.lead))
       // move the card between columns without reloading the board
-      setCols((c) => ({
-        ...c,
-        [lead.stage]: { ...c[lead.stage], items: c[lead.stage].items.filter((l) => l.id !== lead.id), total: Math.max(0, c[lead.stage].total - 1) },
-        [newStage]: { ...c[newStage], items: [{ ...lead, ...data.lead, contact: lead.contact, assigned_to: data.lead.assigned_to ?? lead.assigned_to }, ...c[newStage].items], total: c[newStage].total + 1 },
-      }))
+      setCols((c) => {
+        const from = c[lead.stage] ?? EMPTY_COL, to = c[newStage] ?? EMPTY_COL
+        return {
+          ...c,
+          [lead.stage]: { ...from, items: from.items.filter((l) => l.id !== lead.id), total: Math.max(0, from.total - 1) },
+          [newStage]: { ...to, items: [{ ...lead, ...data.lead, contact: lead.contact, assigned_to: data.lead.assigned_to ?? lead.assigned_to }, ...to.items], total: to.total + 1 },
+        }
+      })
       toast.success(`Stage → ${stageConfig[newStage].label}`)
     } catch (err) { toast.error(getError(err)) }
     finally { setStageUpdating(null) }
@@ -564,7 +578,7 @@ export default function LeadsPage() {
         </div>)}
 
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="page-title">{onlyMine ? 'My Leads' : 'Leads'}</h1><p className="page-sub">{fmt.number(total)} leads</p></div>
+        <div><h1 className="page-title">{onlyMine ? 'My Leads' : teamView ? 'Team Leads' : 'Leads'}</h1><p className="page-sub">{fmt.number(total)} leads</p></div>
         <div className="flex gap-2 flex-wrap">
           <div className="flex border border-gray-200 rounded-lg overflow-hidden">
             <button onClick={() => setView('table')} className={`px-3 py-1.5 text-xs ${view==='table'?'bg-gray-100 font-medium':''}`}>Table</button>
@@ -869,7 +883,7 @@ export default function LeadsPage() {
                   <table className="table">
                     <thead><tr>
                       <th className="w-8"><input type="checkbox" checked={selectedIds.size === list.length} onChange={toggleSelectAll} /></th>
-                      <th>Contact</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th>{adminTools && <th>Assigned to</th>}<th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
+                      <th>Contact</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th>{showAssignee && <th>Assigned to</th>}<th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
                     </tr></thead>
                     <tbody>
                       {list.map((l) => {
@@ -914,7 +928,7 @@ export default function LeadsPage() {
                               ) : <span className="text-gray-300">Unknown</span>}
                               {l.origin_label && <p className="mt-0.5 max-w-[140px] truncate text-[11px] text-gray-400">{l.origin_label}</p>}
                             </td>
-                            {adminTools && <td className="text-xs text-gray-600">{l.assigned_to?.name || <span className="text-gray-300">Unassigned</span>}</td>}
+                            {showAssignee && <td className="text-xs text-gray-600">{l.assigned_to?.name || <span className="text-gray-300">Unassigned</span>}</td>}
                             <td className="text-xs text-gray-500 whitespace-nowrap">{fmt.datetime(l.created_at)}</td>
                             <td className="text-xs text-gray-500 whitespace-nowrap" title={l.last_activity_at ? new Date(l.last_activity_at).toLocaleString() : ''}>{l.last_activity_at ? fmt.relative(l.last_activity_at) : '—'}</td>
                             <td className="sticky right-0 z-10 bg-white shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">   {/* stays in view when the table scrolls sideways on narrower screens */}
@@ -964,9 +978,9 @@ export default function LeadsPage() {
           <DndContext sensors={sensors} onDragEnd={(e) => void handleDragEnd(e)}>
             <div className="flex gap-4 overflow-x-auto pb-4">
               {kanbanStages.map((st) => (
-                <KanbanColumn key={st} stage={st} col={cols[st]} sources={sources} onStar={(l) => void toggleStar(l)}
+                <KanbanColumn key={st} stage={st} col={colOf(st)} sources={sources} onStar={(l) => void toggleStar(l)}
                   stageUpdating={stageUpdating} onCardClick={(l) => navigate(`/crm/leads/${pid(l.id)}`)}
-                  onLoadMore={() => void fetchColumn(st, cols[st].page + 1)} />
+                  onLoadMore={() => void fetchColumn(st, colOf(st).page + 1)} />
               ))}
             </div>
           </DndContext>

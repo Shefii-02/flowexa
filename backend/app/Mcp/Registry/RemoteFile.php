@@ -14,6 +14,9 @@ class RemoteFile
 {
     public const MAX_BYTES = 16 * 1024 * 1024;
 
+    /** The limit in force (a test lowers it instead of building a 16 MB body). */
+    public static int $maxBytes = self::MAX_BYTES;
+
     /** True only when the host is a name / address that resolves to public IPs. */
     public static function publicHost(string $host): bool
     {
@@ -55,7 +58,7 @@ class RemoteFile
         if ($body === '') {
             return [null, 'The file link returned an empty file.'];
         }
-        if (strlen($body) > self::MAX_BYTES) {
+        if (strlen($body) > self::$maxBytes) {
             return [null, 'The file is larger than 16 MB.'];
         }
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: 'application/octet-stream';

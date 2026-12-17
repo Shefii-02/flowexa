@@ -182,14 +182,7 @@ class SalesController extends Controller
             ];
         }
 
-        $daysLeft = 0;
-        if ($isCurrentMonth) {
-            for ($d = $today->copy()->addDay(); $d->lte($monthEnd); $d->addDay()) {
-                if ($this->attendanceSvc->isWorkingDay($profile, $d)) {
-                    $daysLeft++;
-                }
-            }
-        }
+        $daysLeft = $isCurrentMonth ? $this->attendanceSvc->workingDaysLeft($profile, $today, $monthStart, $monthEnd) : 0;   // today included, same as the sales dashboard
 
         return response()->json([
             'month'       => $month,

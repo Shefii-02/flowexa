@@ -25,12 +25,20 @@ function MonthlyPayrollView() {
     <div className="card">
       <div className="card-header"><p className="text-sm text-gray-500">Payroll runs month by month, in order — no gaps.</p>
         <div className="ml-auto"><Button onClick={start} loading={busy}>Open {monthLabel(list.next_period)} payroll</Button></div></div>
+      {(() => {
+        // HR keeps its own payroll for the same month: when this one is posted / paid but HR is not released, say so
+        const apart = list.rows.filter((r: any) => ['posted', 'paid'].includes(r.status) && r.hr_payroll && r.hr_payroll.status !== 'released')
+        return apart.length > 0 ? (
+          <div className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            ⚠ Accounts and HR keep <b>separate payroll records</b>. {apart.map((r: any) => monthLabel(r.period)).join(', ')} {apart.length > 1 ? 'are' : 'is'} {apart.every((r: any) => r.status === 'paid') ? 'Paid' : 'posted or paid'} here, but the HR payroll for {apart.length > 1 ? 'those months is' : 'that month is'} still a draft or not released, so no payslip has gone out from HR Admin → Payroll.
+          </div>) : null
+      })()}
       {list.rows.length === 0 ? <EmptyState icon="💼" title="No payroll yet" desc="Add employees first, then open the first month." /> : (
         <div className="table-wrapper"><table className="table">
           <thead><tr><th>Month</th><th className="text-right">Gross</th><th className="text-right">Deductions</th><th className="text-right">Net pay</th><th className="text-right">Provisions accrued</th><th>Status</th><th /></tr></thead>
           <tbody>{list.rows.map((r: any) => (
             <tr key={r.id}><td className="font-medium">{monthLabel(r.period)}</td><td className="text-right">{inr(r.total_gross)}</td><td className="text-right text-gray-500">{inr(r.total_deductions)}</td>
-              <td className="text-right font-medium">{inr(r.total_net)}</td><td className="text-right text-gray-500">{inr(r.total_provisions)}</td><td><StatusPill status={r.status} /></td>
+              <td className="text-right font-medium">{inr(r.total_net)}</td><td className="text-right text-gray-500">{inr(r.total_provisions)}</td><td><StatusPill status={r.status} />{['posted', 'paid'].includes(r.status) && r.hr_payroll && r.hr_payroll.status !== 'released' && <div className="mt-0.5 text-[11px] text-amber-700">HR payroll: {r.hr_payroll.status}, no payslip released</div>}</td>
               <td className="text-right"><button className="text-xs text-blue-600 hover:underline" onClick={() => setOpenId(r.id)}>Open</button></td></tr>
           ))}</tbody>
         </table></div>

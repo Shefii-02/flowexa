@@ -45,7 +45,8 @@ class AttendanceRegister
                 $k = $dd['date']; $d = Carbon::parse($k);
                 $row = $byDate->get($k);
                 if ($joined && $d->lt($joined)) { $cells[$k] = '—'; continue; }
-                if ($row && $row->clock_in_at && in_array($row->status, ['present', 'half_day'], true)) { $c = $row->status === 'half_day' ? 'HD' : 'P'; if ($row->late_minutes > 0) { $late++; } }
+                if (isset($leaveDates[$k]) && !isset($holidays[$k]) && $this->svc->isWorkingDay($profile, $d)) { $c = $leaveDates[$k]; }   // approved leave decides the day, even with a clock-in: payroll and the Leave Calendar count it the same way
+                elseif ($row && $row->clock_in_at && in_array($row->status, ['present', 'half_day'], true)) { $c = $row->status === 'half_day' ? 'HD' : 'P'; if ($row->late_minutes > 0) { $late++; } }
                 elseif ($row && $row->status === 'half_day') { $c = 'HD'; }
                 elseif (isset($leaveDates[$k]) || ($row && $row->status === 'on_leave')) { $c = $leaveDates[$k] ?? 'L'; }
                 elseif ($row && $row->clock_in_at) { $c = 'P'; }

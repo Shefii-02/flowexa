@@ -194,11 +194,12 @@ class SalesStaffDashboardController extends Controller
             $key = $d->toDateString(); $amt = $byDay[$key]['a'] ?? 0.0;
             if ($work) { $total++; }
             // days before today are "done"; today and the days after are still to sell in
-            if ($d->lt($today)) { if ($work) { $elapsed++; } $cumBefore += $amt; } elseif ($work) { $left++; }
+            if ($d->lt($today)) { if ($work) { $elapsed++; } $cumBefore += $amt; }
             $cum += $amt;
             $days[] = ['date' => $key, 'label' => $d->format('d'), 'work' => $work, 'amount' => round($amt, 2), 'cumulative' => $d->lte($today) ? round($cum, 2) : null,
                 'ideal' => 0, 'today' => $d->isSameDay($today)];
         }
+        $left = $this->att->workingDaysLeft($profile, $today, $ms, $me);   // the one shared rule (today included)
         $achieved = round($cum, 2); $remaining = max(0.0, round($target - $achieved, 2));
         $perDayIdeal = $total > 0 ? $target / $total : 0.0; $w = 0;
         foreach ($days as &$row) { if ($row['work']) { $w++; } $row['ideal'] = round($perDayIdeal * $w, 2); } unset($row);

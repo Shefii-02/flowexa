@@ -71,6 +71,7 @@ class GenericResourceToolsTest extends TestCase
 
     protected function tearDown(): void
     {
+        \App\Mcp\Registry\RemoteFile::$maxBytes = \App\Mcp\Registry\RemoteFile::MAX_BYTES;
         Resources::fake(null);
         parent::tearDown();
     }
@@ -324,10 +325,11 @@ class GenericResourceToolsTest extends TestCase
         \Illuminate\Support\Facades\Http::fake([
             '8.8.4.4/*' => \Illuminate\Support\Facades\Http::response('<html><body>hi</body></html>', 200, ['Content-Type' => 'text/html']),
             '1.1.1.1/*' => \Illuminate\Support\Facades\Http::response('', 404),
-            '1.0.0.1/*' => \Illuminate\Support\Facades\Http::response(str_repeat('a', 17 * 1024 * 1024), 200, ['Content-Type' => 'application/pdf']),
+            '1.0.0.1/*' => \Illuminate\Support\Facades\Http::response(str_repeat('a', 2048), 200, ['Content-Type' => 'application/pdf']),
         ]);
         $this->assertStringContainsString('web page', $this->toolError($this->callTool($t, 'run_item_action', $args + ['files' => ['file' => 'https://8.8.4.4/page']])));
         $this->assertStringContainsString('HTTP 404', $this->toolError($this->callTool($t, 'run_item_action', $args + ['files' => ['file' => 'https://1.1.1.1/missing.pdf']])));
+        \App\Mcp\Registry\RemoteFile::$maxBytes = 1024;   // a 2 KB file is "too big" for this test, so no 16 MB body is ever built
         $this->assertStringContainsString('16 MB', $this->toolError($this->callTool($t, 'run_item_action', $args + ['files' => ['file' => 'https://1.0.0.1/big.pdf']])));
     }
 

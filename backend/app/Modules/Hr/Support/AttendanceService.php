@@ -140,6 +140,23 @@ class AttendanceService
         return in_array($date->dayOfWeek, $openWeekdays ?: [1, 2, 3, 4, 5], true);
     }
 
+    /**
+     * Working days still to go in a month, TODAY INCLUDED (today can still be worked, and its target is not settled until it ends). One rule for every
+     * page that talks about "days left" (My Target, the sales dashboard), so two screens can never disagree by a day. A past month has none left and a
+     * future month has all of its working days left.
+     */
+    public function workingDaysLeft(HrStaffProfile $profile, Carbon $today, Carbon $monthStart, Carbon $monthEnd): int
+    {
+        $from = $today->copy()->startOfDay();
+        if ($from->lt($monthStart)) { $from = $monthStart->copy()->startOfDay(); }
+        $n = 0;
+        for ($d = $from; $d->lte($monthEnd); $d->addDay()) {
+            if ($this->isWorkingDay($profile, $d->copy())) { $n++; }
+        }
+
+        return $n;
+    }
+
     /** Whether the company has marked the date as a holiday. */
     public function isHoliday(int $companyId, Carbon $date): bool
     {
@@ -314,6 +331,32 @@ class AttendanceService
         $leaves = HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')->whereDate('start_date', '<=', $to)->whereDate('end_date', '>=', $from)->get();
         return $rows->filter(fn ($r) => !$leaves->contains(fn ($l) => $l->start_date->lte($r->work_date) && $l->end_date->gte($r->work_date)))
             ->map(fn ($r) => $r->work_date->toDateString())->values()->all();
+    }
+
+    /**
+     * The working days an APPROVED leave covers, as date => "on_leave" | "half_day". Approved leave decides the day's status wherever attendance is shown
+     * (My attendance, the register), exactly as payroll and the Leave Calendar already count it, even when the person also clocked in that day: the
+     * clock-in stays on record, the day is simply a leave day. A weekly off or a holiday inside the leave is not a leave day.
+     * @return array<string,string>
+     */
+    public function approvedLeaveDays(int $companyId, int $userId, Carbon $from, Carbon $to, ?HrStaffProfile $profile = null): array
+    {
+        $profile ??= $this->profileFor($companyId, $userId);
+        $out = [];
+        $leaves = \App\Modules\Hr\Models\HrLeaveRequest::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')
+            ->whereDate('start_date', '<=', $to->toDateString())->whereDate('end_date', '>=', $from->toDateString())->get();
+        foreach ($leaves as $lv) {
+            $start = $lv->start_date->copy()->startOfDay();
+            $end = $lv->end_date->copy()->startOfDay();
+            for ($d = $start->lt($from->copy()->startOfDay()) ? $from->copy()->startOfDay() : $start; $d->lte($end) && $d->lte($to); $d->addDay()) {
+                if (!$this->isWorkingDay($profile, $d->copy()) || $this->isHoliday($companyId, $d)) { continue; }
+                $k = $d->toDateString();
+                if (($out[$k] ?? null) === 'on_leave') { continue; }   // a full day wins over a half day on the same date
+                $out[$k] = $lv->half_day ? 'half_day' : 'on_leave';
+            }
+        }
+
+        return $out;
     }
 
     /** Whether the staff member has an approved leave covering the date. */
