@@ -79,7 +79,7 @@ class RunWaExport implements ShouldQueue
             'group_list', 'group_participants' => $this->groups($session, (bool) ($filters['include_participants'] ?? false)),
             'label_chats'   => $this->labelChats($session, (string) ($filters['label_id'] ?? '')),
             'group_members' => $this->groupMembers($session, (string) ($filters['group_id'] ?? '')),
-            default        => $this->chats($session),
+            default        => isset($filters['session_ids']) ? $this->chatsMany((array) $filters['session_ids'], (bool) ($filters['resolve_hidden'] ?? false), (int) $job->company_id) : $this->chats($session),
         };
     }
 
@@ -87,6 +87,87 @@ class RunWaExport implements ShouldQueue
     {
         $rows = $this->rows("/sessions/{$session}/chats");
         return [$this->csv(['id', 'name', 'isGroup', 'unreadCount', 'lastMessage'], $rows), count($rows), 'chats'];
+    }
+
+    /**
+     * Chats of one or several numbers in ONE file. With $resolve, every hidden privacy id (…@lid) gets its real number — first from a contact we
+     * already know, then live from the gateway — in its own column, next to the hidden id. Read-only: no contact is changed.
+     * @param string[] $sessions gateway session names
+     */
+    private function chatsMany(array $sessions, bool $resolve, int $companyId): array
+    {
+        $labels = \App\Modules\WaChat\Models\WahaSession::where('company_id', $companyId)->whereIn('session_name', $sessions)->pluck('display_name', 'session_name')->all();
+        $rows = [];
+        foreach ($sessions as $session) {
+            $chats = array_values(array_filter($this->rows("/sessions/{$session}/chats", 60), 'is_array'));
+            $known = $resolve ? $this->knownNumbers($companyId, $chats) : [];
+            $live = $resolve ? $this->liveNumbers($session, array_diff($this->hiddenIds($chats), array_keys($known))) : [];
+            foreach ($chats as $c) {
+                $id = (string) ($c['id'] ?? '');
+                if ($id === '') continue;
+                [$user, $server] = array_pad(explode('@', $id, 2), 2, '');
+                $server = strtolower($server);
+                $real = ''; $hidden = ''; $status = 'n/a';
+                $type = in_array($server, ['c.us', 's.whatsapp.net', 'lid'], true) ? 'person' : ($server === 'g.us' ? 'group' : 'other');
+                if ($type === 'person' && $server !== 'lid') { $status = 'visible'; $real = preg_replace('/\D+/', '', $user); }
+                if ($type === 'person' && $server === 'lid') {
+                    $hidden = $id;
+                    $real = $known[$id] ?? $live[$id] ?? '';
+                    $status = $real !== '' ? 'resolved' : ($resolve ? 'hidden' : 'hidden (not looked up)');
+                }
+                $rows[] = [
+                    'session' => $labels[$session] ?? $session, 'chat_id' => $id, 'name' => $c['name'] ?? '', 'type' => $type,
+                    'number_status' => $status, 'real_number' => $real, 'hidden_id' => $hidden,
+                    'unreadCount' => $c['unreadCount'] ?? '', 'lastMessage' => $c['lastMessage'] ?? '',
+                ];
+            }
+        }
+
+        return [$this->csv(['session', 'chat_id', 'name', 'type', 'number_status', 'real_number', 'hidden_id', 'unreadCount', 'lastMessage'], $rows), count($rows), 'chats'];
+    }
+
+    /** @return string[] the privacy ids among these chats */
+    private function hiddenIds(array $chats): array
+    {
+        return array_values(array_unique(array_filter(array_map(fn ($c) => str_ends_with((string) ($c['id'] ?? ''), '@lid') ? (string) $c['id'] : null, $chats))));
+    }
+
+    /** Real numbers we already hold on a contact, by privacy id. @return array<string,string> */
+    private function knownNumbers(int $companyId, array $chats): array
+    {
+        $ids = $this->hiddenIds($chats);
+        if (!$ids) return [];
+        $out = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            \App\Models\Contact::where('company_id', $companyId)->whereIn('wa_id', $chunk)->get(['id', 'wa_id', 'phone'])
+                ->each(function ($c) use (&$out) { if ($c->phoneLooksReal()) $out[(string) $c->wa_id] = preg_replace('/\D+/', '', (string) $c->phone); });
+        }
+
+        return $out;
+    }
+
+    /** Asks the gateway for the real number behind each privacy id, 10 at a time. @return array<string,string> */
+    private function liveNumbers(string $session, array $ids): array
+    {
+        $ids = array_slice(array_values($ids), 0, 2000);   // a hard ceiling so one export cannot run for ever
+        $job = WaExportJob::find($this->exportJobId);
+        $key = (string) (optional($job?->company)->wa_chat_token ?? '');
+        $base = rtrim((string) config('services.open_wa.base_url'), '/');
+        $out = [];
+        foreach (array_chunk($ids, 10) as $chunk) {
+            $responses = Http::pool(fn ($pool) => array_map(
+                fn ($id) => $pool->as($id)->withHeaders(['X-API-Key' => $key])->timeout(8)->connectTimeout(4)->get("{$base}/sessions/{$session}/contacts/" . rawurlencode($id) . '/phone'),
+                $chunk,
+            ));
+            foreach ($responses as $id => $res) {
+                if ($res instanceof \Illuminate\Http\Client\Response && $res->successful()) {
+                    $d = preg_replace('/\D+/', '', (string) $res->json('phone'));
+                    if (strlen($d) >= 7 && strlen($d) <= 15) $out[(string) $id] = $d;
+                }
+            }
+        }
+
+        return $out;
     }
 
     private function contacts(string $session): array

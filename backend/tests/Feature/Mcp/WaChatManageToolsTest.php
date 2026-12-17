@@ -219,13 +219,33 @@ class WaChatManageToolsTest extends TestCase
         $this->assertNotSame('', $this->toolError($this->callTool($t, 'get_export_file', ['export_id' => $theirs])));
     }
 
-    public function test_list_labels_reads_this_numbers_labels(): void
+    public function test_list_labels_counts_chats_and_conversations_filter_by_label(): void
     {
-        Http::fake(['gw.test/api/sessions/sess-a/labels' => Http::response([['id' => '5', 'name' => 'Paid', 'hexColor' => '#00ff00']])]);
+        Http::fake([
+            'gw.test/api/sessions/sess-a/labels/5/chats' => Http::response([['id' => '919800000001@c.us']]),
+            'gw.test/api/sessions/sess-a/labels' => Http::response([['id' => '5', 'name' => 'Fee enquiry', 'hexColor' => '#00ff00']]),
+            'gw.test/api/sessions/sess-a/chats' => Http::response([
+                ['id' => '919800000001@c.us', 'name' => 'Asha', 'timestamp' => 1765000000], ['id' => '919800000002@c.us', 'name' => 'Bob', 'timestamp' => 1765000100],
+            ]),
+        ]);
+        $t = $this->bearerFor($this->admin, ['teamzo.read']);
 
-        $out = $this->toolJson($this->callTool($this->bearerFor($this->admin, ['teamzo.read']), 'list_labels', ['session_id' => $this->sessA]));
+        $labels = $this->toolJson($this->callTool($t, 'list_labels', ['session_id' => $this->sessA]));
+        $this->assertSame('Fee enquiry', $labels['items'][0]['name']);
+        $this->assertSame(1, $labels['items'][0]['chat_count']);
 
-        $this->assertSame([['label_id' => '5', 'name' => 'Paid', 'color' => '#00ff00']], $out['items']);
+        $only = $this->toolJson($this->callTool($t, 'list_conversations', ['session_id' => $this->sessA, 'label_id' => '5']));
+        $this->assertSame(1, $only['total']);
+        $this->assertSame('Asha', $only['items'][0]['name']);
+        $this->assertSame([['id' => '5', 'name' => 'Fee enquiry']], $only['items'][0]['labels']);
+
+        $all = $this->toolJson($this->callTool($t, 'list_conversations', ['session_id' => $this->sessA, 'with_labels' => true]));
+        $this->assertSame(2, $all['total']);
+        $bob = collect($all['items'])->firstWhere('name', 'Bob');
+        $this->assertSame([], $bob['labels']);
+
+        $plain = $this->toolJson($this->callTool($t, 'list_conversations', ['session_id' => $this->sessA]));
+        $this->assertArrayNotHasKey('labels', $plain['items'][0]);   // labels only on request: no extra gateway calls by default
     }
 
     public function test_label_export_job_builds_the_csv_from_the_gateway(): void
@@ -243,5 +263,67 @@ class WaChatManageToolsTest extends TestCase
         $this->assertSame('label_chats', $slug);
         $this->assertStringContainsString('"L7","919800000001@c.us","Asha"', $csv);
         Http::assertSent(fn (HttpRequest $r) => $r->header('X-API-Key') === ['key-mine']);
+    }
+
+    public function test_chat_export_without_a_number_lists_mine_to_choose_from(): void
+    {
+        $this->exportTable();
+        $u = $this->makeUser($this->company, 'exporter', ['reports.manage']);
+
+        $out = $this->toolJson($this->callTool($this->bearerFor($u, ['teamzo.write']), 'export_wa_data', ['type' => 'chats']));
+
+        $this->assertSame([$this->sessA, $this->sessB], array_column($out['choose_sessions'], 'session_id'));   // never the other company's number
+        $this->assertSame(0, DB::table('openwa_export_jobs')->count());
+    }
+
+    public function test_chat_export_over_several_numbers_makes_one_combined_job(): void
+    {
+        $this->exportTable();
+        Queue::fake();
+        $u = $this->makeUser($this->company, 'exporter', ['reports.manage']);
+        $t = $this->bearerFor($u, ['teamzo.write']);
+
+        $out = $this->toolJson($this->callTool($t, 'export_wa_data', ['type' => 'chats', 'session_ids' => [$this->sessA, $this->sessB]]));
+        $this->assertSame(['Sales line', 'Support line'], $out['sessions']);
+        $job = DB::table('openwa_export_jobs')->first();
+        $f = json_decode($job->filters, true);
+        $this->assertSame(['sess-a', 'sess-b'], $f['session_ids']);
+        $this->assertTrue($f['resolve_hidden']);   // real numbers are looked up unless the person says not to
+
+        $this->assertSame('Not found.', $this->toolError($this->callTool($t, 'export_wa_data', ['type' => 'chats', 'session_ids' => [$this->sessA, $this->otherSess]])));
+        $this->assertStringContainsString('one number', $this->toolError($this->callTool($t, 'export_wa_data', ['type' => 'contacts', 'session_ids' => [$this->sessA, $this->sessB]])));
+    }
+
+    public function test_chat_export_job_separates_visible_hidden_and_real_numbers(): void
+    {
+        $this->exportTable();
+        DB::table('contacts')->insert(['company_id' => $this->company, 'name' => 'Known', 'phone' => '919800000009', 'wa_id' => '1111111111@lid', 'created_at' => now(), 'updated_at' => now()]);
+        Http::fake([
+            'gw.test/api/sessions/sess-a/chats' => Http::response([
+                ['id' => '919800000001@c.us', 'name' => 'Asha', 'isGroup' => false, 'unreadCount' => 2, 'lastMessage' => 'hi'],
+                ['id' => '1111111111@lid', 'name' => 'Known', 'isGroup' => false],
+                ['id' => '2222222222@lid', 'name' => 'Live', 'isGroup' => false],
+                ['id' => '3333333333@lid', 'name' => 'Stays hidden', 'isGroup' => false],
+                ['id' => '120363000000000001@g.us', 'name' => 'Class group', 'isGroup' => true],
+            ]),
+            'gw.test/api/sessions/sess-a/contacts/2222222222%40lid/phone' => Http::response(['phone' => '+91 98000 00002']),
+            'gw.test/api/sessions/sess-a/contacts/3333333333%40lid/phone' => Http::response(['message' => 'unknown'], 404),
+        ]);
+        $id = DB::table('openwa_export_jobs')->insertGetId(['company_id' => $this->company, 'export_type' => 'chat_list', 'session_id' => 'sess-a',
+            'filters' => json_encode(['session_ids' => ['sess-a'], 'resolve_hidden' => true]), 'status' => 'processing', 'created_at' => now(), 'updated_at' => now()]);
+
+        $job = new \App\Modules\WaChat\Jobs\RunWaExport($id);
+        $m = new \ReflectionMethod($job, 'build');
+        $m->setAccessible(true);
+        [$csv, $rows] = $m->invoke($job, \App\Modules\WaChat\Models\WaExportJob::find($id));
+
+        $this->assertSame(5, $rows);
+        $this->assertStringContainsString('"Sales line","919800000001@c.us","Asha","person","visible","919800000001","","2"', $csv);
+        $this->assertStringContainsString('"1111111111@lid","Known","person","resolved","919800000009","1111111111@lid"', $csv);   // from a contact we already hold
+        $this->assertStringContainsString('"2222222222@lid","Live","person","resolved","919800000002","2222222222@lid"', $csv);   // looked up live
+        $this->assertStringContainsString('"3333333333@lid","Stays hidden","person","hidden","","3333333333@lid"', $csv);
+        $this->assertStringContainsString('"Class group","group","n/a"', $csv);
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '2222222222') && $r->header('X-API-Key') === ['key-mine']);
+        Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), '1111111111%40lid/phone'));   // a number we already hold is never looked up again
     }
 }

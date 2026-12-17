@@ -126,6 +126,31 @@ abstract class WaChatTool extends TeamzoTool
         return [$res->getStatusCode(), (array) $res->getData(true)];
     }
 
+    /**
+     * The WhatsApp labels of one number and which chats carry each (WhatsApp Business only; an empty list otherwise).
+     * One call for the labels, one per label for its chats (at most 30 labels, short timeouts; a label whose chats cannot be read is
+     * marked partial instead of failing the whole call).
+     * @return array<string,array{id:string,name:?string,color:?string,chats:array<int,string>,partial:bool}> keyed by label id
+     */
+    protected function labelIndex(Company $company, \App\Modules\WaChat\Models\WahaSession $session): array
+    {
+        $rows = $this->gatewayCall($company, 'GET', "sessions/{$session->session_name}/labels", [], [], 15);
+        $out = [];
+        foreach (array_slice(array_values(array_filter(is_array($rows['data'] ?? null) ? $rows['data'] : $rows, fn ($l) => is_array($l) && isset($l['id']))), 0, 30) as $l) {
+            $id = (string) $l['id'];
+            $entry = ['id' => $id, 'name' => $l['name'] ?? null, 'color' => $l['hexColor'] ?? null, 'chats' => [], 'partial' => false];
+            try {
+                $chats = $this->gatewayCall($company, 'GET', "sessions/{$session->session_name}/labels/" . rawurlencode($id) . '/chats', [], [], 10);
+                $entry['chats'] = array_values(array_filter(array_map(fn ($c) => is_array($c) ? (string) ($c['id'] ?? '') : '', is_array($chats['data'] ?? null) ? $chats['data'] : $chats)));
+            } catch (WaChatGatewayException) {
+                $entry['partial'] = true;
+            }
+            $out[$id] = $entry;
+        }
+
+        return $out;
+    }
+
     /** @param callable():(array|Response) $work */
     protected function gateway(callable $work): array|Response
     {

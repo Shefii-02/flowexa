@@ -31,13 +31,26 @@ class WaExportController extends Controller
         return response()->json($jobs);
     }
 
-    /** Export the session's chat list. */
+    /**
+     * Export the chat list of one or SEVERAL numbers. With `resolve_hidden` every privacy id (…@lid) is looked up and the CSV gets separate
+     * real-number / hidden-id columns; without it the file is the plain list the screen always produced.
+     */
     public function exportChats(Request $request): JsonResponse
     {
-        return $this->queue('chat_list', $request->validate([
-            'session_id' => 'required|string|max:100',
-            'filters'    => 'nullable|array',
-        ]));
+        $data = $request->validate([
+            'session_id'     => 'required_without:session_ids|nullable|string|max:100',
+            'session_ids'    => 'nullable|array|min:1|max:20',
+            'session_ids.*'  => 'string|max:100',
+            'resolve_hidden' => 'nullable|boolean',
+            'filters'        => 'nullable|array',
+        ]);
+        $ids = array_values(array_unique($data['session_ids'] ?? [$data['session_id']]));
+        $filters = $data['filters'] ?? [];
+        if (count($ids) > 1 || !empty($data['session_ids']) || !empty($data['resolve_hidden'])) {
+            $filters += ['session_ids' => $ids, 'resolve_hidden' => (bool) ($data['resolve_hidden'] ?? false)];
+        }
+
+        return $this->queue('chat_list', ['session_id' => $ids[0], 'filters' => $filters]);
     }
 
     /** Export the session's saved (phone-book) contacts. */

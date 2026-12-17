@@ -68,6 +68,7 @@ Summarise my dashboard for this week.`}</pre>
               <div className="rounded-lg border border-gray-200 p-3">
                 <p className="text-sm font-medium text-gray-800 mb-1">Step by step</p>
                 <ol className="list-decimal pl-5 space-y-1 text-sm text-gray-600">{sec.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+                {sec.columns && <p className="mt-2 text-xs text-gray-500">{sec.columns}</p>}
               </div>
             )}
             <ul className="space-y-2">

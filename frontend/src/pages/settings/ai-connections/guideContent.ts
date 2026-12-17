@@ -1,6 +1,6 @@
 /** Sample commands for the MCP guide and the Features page. `tool` is the connector tool Claude will call; people never type it. */
 export interface GuideCommand { say: string; tool: string; note?: string }
-export interface GuideSection { id: string; icon: string; title: string; needs: string; intro: string; steps?: string[]; commands: GuideCommand[] }
+export interface GuideSection { id: string; icon: string; title: string; needs: string; intro: string; steps?: string[]; columns?: string; commands: GuideCommand[] }
 
 export const GUIDE_SECTIONS: GuideSection[] = [
   { id: 'start', icon: '🚀', title: 'Getting started', needs: 'Any connected person', intro: 'Ask what the connection can do before anything else. Claude only offers what your role, your plan and the switches on the Features page allow.',
@@ -73,15 +73,17 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ] },
   { id: 'wa-export', icon: '📤', title: 'WA Chat: data export', needs: 'Reports: manage (the same permission as the Data Export page) · your AI connection must allow changes', intro: 'Export chats, contacts, groups, one label or one group as a CSV, then ask for the download link. One export runs at a time per company.',
     steps: [
-      'Find the number: ask "List my WhatsApp numbers" and note which one you want to export from.',
-      'For a label export, ask "List the labels on the Sales line" to see the label names. Labels exist only on WhatsApp Business accounts.',
-      'For one group, ask "List the groups on the Sales line" and pick the group.',
-      'Say what to export (examples below). Claude starts the export and tells you its export id.',
+      'Say "Export my chats". Claude lists your WhatsApp numbers first and asks which to export.',
+      'Reply with one number ("Sales line") or several ("Sales line and Support line", or "all"). Several numbers go into one combined file.',
+      'Claude starts the export. Hidden chats (the ones that show a long id ending in @lid instead of a phone number) are looked up live, so you get their real numbers. Say "without looking up hidden numbers" to skip that.',
+      'For a label export, ask "List the labels on the Sales line" first. Labels exist only on WhatsApp Business accounts. For one group, ask "List the groups on the Sales line".',
       'Wait a minute, then ask "Is my export finished?". Claude checks the export history.',
       'When it says done, ask "Give me the download link for that export". The file has customer phone numbers, so share the link only with people who may see them.',
     ],
+    columns: 'Chats file columns: session, chat_id, name, type (person / group / other), number_status (visible = a normal number; resolved = a hidden chat whose real number was found; hidden = real number not available), real_number (digits with country code), hidden_id (the @lid id, kept separate), unreadCount, lastMessage.',
     commands: [
-      { say: 'Export all chats of the Sales line.', tool: 'export_wa_data' },
+      { say: 'Export my chats.', tool: 'export_wa_data', note: 'Claude lists your numbers and asks which one or several to use.' },
+      { say: 'Export all chats of the Sales line and the Support line, with real numbers for the hidden ones.', tool: 'export_wa_data' },
       { say: 'Export the contacts of the Sales line.', tool: 'export_wa_data' },
       { say: 'Export all groups of the Sales line.', tool: 'export_wa_data' },
       { say: 'Export every member of every group on the Sales line.', tool: 'export_wa_data', note: 'One row per member, so it can be large and slow.' },

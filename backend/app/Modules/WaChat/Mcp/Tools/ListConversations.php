@@ -26,6 +26,8 @@ class ListConversations extends WaChatTool
         return [
             'session_id' => $schema->integer()->description('Only this WhatsApp session (number).'),
             'query'      => $schema->string()->description('Part of the chat name or phone number.'),
+            'label_id'   => $schema->string()->description('Only chats with this WhatsApp label (id from list_labels). Needs session_id when you have several numbers.'),
+            'with_labels' => $schema->boolean()->description('Add the labels of each chat to the results (a little slower).'),
             ...$this->pageSchema($schema),
         ];
     }
@@ -35,6 +37,8 @@ class ListConversations extends WaChatTool
         $data = $request->validate([
             'session_id' => ['nullable', 'integer'],
             'query'      => ['nullable', 'string', 'max:100'],
+            'label_id'   => ['nullable', 'string', 'max:100'],
+            'with_labels' => ['nullable', 'boolean'],
         ]);
         $company = $this->company($user);
         if ($company instanceof Response) {
@@ -53,12 +57,26 @@ class ListConversations extends WaChatTool
                 $unavailable[] = ['id' => $session->id, 'name' => $session->display_name ?: $session->session_name];
                 continue;
             }
+            $labelsByChat = [];
+            if (!empty($data['label_id']) || !empty($data['with_labels'])) {
+                try {
+                    foreach ($this->labelIndex($company, $session) as $l) {
+                        foreach ($l['chats'] as $cid) { $labelsByChat[$cid][] = ['id' => $l['id'], 'name' => $l['name']]; }
+                    }
+                } catch (WaChatGatewayException) {
+                    $unavailable[] = ['id' => $session->id, 'name' => $session->display_name ?: $session->session_name];
+                    continue;   // a label filter cannot be answered for this number right now
+                }
+            }
             foreach ($chats as $c) {
                 $chatId = (string) ($c['id'] ?? '');
                 if ($chatId === '' || ($c['kind'] ?? null) === 'status' || $chatId === 'status@broadcast') {
                     continue;
                 }
-                $rows[] = ['session' => $session, 'chat' => $c];
+                if (!empty($data['label_id']) && !in_array((string) $data['label_id'], array_column($labelsByChat[$chatId] ?? [], 'id'), true)) {
+                    continue;
+                }
+                $rows[] = ['session' => $session, 'chat' => $c, 'labels' => $labelsByChat[$chatId] ?? []];
             }
         }
 
@@ -71,7 +89,8 @@ class ListConversations extends WaChatTool
         ['page' => $page, 'per_page' => $per] = $this->page($request);
         $paginator = new LengthAwarePaginator(array_slice($rows, ($page - 1) * $per, $per), count($rows), $per, $page);
 
-        $out = $this->paginated($paginator, function (array $r) {
+        $withLabels = !empty($data['with_labels']) || !empty($data['label_id']);
+        $out = $this->paginated($paginator, function (array $r) use ($withLabels) {
             $s = $r['session'];
             $c = $r['chat'];
             return [
@@ -85,7 +104,7 @@ class ListConversations extends WaChatTool
                 'last_message'    => isset($c['lastMessage']) ? mb_substr((string) $c['lastMessage'], 0, 300) : null,
                 'last_message_at' => $this->iso($c['timestamp'] ?? null),
                 'url'             => $this->portalUrl('/wa-chat/chats'),
-            ];
+            ] + ($withLabels ? ['labels' => $r['labels']] : []);
         });
         if ($unavailable) {
             $out['unavailable_sessions'] = $unavailable;   // the gateway could not list these right now

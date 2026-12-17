@@ -21,24 +21,33 @@ class ListLabels extends WaChatTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['session_id' => $schema->integer()->description('The WhatsApp number (session id from list_sessions).')->required()];
+        return ['session_id' => $schema->integer()->description('Only this WhatsApp number (session id from list_sessions). Leave out for all your numbers.')];
     }
 
     protected function run(Request $request, User $user): array|Response
     {
-        $data = $request->validate(['session_id' => ['required', 'integer']]);
-        $session = $this->inbox()->visibleSession($user, (int) $data['session_id']);
+        $data = $request->validate(['session_id' => ['nullable', 'integer']]);
         $company = $this->company($user);
         if ($company instanceof Response) {
             return $company;
         }
+        $sessions = isset($data['session_id']) ? collect([$this->inbox()->visibleSession($user, (int) $data['session_id'])]) : $this->inbox()->visibleSessions($user);
 
-        return $this->gateway(function () use ($company, $session) {
-            $rows = $this->gatewayCall($company, 'GET', "sessions/{$session->session_name}/labels", [], [], 20);
-            $items = collect(is_array($rows['data'] ?? null) ? $rows['data'] : $rows)->filter(fn ($l) => is_array($l) && isset($l['id']))
-                ->map(fn ($l) => ['label_id' => (string) $l['id'], 'name' => $l['name'] ?? null, 'color' => $l['hexColor'] ?? null])->values()->all();
+        return $this->gateway(function () use ($company, $sessions) {
+            $items = [];
+            $unavailable = [];
+            foreach ($sessions as $s) {
+                try {
+                    foreach ($this->labelIndex($company, $s) as $l) {
+                        $items[] = ['session' => ['id' => $s->id, 'name' => $s->display_name ?: $s->session_name], 'label_id' => $l['id'], 'name' => $l['name'], 'color' => $l['color'],
+                            'chat_count' => $l['partial'] ? null : count($l['chats'])];
+                    }
+                } catch (\App\Modules\WaChat\Exceptions\WaChatGatewayException) {
+                    $unavailable[] = $s->id;
+                }
+            }
 
-            return ['session_id' => $session->id, 'items' => $items, 'note' => $items ? null : 'No labels. Labels only exist on WhatsApp Business accounts.'];
+            return ['items' => $items, 'unavailable_sessions' => $unavailable, 'note' => $items ? null : 'No labels. Labels only exist on WhatsApp Business accounts.'];
         });
     }
 }
