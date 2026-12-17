@@ -29,6 +29,7 @@ class AutoAssignSkipsSwitchedOffSourcesTest extends TestCase
         Schema::table('lead_assignment_rules', function (Blueprint $t) {   // the shared builder makes a slim table: add what the run reads and writes
             $t->string('notification_mode')->default('auto'); $t->boolean('assign_outside_hours')->default(true);
             $t->timestamp('auto_assign_last_run_at')->nullable(); $t->integer('auto_assign_last_run_count')->nullable();
+            $t->boolean('rr_check_available')->default(true); $t->boolean('rr_check_load')->default(true); $t->boolean('rr_check_idle')->default(true); $t->boolean('use_staff_weightage')->default(true);
         });
         Schema::create('staff_availability', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('staff_id'); $t->boolean('is_online')->default(false); $t->boolean('is_available')->default(true); $t->timestamp('last_seen_at')->nullable();
@@ -92,5 +93,27 @@ class AutoAssignSkipsSwitchedOffSourcesTest extends TestCase
 
         $this->assertSame(1, $q->count());
         $this->assertNull($q->first()->source);
+    }
+
+    public function test_the_breakdown_names_the_switched_off_source_and_account(): void
+    {
+        DB::table('lead_source_settings')->insert(['company_id' => $this->company, 'source' => 'wa_chat', 'is_enabled' => false, 'created_at' => now(), 'updated_at' => now()]);
+        foreach (range(1, 3) as $_) { DB::table('leads')->insert(['company_id' => $this->company, 'stage' => 'new', 'source' => 'wa_chat', 'origin_type' => 'wa_session', 'origin_id' => 1, 'origin_label' => 'co3-1pm8aaayes', 'created_at' => now(), 'updated_at' => now()]); }
+        $this->lead('instagram');   // a source that is on: not in the breakdown
+
+        $unassigned = Lead::where('company_id', $this->company)->whereNull('assigned_to')->whereNotIn('stage', ['enrolled', 'lost']);
+
+        $this->assertSame([['source' => 'WA Chat', 'account' => 'co3-1pm8aaayes', 'count' => 3]], LeadSourceGate::offBreakdown($this->company, $unassigned));
+    }
+
+    public function test_round_robin_never_ends_up_with_no_condition_at_all(): void
+    {
+        DB::table('lead_assignment_rules')->where('company_id', $this->company)->update(['rr_check_available' => false, 'rr_check_load' => false, 'rr_check_idle' => false]);
+
+        $c = \App\Models\LeadAssignmentRule::rrChecks($this->company);
+
+        $this->assertTrue($c['load']);      // falls back to least-loaded, so the turns still rotate
+        $this->assertFalse($c['available']);
+        $this->assertFalse($c['idle']);
     }
 }
