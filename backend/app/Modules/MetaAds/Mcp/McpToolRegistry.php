@@ -75,7 +75,7 @@ class McpToolRegistry
         // Transient grant: in memory only (never saved, no id), so the log row gets grant_id null.
         $grant = new McpOAuthGrant([
             'user_id' => $user->id, 'company_id' => $user->company_id, 'client_id' => 'meta-ads-legacy',
-            'client_name' => self::LEGACY_CLIENT, 'scopes' => ['teamzo.read', 'teamzo.write'],
+            'client_name' => self::LEGACY_CLIENT, 'scopes' => ['teamzo.read', 'teamzo.write', 'teamzo.send'],
         ]);
         $attrs = request()->attributes;
         $previous = $attrs->get('mcp_grant');

@@ -28,7 +28,7 @@ use Throwable;
  */
 abstract class TeamzoTool extends Tool
 {
-    /** teamzo.read | teamzo.write | teamzo.send (write includes read; send is separate). */
+    /** teamzo.read | teamzo.write | teamzo.send | teamzo.delete (write includes read; send and delete are separate and off unless the person ticked them). */
     protected string $scope = 'teamzo.read';
 
     /** Modules::REGISTRY key the company's plan must include, or null for none. */
@@ -47,6 +47,7 @@ abstract class TeamzoTool extends Tool
     public const MSG_NOT_SIGNED_IN = 'This AI connection is not signed in to Teamzo any more. Reconnect it and try again.';
     public const MSG_NO_WRITE = 'Your AI connection does not have permission to make changes in Teamzo. Reconnect it and allow changes to do this.';
     public const MSG_NO_SEND = 'Your AI connection is not allowed to send messages or spend from your wallet. Reconnect it and allow sending to do this.';
+    public const MSG_NO_DELETE = 'Your AI connection is not allowed to delete things in Teamzo. Reconnect it and allow deleting to do this.';
     public const MSG_NO_READ = 'Your AI connection does not have access to read your Teamzo data. Reconnect it to continue.';
     public const MSG_NOT_FOUND = 'Not found.';
     public const MSG_UNEXPECTED = 'Something went wrong while doing this in Teamzo. Please try again.';
@@ -118,7 +119,7 @@ abstract class TeamzoTool extends Tool
 
         if (!$this->enabledFor((int) $grant->company_id)) { return [$user, self::MSG_SWITCHED_OFF]; }
         if (!$grant->hasScope($this->scope)) {
-            return [$user, match ($this->scope) { 'teamzo.write' => self::MSG_NO_WRITE, 'teamzo.send' => self::MSG_NO_SEND, default => self::MSG_NO_READ }];
+            return [$user, match ($this->scope) { 'teamzo.write' => self::MSG_NO_WRITE, 'teamzo.send' => self::MSG_NO_SEND, 'teamzo.delete' => self::MSG_NO_DELETE, default => self::MSG_NO_READ }];
         }
         if ($this->module !== null && ($deny = AccessGate::module($user, $this->module))) { return [$user, $deny['message']]; }
         if ($this->permissions && ($deny = AccessGate::permission($user, $this->permissions))) { return [$user, $deny['message']]; }

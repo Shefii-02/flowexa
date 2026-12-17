@@ -10,8 +10,8 @@ export const humanize = (s: string | null | undefined) => {
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 
-export const SCOPE_LABEL: Record<string, string> = { 'teamzo.read': 'Read', 'teamzo.write': 'Change', 'teamzo.send': 'Send' }
-const SCOPE_VARIANT: Record<string, 'blue' | 'yellow' | 'red'> = { 'teamzo.read': 'blue', 'teamzo.write': 'yellow', 'teamzo.send': 'red' }
+export const SCOPE_LABEL: Record<string, string> = { 'teamzo.read': 'Read', 'teamzo.write': 'Change', 'teamzo.send': 'Send', 'teamzo.delete': 'Delete' }
+const SCOPE_VARIANT: Record<string, 'blue' | 'yellow' | 'red'> = { 'teamzo.read': 'blue', 'teamzo.write': 'yellow', 'teamzo.send': 'red', 'teamzo.delete': 'red' }
 
 export const ScopeBadge = ({ scope }: { scope: string }) => (
   <Badge variant={SCOPE_VARIANT[scope] ?? 'gray'}>{SCOPE_LABEL[scope] ?? scope}</Badge>

@@ -83,7 +83,7 @@ class McpConnectionsController extends Controller
                 'tools'        => [],
             ];
             $groups[$key]['tools'][] = [
-                'name' => $tool->name(), 'description' => $tool->description(), 'scope' => $tool->scope(),
+                'name' => $tool->name(), 'label' => method_exists($tool, 'label') ? $tool->label() : null, 'description' => $tool->description(), 'scope' => $tool->scope(),
                 'enabled' => McpToolSetting::isEnabled((int) $u->company_id, $tool->name()),
             ];
         }
@@ -94,7 +94,7 @@ class McpConnectionsController extends Controller
     /** PUT /mcp-connections/tools {changes:[{tool, enabled}]} — admin. Only real changes are saved; one settings_changed row lists them. */
     public function updateTools(Request $r): JsonResponse
     {
-        $names = array_map(fn (TeamzoTool $t) => $t->name(), $this->catalogue());
+        $names = array_map(fn ($t) => $t->name(), $this->catalogue());
         $data = $r->validate([
             'changes'           => ['required', 'array', 'min:1', 'max:200'],
             'changes.*.tool'    => ['required', 'string', Rule::in($names)],
@@ -246,6 +246,8 @@ class McpConnectionsController extends Controller
             $tool = app($class);
             if ($tool instanceof TeamzoTool && !$tool->alwaysOn() && $tool->name() !== 'whoami') { $out[] = $tool; }
         }
+        foreach (\App\Mcp\Registry\Feature::all() as $f) { $out[] = $f; }   // resource features: one switch per operation / action
+
         return $out;
     }
 

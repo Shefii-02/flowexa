@@ -93,7 +93,7 @@ class McpAuthTest extends TestCase
         $r = $this->rpc($t, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => (object) [], 'clientInfo' => ['name' => 't', 'version' => '1']])->assertOk();
         $r->assertJsonPath('result.serverInfo.name', 'teamzo')->assertJsonPath('result.serverInfo.version', '1.0.0');
         $this->assertSame(
-            'Tools for managing this Teamzo company: leads, contacts, WhatsApp chats, CRM deals, tasks, calendar, campaigns, analytics and HR. You act as the signed-in user with their permissions. Nothing can be deleted.',
+            'Tools for managing this Teamzo company: leads, contacts, WhatsApp chats, CRM deals, tasks, calendar, campaigns, analytics and HR. You act as the signed-in user with their permissions. Deleting needs the separate delete permission on the connection. For WA Cloud and other registry areas call list_resources first, then use list_items / get_item / create_item / update_item / delete_item / run_item_action.',
             $r->json('result.instructions'),
         );
     }

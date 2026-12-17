@@ -27,7 +27,7 @@ class OAuthDiscoveryTest extends TestCase
         $this->getJson('/.well-known/oauth-protected-resource')->assertOk()->assertExactJson([
             'resource' => $this->base . '/mcp',
             'authorization_servers' => [$this->base],
-            'scopes_supported' => ['teamzo.read', 'teamzo.write', 'teamzo.send'],
+            'scopes_supported' => ['teamzo.read', 'teamzo.write', 'teamzo.send', 'teamzo.delete'],
         ]);
     }
 
@@ -43,7 +43,7 @@ class OAuthDiscoveryTest extends TestCase
             'grant_types_supported' => ['authorization_code', 'refresh_token'],
             'code_challenge_methods_supported' => ['S256'],
             'token_endpoint_auth_methods_supported' => ['none'],
-            'scopes_supported' => ['teamzo.read', 'teamzo.write', 'teamzo.send'],
+            'scopes_supported' => ['teamzo.read', 'teamzo.write', 'teamzo.send', 'teamzo.delete'],
         ]);
     }
 

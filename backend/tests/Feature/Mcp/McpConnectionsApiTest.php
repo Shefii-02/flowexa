@@ -194,7 +194,7 @@ class McpConnectionsApiTest extends TestCase
         $this->assertSame('Leads', $leads['module_label']);
         $this->assertTrue($leads['in_plan']);
         $tools = array_column($leads['tools'], null, 'name');
-        $this->assertSame(['name', 'description', 'scope', 'enabled'], array_keys($tools['search_leads']));
+        $this->assertSame(['name', 'label', 'description', 'scope', 'enabled'], array_keys($tools['search_leads']));
         $this->assertSame('teamzo.read', $tools['search_leads']['scope']);
         $this->assertTrue($tools['search_leads']['enabled']);
         $this->assertFalse($tools['get_lead']['enabled']);

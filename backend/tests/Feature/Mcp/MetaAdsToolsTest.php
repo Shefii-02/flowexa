@@ -135,6 +135,16 @@ class MetaAdsToolsTest extends TestCase
         $this->toolError($this->callTool($t, 'set_meta_campaign_status', ['campaign_id' => 1, 'status' => 'ACTIVE']));
     }
 
+    public function test_starting_ad_spend_needs_the_send_permission(): void
+    {
+        $a = $this->account($this->company);
+        $c = $this->campaign($this->company, $a, 'Mine');
+
+        // write is enough to pause or archive, but not to set a campaign ACTIVE: that starts real spend
+        $err = $this->toolError($this->callTool($this->bearerFor($this->manager, ['teamzo.read', 'teamzo.write']), 'set_meta_campaign_status', ['campaign_id' => $c, 'status' => 'ACTIVE']));
+        $this->assertStringContainsString('send', strtolower($err));
+    }
+
     public function test_list_tools_return_only_own_company(): void
     {
         $a = $this->account($this->company);
@@ -149,7 +159,7 @@ class MetaAdsToolsTest extends TestCase
     public function test_meta_ads_campaign_of_other_company_not_found(): void
     {
         $foreign = $this->campaign($this->other, $this->account($this->other), 'Foreign');
-        $t = $this->bearerFor($this->manager);
+        $t = $this->bearerFor($this->manager, ['teamzo.read', 'teamzo.write', 'teamzo.send']);
         Http::fake();
 
         foreach (['get_campaign_insights', 'sync_campaign_insights', 'set_meta_campaign_status'] as $tool) {
@@ -268,7 +278,7 @@ class MetaAdsToolsTest extends TestCase
         $id = $this->campaign($this->company, $this->account($this->company));
         Http::fake(['graph.facebook.com/*' => Http::response(['success' => true])]);
 
-        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->manager, ['teamzo.read', 'teamzo.write', 'teamzo.send']), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
 
         $this->assertSame(['id' => $id, 'status' => 'ACTIVE'], $out);
         $this->assertSame('ACTIVE', DB::table('meta_campaigns')->where('id', $id)->value('status'));
@@ -332,7 +342,7 @@ class MetaAdsToolsTest extends TestCase
         $id = $this->campaign($this->company, $this->account($this->company));
         Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['message' => 'Invalid parameter: budget too low', 'code' => 100]], 400)]);
 
-        $text = $this->toolError($this->callTool($this->bearerFor($this->manager), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
+        $text = $this->toolError($this->callTool($this->bearerFor($this->manager, ['teamzo.read', 'teamzo.write', 'teamzo.send']), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
 
         $this->assertSame('Invalid parameter: budget too low', $text);
         $this->assertSame('PAUSED', DB::table('meta_campaigns')->where('id', $id)->value('status'));
@@ -353,7 +363,7 @@ class MetaAdsToolsTest extends TestCase
         $id = $this->campaign($this->company, $this->account($this->company));
         $this->mock(\App\Modules\MetaAds\Services\MetaAdsService::class, fn ($m) => $m->shouldReceive('updateCampaignStatus')->andThrow(new \RuntimeException('SQLSTATE secret detail')));
 
-        $text = $this->toolError($this->callTool($this->bearerFor($this->manager), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
+        $text = $this->toolError($this->callTool($this->bearerFor($this->manager, ['teamzo.read', 'teamzo.write', 'teamzo.send']), 'set_meta_campaign_status', ['campaign_id' => $id, 'status' => 'active']));
 
         $this->assertStringNotContainsString('SQLSTATE', $text);
         $this->assertSame('Unexpected error', McpToolCall::where('tool', 'set_meta_campaign_status')->value('error'));

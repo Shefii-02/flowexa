@@ -50,7 +50,7 @@ export const mcpApi = {
 }
 
 export interface McpSettings { enabled: boolean; mcp_url: string; ip_allowlist_active: boolean; can_manage: boolean }
-export interface McpTool { name: string; description: string; scope: string; enabled: boolean }
+export interface McpTool { name: string; label?: string | null; description: string; scope: string; enabled: boolean }
 export interface McpToolModule { module: string; module_label: string; in_plan: boolean; tools: McpTool[] }
 export interface McpConnection {
   id: number; client_name: string; scopes: string[]; created_at: string; last_used_at: string | null

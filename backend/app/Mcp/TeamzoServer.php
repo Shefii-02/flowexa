@@ -22,11 +22,18 @@ class TeamzoServer extends Server
 
     protected string $version = '1.0.0';
 
-    protected string $instructions = 'Tools for managing this Teamzo company: leads, contacts, WhatsApp chats, CRM deals, tasks, calendar, campaigns, analytics and HR. You act as the signed-in user with their permissions. Nothing can be deleted.';
+    protected string $instructions = 'Tools for managing this Teamzo company: leads, contacts, WhatsApp chats, CRM deals, tasks, calendar, campaigns, analytics and HR. You act as the signed-in user with their permissions. Deleting needs the separate delete permission on the connection. For WA Cloud and other registry areas call list_resources first, then use list_items / get_item / create_item / update_item / delete_item / run_item_action.';
 
     /** @var array<int, class-string<TeamzoTool>> */
     protected array $tools = [
         Tools\WhoAmI::class,
+        Tools\Generic\ListResources::class,
+        Tools\Generic\ListItems::class,
+        Tools\Generic\GetItem::class,
+        Tools\Generic\CreateItem::class,
+        Tools\Generic\UpdateItem::class,
+        Tools\Generic\DeleteItem::class,
+        Tools\Generic\RunItemAction::class,
         \App\Modules\Lead\Mcp\Tools\SearchLeads::class,
         \App\Modules\Lead\Mcp\Tools\GetLead::class,
         \App\Modules\Lead\Mcp\Tools\CreateLead::class,

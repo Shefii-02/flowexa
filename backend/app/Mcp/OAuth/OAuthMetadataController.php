@@ -7,7 +7,7 @@ use Illuminate\Http\JsonResponse;
 
 class OAuthMetadataController extends Controller
 {
-    public const SCOPES = ['teamzo.read', 'teamzo.write', 'teamzo.send'];
+    public const SCOPES = ['teamzo.read', 'teamzo.write', 'teamzo.send', 'teamzo.delete'];
 
     private function base(): string
     {

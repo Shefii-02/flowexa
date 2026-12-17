@@ -46,12 +46,12 @@ export default function FeaturesCard({ modules, setModules, canManage }: {
               {m.tools.map(t => (
                 <div key={t.name} className="flex items-start justify-between gap-4 px-4 py-2.5">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2"><p className="text-sm font-medium text-gray-900">{humanize(t.name)}</p><ScopeBadge scope={t.scope} /></div>
+                    <div className="flex items-center gap-2"><p className="text-sm font-medium text-gray-900">{t.label || humanize(t.name)}</p><ScopeBadge scope={t.scope} /></div>
                     <p className="text-xs text-gray-500 mt-0.5">{t.description}</p>
                     {exampleFor(t.name) && <p className="text-xs text-gray-400 mt-1">Try saying: <span className="italic text-gray-500">“{exampleFor(t.name)}”</span></p>}
                   </div>
                   {canManage
-                    ? <Switch checked={t.enabled} disabled={locked || pending.has(t.name)} label={humanize(t.name)} onChange={v => apply([{ tool: t.name, enabled: v }])} />
+                    ? <Switch checked={t.enabled} disabled={locked || pending.has(t.name)} label={t.label || humanize(t.name)} onChange={v => apply([{ tool: t.name, enabled: v }])} />
                     : <Badge variant={t.enabled && !locked ? 'green' : 'gray'}>{t.enabled && !locked ? 'On' : 'Off'}</Badge>}
                 </div>))}
             </div>

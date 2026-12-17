@@ -44,6 +44,7 @@ export default function ConnectAuthorizePage() {
   const [meAttempt, setMeAttempt] = useState(0)
   const [write, setWrite] = useState(false)   // spec: "Make changes" starts unchecked
   const [send, setSend] = useState(false)
+  const [remove, setRemove] = useState(false)   // deleting is a separate, off-by-default permission
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -119,7 +120,7 @@ export default function ConnectAuthorizePage() {
     code_challenge: q.get('code_challenge') ?? '',
     code_challenge_method: q.get('code_challenge_method') ?? '',
     state: q.get('state') ?? '',
-    scopes: ['teamzo.read', ...(write ? ['teamzo.write'] : []), ...(send ? ['teamzo.send'] : [])],
+    scopes: ['teamzo.read', ...(write ? ['teamzo.write'] : []), ...(send ? ['teamzo.send'] : []), ...(remove ? ['teamzo.delete'] : [])],
   })
 
   const submit = async (action: 'approve' | 'deny') => {
@@ -163,12 +164,17 @@ export default function ConnectAuthorizePage() {
         </label>
         <label className="flex items-start gap-2 text-sm text-gray-700">
           <input type="checkbox" className="mt-0.5" checked={write} disabled={busy} onChange={(e) => setWrite(e.target.checked)} />
-          <span>Make changes (create and update; nothing is ever deleted)</span>
+          <span>Make changes (create and update)</span>
         </label>
         <label className="flex items-start gap-2 text-sm text-gray-700">
           <input type="checkbox" className="mt-0.5" checked={send} disabled={busy} onChange={(e) => setSend(e.target.checked)} />
           <span>Send WhatsApp messages</span>
         </label>
+        <label className="flex items-start gap-2 text-sm text-gray-700">
+          <input type="checkbox" className="mt-0.5" checked={remove} disabled={busy} onChange={(e) => setRemove(e.target.checked)} />
+          <span>Delete things (templates, campaigns, surveys …). Leave this off unless you want {client.client_name} to be able to delete.</span>
+        </label>
+        {remove && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">Deleting cannot be undone from the AI app. Your company must also have deleting switched on, and your own Teamzo role must allow it.</p>}
       </div>
 
       <div className="flex gap-3 pt-2">
