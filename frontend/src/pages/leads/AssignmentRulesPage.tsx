@@ -14,6 +14,13 @@ import VerticalTabs, { type VTab } from '@/components/layout/VerticalTabs'
 
 type Rule = Record<string, any>
 
+/** The Weighted algorithm's factors. A factor whose box is unticked has weight 0 and is not considered at all. */
+const PEOPLE_FACTORS = [['weight_availability', 'Availability', 'Who is online and free right now'], ['weight_max_leads', 'Capacity', 'Who has room under their lead limit'], ['weight_performance', 'Performance', 'Who converts more of their leads'], ['weight_workload', 'Workload', 'Who holds fewer leads']] as const
+const TIME_FACTORS = [['weight_response', 'Reply speed', 'Who usually replies fastest (their average first-reply time)'], ['weight_idle', 'Idle time', 'Who has waited longest since their last lead, so everyone gets a fair turn']] as const
+const WEIGHT_KEYS = [...PEOPLE_FACTORS, ...TIME_FACTORS].map(f => f[0]) as readonly string[]
+/** How long the top scorer gets to accept before the lead moves on. */
+const ACCEPT_CHOICES = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']] as const
+
 export default function AssignmentRulesPage() {
   const allowedMethods = useAssignMethods()   // which assignment modes the plan includes
   const can = (m: string) => allowedMethods.includes(m)
@@ -34,7 +41,7 @@ export default function AssignmentRulesPage() {
 
   const set = (k: string, v: unknown) => setRule(r => ({ ...r, [k]: v }))
 
-  const totalWeight = (rule?.weight_availability ?? 0) + (rule?.weight_max_leads ?? 0) + (rule?.weight_performance ?? 0) + (rule?.weight_workload ?? 0)
+  const totalWeight = WEIGHT_KEYS.reduce((n, k) => n + (Number(rule?.[k]) || 0), 0)
   const weightsOk = rule?.strategy !== 'algorithm' || totalWeight === 100
   const scope: StaffScope = (rule?.staff_scope ?? 'all') as StaffScope
   const staffOk = !needsStaff(scope) || (rule?.staff_ids ?? []).length > 0
@@ -138,6 +145,32 @@ export default function AssignmentRulesPage() {
             <option value="silent" disabled={!can('auto')}>Auto-assign without notification — assign the top pick directly and tell nobody{can('auto') ? '' : ' (not in your plan)'}</option>
           </select>
         </div>
+        {notifying && (
+          <div className="rounded-lg border border-gray-200 p-4 space-y-2">
+            <p className="text-sm font-medium text-gray-800">⏱️ How long the top scorer gets to accept</p>
+            <p className="text-xs text-gray-500">If they do not accept or decline in this time, the lead moves on to the next best agent. Tick one.</p>
+            <div className="flex flex-wrap gap-2">
+              {ACCEPT_CHOICES.map(([secs, label]) => {
+                const picked = Number(rule.notification_timeout_seconds ?? 60) === secs
+                return (
+                  <label key={secs} className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${!autoOn ? 'opacity-50' : 'cursor-pointer'} ${picked ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-gray-200 text-gray-600'}`}>
+                    <input type="checkbox" disabled={!autoOn} checked={picked} onChange={() => set('notification_timeout_seconds', secs)} />{label}
+                  </label>
+                )
+              })}
+              {(() => {
+                const cur = Number(rule.notification_timeout_seconds ?? 60)
+                const custom = !ACCEPT_CHOICES.some(([secs]) => secs === cur)
+                return (
+                  <label className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${!autoOn ? 'opacity-50' : 'cursor-pointer'} ${custom ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-gray-200 text-gray-600'}`}>
+                    <input type="checkbox" disabled={!autoOn} checked={custom} onChange={e => { if (e.target.checked) set('notification_timeout_seconds', 90) }} />Custom
+                    {custom && <><input type="number" min={10} max={3600} className="w-20 rounded border border-gray-300 px-2 py-0.5 text-sm" value={cur} onChange={e => set('notification_timeout_seconds', Math.max(10, Number(e.target.value) || 10))} /><span className="text-xs">sec</span></>}
+                  </label>
+                )
+              })()}
+            </div>
+          </div>
+        )}
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={autoOn} disabled={!can('algorithm') && !can('round_robin') && !can('uber') && !can('auto')} onChange={e => set('auto_assign_enabled', e.target.checked)} />
           Auto-assign new leads{!can('algorithm') && !can('round_robin') && !can('uber') && !can('auto') ? ' (not in your plan — leads are assigned manually)' : ''}
@@ -215,29 +248,34 @@ export default function AssignmentRulesPage() {
             <h2 className="font-semibold text-gray-800">Algorithm weights</h2>
             <span className={`text-sm font-semibold ${totalWeight === 100 ? 'text-green-600' : 'text-red-500'}`}>Total {totalWeight}% {totalWeight === 100 ? '✅' : '⚠ must be 100'}</span>
           </div>
-          <p className="text-xs text-gray-500">Tick the factors that decide who is offered the lead first. An unticked factor is not considered at all; the ticked ones share 100%.</p>
-          {([['weight_availability', 'Availability'], ['weight_max_leads', 'Capacity'], ['weight_performance', 'Performance'], ['weight_workload', 'Workload']] as const).map(([k, label]) => {
-            const on = (rule[k] ?? 0) > 0
-            const toggle = (checked: boolean) => setRule(r => {
-              const keys = ['weight_availability', 'weight_max_leads', 'weight_performance', 'weight_workload'] as const
-              const ticked = keys.filter(x => x === k ? checked : (r?.[x] ?? 0) > 0)
-              if (ticked.length === 0) { toast.error('Keep at least one factor ticked'); return r }
-              const base = Math.floor(100 / ticked.length / 5) * 5   // even split in steps of 5, the remainder goes to the first
-              const next: Record<string, number> = {}
-              keys.forEach(x => { next[x] = ticked.includes(x) ? base : 0 })
-              next[ticked[0]] += 100 - base * ticked.length
-              return { ...r, ...next }
-            })
-            return (
-              <div key={k}>
-                <div className="flex justify-between text-sm mb-1">
-                  <label className="flex items-center gap-2 text-gray-600 cursor-pointer"><input type="checkbox" checked={on} onChange={e => toggle(e.target.checked)} />{label}</label>
-                  <span className="font-medium">{on ? `${rule[k] ?? 0}%` : 'not considered'}</span>
-                </div>
-                <input type="range" min={5} max={100} step={5} disabled={!on} value={rule[k] ?? 0} onChange={e => set(k, Number(e.target.value))} className="w-full accent-indigo-600 disabled:opacity-30" />
-              </div>
-            )
-          })}
+          <p className="text-xs text-gray-500">Tick the factors that decide who is offered the lead first, including the time-based ones. An unticked factor is not considered at all; the ticked ones share 100%.</p>
+          {([['People', PEOPLE_FACTORS], ['Time', TIME_FACTORS]] as const).map(([group, factors]) => (
+            <div key={group} className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{group === 'Time' ? '⏱️ Time-based factors' : '👤 People factors'}</p>
+              {factors.map(([k, label, hint]) => {
+                const on = (Number(rule[k]) || 0) > 0
+                const toggle = (checked: boolean) => setRule(r => {
+                  const ticked = WEIGHT_KEYS.filter(x => x === k ? checked : (Number(r?.[x]) || 0) > 0)
+                  if (ticked.length === 0) { toast.error('Keep at least one factor ticked'); return r }
+                  const base = Math.floor(100 / ticked.length / 5) * 5   // even split in steps of 5, the remainder goes to the first
+                  const next: Record<string, number> = {}
+                  WEIGHT_KEYS.forEach(x => { next[x] = ticked.includes(x) ? base : 0 })
+                  next[ticked[0]] += 100 - base * ticked.length
+                  return { ...r, ...next }
+                })
+                return (
+                  <div key={k}>
+                    <div className="flex justify-between text-sm mb-0.5">
+                      <label className="flex items-center gap-2 text-gray-700 cursor-pointer"><input type="checkbox" checked={on} onChange={e => toggle(e.target.checked)} />{label}</label>
+                      <span className="font-medium">{on ? `${rule[k] ?? 0}%` : 'not considered'}</span>
+                    </div>
+                    <p className="text-xs text-gray-400 mb-1 pl-6">{hint}</p>
+                    <input type="range" min={5} max={100} step={5} disabled={!on} value={Number(rule[k]) || 0} onChange={e => set(k, Number(e.target.value))} className="w-full accent-indigo-600 disabled:opacity-30" />
+                  </div>
+                )
+              })}
+            </div>
+          ))}
         </section>
             )}
             {id === 'sla' && (

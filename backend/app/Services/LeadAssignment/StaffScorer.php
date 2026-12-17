@@ -15,7 +15,8 @@ class StaffScorer
         StaffAvailability $availability,
         LeadAssignmentRule $rule,
         ?LeadAssignment $previousAssignment = null,
-        bool $ignoreAvailability = false   // an admin picked this person by hand: online / away / offline is not asked
+        bool $ignoreAvailability = false,   // an admin picked this person by hand: online / away / offline is not asked
+        ?\Carbon\CarbonInterface $lastAssignedAt = null   // when this person was last given a lead (null = never): feeds the "idle time" factor
     ): float {
         // Hard disqualification — at max leads or offline
         $maxLeads = (int) ($staff->max_leads ?? 0);
@@ -60,16 +61,28 @@ class StaffScorer
         // Factor 4: Workload (fewer leads = higher score)
         $workScore = max(0, 100 - ($availability->current_leads_count * 10));
 
-        // Weighted average
+        // Factor 5: Reply speed (time). Faster average first reply = higher. No history yet is a neutral 60, so a new person is neither rewarded nor punished.
+        $wResp = (int) ($rule->weight_response ?? 0);
+        $mins = (float) $availability->avg_response_time_minutes;
+        $respScore = $mins <= 0 ? 60 : match (true) { $mins <= 2 => 100, $mins <= 5 => 85, $mins <= 10 => 70, $mins <= 30 => 40, $mins <= 60 => 20, default => 5 };
+
+        // Factor 6: Idle time. The longer since this person last got a lead, the higher (a fair turn). Never assigned = 100.
+        $wIdle = (int) ($rule->weight_idle ?? 0);
+        $idleMins = $lastAssignedAt ? max(0, $lastAssignedAt->diffInMinutes(now())) : PHP_INT_MAX;
+        $idleScore = match (true) { $idleMins >= 240 => 100, $idleMins >= 120 => 80, $idleMins >= 60 => 60, $idleMins >= 30 => 40, $idleMins >= 10 => 20, default => 5 };
+
+        // Weighted average. A factor whose box is unticked has weight 0 and does not count.
         $total = $rule->weight_availability + $rule->weight_max_leads
-               + $rule->weight_performance + $rule->weight_workload;
+               + $rule->weight_performance + $rule->weight_workload + $wResp + $wIdle;
         $total = max($total, 1);
 
         $score = (
             ($availScore * $rule->weight_availability) +
             ($capScore   * $rule->weight_max_leads)    +
             ($perfScore  * $rule->weight_performance)  +
-            ($workScore  * $rule->weight_workload)
+            ($workScore  * $rule->weight_workload)     +
+            ($respScore  * $wResp)                     +
+            ($idleScore  * $wIdle)
         ) / $total;
 
         // Previous handler bonus
@@ -100,9 +113,17 @@ class StaffScorer
             // anyone who can open leads — judged on the permissions the person really has (role + access sections + extras), not the role's stored list
             ->filter(fn (User $u) => $u->hasAnyPermission(['leads.view', 'leads.manage']));
 
-        return $staffList->map(function (User $staff) use ($rule, $previousAssignment, $company, $ignoreAvailability) {
+        // when each person was last given a lead: one grouped query, and only when the "idle time" box is ticked
+        $lastAssigned = [];
+        if ((int) ($rule->weight_idle ?? 0) > 0 && $staffList->isNotEmpty()) {
+            $lastAssigned = LeadAssignment::where('company_id', $company->id)->whereIn('staff_id', $staffList->pluck('id'))
+                ->groupBy('staff_id')->selectRaw('staff_id, MAX(created_at) as last_at')->pluck('last_at', 'staff_id')
+                ->map(fn ($v) => \Illuminate\Support\Carbon::parse($v))->all();
+        }
+
+        return $staffList->map(function (User $staff) use ($rule, $previousAssignment, $company, $ignoreAvailability, $lastAssigned) {
             $availability = StaffAvailability::ensureExists($company->id, $staff->id);
-            $score = $this->score($staff, $availability, $rule, $previousAssignment, $ignoreAvailability);
+            $score = $this->score($staff, $availability, $rule, $previousAssignment, $ignoreAvailability, $lastAssigned[$staff->id] ?? null);
             return (object) ['staff' => $staff, 'availability' => $availability, 'score' => $score];
         })
         ->filter(fn($r) => $r->score > 0)

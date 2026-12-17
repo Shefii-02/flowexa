@@ -666,7 +666,7 @@ class Resources
                     'staff_limits' => ['PATCH', '/staff/{staff}/limits', 'write', 'collection'],
                 ],
                 'path' => ['staff' => 'the staff user id, for "staff_limits"'],
-                'hint' => 'Auto-assign switch, routing method (weighted or round robin), notification mode and who may receive leads; category and campaign routing rules; run now; per-staff lead limits. With auto-assign OFF nothing is assigned and nobody is notified.',
+                'hint' => 'Auto-assign switch, routing method (weighted or round robin), the weighted factors as tick boxes (availability, capacity, performance, workload, reply speed, idle time: weight_* fields, 0 = not considered, ticked ones add up to 100), how long the top scorer gets to accept (notification_timeout_seconds), notification mode and who may receive leads; category and campaign routing rules; run now; per-staff lead limits. With auto-assign OFF nothing is assigned and nobody is notified.',
             ],
             'leads.assignments' => [
                 'choices' => ['staff_id' => 'staff.staff'],

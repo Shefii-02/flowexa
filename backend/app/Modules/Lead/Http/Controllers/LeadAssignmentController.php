@@ -450,7 +450,14 @@ class LeadAssignmentController extends Controller
             return response()->json(['message' => 'Pick at least one employee, or choose "All staff" / "Attendance-online staff".', 'errors' => ['staff_ids' => ['Pick at least one employee.']]], 422);
         }
 
+        $request->validate([
+            'weight_availability' => ['sometimes', 'integer', 'min:0', 'max:100'], 'weight_max_leads' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'weight_performance' => ['sometimes', 'integer', 'min:0', 'max:100'], 'weight_workload' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'weight_response' => ['sometimes', 'integer', 'min:0', 'max:100'], 'weight_idle' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'notification_timeout_seconds' => ['sometimes', 'integer', 'min:10', 'max:3600'], 'notification_gap_seconds' => ['sometimes', 'integer', 'min:5', 'max:3600'],
+        ]);
         $rrCols = \Illuminate\Support\Facades\Schema::hasColumn('lead_assignment_rules', 'rr_check_available') ? ['rr_check_available', 'rr_check_load', 'rr_check_idle'] : [];   // until the migration has run
+        if (\Illuminate\Support\Facades\Schema::hasColumn('lead_assignment_rules', 'weight_response')) { $rrCols = array_merge($rrCols, ['weight_response', 'weight_idle']); }
         $rule->update($request->only(array_merge($rrCols, [
             'auto_assign_enabled', 'strategy', 'staff_scope', 'staff_ids',
             'weight_availability', 'weight_max_leads', 'weight_performance', 'weight_workload',
