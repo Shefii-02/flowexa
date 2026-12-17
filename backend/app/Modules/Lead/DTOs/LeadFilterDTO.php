@@ -37,6 +37,8 @@ readonly class LeadFilterDTO
         public ?string $followup    = null,
         public int     $perPage    = 20,
         public int     $page       = 1,
+        // Only leads with no owner at all, closed ones included (the "Lost, no owner" part of the All leads tile)
+        public bool    $noOwner    = false,
     ) {}
 
     public static function fromRequest(array $data): self
@@ -66,6 +68,7 @@ readonly class LeadFilterDTO
             followup:    $data['followup'] ?? null,
             perPage:     (int) ($data['per_page'] ?? 20),
             page:        (int) ($data['page']     ?? 1),
+            noOwner:     (bool) ($data['no_owner'] ?? false),
         );
     }
 }

@@ -296,7 +296,7 @@ class PayrollService
     private function requireHrReleased(int $cid, string $period): void
     {
         $hr = \App\Modules\Hr\Support\PayrollCrossStatus::hr($cid, [$period])[$period] ?? null;
-        if ($hr && $hr['status'] !== 'released') {
+        if ($hr && $hr['status'] !== 'released' && ($hr['items'] ?? 0) > 0) {   // an empty draft (no pay lines) is nothing to release and never blocks the books
             $this->fail('status', "Release the HR payroll for {$period} first (HR Admin → Payroll), so the payslips and the books agree. It is still {$hr['status']}.");
         }
     }

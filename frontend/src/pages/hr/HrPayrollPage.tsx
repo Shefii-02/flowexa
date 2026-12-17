@@ -12,6 +12,7 @@ const stamp = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-I
 const AccountsNote = ({ r, onRelease }: { r: any; onRelease?: (id: number) => void }) => {
   const a = r?.accounts_payroll
   if (!a || !['posted', 'paid'].includes(a.status) || r.status === 'released') return null
+  if ((r.items_count ?? (Array.isArray(r.items) ? r.items.length : 1)) === 0) return null   // an empty draft (no pay lines) is nothing to release
   const hrNet = r.totals?.net_pay != null ? Number(r.totals.net_pay) : null
   const differs = hrNet != null && a.net != null && Math.abs(hrNet - Number(a.net)) >= 0.5
   return (

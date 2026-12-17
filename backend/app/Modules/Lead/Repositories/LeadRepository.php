@@ -92,6 +92,7 @@ class LeadRepository implements LeadRepositoryInterface
                 ->when($filter->dueFrom, fn ($x) => $x->whereDate('t.due_at', '>=', $filter->dueFrom))->when($filter->dueTo, fn ($x) => $x->whereDate('t.due_at', '<=', $filter->dueTo))
                 ->when($filter->assignedTo, fn ($x) => $x->where('t.assigned_to', $filter->assignedTo))))
             ->when($filter->unassigned && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to')->where('stage', '!=', 'lost'))   // a lost lead is closed — it is not "waiting for an owner"
+            ->when($filter->noOwner && !$filter->assignedTo, fn($q) => $q->whereNull('assigned_to'))   // no owner at all, closed leads included
             ->when($filter->ids, fn($q) => $q->whereIn('leads.id', $filter->ids))
             ->when($filter->assigned && !$filter->assignedTo && !$filter->unassigned, fn($q) => $q->whereNotNull('assigned_to'))
             // contacted = something was logged on it, or it has moved past New
@@ -380,6 +381,22 @@ class LeadRepository implements LeadRepositoryInterface
         ];
     }
 
+    /**
+     * The four numbers of the "All leads" tile. Every lead is in exactly one of three groups, so unassigned + assigned + lost_unowned = total:
+     * owned (assigned), no owner and still open (unassigned: waiting for an owner), or no owner and lost (closed, nobody to wait for).
+     * @param \Illuminate\Database\Eloquent\Builder $leads the leads in reach
+     * @return array{total:int, unassigned:int, assigned:int, lost_unowned:int}
+     */
+    public function headlineCounts($leads): array
+    {
+        return [
+            'total'        => (clone $leads)->count(),
+            'unassigned'   => (clone $leads)->whereNull('assigned_to')->where('stage', '!=', 'lost')->count(),   // lost leads are closed, not waiting for an owner
+            'assigned'     => (clone $leads)->whereNotNull('assigned_to')->count(),
+            'lost_unowned' => (clone $leads)->whereNull('assigned_to')->where('stage', 'lost')->count(),   // closed with no owner: in the total, but neither "waiting" nor assigned
+        ];
+    }
+
     public function analytics(int $companyId, ?int $userId = null, bool $viewAll = true, ?int $staffId = null): array
     {
         // the same reach as the list: everyone's leads for a team head, otherwise their own (+ shared accounts they were given)
@@ -393,7 +410,8 @@ class LeadRepository implements LeadRepositoryInterface
         }));
         // one staff member picked (team heads): every number below is theirs
         if ($staffId && ($viewAll || (int) $staffId === (int) $userId)) { $leads->where('assigned_to', $staffId); }   // a salesperson asking for their own numbers gets only the leads assigned to them
-        $total = (clone $leads)->count();
+        $head = $this->headlineCounts($leads);
+        $total = $head['total'];
 
         // ── today's work board ──
         $ids = (clone $leads)->select('leads.id');
@@ -405,9 +423,10 @@ class LeadRepository implements LeadRepositoryInterface
         $newContacted = $contacted($newToday())->count();
 
         return [
-            'total'           => $total,
-            'unassigned'      => (clone $leads)->whereNull('assigned_to')->where('stage', '!=', 'lost')->count(),   // lost leads are closed, not waiting for an owner
-            'assigned'        => (clone $leads)->whereNotNull('assigned_to')->count(),
+            'total'           => $head['total'],
+            'unassigned'      => $head['unassigned'],
+            'assigned'        => $head['assigned'],
+            'lost_unowned'    => $head['lost_unowned'],
             'starred'         => $userId ? (clone $leads)->whereHas('stars', fn ($s) => $s->where('user_id', $userId))->count() : 0,   // the leads I starred
             'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->where('stage', '!=', 'lost')->count()],
             'contacts_today'  => ['total' => $newTotal, 'completed' => $newContacted, 'pending' => $newTotal - $newContacted],   // today's new leads: contacted vs still waiting

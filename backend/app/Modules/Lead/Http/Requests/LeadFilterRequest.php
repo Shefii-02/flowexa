@@ -23,6 +23,7 @@ class LeadFilterRequest extends FormRequest
             'transferred' => ['nullable', 'boolean'],
             'starred'     => ['nullable', 'boolean'],
             'unassigned'  => ['nullable', 'boolean'],
+            'no_owner'    => ['nullable', 'boolean'],   // no owner at all, lost leads included (the "Lost, no owner" tile part)
             'ids'         => ['nullable', 'array', 'max:5000'],   // only these leads (export of a ticked selection)
             'ids.*'       => ['integer'],
             'assigned'    => ['nullable', 'boolean'],
