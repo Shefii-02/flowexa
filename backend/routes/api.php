@@ -858,6 +858,7 @@ Route::prefix('v1')->group(function () {
                 Route::delete('payroll/runs/{id}',      [PayrollController::class, 'destroyRun'])->whereNumber('id');
                 Route::post('payroll/runs/{id}/reopen', [PayrollController::class, 'reopen'])->whereNumber('id');
                 Route::get('payroll/runs/{id}/report',  [PayrollController::class, 'report']);
+                Route::get('payroll/runs/{id}/compare-accounts', [PayrollController::class, 'compareAccounts'])->whereNumber('id');
                 Route::post('payroll/runs/{id}/review', [PayrollController::class, 'review'])->whereNumber('id');
                 Route::post('payroll/runs/{id}/release', [PayrollController::class, 'release']);
                 Route::patch('payroll/items/{id}',      [PayrollController::class, 'updateItem']);

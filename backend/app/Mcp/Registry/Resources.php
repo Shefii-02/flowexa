@@ -852,7 +852,7 @@ class Resources
                 'ops' => ['list' => ['GET', '/runs', 'read', 'collection'], 'get' => ['GET', '/runs/{id}', 'read'], 'create' => ['POST', '/runs', 'write', 'collection'], 'update' => ['PATCH', '/runs/{id}', 'write'], 'delete' => ['DELETE', '/runs/{id}', 'delete']],
                 'actions' => [
                     'review' => ['POST', '/runs/{id}/review', 'write'], 'release' => ['POST', '/runs/{id}/release', 'write'], 'reopen' => ['POST', '/runs/{id}/reopen', 'write'],
-                    'report' => ['GET', '/runs/{id}/report', 'read'], 'statutory' => ['GET', '/runs/{id}/statutory', 'read'], 'ecr' => ['GET', '/runs/{id}/ecr', 'read'], 'esi' => ['GET', '/runs/{id}/esi', 'read'],
+                    'report' => ['GET', '/runs/{id}/report', 'read'], 'compare_accounts' => ['GET', '/runs/{id}/compare-accounts', 'read'], 'statutory' => ['GET', '/runs/{id}/statutory', 'read'], 'ecr' => ['GET', '/runs/{id}/ecr', 'read'], 'esi' => ['GET', '/runs/{id}/esi', 'read'],
                     'supplementary' => ['POST', '/runs/supplementary', 'write', 'collection'], 'update_item' => ['PATCH', '/items/{id}', 'write'],
                     'me' => ['GET', '/me', 'read', 'collection'], 'my_history' => ['GET', '/me/history', 'read', 'collection'],
                 ],

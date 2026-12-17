@@ -206,6 +206,16 @@ class PayrollController extends Controller
         return response()->json(['data' => $released, 'accounting' => $this->payroll->accountingNote]);
     }
 
+    /** GET /hr/payroll/runs/{id}/compare-accounts — this run against the Accounts payroll of the same month, person by person, with which part differs. Read-only. */
+    public function compareAccounts(int $id): JsonResponse
+    {
+        $this->guard();
+
+        $run = HrPayrollRun::where('company_id', $this->companyId())->findOrFail($id);
+
+        return response()->json(['data' => \App\Modules\Hr\Support\PayrollCompare::forRun($run)]);
+    }
+
     /** GET /hr/payroll/runs/{id}/report — flat rows for export / a payslip view. */
     public function report(int $id): JsonResponse
     {
