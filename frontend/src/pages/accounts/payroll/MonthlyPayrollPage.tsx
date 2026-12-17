@@ -30,7 +30,9 @@ function MonthlyPayrollView() {
         const apart = list.rows.filter((r: any) => ['posted', 'paid'].includes(r.status) && r.hr_payroll && r.hr_payroll.status !== 'released')
         return apart.length > 0 ? (
           <div className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            ⚠ Accounts and HR keep <b>separate payroll records</b>. {apart.map((r: any) => monthLabel(r.period)).join(', ')} {apart.length > 1 ? 'are' : 'is'} {apart.every((r: any) => r.status === 'paid') ? 'Paid' : 'posted or paid'} here, but the HR payroll for {apart.length > 1 ? 'those months is' : 'that month is'} still a draft or not released, so no payslip has gone out from HR Admin → Payroll.
+            ⚠ Accounts and HR keep <b>separate payroll records</b>. {apart.map((r: any) => monthLabel(r.period)).join(', ')} {apart.length > 1 ? 'are' : 'is'} {apart.every((r: any) => r.status === 'paid') ? 'Paid' : 'posted or paid'} here, but the HR payroll for {apart.length > 1 ? 'those months is' : 'that month is'} still a draft or not released, so no payslip has gone out. Release it in HR Admin → Payroll (use <b>Release now — Accounts already paid</b>). From now on Accounts will not post or pay a month while its HR payroll is unreleased.
+            {apart.filter((r: any) => r.hr_payroll.net != null && Math.abs(Number(r.hr_payroll.net) - Number(r.total_net)) >= 0.5).map((r: any) => (
+              <div key={r.id} className="mt-1 font-semibold text-red-700">{monthLabel(r.period)}: Accounts net {inr(r.total_net)} vs HR net {inr(r.hr_payroll.net)} — these differ, check before releasing.</div>))}
           </div>) : null
       })()}
       {list.rows.length === 0 ? <EmptyState icon="💼" title="No payroll yet" desc="Add employees first, then open the first month." /> : (

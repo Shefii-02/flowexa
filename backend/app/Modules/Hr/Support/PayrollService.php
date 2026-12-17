@@ -318,8 +318,10 @@ class PayrollService
         $att = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)
             ->whereBetween('work_date', [$month, $end])->get();
 
-        $present   = $att->where('status', 'present')->count();
-        $lateDays  = $att->where('late_minutes', '>', 0)->count();
+        // approved leave decides the day: a leave day is never present and never late (no late-day penalty on a day the person was on approved leave)
+        $dayCounts = app(AttendanceService::class)->countDays($att, app(AttendanceService::class)->approvedLeaveDays((int) $companyId, (int) $userId, $month, $end, $profile));
+        $present   = $dayCounts['present'];
+        $lateDays  = $dayCounts['late'];
         $worked    = app(AttendanceService::class)->workedHours($att);   // a day with a clock-in and no clock-out is estimated, not 0
         // only approved overtime of at least the company's minimum is paid (an approved 5-minute entry from before the minimum was set is not)
         $otMin = max(1, (int) $settings->overtime_min_minutes);

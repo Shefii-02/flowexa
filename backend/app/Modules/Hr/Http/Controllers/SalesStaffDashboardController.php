@@ -120,14 +120,16 @@ class SalesStaffDashboardController extends Controller
         if ($todayRow?->clock_in_at && !$todayRow->clock_out_at) { $status = $todayRow->openBreak() ? 'on_break' : 'clocked_in'; }
         elseif ($todayRow?->clock_out_at) { $status = 'clocked_out'; }
         $rows = HrAttendance::where('company_id', $cid)->where('user_id', $uid)->whereBetween('work_date', [$ms->toDateString(), $me->toDateString()])->get();
+        $leaveDays = $this->att->approvedLeaveDays($cid, $uid, $ms, $me);   // approved leave decides the day, even with a clock-in
+        $dayCounts = $this->att->countDays($rows, $leaveDays);
         $last14 = [];
         for ($i = 13; $i >= 0; $i--) {
             $d = today()->subDays($i); $r = $rows->first(fn ($x) => $x->work_date->isSameDay($d)) ?? HrAttendance::where('company_id', $cid)->where('user_id', $uid)->whereDate('work_date', $d)->first();
-            $last14[] = ['label' => $d->format('d'), 'hours' => $r ? round($this->att->workedMinutesFor($r) / 60, 1) : 0, 'late' => (bool) ($r && $r->late_minutes > 0)];
+            $last14[] = ['label' => $d->format('d'), 'hours' => $r ? round($this->att->workedMinutesFor($r) / 60, 1) : 0, 'late' => (bool) ($r && $r->late_minutes > 0 && !isset($leaveDays[$d->toDateString()]))];
         }
         return [
             'status' => $status, 'clock_in_at' => $todayRow?->clock_in_at?->toIso8601String(), 'worked_minutes_today' => $todayRow ? $this->att->liveWorkedMinutes($todayRow) : 0, 'break_minutes_today' => (int) ($todayRow?->break_minutes ?? 0),   // the same live figure the clock-in card shows
-            'present' => $rows->where('status', 'present')->count(), 'late' => $rows->where('late_minutes', '>', 0)->count(), 'leave' => $rows->where('status', 'on_leave')->count(), 'half_day' => $rows->where('status', 'half_day')->count(),   // a half-day is its own thing, not a leave day
+            'present' => $dayCounts['present'], 'late' => $dayCounts['late'], 'leave' => $dayCounts['leave'], 'half_day' => $dayCounts['half_day'],   // a half-day is its own thing, not a leave day
             'absent' => $this->att->absentDays($cid, $uid, $ms, $me), 'streak' => $this->att->dayStreak($cid, $uid), 'last14' => $last14,
             'worked_hours_month' => round($rows->sum(fn ($r) => $this->att->workedMinutesFor($r)) / 60, 1),
         ];

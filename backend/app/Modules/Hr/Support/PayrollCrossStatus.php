@@ -12,25 +12,25 @@ use App\Modules\Hr\Models\HrPayrollRun;
  */
 class PayrollCrossStatus
 {
-    /** @param string[] $periods "YYYY-MM" @return array<string,array{id:int,status:string,paid_on:?string}> the Accounts run of each month */
+    /** @param string[] $periods "YYYY-MM" @return array<string,array{id:int,status:string,paid_on:?string,net:float}> the Accounts run of each month */
     public static function accounts(int $companyId, array $periods): array
     {
         if (!$periods) { return []; }
         try {
-            return AccPayrollRun::where('company_id', $companyId)->whereIn('period', $periods)->get(['id', 'period', 'status', 'paid_on'])
-                ->mapWithKeys(fn ($r) => [$r->period => ['id' => (int) $r->id, 'status' => (string) $r->status, 'paid_on' => $r->paid_on?->toDateString()]])->all();
+            return AccPayrollRun::where('company_id', $companyId)->whereIn('period', $periods)->get(['id', 'period', 'status', 'paid_on', 'total_net'])
+                ->mapWithKeys(fn ($r) => [$r->period => ['id' => (int) $r->id, 'status' => (string) $r->status, 'paid_on' => $r->paid_on?->toDateString(), 'net' => round((float) $r->total_net, 2)]])->all();
         } catch (\Throwable) {
             return [];   // the Accounts tables are not there for this company: nothing to compare
         }
     }
 
-    /** @param string[] $periods @return array<string,array{id:int,status:string,released_at:?string}> the main (not supplementary) HR run of each month */
+    /** @param string[] $periods @return array<string,array{id:int,status:string,released_at:?string,net:?float}> the main (not supplementary) HR run of each month */
     public static function hr(int $companyId, array $periods): array
     {
         if (!$periods) { return []; }
         try {
-            return HrPayrollRun::where('company_id', $companyId)->whereIn('period', $periods)->where('seq', 0)->get(['id', 'period', 'status', 'released_at'])
-                ->mapWithKeys(fn ($r) => [$r->period => ['id' => (int) $r->id, 'status' => (string) $r->status, 'released_at' => $r->released_at?->toIso8601String()]])->all();
+            return HrPayrollRun::where('company_id', $companyId)->whereIn('period', $periods)->where('seq', 0)->get(['id', 'period', 'status', 'released_at', 'totals'])
+                ->mapWithKeys(fn ($r) => [$r->period => ['id' => (int) $r->id, 'status' => (string) $r->status, 'released_at' => $r->released_at?->toIso8601String(), 'net' => isset($r->totals['net_pay']) ? round((float) $r->totals['net_pay'], 2) : null]])->all();
         } catch (\Throwable) {
             return [];
         }

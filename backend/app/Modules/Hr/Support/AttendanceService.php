@@ -359,6 +359,26 @@ class AttendanceService
         return $out;
     }
 
+    /**
+     * present / late / leave / half-day day counts for a set of attendance rows, with APPROVED LEAVE deciding the day: a day an approved leave covers is
+     * a leave day (never present, never late), even if the person also clocked in. One rule for the dashboard card, My attendance, the admin summary and
+     * payroll (whose late-day penalty must never be charged for a leave day).
+     * @param \Illuminate\Support\Collection<int, \App\Modules\Hr\Models\HrAttendance> $rows
+     * @param array<string,string> $leaveDays from approvedLeaveDays()
+     * @return array{present:int, late:int, leave:int, half_day:int}
+     */
+    public function countDays($rows, array $leaveDays): array
+    {
+        $free = $rows->filter(fn ($r) => !isset($leaveDays[$r->work_date->toDateString()]));   // days no approved leave covers
+
+        return [
+            'present'  => $free->where('status', 'present')->count(),
+            'late'     => $free->where('late_minutes', '>', 0)->count(),
+            'leave'    => collect($leaveDays)->filter(fn ($v) => $v === 'on_leave')->count() + $free->where('status', 'on_leave')->count(),
+            'half_day' => collect($leaveDays)->filter(fn ($v) => $v === 'half_day')->count() + $free->where('status', 'half_day')->count(),
+        ];
+    }
+
     /** Whether the staff member has an approved leave covering the date. */
     public function onApprovedLeave(int $companyId, int $userId, Carbon $date): bool
     {

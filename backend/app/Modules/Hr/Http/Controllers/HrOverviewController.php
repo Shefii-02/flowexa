@@ -20,6 +20,12 @@ use Illuminate\Support\Facades\Schema;
  */
 class HrOverviewController extends Controller
 {
+    /**
+     * SQL: "an approved leave covers this attendance row's day". Approved leave decides the day (as payroll and the Leave Calendar do), so a clock-in on
+     * such a day is not "present" and not "late". (Weekends / holidays inside a leave rarely carry a clock-in, so they are not told apart here.)
+     */
+    private const ON_APPROVED_LEAVE = "EXISTS (SELECT 1 FROM hr_leave_requests lr WHERE lr.user_id = hr_attendance.user_id AND lr.company_id = hr_attendance.company_id AND lr.status = 'approved' AND hr_attendance.work_date BETWEEN lr.start_date AND lr.end_date)";
+
     public function __construct(private readonly AttendanceService $svc) {}
 
     private function safe(callable $f, mixed $fallback = null): mixed
@@ -139,7 +145,7 @@ class HrOverviewController extends Controller
         // ── 30-day trend: present / late / leave / absent per day + average hours ──
         $trend = [];
         if ($att) {
-            $rows = $this->safe(fn () => (clone $att)->whereDate('work_date', '>=', $today->copy()->subDays(29))->selectRaw("work_date d, SUM(status='present' AND late_minutes = 0) present, SUM(status='present' AND late_minutes > 0) late, SUM(status='on_leave') leave_n, SUM(status IN ('absent','half_day')) absent, AVG(NULLIF(worked_minutes,0)) avg_m")
+            $rows = $this->safe(fn () => (clone $att)->whereDate('work_date', '>=', $today->copy()->subDays(29))->selectRaw("work_date d, SUM(status='present' AND late_minutes = 0 AND NOT " . self::ON_APPROVED_LEAVE . ") present, SUM(status='present' AND late_minutes > 0 AND NOT " . self::ON_APPROVED_LEAVE . ") late, SUM(status='on_leave' OR (status IN ('present','absent') AND " . self::ON_APPROVED_LEAVE . ")) leave_n, SUM((status='absent' AND NOT " . self::ON_APPROVED_LEAVE . ") OR status='half_day') absent, AVG(NULLIF(worked_minutes,0)) avg_m")
                 ->groupBy('d')->get()->keyBy(fn ($r) => Carbon::parse($r->d)->toDateString()), collect());
             for ($i = 29; $i >= 0; $i--) {
                 $d = $today->copy()->subDays($i)->toDateString(); $r = $rows[$d] ?? null;
@@ -155,7 +161,7 @@ class HrOverviewController extends Controller
             ->whereIn('l.user_id', $ids ?: [0])->whereDate('l.start_date', '>=', $from)->selectRaw('t.name n, SUM(l.days) d')->groupBy('t.name')->orderByDesc('d')->get()->map(fn ($r) => ['name' => $r->n, 'days' => (float) $r->d])->all(), []) : [];
 
         // ── latecomers this month (admin test corrections ignored) ──
-        $late = $att ? $this->safe(fn () => (clone $att)->join('users as u', 'u.id', '=', 'hr_attendance.user_id')->whereDate('work_date', '>=', $monthStart)->where('late_minutes', '>', 0)->where('hr_attendance.status', 'present')
+        $late = $att ? $this->safe(fn () => (clone $att)->join('users as u', 'u.id', '=', 'hr_attendance.user_id')->whereDate('work_date', '>=', $monthStart)->where('late_minutes', '>', 0)->where('hr_attendance.status', 'present')->whereRaw('NOT ' . self::ON_APPROVED_LEAVE)
             ->selectRaw('u.name n, COUNT(*) days, ROUND(AVG(late_minutes)) avg_m')->groupBy('u.id', 'u.name')->orderByDesc('days')->limit(6)->get()->map(fn ($r) => ['name' => $r->n, 'days' => (int) $r->days, 'avg_minutes' => (int) $r->avg_m])->all(), []) : [];
 
         // ── headcount mix + reminders ──

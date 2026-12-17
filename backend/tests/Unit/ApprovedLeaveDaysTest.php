@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Modules\Hr\Models\HrAttendance;
 use App\Modules\Hr\Models\HrStaffProfile;
 use App\Modules\Hr\Support\AttendanceService;
 use Illuminate\Database\Schema\Blueprint;
@@ -84,5 +85,64 @@ class ApprovedLeaveDaysTest extends TestCase
         $this->leave('2026-11-30', '2026-12-02');   // Mon 30 Nov to Wed 2 Dec
 
         $this->assertSame(['2026-12-01' => 'on_leave', '2026-12-02' => 'on_leave'], $this->days());
+    }
+
+    private function row(string $date, string $status, int $late = 0): HrAttendance
+    {
+        return (new HrAttendance())->forceFill(['work_date' => $date, 'status' => $status, 'late_minutes' => $late]);
+    }
+
+    public function test_the_dashboard_card_counts_leave_days_as_leave_not_present_and_not_late(): void
+    {
+        // the reported month: 14 and 15 Dec are approved leave but the person clocked in on both, and was 4h 9m late on the 15th
+        $rows = collect([
+            $this->row('2026-12-14', 'present'), $this->row('2026-12-15', 'present', 249), $this->row('2026-12-16', 'present'), $this->row('2026-12-17', 'present', 10),
+        ]);
+        $leave = ['2026-12-14' => 'on_leave', '2026-12-15' => 'on_leave'];
+
+        $c = app(AttendanceService::class)->countDays($rows, $leave);
+
+        $this->assertSame(['present' => 2, 'late' => 1, 'leave' => 2, 'half_day' => 0], $c);   // not "4 present, 2 late, 0 leave"
+    }
+
+    public function test_a_leave_day_with_no_attendance_row_still_counts_as_leave(): void
+    {
+        $c = app(AttendanceService::class)->countDays(collect(), ['2026-12-14' => 'on_leave', '2026-12-15' => 'half_day']);
+
+        $this->assertSame(['present' => 0, 'late' => 0, 'leave' => 1, 'half_day' => 1], $c);
+    }
+
+    public function test_an_on_leave_row_no_approved_leave_covers_is_still_counted_and_never_twice(): void
+    {
+        $rows = collect([$this->row('2026-12-10', 'on_leave'), $this->row('2026-12-14', 'on_leave')]);   // the 14th is also covered by an approved leave
+
+        $c = app(AttendanceService::class)->countDays($rows, ['2026-12-14' => 'on_leave']);
+
+        $this->assertSame(2, $c['leave']);   // one from the leave, one unlinked row: the 14th is not counted a second time
+    }
+
+    public function test_leave_days_without_a_clock_in_change_nothing_for_everyone_else(): void
+    {
+        $rows = collect([$this->row('2026-12-16', 'present'), $this->row('2026-12-17', 'present', 5), $this->row('2026-12-18', 'half_day')]);
+
+        $c = app(AttendanceService::class)->countDays($rows, []);
+
+        $this->assertSame(['present' => 2, 'late' => 1, 'leave' => 0, 'half_day' => 1], $c);
+    }
+
+    public function test_the_hr_overview_sql_treats_a_leave_day_clock_in_as_leave_not_present_or_late(): void
+    {
+        Schema::create('hr_attendance', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('user_id'); $t->date('work_date'); $t->string('status'); $t->integer('late_minutes')->default(0); $t->timestamps();
+        });
+        foreach ([['2026-12-14', 'present', 0], ['2026-12-15', 'present', 249], ['2026-12-16', 'present', 0], ['2026-12-17', 'present', 12]] as [$d, $st, $late]) {
+            DB::table('hr_attendance')->insert(['company_id' => 1, 'user_id' => 7, 'work_date' => $d, 'status' => $st, 'late_minutes' => $late, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->leave('2026-12-14', '2026-12-15');   // approved leave over the 14th and 15th
+
+        $frag = (new \ReflectionClassConstant(\App\Modules\Hr\Http\Controllers\HrOverviewController::class, 'ON_APPROVED_LEAVE'))->getValue();
+        $r = DB::table('hr_attendance')->selectRaw("SUM(status='present' AND late_minutes = 0 AND NOT {$frag}) present, SUM(status='present' AND late_minutes > 0 AND NOT {$frag}) late, SUM(status IN ('present','absent') AND {$frag}) leave_n")->first();
+
+        $this->assertSame([1, 1, 2], [(int) $r->present, (int) $r->late, (int) $r->leave_n]);   // 16th present, 17th late, 14th and 15th leave (the 4h 9m "late" is gone)
     }
 }

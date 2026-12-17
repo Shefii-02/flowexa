@@ -289,9 +289,22 @@ class PayrollService
         return $this->show($cid, $run->id);
     }
 
+    /**
+     * HR keeps its own payroll record for the same month (payslips). Posting or paying the books for a month while that HR payroll still exists as a
+     * draft would leave "Paid" here and "draft, no payslips" there, so the HR payroll has to be released first. A month with no HR payroll is not affected.
+     */
+    private function requireHrReleased(int $cid, string $period): void
+    {
+        $hr = \App\Modules\Hr\Support\PayrollCrossStatus::hr($cid, [$period])[$period] ?? null;
+        if ($hr && $hr['status'] !== 'released') {
+            $this->fail('status', "Release the HR payroll for {$period} first (HR Admin → Payroll), so the payslips and the books agree. It is still {$hr['status']}.");
+        }
+    }
+
     public function post(int $cid, ?int $userId, int $id): AccPayrollRun
     {
         $run = $this->draft($cid, $id);
+        $this->requireHrReleased($cid, $run->period);
         $this->fillLines($run);   // pick up any pay-term change since the draft was opened
         $lines = AccPayrollLine::where('run_id', $run->id)->get();
         if ($lines->isEmpty()) { $this->fail('lines', 'There are no employees to pay in this month.'); }
@@ -439,6 +452,7 @@ class PayrollService
     {
         $run = AccPayrollRun::where('company_id', $cid)->findOrFail($id);
         if ($run->status !== 'posted') { $this->fail('status', $run->status === 'paid' ? 'Salaries for this month are already paid.' : 'Post the payroll before paying it.'); }
+        $this->requireHrReleased($cid, $run->period);
         $acct = AccLedger::where('company_id', $cid)->whereIn('group', ['bank', 'cash'])->find($accountLedgerId);
         if (!$acct) { $this->fail('account_ledger_id', 'Choose the cash or bank account the salaries are paid from.'); }
         $date = $date ?: now()->toDateString();

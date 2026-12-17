@@ -120,6 +120,7 @@ class AttendanceController extends Controller
             ->whereBetween('work_date', [now()->startOfMonth(), now()->endOfMonth()])->get();
 
         $leaveDays = $this->svc->approvedLeaveDays($companyId, $userId, now()->startOfMonth(), now()->endOfMonth(), $profile);   // date => on_leave | half_day
+        $dayCounts = $this->svc->countDays($monthRows, $leaveDays);
 
         // while someone is still clocked in the stored worked_minutes is 0 (it is only written at clock-out): show the live figure, not saved
         if ($today && $today->clock_in_at && !$today->clock_out_at) { $today->setAttribute('worked_minutes', $this->svc->liveWorkedMinutes($today)); }
@@ -145,11 +146,11 @@ class AttendanceController extends Controller
             'open_break' => $today?->openBreak(),
             'break_types' => HrBreakType::where('company_id', $companyId)->where('is_active', true)->orderBy('sort_order')->get(),
             'month' => [
-                'present_days'     => $monthRows->filter(fn ($r) => $r->status === 'present' && !isset($leaveDays[$r->work_date->toDateString()]))->count(),   // a day covered by approved leave is a leave day, even with a clock-in
+                'present_days'     => $dayCounts['present'],   // a day covered by approved leave is a leave day, even with a clock-in
                 'worked_hours'     => round($this->svc->workedHours($monthRows), 1),
-                'late_days'        => $monthRows->where('late_minutes', '>', 0)->count(),
+                'late_days'        => $dayCounts['late'],
                 'overtime_hours'   => round($monthRows->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 1),
-                'on_leave_days'    => collect($leaveDays)->filter(fn ($v) => $v === 'on_leave')->count() + $monthRows->filter(fn ($r) => $r->status === 'on_leave' && !isset($leaveDays[$r->work_date->toDateString()]))->count(),
+                'on_leave_days'    => $dayCounts['leave'],
             ],
         ]);
     }
@@ -179,8 +180,10 @@ class AttendanceController extends Controller
             $k = $a->work_date->toDateString();
             if (isset($leaveDays[$k]) && in_array($a->status, ['present', 'absent'], true)) {
                 $a->setAttribute('recorded_status', $a->status);
+                $a->setAttribute('recorded_late_minutes', (int) $a->late_minutes);   // kept for the record; a leave day is never "late"
                 $a->setAttribute('worked_on_leave', (bool) $a->clock_in_at);
                 $a->status = $leaveDays[$k];
+                $a->late_minutes = 0;
             }
         });
 
@@ -1480,7 +1483,9 @@ class AttendanceController extends Controller
             for ($d = $month->copy(); $d->lte(min($end, now()->endOfDay())); $d->addDay()) {
                 if ($this->svc->isWorkingDay($p, $d)) { $workingDays++; }
             }
-            $presentDays = $att->where('status', 'present')->count();
+            $leaveDaysMap = $this->svc->approvedLeaveDays((int) $p->company_id, (int) $p->user_id, $month, $end, $p);
+            $dayCounts = $this->svc->countDays($att, $leaveDaysMap);
+            $presentDays = $dayCounts['present'];
 
             $workedHours = $this->svc->workedHours($att);
             $otHours = round($att->where('overtime_status', 'approved')->sum('overtime_minutes') / 60, 2);
@@ -1495,8 +1500,8 @@ class AttendanceController extends Controller
                 'present_days'  => $presentDays,
                 'working_days'  => $workingDays,
                 'attendance_pct' => $workingDays > 0 ? min(100, round($presentDays / $workingDays * 100, 1)) : null,
-                'leave_days'    => $att->where('status', 'on_leave')->count(),
-                'late_days'     => $att->where('late_minutes', '>', 0)->count(),
+                'leave_days'    => $dayCounts['leave'],
+                'late_days'     => $dayCounts['late'],
                 'worked_hours'  => $workedHours,
                 'overtime_hours' => $otHours,
                 'hourly_rate'   => $rate,

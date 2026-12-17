@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Modules\Accounts\Support\PayrollService as AccountsPayroll;
 use App\Modules\Hr\Support\PayrollCrossStatus;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -57,5 +58,40 @@ class PayrollCrossStatusTest extends TestCase
         $this->assertSame([], PayrollCrossStatus::accounts(1, []));
         Schema::drop('acc_payroll_runs');
         $this->assertSame([], PayrollCrossStatus::accounts(1, ['2026-12']));   // a company without the Accounts tables is not an error
+    }
+
+    private function guard(string $period): void
+    {
+        $svc = new AccountsPayroll(app(\App\Modules\Accounts\Support\AccountsService::class));
+        $m = new \ReflectionMethod($svc, 'requireHrReleased');
+        $m->setAccessible(true);
+        $m->invoke($svc, 1, $period);
+    }
+
+    public function test_accounts_cannot_post_or_pay_a_month_while_its_hr_payroll_is_a_draft(): void
+    {
+        DB::table('hr_payroll_runs')->insert(['company_id' => 1, 'period' => '2026-12', 'seq' => 0, 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectExceptionMessage('Release the HR payroll for 2026-12 first');
+        $this->guard('2026-12');
+    }
+
+    public function test_the_guard_lets_a_released_hr_payroll_and_a_month_without_one_through(): void
+    {
+        DB::table('hr_payroll_runs')->insert(['company_id' => 1, 'period' => '2026-11', 'seq' => 0, 'label' => null, 'status' => 'released', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->guard('2026-11');   // released: fine
+        $this->guard('2026-10');   // no HR payroll at all for that month: Accounts payroll works as it always did
+        $this->assertTrue(true);
+    }
+
+    public function test_the_net_amounts_of_both_records_are_given_so_a_difference_can_be_seen(): void
+    {
+        DB::table('acc_payroll_runs')->insert(['company_id' => 1, 'period' => '2026-12', 'status' => 'paid', 'total_net' => 118500.5, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('hr_payroll_runs')->insert(['company_id' => 1, 'period' => '2026-12', 'seq' => 0, 'status' => 'draft', 'totals' => json_encode(['net_pay' => 121000]), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->assertSame(118500.5, PayrollCrossStatus::accounts(1, ['2026-12'])['2026-12']['net']);
+        $this->assertSame(121000.0, PayrollCrossStatus::hr(1, ['2026-12'])['2026-12']['net']);
     }
 }
