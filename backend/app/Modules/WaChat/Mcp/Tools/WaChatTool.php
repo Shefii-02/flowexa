@@ -62,6 +62,70 @@ abstract class WaChatTool extends TeamzoTool
         return [(int) $m[1], $m[2]];
     }
 
+    /**
+     * One call to the open-wa gateway with the COMPANY's own key (never the admin key), so a tool can only ever reach this company's numbers.
+     * @return array the decoded JSON body
+     * @throws WaChatGatewayException with a sentence safe to show when the gateway refused or could not be reached
+     */
+    protected function gatewayCall(Company $company, string $method, string $path, array $query = [], array $body = [], int $timeout = 20): array
+    {
+        $base = rtrim((string) config('services.open_wa.base_url'), '/');
+        if ($base === '' || !$company->wa_chat_token) {
+            throw new WaChatGatewayException(WaChatSendService::NOT_SET_UP, 409);
+        }
+        try {
+            $req = \Illuminate\Support\Facades\Http::withHeaders(['X-API-Key' => (string) $company->wa_chat_token])->timeout($timeout);
+            $url = "{$base}/{$path}";
+            $res = match ($method) {
+                'GET'  => $req->get($url, $query),
+                'POST' => $req->withQueryParameters($query)->post($url, $body),
+                'PUT'  => $req->withQueryParameters($query)->put($url, $body),
+                default => throw new \InvalidArgumentException("Unsupported method {$method}"),
+            };
+        } catch (\InvalidArgumentException $e) {
+            throw $e;
+        } catch (\Throwable) {
+            throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
+        }
+        if (!$res->successful()) {
+            $msg = $res->json('message');
+            $why = match ($res->status()) {
+                403 => 'WhatsApp refused: this number is not an admin of that group.',
+                404 => 'The gateway could not find that.',
+                503 => 'WhatsApp did not answer in time. Try again in a moment.',
+                default => is_string($msg) && $msg !== '' ? $msg : "The WhatsApp gateway could not do this (HTTP {$res->status()}).",
+            };
+            throw new WaChatGatewayException($why, $res->status());
+        }
+
+        return (array) $res->json();
+    }
+
+    /** A WhatsApp group id, e.g. 120363012345678901@g.us. */
+    public const GROUP_ID = '/^[0-9A-Za-z._\-]+@g\.us$/D';
+
+    /**
+     * Runs one action of an existing portal controller as this user, so the portal's own rules and numbers are reused.
+     * @return array{0:int,1:array} [HTTP status, decoded JSON body]
+     */
+    protected function viaController(User $user, string $controller, string $method, array $input = [], string $verb = 'GET'): array
+    {
+        $previousUser = \Illuminate\Support\Facades\Auth::user();
+        $previousRequest = app('request');
+        $req = \Illuminate\Http\Request::create('/', $verb, $input);
+        $req->setUserResolver(fn () => $user);
+        \Illuminate\Support\Facades\Auth::setUser($user);
+        app()->instance('request', $req);
+        try {
+            $res = app()->call([app($controller), $method], ['request' => $req]);
+        } finally {
+            app()->instance('request', $previousRequest);
+            $previousUser ? \Illuminate\Support\Facades\Auth::setUser($previousUser) : \Illuminate\Support\Facades\Auth::forgetGuards();
+        }
+
+        return [$res->getStatusCode(), (array) $res->getData(true)];
+    }
+
     /** @param callable():(array|Response) $work */
     protected function gateway(callable $work): array|Response
     {

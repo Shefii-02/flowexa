@@ -45,6 +45,36 @@ class WaChatSendService
     }
 
     /**
+     * Sends an image, video, voice/audio file or document from one of the company's sessions, like attaching a file in the inbox.
+     * Free like a normal chat message (only campaign / api / test sends are billed).
+     *
+     * @param string $type image | video | audio | document
+     * @return array{message_id: ?string, status: string}
+     * @throws WaChatGatewayException
+     */
+    public function sendMedia(Company $company, WahaSession $session, string $chatId, string $type, string $url, ?string $caption = null, ?string $filename = null): array
+    {
+        $token = $this->token($company);
+        if ((int) $session->company_id !== (int) $company->id) {
+            throw new WaChatGatewayException('That WhatsApp session no longer exists.', 422);
+        }
+        try {
+            $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'origin' => 'manual'], fn ($v) => $v !== null && $v !== ''));
+        } catch (\RuntimeException $e) {
+            throw new WaChatGatewayException($e->getMessage(), 422);   // the service's own sentences: "link is a web page", "larger than 16 MB" …
+        } catch (\Throwable) {
+            throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
+        }
+        if (!$res->successful()) {
+            $msg = $res->json('message') ?: "File not sent (gateway returned HTTP {$res->status()}).";
+            throw new WaChatGatewayException(is_string($msg) ? $msg : 'File not sent.', 422);
+        }
+        $id = $res->json('messageId') ?? $res->json('data.messageId') ?? $res->json('id') ?? $res->json('data.id');
+
+        return ['message_id' => is_scalar($id) ? (string) $id : null, 'status' => 'sent'];
+    }
+
+    /**
      * The chat id to message `$digits` (a phone number with country code) on, as the gateway knows it (`…@c.us` or `…@lid`).
      * Falls back to "<digits>@c.us" when the number check itself is unavailable, like the message sender does.
      *
