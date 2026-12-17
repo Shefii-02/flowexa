@@ -18,12 +18,14 @@ class LeadAssignmentRule extends Model
         'auto_assign_last_run_at', 'auto_assign_last_run_count',
         'staff_scope', 'staff_ids', 'assign_outside_hours',
         'rr_check_available', 'rr_check_load', 'rr_check_idle',
+        'use_staff_weightage', 'skip_absent_staff',
     ];
 
     protected $casts = [
         'auto_assign_enabled' => 'boolean',
         'assign_outside_hours' => 'boolean',
         'rr_check_available' => 'boolean', 'rr_check_load' => 'boolean', 'rr_check_idle' => 'boolean',
+        'use_staff_weightage' => 'boolean', 'skip_absent_staff' => 'boolean',
         'working_days'        => 'array',
         'staff_ids'           => 'array',
         'auto_assign_last_run_at' => 'datetime',
@@ -37,6 +39,7 @@ class LeadAssignmentRule extends Model
             'available' => (bool) ($r?->rr_check_available ?? true),
             'load'      => (bool) ($r?->rr_check_load ?? true),
             'idle'      => (bool) ($r?->rr_check_idle ?? true),
+            'weightage' => (bool) ($r?->use_staff_weightage ?? true),
         ];
     }
 

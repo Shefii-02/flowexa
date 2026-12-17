@@ -91,7 +91,9 @@ class StaffScorer
         }
 
         // per-staff weightage (1–10): each step adds 25% to the score, so a weight-5 person ranks well above an equal weight-1 colleague
-        $score *= 1 + 0.25 * (max(1, min(10, (int) ($staff->lead_weight ?? 1))) - 1);
+        if ($rule->use_staff_weightage ?? true) {   // the "Use staff weightage" tick box
+            $score *= 1 + 0.25 * (max(1, min(10, (int) ($staff->lead_weight ?? 1))) - 1);
+        }
 
         return min(100, $score);
     }

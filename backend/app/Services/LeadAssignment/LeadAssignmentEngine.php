@@ -83,7 +83,7 @@ class LeadAssignmentEngine
         $ignoreByScope = $poolOverride === false && !$callerPool && $this->pools->ignoresAvailability($poolScope);
         // attendance drives availability: "All staff" no longer skips the clock-in check, and the pool shrinks to who is clocked in
         // (only "Selected staff — any time" and a pool the admin picked for one click are exempt: those are explicit choices)
-        if ($poolOverride === false && $poolScope !== 'selected_any' && $this->pools->attendanceGated((int) $company->id)) {
+        if ($poolOverride === false && $poolScope !== 'selected_any' && $this->gateAbsent($rule, (int) $company->id)) {
             $ignoreByScope = false;
             $onlyStaffIds = $this->pools->gate((int) $company->id, $onlyStaffIds ?: null);
         }
@@ -220,7 +220,7 @@ class LeadAssignmentEngine
             ? $this->pools->resolve($company->id, $routing->staff_scope ?: 'selected', $routing->staff_ids)
             : $this->pools->resolve($company->id, $rule->staff_scope, $rule->staff_ids);
         $ignore = $this->pools->ignoresAvailability($scope);
-        if ($scope !== 'selected_any' && $this->pools->attendanceGated((int) $company->id)) {
+        if ($scope !== 'selected_any' && $this->gateAbsent($rule, (int) $company->id)) {
             $ignore = false;
             $pool = $this->pools->gate((int) $company->id, $pool);
         }
@@ -245,6 +245,12 @@ class LeadAssignmentEngine
      * Could ANY staff member take this lead right now (same pool, availability and limit rules as assign())? Changes nothing — used before a held
      * lead is released and re-routed, so a sweep that cannot place it leaves its rows alone instead of dropping one and creating another each time.
      */
+    /** Should people who are on leave / not clocked in be left out? The "Skip people on leave / not clocked in" tick box AND the company's HR auto-availability. */
+    private function gateAbsent(LeadAssignmentRule $rule, int $companyId): bool
+    {
+        return ($rule->skip_absent_staff ?? true) && $this->pools->attendanceGated($companyId);
+    }
+
     public function hasCandidate(Company $company, ?Lead $lead, ?int $campaignId = null): bool
     {
         $rule = LeadAssignmentRule::where('company_id', $company->id)->first();
@@ -253,7 +259,7 @@ class LeadAssignmentEngine
         $scope = $routing ? ($routing->staff_scope ?: 'selected') : $rule->staff_scope;
         $pool = $routing ? $this->pools->resolve($company->id, $scope, $routing->staff_ids) : $this->pools->resolve($company->id, $rule->staff_scope, $rule->staff_ids);
         $ignore = $this->pools->ignoresAvailability($scope);
-        if ($scope !== 'selected_any' && $this->pools->attendanceGated((int) $company->id)) { $ignore = false; $pool = $this->pools->gate((int) $company->id, $pool); }
+        if ($scope !== 'selected_any' && $this->gateAbsent($rule, (int) $company->id)) { $ignore = false; $pool = $this->pools->gate((int) $company->id, $pool); }
         return $this->scorer->rankStaff($company, $rule, null, [], $pool ?? [], $ignore)->isNotEmpty();
     }
 
@@ -383,7 +389,7 @@ class LeadAssignmentEngine
             ->when($onlyStaffIds, fn ($q) => $q->whereIn('staff_id', $onlyStaffIds))
             ->whereHas('staff', fn ($q) => $q->where('is_active', true)->where('max_leads', '>', 0)->whereRaw('(SELECT COUNT(*) FROM leads WHERE leads.assigned_to = users.id AND leads.deleted_at IS NULL AND leads.stage NOT IN (\'enrolled\', \'lost\')) < users.max_leads'))
             ->when($rr['load'], fn ($q) => $q
-                ->orderByRaw('today_leads_count / GREATEST(COALESCE((SELECT lead_weight FROM users WHERE users.id = staff_availability.staff_id), 1), 1)')   // weightage: a weight-2 person is due twice the leads of a weight-1 colleague
+                ->when($rr['weightage'] ?? true, fn ($w) => $w->orderByRaw('today_leads_count / GREATEST(COALESCE((SELECT lead_weight FROM users WHERE users.id = staff_availability.staff_id), 1), 1)'))   // weightage: a weight-2 person is due twice the leads of a weight-1 colleague
                 ->orderBy('today_leads_count'))
             ->when($rr['idle'], fn ($q) => $q->orderByRaw('last_seen_at IS NULL DESC')->orderBy('last_seen_at'))
             ->orderBy('staff_id')
@@ -414,7 +420,7 @@ class LeadAssignmentEngine
         return $users
             ->filter(fn (User $u) => $u->max_leads > 0 && (int) ($rows[$u->id]->current_leads_count ?? 0) < $u->max_leads)
             ->sortBy(fn (User $u) => [
-                ($rr['load'] ?? true) ? (int) ($rows[$u->id]->today_leads_count ?? 0) / max(1, (int) ($u->lead_weight ?? 1)) : 0,
+                ($rr['load'] ?? true) ? (int) ($rows[$u->id]->today_leads_count ?? 0) / (($rr['weightage'] ?? true) ? max(1, (int) ($u->lead_weight ?? 1)) : 1) : 0,
                 ($rr['load'] ?? true) ? (int) ($rows[$u->id]->today_leads_count ?? 0) : 0,
                 ($rr['idle'] ?? true) ? ($rows[$u->id]->last_seen_at?->getTimestamp() ?? 0) : 0,
                 $u->id])

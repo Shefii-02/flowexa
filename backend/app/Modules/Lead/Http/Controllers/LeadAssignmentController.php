@@ -454,10 +454,13 @@ class LeadAssignmentController extends Controller
             'weight_availability' => ['sometimes', 'integer', 'min:0', 'max:100'], 'weight_max_leads' => ['sometimes', 'integer', 'min:0', 'max:100'],
             'weight_performance' => ['sometimes', 'integer', 'min:0', 'max:100'], 'weight_workload' => ['sometimes', 'integer', 'min:0', 'max:100'],
             'weight_response' => ['sometimes', 'integer', 'min:0', 'max:100'], 'weight_idle' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'use_staff_weightage' => ['sometimes', 'boolean'], 'skip_absent_staff' => ['sometimes', 'boolean'], 'rr_check_available' => ['sometimes', 'boolean'], 'rr_check_load' => ['sometimes', 'boolean'], 'rr_check_idle' => ['sometimes', 'boolean'],
+            'notification_mode' => ['sometimes', 'in:uber,hybrid,auto,silent'], 'strategy' => ['sometimes', 'in:algorithm,round_robin'],
             'notification_timeout_seconds' => ['sometimes', 'integer', 'min:10', 'max:3600'], 'notification_gap_seconds' => ['sometimes', 'integer', 'min:5', 'max:3600'],
         ]);
         $rrCols = \Illuminate\Support\Facades\Schema::hasColumn('lead_assignment_rules', 'rr_check_available') ? ['rr_check_available', 'rr_check_load', 'rr_check_idle'] : [];   // until the migration has run
         if (\Illuminate\Support\Facades\Schema::hasColumn('lead_assignment_rules', 'weight_response')) { $rrCols = array_merge($rrCols, ['weight_response', 'weight_idle']); }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('lead_assignment_rules', 'use_staff_weightage')) { $rrCols = array_merge($rrCols, ['use_staff_weightage', 'skip_absent_staff']); }
         $rule->update($request->only(array_merge($rrCols, [
             'auto_assign_enabled', 'strategy', 'staff_scope', 'staff_ids',
             'weight_availability', 'weight_max_leads', 'weight_performance', 'weight_workload',

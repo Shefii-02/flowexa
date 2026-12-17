@@ -85,4 +85,19 @@ class StaffScorerTimeFactorsTest extends TestCase
 
         $this->assertGreaterThan(0, (new StaffScorer())->score($this->person(), $this->availability(5), $old));
     }
+
+    public function test_staff_weightage_counts_only_when_its_box_is_ticked(): void
+    {
+        $scorer = new StaffScorer();
+        $light = (new User())->forceFill(['id' => 1, 'max_leads' => 50, 'lead_weight' => 1]);
+        $heavy = (new User())->forceFill(['id' => 2, 'max_leads' => 50, 'lead_weight' => 5]);
+
+        $away = $this->availability()->forceFill(['status' => 'away']);   // an "away" person scores 50, well under the 100 cap, so the weightage shows
+
+        $on = $this->rule(['weight_availability' => 50]);                                // default: weightage counts (a weight-5 person ranks well above a weight-1 colleague)
+        $this->assertGreaterThan($scorer->score($light, $away, $on), $scorer->score($heavy, $away, $on));
+
+        $off = $this->rule(['weight_availability' => 50, 'use_staff_weightage' => false]);   // unticked: equal people score equally
+        $this->assertSame($scorer->score($light, $away, $off), $scorer->score($heavy, $away, $off));
+    }
 }
