@@ -77,6 +77,8 @@ class RunWaExport implements ShouldQueue
         return match ($job->export_type) {
             'contact_list' => $this->contacts($session),
             'group_list', 'group_participants' => $this->groups($session, (bool) ($filters['include_participants'] ?? false)),
+            'label_chats'   => $this->labelChats($session, (string) ($filters['label_id'] ?? '')),
+            'group_members' => $this->groupMembers($session, (string) ($filters['group_id'] ?? '')),
             default        => $this->chats($session),
         };
     }
@@ -131,6 +133,34 @@ class RunWaExport implements ShouldQueue
             count($participants),
             'group_participants',
         ];
+    }
+
+    /** The chats under one WhatsApp label. */
+    private function labelChats(string $session, string $labelId): array
+    {
+        if ($labelId === '') throw new \RuntimeException('No label was given.');
+        $rows = $this->rows("/sessions/{$session}/labels/" . rawurlencode($labelId) . '/chats', 60);
+        $rows = array_map(fn ($r) => is_array($r) ? $r + ['label_id' => $labelId] : $r, $rows);
+
+        return [$this->csv(['label_id', 'id', 'name', 'isGroup', 'kind', 'unreadCount', 'lastMessage'], $rows), count($rows), 'label_chats'];
+    }
+
+    /** The members of one group. */
+    private function groupMembers(string $session, string $groupId): array
+    {
+        if ($groupId === '') throw new \RuntimeException('No group was given.');
+        $res = $this->gateway()->timeout(60)->get("/sessions/{$session}/groups/" . rawurlencode($groupId));
+        if ($res->failed()) throw new \RuntimeException("Gateway returned {$res->status()} for that group");
+        $detail = (array) ($res->json('data') ?? $res->json());
+        $rows = [];
+        foreach ((array) ($detail['participants'] ?? []) as $p) {
+            $rows[] = [
+                'group_id' => $groupId, 'group_name' => $detail['name'] ?? '', 'number' => $p['number'] ?? $p['id'] ?? '', 'name' => $p['name'] ?? '',
+                'isAdmin' => $p['isAdmin'] ?? false, 'isSuperAdmin' => $p['isSuperAdmin'] ?? false,
+            ];
+        }
+
+        return [$this->csv(['group_id', 'group_name', 'number', 'name', 'isAdmin', 'isSuperAdmin'], $rows), count($rows), 'group_members'];
     }
 
     // ── gateway / csv helpers ────────────────────────────────────────────────

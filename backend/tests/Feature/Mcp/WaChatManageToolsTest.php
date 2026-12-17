@@ -12,6 +12,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use Tests\TestCase;
@@ -166,5 +167,81 @@ class WaChatManageToolsTest extends TestCase
         $this->assertSame(1, $out['total']);
         $this->assertSame('send failed', $out['items'][0]['message']);
         $this->assertArrayNotHasKey('meta', $out['items'][0]);   // nested data is not passed on
+    }
+
+    private function exportTable(): void
+    {
+        Schema::create('openwa_export_jobs', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('created_by')->nullable(); $t->string('export_type'); $t->string('session_id')->nullable();
+            $t->json('filters')->nullable(); $t->string('status')->default('processing'); $t->string('file_url')->nullable(); $t->integer('row_count')->nullable(); $t->text('error_message')->nullable(); $t->timestamps();
+        });
+    }
+
+    public function test_label_export_starts_a_job_for_my_number_only(): void
+    {
+        $this->exportTable();
+        Queue::fake();
+        $u = $this->makeUser($this->company, 'exporter', ['reports.manage']);
+        $t = $this->bearerFor($u, ['teamzo.write']);
+
+        $out = $this->toolJson($this->callTool($t, 'export_wa_data', ['session_id' => $this->sessA, 'type' => 'label_chats', 'label_id' => 'L7']));
+        $this->assertSame('label_chats', $out['type']);
+        $job = DB::table('openwa_export_jobs')->first();
+        $this->assertSame('sess-a', $job->session_id);                       // our id was mapped to the gateway name
+        $this->assertSame(['label_id' => 'L7'], json_decode($job->filters, true));
+        Queue::assertPushed(\App\Modules\WaChat\Jobs\RunWaExport::class);
+
+        $this->assertSame('Not found.', $this->toolError($this->callTool($t, 'export_wa_data', ['session_id' => $this->otherSess, 'type' => 'chats'])));
+        $this->assertStringContainsString('label_id', $this->toolError($this->callTool($t, 'export_wa_data', ['session_id' => $this->sessA, 'type' => 'label_chats'])));
+        $this->assertStringContainsString('already running', $this->toolError($this->callTool($t, 'export_wa_data', ['session_id' => $this->sessA, 'type' => 'contacts'])));   // one at a time
+    }
+
+    public function test_export_needs_the_reports_permission(): void
+    {
+        $this->exportTable();
+        $noReports = $this->narrowStaff([$this->sessA]);
+
+        $this->assertNotSame('', $this->toolError($this->callTool($this->bearerFor($noReports, ['teamzo.write']), 'export_wa_data', ['session_id' => $this->sessA, 'type' => 'chats'])));
+        $this->assertSame(0, DB::table('openwa_export_jobs')->count());
+    }
+
+    public function test_export_file_link_only_for_my_finished_exports(): void
+    {
+        $this->exportTable();
+        $mine = DB::table('openwa_export_jobs')->insertGetId(['company_id' => $this->company, 'export_type' => 'chat_list', 'status' => 'done', 'file_url' => 'https://files.test/e.csv', 'row_count' => 12, 'created_at' => now(), 'updated_at' => now()]);
+        $theirs = DB::table('openwa_export_jobs')->insertGetId(['company_id' => $this->other, 'export_type' => 'chat_list', 'status' => 'done', 'file_url' => 'https://files.test/x.csv', 'row_count' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $u = $this->makeUser($this->company, 'exporter', ['reports.manage']);
+        $t = $this->bearerFor($u, ['teamzo.write']);
+
+        $out = $this->toolJson($this->callTool($t, 'get_export_file', ['export_id' => $mine]));
+        $this->assertSame('https://files.test/e.csv', $out['file_url']);
+        $this->assertSame(12, $out['rows']);
+        $this->assertNotSame('', $this->toolError($this->callTool($t, 'get_export_file', ['export_id' => $theirs])));
+    }
+
+    public function test_list_labels_reads_this_numbers_labels(): void
+    {
+        Http::fake(['gw.test/api/sessions/sess-a/labels' => Http::response([['id' => '5', 'name' => 'Paid', 'hexColor' => '#00ff00']])]);
+
+        $out = $this->toolJson($this->callTool($this->bearerFor($this->admin, ['teamzo.read']), 'list_labels', ['session_id' => $this->sessA]));
+
+        $this->assertSame([['label_id' => '5', 'name' => 'Paid', 'color' => '#00ff00']], $out['items']);
+    }
+
+    public function test_label_export_job_builds_the_csv_from_the_gateway(): void
+    {
+        $this->exportTable();
+        Http::fake(['gw.test/api/sessions/sess-a/labels/L7/chats' => Http::response([['id' => '919800000001@c.us', 'name' => 'Asha', 'isGroup' => false, 'kind' => 'individual', 'unreadCount' => 1, 'lastMessage' => 'hi']])]);
+        $id = DB::table('openwa_export_jobs')->insertGetId(['company_id' => $this->company, 'export_type' => 'label_chats', 'session_id' => 'sess-a', 'filters' => json_encode(['label_id' => 'L7']), 'status' => 'processing', 'created_at' => now(), 'updated_at' => now()]);
+
+        $job = new \App\Modules\WaChat\Jobs\RunWaExport($id);
+        $m = new \ReflectionMethod($job, 'build');
+        $m->setAccessible(true);
+        [$csv, $rows, $slug] = $m->invoke($job, \App\Modules\WaChat\Models\WaExportJob::find($id));
+
+        $this->assertSame(1, $rows);
+        $this->assertSame('label_chats', $slug);
+        $this->assertStringContainsString('"L7","919800000001@c.us","Asha"', $csv);
+        Http::assertSent(fn (HttpRequest $r) => $r->header('X-API-Key') === ['key-mine']);
     }
 }

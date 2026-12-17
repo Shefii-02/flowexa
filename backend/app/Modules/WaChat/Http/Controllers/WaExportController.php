@@ -67,6 +67,22 @@ class WaExportController extends Controller
         ]);
     }
 
+    /** Export the chats that carry one WhatsApp label (WhatsApp Business labels, per number). */
+    public function exportLabelChats(Request $request): JsonResponse
+    {
+        $data = $request->validate(['session_id' => 'required|string|max:100', 'label_id' => 'required|string|max:100']);
+
+        return $this->queue('label_chats', ['session_id' => $data['session_id'], 'filters' => ['label_id' => $data['label_id']]]);
+    }
+
+    /** Export the members of ONE group (number, name, admin flags). */
+    public function exportGroupMembers(Request $request): JsonResponse
+    {
+        $data = $request->validate(['session_id' => 'required|string|max:100', 'group_id' => ['required', 'string', 'max:80', 'regex:/^[0-9A-Za-z._\-]+@g\.us$/D']]);
+
+        return $this->queue('group_members', ['session_id' => $data['session_id'], 'filters' => ['group_id' => $data['group_id']]]);
+    }
+
     public function download(int $id): JsonResponse
     {
         $job = WaExportJob::where('company_id', auth()->user()->company_id)

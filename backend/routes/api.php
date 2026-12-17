@@ -2349,6 +2349,8 @@ Route::prefix('v1')->middleware(['jwt.auth', 'module.gate', 'screen.gate'])->gro
         Route::post('/chats',            [WaExportController::class, 'exportChats']);
         Route::post('/contacts',         [WaExportController::class, 'exportContacts']);
         Route::post('/groups',           [WaExportController::class, 'exportGroups']);
+        Route::post('/label-chats',      [WaExportController::class, 'exportLabelChats']);
+        Route::post('/group-members',    [WaExportController::class, 'exportGroupMembers']);
         Route::get('/{id}/download',     [WaExportController::class, 'download']);
         Route::delete('/{id}',           [WaExportController::class, 'destroy']);
     });

@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Badge } from '@/components/ui'
 import { getError } from '@/utils'
 import { mcpApi, type McpToolModule } from '@/api/mcpApi'
 import { ScopeBadge, Switch, humanize } from './shared'
+import { exampleFor } from './guideContent'
 
 /** 5. Features Claude can use: tools grouped by module. Admins switch a module or a single tool; changes apply at once and roll back on error. */
 export default function FeaturesCard({ modules, setModules, canManage }: {
@@ -27,6 +29,7 @@ export default function FeaturesCard({ modules, setModules, canManage }: {
     <div className="space-y-3">
       <div>
         <h2 className="text-base font-semibold text-gray-900">Features Claude can use</h2>
+        <p className="text-xs text-gray-500">Each feature shows a sample command you can say to Claude. <Link className="text-brand-600 underline" to="/settings/ai-connections/guide">Full guide with all commands →</Link></p>
         <p className="text-xs text-gray-500">{canManage ? 'Choose which actions connected AI apps may use for your company. People still only reach what their own role allows.' : 'The actions connected AI apps may use for your company. Only an admin can change these.'}</p>
       </div>
       {modules.map(m => {
@@ -45,6 +48,7 @@ export default function FeaturesCard({ modules, setModules, canManage }: {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2"><p className="text-sm font-medium text-gray-900">{humanize(t.name)}</p><ScopeBadge scope={t.scope} /></div>
                     <p className="text-xs text-gray-500 mt-0.5">{t.description}</p>
+                    {exampleFor(t.name) && <p className="text-xs text-gray-400 mt-1">Try saying: <span className="italic text-gray-500">“{exampleFor(t.name)}”</span></p>}
                   </div>
                   {canManage
                     ? <Switch checked={t.enabled} disabled={locked || pending.has(t.name)} label={humanize(t.name)} onChange={v => apply([{ tool: t.name, enabled: v }])} />

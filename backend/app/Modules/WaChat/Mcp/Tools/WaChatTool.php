@@ -108,7 +108,7 @@ abstract class WaChatTool extends TeamzoTool
      * Runs one action of an existing portal controller as this user, so the portal's own rules and numbers are reused.
      * @return array{0:int,1:array} [HTTP status, decoded JSON body]
      */
-    protected function viaController(User $user, string $controller, string $method, array $input = [], string $verb = 'GET'): array
+    protected function viaController(User $user, string $controller, string $method, array $input = [], string $verb = 'GET', array $args = []): array
     {
         $previousUser = \Illuminate\Support\Facades\Auth::user();
         $previousRequest = app('request');
@@ -117,7 +117,7 @@ abstract class WaChatTool extends TeamzoTool
         \Illuminate\Support\Facades\Auth::setUser($user);
         app()->instance('request', $req);
         try {
-            $res = app()->call([app($controller), $method], ['request' => $req]);
+            $res = app()->call([app($controller), $method], ['request' => $req] + $args);
         } finally {
             app()->instance('request', $previousRequest);
             $previousUser ? \Illuminate\Support\Facades\Auth::setUser($previousUser) : \Illuminate\Support\Facades\Auth::forgetGuards();

@@ -1,5 +1,11 @@
 import { Link } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import { ScopeBadge } from './shared'
+import { GUIDE_SECTIONS } from './guideContent'
+
+async function copy(text: string) {
+  try { await navigator.clipboard.writeText(text); toast.success('Copied. Paste it into Claude.') } catch { toast.error('Could not copy. Select the text and copy it by hand.') }
+}
 
 const Step = ({ n, title, children }: { n: number; title: string; children: React.ReactNode }) => (
   <div className="flex gap-3">
@@ -40,6 +46,44 @@ Summarise my dashboard for this week.`}</pre>
           </Step>
         </div>
       </div>
+
+      <div className="card"><div className="card-header"><h3 className="card-title">Commands by feature</h3></div>
+        <div className="card-body space-y-3 text-sm text-gray-600">
+          <p>Say these in plain words in Claude. Click a command to copy it, then change the names and numbers to yours. You never type tool names: Claude picks the right one itself.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {GUIDE_SECTIONS.map(sec => (
+              <a key={sec.id} href={`#mcp-${sec.id}`} className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-600 hover:bg-gray-50">{sec.icon} {sec.title}</a>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {GUIDE_SECTIONS.map(sec => (
+        <div key={sec.id} id={`mcp-${sec.id}`} className="card scroll-mt-20">
+          <div className="card-header"><h3 className="card-title">{sec.icon} {sec.title}</h3></div>
+          <div className="card-body space-y-3">
+            <p className="text-sm text-gray-600">{sec.intro}</p>
+            <p className="text-xs text-gray-400">Needs: {sec.needs}</p>
+            {sec.steps && (
+              <div className="rounded-lg border border-gray-200 p-3">
+                <p className="text-sm font-medium text-gray-800 mb-1">Step by step</p>
+                <ol className="list-decimal pl-5 space-y-1 text-sm text-gray-600">{sec.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+              </div>
+            )}
+            <ul className="space-y-2">
+              {sec.commands.map((c, i) => (
+                <li key={i}>
+                  <button type="button" onClick={() => copy(c.say)} title="Click to copy"
+                    className="w-full text-left rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800 hover:border-brand-300 hover:bg-brand-50">
+                    <span className="text-gray-400">“</span>{c.say}<span className="text-gray-400">”</span>
+                  </button>
+                  {c.note && <p className="mt-1 pl-1 text-xs text-gray-500">{c.note}</p>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ))}
 
       <div className="card"><div className="card-header"><h3 className="card-title">What each permission means</h3></div>
         <div className="card-body space-y-2 text-sm text-gray-600">
