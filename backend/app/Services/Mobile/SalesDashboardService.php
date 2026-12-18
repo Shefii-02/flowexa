@@ -71,7 +71,7 @@ class SalesDashboardService
             $this->card('missed', 'Missed', 'red', ['last 2 days', $missedRecent], ['older', $missedOld],
                 'missed follow-ups: last 2 days / older', '/leads', ['card' => 'fu_missed_pending']),
             $this->card('called', 'Called', 'blue', ['calls today', $calledToday], ['open leads called', $calledOpen],
-                'calls today / open leads called', '/leads', ['card' => 'called_today']),
+                'calls today / open leads called', '/call-logs', ['today' => 1]),   // Called = the call log (incoming · outgoing · missed · received), today's calls
             $this->card('closed', 'Closed', 'green', ['won today', $closedToday], ['overall', $won],
                 'won today / overall', '/leads', ['stage' => 'enrolled']),
             $this->card('lost', 'Lost leads', 'sand', ['lost today', $lostToday], ['overall', $lost],

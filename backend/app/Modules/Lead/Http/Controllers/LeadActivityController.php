@@ -56,19 +56,28 @@ class LeadActivityController extends Controller
                 $x->where(fn ($w) => $w->where('c.name', 'like', $t)->orWhere('c.phone', 'like', $t));
             });
 
+        // ?page=1&per_page=30 pages the list (per_page 5–50); without `page` it is the whole list, up to 300, as before
+        $paged = $request->filled('page');
+        $page = max(1, $request->integer('page', 1));
+        $per = min(50, max(5, $request->integer('per_page', 30)));
+
         $rows = $base()
             ->when($request->filled('direction'), fn ($x) => $x->where('a.direction', $request->string('direction')))
             // "received" = a call that was answered: incoming and connected
             ->when($request->query('status') === 'received', fn ($x) => $x->where('a.direction', 'incoming')->where('a.outcome', 'connected'))
             ->when($request->query('status') === 'not_reached', fn ($x) => $x->where('a.outcome', 'not_reachable'))
             ->when($request->filled('outcome'), fn ($x) => $x->where('a.outcome', $request->string('outcome')))
-            ->orderByDesc('a.happened_at')->orderByDesc('a.id')->limit(300)
+            ->orderByDesc('a.happened_at')->orderByDesc('a.id')
+            ->when($paged, fn ($x) => $x->offset(($page - 1) * $per)->limit($per + 1), fn ($x) => $x->limit(300))   // the extra row only tells whether there is a next page
             ->get(['a.id', 'a.lead_id', 'a.kind', 'a.direction', 'a.outcome', 'a.duration_seconds', 'a.notes', 'a.next_follow_up_at', 'a.happened_at', 'c.name as contact_name', 'c.phone as contact_phone', 'u.name as by']);
+
+        $more = $paged && $rows->count() > $per;
+        if ($paged) { $rows = $rows->take($per)->values(); }
 
         $byDir = $base()->selectRaw('a.direction, count(*) as n')->groupBy('a.direction')->pluck('n', 'direction');
         $received = $base()->where('a.direction', 'incoming')->where('a.outcome', 'connected')->count();
 
-        return response()->json(['data' => $rows, 'scope' => $all ? 'all' : 'mine', 'counts' => [
+        return response()->json(['data' => $rows, 'scope' => $all ? 'all' : 'mine', 'page' => $paged ? $page : null, 'has_more' => $more, 'counts' => [
             'all' => (int) $byDir->sum(), 'incoming' => (int) ($byDir['incoming'] ?? 0), 'outgoing' => (int) ($byDir['outgoing'] ?? 0),
             'missed' => (int) ($byDir['missed'] ?? 0), 'received' => $received,
         ]]);
