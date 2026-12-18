@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\ListingSale;
 use App\Models\User;
 use App\Services\Mobile\SalesTeam\SalesTeamLists;
+use App\Services\Mobile\SalesTeam\TeamActions;
+use App\Services\Mobile\SalesTeam\TeamInbox;
 use App\Services\Mobile\SalesTeam\TeamScope;
 use App\Modules\Hr\Models\HrAttendance;
 use Illuminate\Http\JsonResponse;
@@ -92,6 +94,9 @@ class SalesTeamHomeController extends Controller
         $doneToday = $this->safe(fn () => $tasks()->where('t.status', 'done')->whereDate('t.completed_at', $today)->count(), 0);
         $absentFollowups = $this->safe(fn () => $tasks()->where('t.status', 'open')->whereDate('t.due_at', $today)->whereIn('t.assigned_to', $absentIds ?: [0])->count(), 0);
 
+        $noOwner = $this->safe(fn () => $this->leads($ids)->whereNull('leads.assigned_to')->count(), 0);   // nobody owns them: open and lost together
+        $absentLeads = $this->safe(fn () => $open()->whereIn('leads.assigned_to', $absentIds ?: [0])->count(), 0);   // open leads sitting with people who are not in today
+
         $acts = fn () => DB::table('lead_activities')->where('company_id', $cid)->where('happened_at', '>=', $todayS)->when($ids !== null, fn ($q) => $q->whereIn('user_id', $staffIds));
         $touched = $this->safe(fn () => $acts()->distinct()->count('lead_id'), 0);
         $missed = $this->safe(fn () => $acts()->where('kind', 'call')->where('direction', 'missed')->count(), 0);
@@ -144,14 +149,18 @@ class SalesTeamHomeController extends Controller
             'needs_action' => [
                 'absent_followups' => ['count' => $absentFollowups, 'people' => $staff->whereIn('id', $absentIds)->pluck('name')->values()->all()],
                 'unassigned' => ['count' => $unassigned, 'oldest_at' => $oldestUnassigned],
+                'absent_staff_leads' => ['count' => $absentLeads, 'people' => $staff->whereIn('id', $absentIds)->pluck('name')->values()->all()],
             ],
+            'actions' => TeamActions::build(['unassigned' => $unassigned, 'absent_staff_leads' => $absentLeads, 'absent_followups' => $absentFollowups, 'overdue' => $overdue, 'pending' => $pending]),
             'pool' => ['total' => $total, 'assigned' => $assigned, 'assigned_people' => (int) collect($members)->where('open_leads', '>', 0)->count(), 'unassigned' => $unassigned,
-                'pending' => $pending, 'overdue' => $overdue, 'absent_followups' => $absentFollowups],
+                'pending' => $pending, 'overdue' => $overdue, 'absent_followups' => $absentFollowups,
+                'no_owner' => $noOwner, 'absent_staff_leads' => $absentLeads],
             'today' => ['followups' => ['total' => $dueToday + $doneToday, 'done' => $doneToday, 'left' => $dueToday], 'activities' => $touched, 'missed' => $missed, 'called' => $called,
                 'converted' => ['count' => $wonToday, 'value' => $wonValueToday], 'lost' => $lostToday, 'new' => ['today' => $newToday, 'yesterday' => $newPrev]],
             'overall' => ['lost' => $lostTotal, 'won' => ['count' => $wonTotal, 'value' => $wonValueMonth],
                 'conversion' => $closedBase > 0 ? round($wonTotal / $closedBase * 100, 1) : 0],
             'members' => $members,
+            'inbox' => $this->safe(fn () => app(TeamInbox::class)->summary($u, $this->team()), ['total_unread' => 0, 'channels' => []]),
             'generated_at' => now()->toIso8601String(),
         ]);
     }

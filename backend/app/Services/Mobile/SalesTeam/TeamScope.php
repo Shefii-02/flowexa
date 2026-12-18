@@ -4,6 +4,7 @@ namespace App\Services\Mobile\SalesTeam;
 
 use App\Models\User;
 use App\Modules\Analytics\Http\Controllers\TeamMembersController;
+use App\Modules\Hr\Models\HrAttendance;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -47,6 +48,20 @@ class TeamScope
     public function staffIds(): array
     {
         return $this->staff()->pluck('id')->all();
+    }
+
+    /** The people I lead who have not clocked in today (a person with no attendance row at all is absent too). */
+    public function absentIds(): array
+    {
+        $ids = $this->staffIds();
+        try {
+            $in = HrAttendance::where('company_id', $this->companyId())->whereDate('work_date', today())->whereIn('user_id', $ids)->whereNotNull('clock_in_at')->pluck('user_id')->all();
+        } catch (\Throwable $e) {
+            report($e);
+            $in = [];
+        }
+
+        return array_values(array_diff($ids, $in));
     }
 
     /** The company's live leads; with $ids, only those owned by them or by nobody. */
