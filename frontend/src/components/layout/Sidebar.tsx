@@ -136,7 +136,8 @@ const SidebarInner = () => {
   const { active: workspace } = useWorkspace()
   const isSalesStaff = workspace === 'sales' || workspace === 'marketing' || workspace === 'hr' || workspace === 'administrators' || workspace === 'accounts'   // a company admin with no team views to switch to keeps the full tree   // both teams get a short, task-first menu with a "Show full menu" switch
   const [fullMenu, setFullMenu] = useState(() => { try { return localStorage.getItem('sidebar_full_menu') === '1' } catch { return false } })
-  const salesMenu = !isSuperAdmin && isSalesStaff && !fullMenu
+  const canSwitchMenu = isSalesStaff && workspace !== 'sales'   // the Sales workspace always keeps its own (sales team) menu: no "Show full menu"
+  const salesMenu = !isSuperAdmin && isSalesStaff && (!canSwitchMenu || !fullMenu)
   const flipMenu = () => setFullMenu(v => { const n = !v; try { localStorage.setItem('sidebar_full_menu', n ? '1' : '0') } catch { /* private mode */ } return n })
   const show = (g: MenuGroup) => showGroup(workspace, g)   // which groups this workspace shows: sidebar/workspaces.ts
 
@@ -210,7 +211,7 @@ const SidebarInner = () => {
         {isSuperAdmin && <SuperAdminMenu />}
       </nav>
 
-      {!isSuperAdmin && isSalesStaff && (
+      {!isSuperAdmin && canSwitchMenu && (
         <button onClick={flipMenu} className="mx-3 mb-1 text-xs text-gray-400 hover:text-brand-600 text-left px-2 py-1">
           {salesMenu ? 'Show full menu' : `← Back to ${workspace === 'marketing' ? 'marketing' : workspace === 'hr' ? 'HR' : workspace === 'administrators' ? 'admin' : workspace === 'accounts' ? 'accounts' : 'sales'} menu`}
         </button>
