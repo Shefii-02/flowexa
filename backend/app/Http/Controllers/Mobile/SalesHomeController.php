@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Http\Controllers\Mobile;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\Mobile\SalesDashboardResource;
+use App\Http\Resources\Mobile\SalesListResource;
+use App\Http\Controllers\SalesTeamHomeController;
+use App\Services\Mobile\SalesDashboardService;
+use App\Services\Mobile\SalesFeedService;
+use App\Services\Mobile\SalesMe\SalesMeLists;
+use App\Services\Mobile\SalesTeam\SalesTeamLists;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * Everything the Flutter Sales Home loads, in one controller (routes/sales_home.php):
+ *   stat cards ........ dashboard
+ *   for me ............ hotLeads · tasks · followUps · installments   (own items; offset + limit ≤ 30)
+ *   for team .......... team (control panel) · teamList               (team heads; offset + limit ≤ 50)
+ *   original route .... feed (?tab=), kept for apps already installed
+ * Thin: the lists themselves live in Services/Mobile/SalesMe and Services/Mobile/SalesTeam, the response shape in SalesListResource.
+ */
+class SalesHomeController extends Controller
+{
+    public function __construct(private readonly SalesDashboardService $dashboard, private readonly SalesFeedService $feed) {}
+
+    /** GET /app/sales/dashboard — the signed-in salesperson's stat cards. */
+    public function dashboard(Request $request): SalesDashboardResource
+    {
+        return new SalesDashboardResource($this->dashboard->forUser($request->user()));
+    }
+
+    // ── for me ─────────────────────────────────────────────────────────────
+    /** GET /app/sales/me/hot-leads */
+    public function hotLeads(Request $request): SalesListResource
+    {
+        return $this->me($request, 'hot');
+    }
+
+    /** GET /app/sales/me/tasks?scope=overdue|today|done */
+    public function tasks(Request $request): SalesListResource
+    {
+        return $this->me($request, 'tasks');
+    }
+
+    /** GET /app/sales/me/follow-ups */
+    public function followUps(Request $request): SalesListResource
+    {
+        return $this->me($request, 'followups');
+    }
+
+    /** GET /app/sales/me/installments */
+    public function installments(Request $request): SalesListResource
+    {
+        return $this->me($request, 'installments');
+    }
+
+    /** GET /app/sales/feed?tab=hot|tasks|followups|installments — the original combined route. */
+    public function feed(Request $request): SalesListResource
+    {
+        $u = $request->user();
+        SalesMeLists::authorize($u);
+
+        return new SalesListResource($this->feed->page($u, $request));
+    }
+
+    private function me(Request $request, string $tab): SalesListResource
+    {
+        $u = $request->user();
+        SalesMeLists::authorize($u);
+
+        return new SalesListResource(SalesMeLists::for($tab)->page($u, $request));
+    }
+
+    // ── for team ───────────────────────────────────────────────────────────
+    /** GET /app/sales/team — the control panel (problems, lead pool, today, overall, people). 403 for anyone who leads nobody. */
+    public function team(): JsonResponse
+    {
+        return app(SalesTeamHomeController::class)->show();
+    }
+
+    /** GET /app/sales/team/{kind} — leads|unassigned|pending|overdue|followups|activity|converted|lost|new. */
+    public function teamList(Request $request, string $kind): SalesListResource
+    {
+        $list = SalesTeamLists::for($kind);   // 422 for an unknown kind
+
+        return new SalesListResource($list->page($request->user(), $request));   // 403 inside for anyone who leads nobody
+    }
+}

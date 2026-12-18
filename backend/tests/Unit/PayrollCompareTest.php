@@ -60,7 +60,7 @@ class PayrollCompareTest extends TestCase
 
         // Priya: HR adds a 5,000 incentive and a 2,000 expense reimbursement that Accounts did not have
         $this->hrItem($hrRun, 1, ['base_pay' => 30000, 'incentive_pay' => 5000, 'adjustments' => json_encode([['label' => 'Expense reimbursement', 'amount' => 2000]]), 'deductions' => 0, 'gross_pay' => 37000, 'net_pay' => 37000]);
-        $this->accLine($hrRun + 0 === 0 ? 0 : $accRun, 1, 'Priya', ['basic' => 25000, 'allowance' => 5000, 'commission' => 0, 'net' => 30000]);
+        $this->accLine($accRun, 1, 'Priya', ['basic' => 25000, 'allowance' => 5000, 'commission' => 0, 'net' => 30000]);
         // Arun: the wages agree, but HR deducts a 1,500 late penalty plus a loan recovery, Accounts only a 500 PF
         $this->hrItem($hrRun, 2, ['base_pay' => 20000, 'deductions' => 2000, 'gross_pay' => 20000, 'net_pay' => 18000]);
         $this->accLine($accRun, 2, 'Arun', ['basic' => 20000, 'pf_employee' => 500, 'net' => 19500]);
@@ -77,6 +77,20 @@ class PayrollCompareTest extends TestCase
         $this->assertSame(30000.0 + 19500 + 15000, $r['accounts_net']);
         $by = collect($r['rows'])->keyBy('name');
 
-        $this->assertSame('Priya', $r['rows'][0]['name']);   // biggest gap first (10,000 with Divya, 7,000 for Priya: Divya is first)
+        $this->assertSame(['Divya', 'Priya', 'Arun', 'Meera'], collect($r['rows'])->pluck('name')->all());   // biggest gap first
+        $this->assertSame(10000.0 + 7000 - 1500, $r['difference']);
+
+        // Priya: wages agree; the whole 7,000 is the HR incentive (5,000) and the reimbursement (2,000)
+        $this->assertSame('differs', $by['Priya']['status']);
+        $this->assertSame(['Incentive / commission' => 5000.0, 'Leave encashment, reimbursements, arrears (HR extras)' => 2000.0], collect($by['Priya']['parts'])->pluck('difference', 'label')->all());
+
+        // Arun: wages agree; the -1,500 is deductions only
+        $this->assertSame(['Deductions (late penalty, PF, ESI, tax, loans / advances)' => -1500.0], collect($by['Arun']['parts'])->pluck('difference', 'label')->all());
+
+        // Meera matches, Divya has no Accounts line at all
+        $this->assertSame('same', $by['Meera']['status']);
+        $this->assertSame([], $by['Meera']['parts']);
+        $this->assertSame('only_in_hr', $by['Divya']['status']);
+        $this->assertNull($by['Divya']['accounts_net']);
     }
 }

@@ -8,8 +8,37 @@ import { ConfirmModal } from '@/components/ui'
 import { PageHeader, Modal, err, inp, money } from './hrShared'
 
 const stamp = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+/** HR vs Accounts, person by person, with the part that differs (read-only): lets someone see where a net-pay gap comes from before releasing. */
+const CompareAccounts = ({ runId }: { runId: number }) => {
+  const [d, setD] = useState<any>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => { api.get(`/hr/payroll/runs/${runId}/compare-accounts`).then(r => setD(r.data?.data ?? null)).catch(() => setFailed(true)) }, [runId])
+  if (failed) return <p className="text-xs text-red-700">Could not load the comparison.</p>
+  if (!d) return <p className="text-xs text-gray-500">Loading the comparison…</p>
+  const label: Record<string, string> = { same: 'matches', differs: 'differs', only_in_hr: 'only in HR', only_in_accounts: 'only in Accounts' }
+  return (
+    <div className="mt-1 overflow-x-auto rounded-lg border border-amber-200 bg-white">
+      <table className="min-w-full text-xs">
+        <thead className="bg-amber-50 text-left text-amber-800"><tr><th className="px-2 py-1.5">Person</th><th className="px-2 py-1.5 text-right">HR net</th><th className="px-2 py-1.5 text-right">Accounts net</th><th className="px-2 py-1.5 text-right">Difference</th><th className="px-2 py-1.5">Why</th></tr></thead>
+        <tbody className="divide-y divide-gray-100">
+          {d.rows.map((x: any) => (
+            <tr key={x.user_id} className={x.status === 'same' ? 'text-gray-400' : ''}>
+              <td className="px-2 py-1.5 font-medium">{x.name}</td>
+              <td className="px-2 py-1.5 text-right">{money(x.hr_net)}</td>
+              <td className="px-2 py-1.5 text-right">{money(x.accounts_net)}</td>
+              <td className={`px-2 py-1.5 text-right font-semibold ${x.difference === 0 ? '' : 'text-red-700'}`}>{x.difference > 0 ? '+' : ''}{money(x.difference)}</td>
+              <td className="px-2 py-1.5">{x.parts.length > 0 ? x.parts.map((p: any, i: number) => <div key={i}>{p.label}: <b>{p.difference > 0 ? '+' : ''}{money(p.difference)}</b>{p.hr != null && p.accounts != null ? ` (HR ${money(p.hr)} · Accounts ${money(p.accounts)})` : ''}</div>) : label[x.status]}</td>
+            </tr>))}
+          <tr className="bg-amber-50 font-semibold"><td className="px-2 py-1.5">Total</td><td className="px-2 py-1.5 text-right">{money(d.hr_net)}</td><td className="px-2 py-1.5 text-right">{money(d.accounts_net)}</td><td className="px-2 py-1.5 text-right text-red-700">{d.difference > 0 ? '+' : ''}{money(d.difference)}</td><td /></tr>
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 /** The Accounts payroll is a SEPARATE record of the same month. Say so when it is already posted / paid but this HR run is not released, so the two never look like a contradiction. */
 const AccountsNote = ({ r, onRelease }: { r: any; onRelease?: (id: number) => void }) => {
+  const [showCmp, setShowCmp] = useState(false)
   const a = r?.accounts_payroll
   if (!a || !['posted', 'paid'].includes(a.status) || r.status === 'released') return null
   if ((r.items_count ?? (Array.isArray(r.items) ? r.items.length : 1)) === 0) return null   // an empty draft (no pay lines) is nothing to release
@@ -26,6 +55,8 @@ const AccountsNote = ({ r, onRelease }: { r: any; onRelease?: (id: number) => vo
           Net pay: HR {money(hrNet)} · Accounts {money(Number(a.net))}{differs ? ' — these differ. Check before releasing: the payslips will show the HR figure.' : ' — they match.'}
         </p>
       )}
+      <button type="button" onClick={() => setShowCmp(v => !v)} className="mr-2 rounded-lg border border-amber-300 bg-white px-3 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100">{showCmp ? 'Hide comparison' : 'See who differs'}</button>
+      {showCmp && <CompareAccounts runId={r.id} />}
       {onRelease && <button type="button" onClick={() => onRelease(r.id)} className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700">Release now — Accounts already paid</button>}
     </div>
   )

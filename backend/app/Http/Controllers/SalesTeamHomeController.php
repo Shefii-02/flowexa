@@ -4,7 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\ListingSale;
 use App\Models\User;
-use App\Modules\Analytics\Http\Controllers\TeamMembersController;
+use App\Services\Mobile\SalesTeam\SalesTeamLists;
+use App\Services\Mobile\SalesTeam\TeamScope;
 use App\Modules\Hr\Models\HrAttendance;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,32 +26,32 @@ class SalesTeamHomeController extends Controller
 
     private function cid(): int { return (int) auth()->user()->company_id; }
 
+    private ?TeamScope $team = null;
+
+    private function team(): TeamScope
+    {
+        return $this->team ??= TeamScope::for(auth()->user());   // the access check runs once per request
+    }
+
     private function guard(): User
     {
-        $u = auth()->user()->loadMissing('role');
-        abort_unless(TeamMembersController::canSeeTeam($u) || count((array) $u->accessible_user_ids) > 0, 403, 'Team view is only for people who lead a team.');
-        return $u;
+        return $this->team()->user;
     }
 
     /** Staff ids this person leads; null = the whole company (owner / admin). */
     private function scope(User $u): ?array
     {
-        if ($u->isSuperAdmin() || $u->isOwner() || $u->role?->name === 'admin') return null;
-        return $u->leadOwnerIds();
+        return $this->team()->ids();
     }
 
     private function staff(User $u): \Illuminate\Support\Collection
     {
-        $ids = $this->scope($u);
-        return User::where('company_id', $this->cid())->where('is_active', true)
-            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
-            ->get(['id', 'name', 'avatar']);
+        return $this->team()->staff();
     }
 
     private function leads(?array $ids)
     {
-        return DB::table('leads')->where('leads.company_id', $this->cid())->whereNull('leads.deleted_at')
-            ->when($ids !== null, fn ($q) => $q->where(fn ($w) => $w->whereIn('leads.assigned_to', $ids)->orWhereNull('leads.assigned_to')));
+        return $this->team()->leads($ids);
     }
 
     private function safe(callable $f, mixed $fallback = null): mixed
@@ -161,51 +162,8 @@ class SalesTeamHomeController extends Controller
      */
     public function list(Request $r): JsonResponse
     {
-        $u = $this->guard();
-        $kind = (string) $r->query('kind', 'leads');
-        abort_unless(in_array($kind, self::KINDS, true), 422, 'Unknown list.');
-        $cid = $this->cid();
-        $ids = $this->scope($u);
-        $staffIds = $this->staff($u)->pluck('id')->all();
-        $offset = max(0, (int) $r->query('offset', 0));
-        $limit = min(50, max(1, (int) $r->query('limit', 20)));
-        $todayS = Carbon::today()->toDateTimeString();
+        $this->guard();   // 403 for anyone who leads nobody
 
-        $rows = $this->safe(function () use ($kind, $cid, $ids, $staffIds, $offset, $limit, $todayS) {
-            $base = fn () => $this->leads($ids)->leftJoin('contacts as c', 'c.id', '=', 'leads.contact_id')->leftJoin('users as o', 'o.id', '=', 'leads.assigned_to');
-            $cols = ['leads.id', 'leads.stage', 'leads.assigned_to', 'leads.created_at', 'leads.updated_at', 'leads.lost_at', 'leads.enrolled_at', 'leads.close_reason', 'c.name', 'c.phone', 'o.name as owner'];
-            $shape = fn ($l, string $sub, ?string $at) => ['id' => $l->id, 'lead_id' => $l->id, 'name' => $l->name ?: $l->phone, 'phone' => $l->phone, 'title' => $l->name ?: $l->phone,
-                'subtitle' => $sub, 'at' => $at, 'owner_id' => $l->assigned_to, 'owner' => $l->owner, 'stage' => $l->stage];
-            $stage = fn ($l) => ucfirst(str_replace('_', ' ', (string) $l->stage));
-
-            return match ($kind) {
-                'leads' => $base()->orderByRaw('leads.assigned_to IS NULL DESC')->orderBy('o.name')->orderByDesc('leads.id')->offset($offset)->limit($limit + 1)->get($cols)
-                    ->map(fn ($l) => $shape($l, $stage($l) . ' · ' . ($l->owner ?: 'No owner'), $l->created_at))->all(),
-                'unassigned' => $base()->whereNull('leads.assigned_to')->whereNotIn('leads.stage', ['enrolled', 'lost'])->orderBy('leads.created_at')->offset($offset)->limit($limit + 1)->get($cols)
-                    ->map(fn ($l) => $shape($l, 'No owner · waiting', $l->created_at))->all(),
-                'new' => $base()->whereNotIn('leads.stage', ['enrolled', 'lost'])->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('lead_activities as a')->whereColumn('a.lead_id', 'leads.id'))
-                    ->orderByRaw('leads.assigned_to IS NULL DESC')->orderBy('leads.created_at')->offset($offset)->limit($limit + 1)->get($cols)
-                    ->map(fn ($l) => $shape($l, ($l->owner ?: 'No owner') . ' · untouched', $l->created_at))->all(),
-                'pending' => $base()->whereNotNull('leads.assigned_to')->where('leads.stage', 'new')->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('lead_activities as a')->whereColumn('a.lead_id', 'leads.id'))
-                    ->orderBy('leads.created_at')->offset($offset)->limit($limit + 1)->get($cols)->map(fn ($l) => $shape($l, ($l->owner ?: '') . ' · not contacted', $l->created_at))->all(),
-                'lost' => $base()->where('leads.stage', 'lost')->orderByDesc('leads.lost_at')->offset($offset)->limit($limit + 1)->get($cols)
-                    ->map(fn ($l) => $shape($l, ($l->close_reason ?: 'No reason') . ' · ' . ($l->owner ?: ''), $l->lost_at))->all(),
-                'converted' => $base()->where('leads.stage', 'enrolled')->orderByDesc('leads.enrolled_at')->offset($offset)->limit($limit + 1)->get($cols)
-                    ->map(fn ($l) => $shape($l, 'Won · ' . ($l->owner ?: ''), $l->enrolled_at))->all(),
-                'activity' => DB::table('lead_activities as a')->join('leads', 'leads.id', '=', 'a.lead_id')->leftJoin('contacts as c', 'c.id', '=', 'leads.contact_id')->leftJoin('users as o', 'o.id', '=', 'a.user_id')
-                    ->where('a.company_id', $cid)->where('a.happened_at', '>=', $todayS)->when($ids !== null, fn ($q) => $q->whereIn('a.user_id', $staffIds))
-                    ->orderByDesc('a.happened_at')->offset($offset)->limit($limit + 1)->get(['leads.id', 'c.name', 'c.phone', 'a.kind', 'a.outcome', 'a.happened_at', 'o.name as owner', 'a.user_id'])
-                    ->map(fn ($a) => ['id' => $a->id, 'lead_id' => $a->id, 'name' => $a->name ?: $a->phone, 'phone' => $a->phone, 'title' => $a->name ?: $a->phone,
-                        'subtitle' => trim(ucfirst($a->kind) . ($a->outcome ? ' · ' . str_replace('_', ' ', $a->outcome) : '') . ' · ' . $a->owner, ' ·'), 'at' => $a->happened_at, 'owner_id' => $a->user_id, 'owner' => $a->owner])->all(),
-                default => DB::table('crm_tasks as t')->leftJoin('leads as l', 'l.id', '=', 't.lead_id')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->leftJoin('users as o', 'o.id', '=', 't.assigned_to')
-                    ->where('t.company_id', $cid)->where('t.type', 'followup')->where('t.status', 'open')->when($ids !== null, fn ($q) => $q->whereIn('t.assigned_to', $staffIds))
-                    ->when($kind === 'overdue', fn ($q) => $q->where('t.due_at', '<', $todayS), fn ($q) => $q->whereDate('t.due_at', Carbon::today()))
-                    ->orderBy('t.due_at')->offset($offset)->limit($limit + 1)->get(['t.id', 't.lead_id', 't.title', 't.due_at', 't.assigned_to', 'c.name', 'c.phone', 'o.name as owner'])
-                    ->map(fn ($t) => ['id' => $t->id, 'lead_id' => $t->lead_id, 'name' => $t->name ?: $t->phone, 'phone' => $t->phone, 'title' => $t->name ?: ($t->title ?: 'Follow-up'),
-                        'subtitle' => trim(($t->title ?: 'Follow-up') . ' · ' . ($t->owner ?: 'No owner'), ' ·'), 'at' => $t->due_at, 'owner_id' => $t->assigned_to, 'owner' => $t->owner])->all(),
-            };
-        }, []);
-
-        return response()->json(['kind' => $kind, 'items' => array_slice($rows, 0, $limit), 'has_more' => count($rows) > $limit]);
+        return response()->json(SalesTeamLists::for((string) $r->query('kind', 'leads'))->page(auth()->user(), $r));
     }
 }
