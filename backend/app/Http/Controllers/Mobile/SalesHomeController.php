@@ -8,6 +8,7 @@ use App\Http\Resources\Mobile\SalesListResource;
 use App\Http\Controllers\SalesTeamHomeController;
 use App\Services\Mobile\SalesDashboardService;
 use App\Services\Mobile\SalesFeedService;
+use App\Services\Mobile\SalesMe\MyLeads;
 use App\Services\Mobile\SalesMe\SalesMeLists;
 use App\Services\Mobile\SalesTeam\SalesTeamLists;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 /**
  * Everything the Flutter Sales Home loads, in one controller (routes/sales_home.php):
  *   stat cards ........ dashboard
+ *   my leads page ..... myLeads (?filter=)
  *   for me ............ hotLeads · tasks · followUps · installments   (own items; offset + limit ≤ 30)
  *   for team .......... team (control panel) · teamList               (team heads; offset + limit ≤ 50)
  *   original route .... feed (?tab=), kept for apps already installed
@@ -54,6 +56,15 @@ class SalesHomeController extends Controller
     public function installments(Request $request): SalesListResource
     {
         return $this->me($request, 'installments');
+    }
+
+    /** GET /app/sales/my_leads?filter=… — the "My leads" page: my leads by filter, plus my installments and tasks. See MyLeads for the filter names. */
+    public function myLeads(Request $request): SalesListResource
+    {
+        $u = $request->user();
+        SalesMeLists::authorize($u);
+
+        return new SalesListResource(app(MyLeads::class)->page($u, $request));
     }
 
     /** GET /app/sales/feed?tab=hot|tasks|followups|installments — the original combined route. */

@@ -76,6 +76,12 @@ class LeadRepository implements LeadRepositoryInterface
             ->get();
     }
 
+    /** One person's OWN leads (assigned to them) narrowed by the same filters the Leads page uses, so a list here always equals the matching Leads-page card. */
+    public function mine(int $companyId, int $userId, LeadFilterDTO $filter)
+    {
+        return $this->applyFilters(Lead::query()->where('company_id', $companyId)->where('assigned_to', $userId), $filter);
+    }
+
     /** Shared WHERE chain for both the listing and the export queries. */
     private function applyFilters($query, LeadFilterDTO $filter)
     {

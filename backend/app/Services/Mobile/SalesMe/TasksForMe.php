@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * GET /app/sales/me/tasks?scope=overdue|today|done — my calls, meetings and to-dos (not follow-ups).
- * No scope = open and due by end of today (overdue + today); an unknown scope is ignored. `counts` {overdue, today, done} always rides along.
+ * GET /app/sales/me/tasks?scope=overdue|today|upcoming|done — my calls, meetings and to-dos (not follow-ups).
+ * No scope = open and due by end of today (overdue + today); an unknown scope is ignored. `counts` {overdue, today, upcoming, done} always rides along. upcoming = still open and scheduled after today.
  */
 class TasksForMe extends MyTaskList
 {
@@ -24,7 +24,7 @@ class TasksForMe extends MyTaskList
 
     protected function scope(Request $r): ?string
     {
-        return in_array($r->query('scope'), ['overdue', 'today', 'done'], true) ? (string) $r->query('scope') : null;
+        return in_array($r->query('scope'), ['overdue', 'today', 'upcoming', 'done'], true) ? (string) $r->query('scope') : null;
     }
 
     protected function counts(User $u, Request $r): ?array
@@ -36,7 +36,8 @@ class TasksForMe extends MyTaskList
         return $this->safe(fn () => [
             'overdue' => $base()->where('t.status', 'open')->where('t.due_at', '<', $startOfToday)->count(),
             'today'   => $base()->where('t.status', 'open')->whereBetween('t.due_at', [$startOfToday, $endOfToday])->count(),
+            'upcoming' => $base()->where('t.status', 'open')->where('t.due_at', '>', $endOfToday)->count(),
             'done'    => $base()->where('t.status', 'done')->where('t.completed_at', '>=', $startOfToday)->count(),
-        ], ['overdue' => 0, 'today' => 0, 'done' => 0]);
+        ], ['overdue' => 0, 'today' => 0, 'upcoming' => 0, 'done' => 0]);
     }
 }

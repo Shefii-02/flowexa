@@ -14,6 +14,9 @@ Route::prefix('sales')->controller(SalesHomeController::class)->group(function (
     Route::get('dashboard', 'dashboard');   // stat cards (own assigned leads only)
     Route::get('feed', 'feed');             // ORIGINAL combined lists route (?tab=hot|tasks|followups|installments), kept for apps already installed
 
+    // the My leads page: ?filter=all|new|contacted|follow_ups|missed|called|won|lost|transferred|installments_missed|installments_upcoming|tasks_missed|tasks_pending|tasks_upcoming
+    Route::get('my_leads', 'myLeads');
+
     // for me — the signed-in person's own items, one endpoint per list (offset + limit ≤ 30)
     Route::prefix('me')->group(function () {
         Route::get('hot-leads', 'hotLeads');

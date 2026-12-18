@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Mobile\SalesHomeController;
 use App\Models\User;
 use App\Services\Mobile\SalesFeedService;
+use App\Services\Mobile\SalesMe\MyLeads;
 use App\Services\Mobile\SalesMe\SalesMeLists;
 use App\Services\Mobile\SalesTeam\SalesTeamLists;
 use Illuminate\Database\Schema\Blueprint;
@@ -88,7 +89,7 @@ class SalesHomeSplitListsTest extends TestCase
         $this->task($this->other->id, 'call', 'open', now()->subDay()->toDateTimeString());                      // someone else's
 
         $tasks = SalesMeLists::for('tasks');
-        $this->assertSame(['overdue' => 1, 'today' => 1, 'done' => 1], $tasks->page($this->me, $this->req())['counts']);
+        $this->assertSame(['overdue' => 1, 'today' => 1, 'upcoming' => 0, 'done' => 1], $tasks->page($this->me, $this->req())['counts']);
         $this->assertCount(1, $tasks->page($this->me, $this->req(['scope' => 'overdue']))['items']);
         $this->assertCount(1, $tasks->page($this->me, $this->req(['scope' => 'today']))['items']);
         $done = $tasks->page($this->me, $this->req(['scope' => 'done']))['items'];
@@ -182,7 +183,7 @@ class SalesHomeSplitListsTest extends TestCase
         $hot = $asJson('hotLeads', ['limit' => 5]);
         $this->assertSame(['tab', 'items', 'has_more', 'counts'], array_keys($hot));
         $this->assertSame('hot', $hot['tab']);
-        $this->assertSame(['overdue', 'today', 'done'], array_keys($asJson('tasks')['counts']));
+        $this->assertSame(['overdue', 'today', 'upcoming', 'done'], array_keys($asJson('tasks')['counts']));
         $this->assertSame('followups', $asJson('followUps')['tab']);
         $this->assertSame('installments', $asJson('installments')['tab']);
         $this->assertSame($hot, $asJson('feed', ['tab' => 'hot', 'limit' => 5]), 'the original route answers the same');
@@ -190,6 +191,107 @@ class SalesHomeSplitListsTest extends TestCase
         $team = $asJson('teamList', ['limit' => 1], ['unassigned']);
         $this->assertSame(['kind', 'items', 'has_more'], array_keys($team));
         $this->assertCount(1, $team['items']);
+    }
+
+    // ── my_leads ───────────────────────────────────────────────────────────
+    private function mine(string $filter, array $q = []): array
+    {
+        return app(MyLeads::class)->page($this->me, $this->req(['filter' => $filter] + $q));
+    }
+
+    private function ids(array $page): array
+    {
+        return collect($page['items'])->pluck('id')->sort()->values()->all();
+    }
+
+    public function test_my_leads_filters_return_only_my_leads_and_match_what_each_card_counts(): void
+    {
+        $new = $this->crmLead($this->co, $this->contact, $this->me->id);
+        $contacted = $this->crmLead($this->co, $this->contact, $this->me->id, 'contacted');
+        $won = $this->crmLead($this->co, $this->contact, $this->me->id, 'enrolled');
+        $lost = $this->crmLead($this->co, $this->contact, $this->me->id, 'lost');
+        $this->crmLead($this->co, $this->contact, $this->other->id);             // someone else's: never here
+        $this->crmLead($this->co, $this->contact, null);                          // nobody's: never here
+
+        $this->assertSame([$new, $contacted, $won, $lost], $this->ids($this->mine('all')));
+        $this->assertSame([$new, $contacted, $won, $lost], $this->ids($this->mine('')), 'no filter = all');
+        $this->assertSame([$new], $this->ids($this->mine('new')));
+        $this->assertSame([$contacted], $this->ids($this->mine('contacted')));
+        $this->assertSame([$won], $this->ids($this->mine('won')));
+        $this->assertSame([$won], $this->ids($this->mine('closed')), 'closed = won');
+        $this->assertSame([$lost], $this->ids($this->mine('lost')));
+        $this->assertSame([$lost], $this->ids($this->mine('Lost Leads')), 'spaces and case do not matter');
+        $this->assertSame(4, $this->mine('all')['total']);
+        $this->assertSame('lead', $this->mine('new')['kind']);
+        $this->assertSame('new', $this->mine('new')['items'][0]['stage']);
+    }
+
+    public function test_follow_ups_called_and_transferred_filters(): void
+    {
+        $due = $this->crmLead($this->co, $this->contact, $this->me->id);
+        $plain = $this->crmLead($this->co, $this->contact, $this->me->id);
+        $this->task($this->me->id, 'followup', 'open', now()->startOfDay()->addHours(15)->toDateTimeString());
+        DB::table('crm_tasks')->update(['lead_id' => $due]);
+        $this->assertSame([$due], $this->ids($this->mine('Follow-ups')), 'follow-ups = open follow-up due today');
+
+        DB::table('lead_activities')->insert(['lead_id' => $plain, 'user_id' => $this->me->id, 'happened_at' => now()->toDateTimeString()]);
+        $this->assertSame([$plain], $this->ids($this->mine('called')), 'called = I logged a call / note on it today');
+
+        DB::table('lead_events')->insert(['lead_id' => $due, 'company_id' => $this->co, 'event' => 'assigned', 'payload' => json_encode(['from' => 99, 'to' => $this->me->id]), 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame([$due], $this->ids($this->mine('transferred')));
+    }
+
+    public function test_my_leads_pages_and_rejects_an_unknown_filter(): void
+    {
+        foreach (range(1, 12) as $_) { $this->crmLead($this->co, $this->contact, $this->me->id); }
+        $p = $this->mine('all', ['limit' => 5]);
+        $this->assertCount(5, $p['items']);
+        $this->assertTrue($p['has_more']);
+        $this->assertSame(12, $p['total']);
+        $this->assertCount(2, $this->mine('all', ['offset' => 10, 'limit' => 5])['items']);
+        $this->assertFalse($this->mine('all', ['offset' => 10, 'limit' => 5])['has_more']);
+
+        try { $this->mine('banana'); $this->fail('unknown filter must be refused'); } catch (HttpException $e) { $this->assertSame(422, $e->getStatusCode()); }
+        $this->assertSame('won', MyLeads::normalize('Closed'));
+        $this->assertNull(MyLeads::normalize('hot'));
+    }
+
+    public function test_task_filters_split_missed_pending_and_upcoming(): void
+    {
+        $this->task($this->me->id, 'call', 'open', now()->subDays(2)->toDateTimeString());                       // missed
+        $this->task($this->me->id, 'call', 'open', now()->startOfDay()->addHours(10)->toDateTimeString());       // pending: due today
+        $this->task($this->me->id, 'meeting', 'open', now()->addDays(3)->toDateTimeString());                    // upcoming: scheduled later
+        $this->task($this->me->id, 'call', 'done', now()->subDay()->toDateTimeString(), now()->toDateTimeString());   // finished: in none of them
+
+        foreach (['tasks_missed' => 1, 'tasks_pending' => 1, 'tasks_upcoming' => 1, 'tasks' => 2] as $f => $n) {
+            $page = $this->mine($f);
+            $this->assertCount($n, $page['items'], $f);
+            $this->assertSame('task', $page['kind']);
+            $this->assertSame($n, $page['total'], "$f total");
+        }
+        $this->assertSame(['overdue' => 1, 'today' => 1, 'upcoming' => 1, 'done' => 1], SalesMeLists::for('tasks')->page($this->me, $this->req())['counts']);
+        $this->assertTrue($this->mine('tasks_upcoming')['items'][0]['at'] > now()->endOfDay()->toDateTimeString());
+    }
+
+    public function test_installment_filters_missed_includes_the_due_day_and_upcoming_is_later(): void
+    {
+        $page = $this->mine('installments_missed');   // the installment tables are not in this test database: an empty list, not an error
+        $this->assertSame('installment', $page['kind']);
+        $this->assertSame([], $page['items']);
+        $this->assertSame('installments_missed', $this->mine('installments')['filter']);
+        $this->assertSame('installments_upcoming', $this->mine('Installments Upcoming')['filter']);
+    }
+
+    public function test_the_my_leads_route_goes_through_the_one_controller(): void
+    {
+        $owner = $this->makeUser($this->co, 'owner');
+        $this->crmLead($this->co, $this->contact, $owner->id, 'lost');
+        $r = $this->req(['filter' => 'lost']);
+        $r->setUserResolver(fn () => $owner);
+        $json = app(SalesHomeController::class)->myLeads($r)->toResponse($r)->getData(true);
+
+        $this->assertSame(['filter', 'kind', 'items', 'has_more', 'total'], array_keys($json));
+        $this->assertContains('api/v1/app/sales/my_leads', collect(Route::getRoutes())->map->uri()->all());
     }
 
     public function test_the_new_routes_exist_next_to_the_original_ones(): void

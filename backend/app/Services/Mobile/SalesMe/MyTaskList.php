@@ -12,7 +12,7 @@ abstract class MyTaskList extends MeList
     /** true = only `followup` items, false = every other kind (calls, meetings, to-dos). */
     abstract protected function followups(): bool;
 
-    /** overdue | today | done | null (open items due by end of today) */
+    /** overdue | today | upcoming | done | null (open items due by end of today) */
     protected function scope(Request $r): ?string
     {
         return null;
@@ -30,7 +30,7 @@ abstract class MyTaskList extends MeList
         return DB::table('crm_tasks as t')->leftJoin('contacts as c', 'c.id', '=', 't.contact_id')->leftJoin('leads as l', 'l.id', '=', 't.lead_id')->leftJoin('contacts as lc', 'lc.id', '=', 'l.contact_id')
                 ->where('t.company_id', $cid)->where('t.assigned_to', $u->id)
                 ->when($scope === 'done', fn ($q) => $q->where('t.status', 'done')->where('t.completed_at', '>=', $startOfToday),
-                    fn ($q) => $q->where('t.status', 'open')->where('t.due_at', '<=', $endOfToday))
+                    fn ($q) => $q->where('t.status', 'open')->where('t.due_at', $scope === 'upcoming' ? '>' : '<=', $endOfToday))   // upcoming = scheduled after today
                 ->when($scope === 'overdue', fn ($q) => $q->where('t.due_at', '<', $startOfToday))
                 ->when($scope === 'today', fn ($q) => $q->where('t.due_at', '>=', $startOfToday))
                 ->when($followups, fn ($q) => $q->where('t.type', 'followup'), fn ($q) => $q->where('t.type', '!=', 'followup'))
