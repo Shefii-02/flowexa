@@ -15,7 +15,7 @@ class LostList extends TeamList
 
     protected function rows(TeamScope $s, int $offset, int $limit): array
     {
-        return $this->leadsWithOwner($s)->where('leads.stage', 'lost')->orderByDesc('leads.lost_at')->offset($offset)->limit($limit + 1)->get($this->columns())
+        return $this->leadsWithOwner($s)->where('leads.stage', 'lost')->orderByDesc('leads.lost_at')->offset($offset)->limit($limit + 1)->get($this->columns(['leads.lost_at', 'leads.close_reason']))
             ->map(fn ($l) => $this->shape($l, ($l->close_reason ?: 'No reason') . ' · ' . ($l->owner ?: ''), $l->lost_at))->all();
     }
 }

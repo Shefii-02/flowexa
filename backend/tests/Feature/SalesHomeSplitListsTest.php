@@ -131,6 +131,19 @@ class SalesHomeSplitListsTest extends TestCase
         catch (HttpException $e) { $this->assertSame(403, $e->getStatusCode()); }
     }
 
+    public function test_a_team_head_sees_the_unassigned_leads_and_their_own_peoples_leads(): void
+    {
+        $head = $this->makeUser($this->co, 'team_lead');
+        $waiting = $this->crmLead($this->co, $this->contact, null);
+        $mine = $this->crmLead($this->co, $this->contact, $head->id);
+        $others = $this->crmLead($this->co, $this->contact, $this->other->id);
+        $ids = fn (string $kind) => collect(SalesTeamLists::for($kind)->page($head->fresh(), $this->req())['items'])->pluck('id')->sort()->values()->all();
+
+        $this->assertSame([$waiting], $ids('unassigned'));
+        $this->assertSame([$waiting, $mine], $ids('leads'), 'their people plus the unowned ones, not another team');
+        $this->assertNotContains($others, $ids('leads'));
+    }
+
     public function test_team_lists_cover_the_company_for_an_owner_and_each_kind_means_what_it_says(): void
     {
         $owner = $this->makeUser($this->co, 'owner');

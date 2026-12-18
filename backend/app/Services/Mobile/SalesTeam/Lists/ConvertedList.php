@@ -15,7 +15,7 @@ class ConvertedList extends TeamList
 
     protected function rows(TeamScope $s, int $offset, int $limit): array
     {
-        return $this->leadsWithOwner($s)->where('leads.stage', 'enrolled')->orderByDesc('leads.enrolled_at')->offset($offset)->limit($limit + 1)->get($this->columns())
+        return $this->leadsWithOwner($s)->where('leads.stage', 'enrolled')->orderByDesc('leads.enrolled_at')->offset($offset)->limit($limit + 1)->get($this->columns(['leads.enrolled_at']))
             ->map(fn ($l) => $this->shape($l, 'Won · ' . ($l->owner ?: ''), $l->enrolled_at))->all();
     }
 }

@@ -41,9 +41,10 @@ abstract class TeamList
         return $s->leads($s->ids())->leftJoin('contacts as c', 'c.id', '=', 'leads.contact_id')->leftJoin('users as o', 'o.id', '=', 'leads.assigned_to');
     }
 
-    protected function columns(): array
+    /** The columns every list needs; a list that also reads a newer column (lost_at, enrolled_at, close_reason) names it in $extra, so the others keep working on a database that has not got it yet. */
+    protected function columns(array $extra = []): array
     {
-        return ['leads.id', 'leads.stage', 'leads.assigned_to', 'leads.created_at', 'leads.updated_at', 'leads.lost_at', 'leads.enrolled_at', 'leads.close_reason', 'c.name', 'c.phone', 'o.name as owner'];
+        return array_merge(['leads.id', 'leads.stage', 'leads.assigned_to', 'leads.created_at', 'leads.updated_at', 'c.name', 'c.phone', 'o.name as owner'], $extra);
     }
 
     protected function shape($l, string $sub, ?string $at): array
