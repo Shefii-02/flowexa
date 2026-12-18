@@ -330,6 +330,7 @@ export default function LeadsPage() {
     setShowCreate(false); setContactQuery(''); setContactResults([]); setSelectedContact(null)
     setNewContact(false); setNewContactPhone(''); setNewContactName(''); setNewContactEmail(''); setPhoneCheck('idle')
     setCreateForm({ category: '', language: '', priority: 'medium', notes: '', assigned_to: '', source: 'manual', origin_label: '' })
+    setAddToMine(true)
     setAddToMine(true); setOrigin(null); setOriginOther(false); setItemId(''); setItemType(''); setItemQ('')
   }
 
@@ -357,7 +358,7 @@ export default function LeadsPage() {
         priority: createForm.priority,
         notes: createForm.notes || undefined,
         listing_id: itemId ? +itemId : undefined,
-        assigned_to: createForm.assigned_to || (addToMine && me?.id ? me.id : undefined),
+        assigned_to: addToMine ? (me?.id || undefined) : (createForm.assigned_to || undefined),   // ticked = mine; unticked = the person picked, or nobody (the assignment rules decide)
         ...(origin ? { origin_type: origin.type, origin_id: origin.id } : { source: createForm.source || undefined, origin_label: createForm.origin_label || undefined }),
       })
       toast.success('Lead created.')
@@ -1135,15 +1136,17 @@ export default function LeadsPage() {
           </div>
           <label className="flex items-start gap-2 text-sm text-gray-700">
             <input type="checkbox" className="mt-0.5" checked={addToMine} onChange={(e) => setAddToMine(e.target.checked)} />
-            <span><b>Add to my leads</b> <span className="block text-xs text-gray-400">Assigned to you — it appears under My leads. Picking another staff member below overrides this.</span></span>
+            <span><b>Add to my leads</b> <span className="block text-xs text-gray-400">{addToMine ? 'Assigned to you — it appears under My leads.' : 'Not added to your leads. Pick who gets it below, or leave it empty and the assignment rules decide.'}</span></span>
           </label>
-          <div>
-            <span className="label">Assign to</span>
-            <select className="select w-full mt-1" value={createForm.assigned_to} onChange={(e) => setCreateForm(f => ({ ...f, assigned_to: e.target.value }))}>
-              <option value="">— Unassigned —</option>
-              {counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
+          {!addToMine && (
+            <div>
+              <span className="label">Assign to <span className="text-gray-400 font-normal">(optional)</span></span>
+              <select className="select w-full mt-1" value={createForm.assigned_to} onChange={(e) => setCreateForm(f => ({ ...f, assigned_to: e.target.value }))}>
+                <option value="">— Let the assignment rules decide —</option>
+                {counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+          )}
           <div>
             <span className="label">Product / Service <span className="text-gray-400 font-normal">(what the customer enquired about — optional)</span></span>
             {(() => {
