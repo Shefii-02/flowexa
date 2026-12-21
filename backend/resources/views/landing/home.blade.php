@@ -23,8 +23,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teamzo — Customer conversations on WhatsApp, run as a team</title>
-<meta name="description" content="Teamzo is a WhatsApp Business platform for teams: shared inbox, bulk campaigns, automation flows and a lead pipeline, built on Meta’s WhatsApp Business Platform.">
+{{-- <title>Teamzo — Customer conversations on WhatsApp, run as a team</title>
+<meta name="description" content="Teamzo is a WhatsApp Business platform for teams: shared inbox, bulk campaigns, automation flows and a lead pipeline, built on Meta’s WhatsApp Business Platform."> --}}
 <link rel="icon" href="/teamzo-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
