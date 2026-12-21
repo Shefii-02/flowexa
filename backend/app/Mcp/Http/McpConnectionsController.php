@@ -170,6 +170,19 @@ class McpConnectionsController extends Controller
         return response()->json(['key' => $plain, 'connection' => $this->grantRow($grant)], 201);
     }
 
+    /** GET /mcp-connections/mine/{id}/key — the plain API key, to its owner only (an admin cannot read someone else's). */
+    public function showKey(int $id): JsonResponse
+    {
+        $u = auth()->user();
+        $g = McpOAuthGrant::where('company_id', $u->company_id)->where('user_id', $u->id)->whereNull('revoked_at')
+            ->where('client_id', 'like', McpOAuthGrant::KEY_CLIENT_PREFIX . '%')->whereNotNull('key_encrypted')->findOrFail($id);
+
+        try { $key = \Illuminate\Support\Facades\Crypt::decryptString($g->key_encrypted); }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { abort(404); }
+
+        return response()->json(['key' => $key]);
+    }
+
     /** DELETE /mcp-connections/mine/{id} — revoke one of your own connections (no delete permission needed). */
     public function revokeMine(int $id): Response
     {
@@ -281,7 +294,7 @@ class McpConnectionsController extends Controller
     private function grantRow(McpOAuthGrant $g): array
     {
         return [
-            'id' => $g->id, 'client_name' => $g->client_name, 'type' => $g->isApiKey() ? 'api_key' : 'oauth',
+            'id' => $g->id, 'client_name' => $g->client_name, 'type' => $g->isApiKey() ? 'api_key' : 'oauth', 'can_copy' => $g->isApiKey() && $g->key_encrypted !== null,
             'expires_at' => $g->access_expires_at && $g->isApiKey() ? $g->access_expires_at->toIso8601String() : null, 'scopes' => array_values((array) $g->scopes),
             'created_at' => $g->created_at?->toIso8601String(), 'last_used_at' => $g->last_used_at?->toIso8601String(),
         ];

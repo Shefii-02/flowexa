@@ -42,6 +42,7 @@ export const mcpApi = {
   setTools: (changes: { tool: string; enabled: boolean }[]) => api.put<{ message: string; changed: { tool: string; enabled: boolean }[] }>('/mcp-connections/tools', { changes }),
   mine: () => api.get<McpConnection[]>('/mcp-connections/mine', quiet),
   createKey: (d: { name: string; scopes: string[]; expires_in_days?: number }) => api.post<{ key: string; connection: McpConnection }>('/mcp-connections/keys', d),
+  showKey: (id: number) => api.get<{ key: string }>(`/mcp-connections/mine/${id}/key`),
   revokeMine: (id: number) => api.delete(`/mcp-connections/mine/${id}`),
   all: () => api.get<McpConnection[]>('/mcp-connections'),
   revoke: (id: number) => api.delete(`/mcp-connections/${id}`),
@@ -54,7 +55,7 @@ export interface McpSettings { enabled: boolean; mcp_url: string; ip_allowlist_a
 export interface McpTool { name: string; label?: string | null; description: string; scope: string; enabled: boolean }
 export interface McpToolModule { module: string; module_label: string; in_plan: boolean; tools: McpTool[] }
 export interface McpConnection {
-  id: number; client_name: string; type?: 'oauth' | 'api_key'; expires_at?: string | null; scopes: string[]; created_at: string; last_used_at: string | null
+  id: number; client_name: string; type?: 'oauth' | 'api_key'; can_copy?: boolean; expires_at?: string | null; scopes: string[]; created_at: string; last_used_at: string | null
   user?: { id: number; name: string } | null
 }
 export interface McpActivityFilters { user_id?: string; client?: string; module?: string; tool?: string; kind?: string; ok?: string; from?: string; to?: string }

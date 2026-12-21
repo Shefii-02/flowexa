@@ -7,6 +7,7 @@ use App\Models\McpOAuthClient;
 use App\Models\McpOAuthCode;
 use App\Models\McpOAuthGrant;
 use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -200,7 +201,7 @@ class McpOAuthService
         $grant = McpOAuthGrant::create([
             'user_id' => $u->id, 'company_id' => $u->company_id, 'client_id' => McpOAuthGrant::KEY_CLIENT_PREFIX . Str::lower(Str::random(16)),
             'client_name' => $name, 'scopes' => self::normalizeScopes($scopes),
-            'access_hash' => self::hash($plain), 'access_expires_at' => $expiresAt,
+            'access_hash' => self::hash($plain), 'access_expires_at' => $expiresAt, 'key_encrypted' => Crypt::encryptString($plain),
         ]);
         McpActivity::record('connected', [
             'grant_id' => $grant->id, 'user_id' => $u->id, 'company_id' => $u->company_id, 'client_name' => $name,

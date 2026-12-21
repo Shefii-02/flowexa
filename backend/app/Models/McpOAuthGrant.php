@@ -14,9 +14,9 @@ class McpOAuthGrant extends Model
     protected $table = 'mcp_oauth_grants';
     protected $fillable = [
         'user_id', 'company_id', 'client_id', 'client_name', 'scopes', 'access_hash', 'access_expires_at',
-        'refresh_hash', 'refresh_expires_at', 'last_used_at', 'revoked_at', 'prev_refresh_hash', 'rotated_at',
+        'refresh_hash', 'refresh_expires_at', 'last_used_at', 'revoked_at', 'prev_refresh_hash', 'rotated_at', 'key_encrypted',
     ];
-    protected $hidden = ['access_hash', 'refresh_hash', 'prev_refresh_hash'];
+    protected $hidden = ['access_hash', 'refresh_hash', 'prev_refresh_hash', 'key_encrypted'];
     protected $casts = [
         'scopes' => 'array', 'access_expires_at' => 'datetime', 'refresh_expires_at' => 'datetime',
         'last_used_at' => 'datetime', 'revoked_at' => 'datetime', 'rotated_at' => 'datetime',

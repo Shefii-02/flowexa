@@ -2,7 +2,7 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Badge, Button, ConfirmModal, EmptyState } from '@/components/ui'
 import { getError } from '@/utils'
-import type { McpConnection } from '@/api/mcpApi'
+import { mcpApi, type McpConnection } from '@/api/mcpApi'
 import { ScopeBadge, when } from './shared'
 
 /** "My connections" and (with `showUser`) "All connections". Strings come from other apps, so they render as text only. */
@@ -12,6 +12,10 @@ export default function ConnectionsTable({ title, rows, showUser, onRevoke, onRe
 }) {
   const [target, setTarget] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
+  const copyKey = async (c: McpConnection) => {
+    try { await navigator.clipboard.writeText((await mcpApi.showKey(c.id)).data.key); toast.success('API key copied.') }
+    catch (e) { toast.error(getError(e)) }
+  }
   const confirm = async () => {
     if (!target) return
     setBusy(true)
@@ -33,7 +37,10 @@ export default function ConnectionsTable({ title, rows, showUser, onRevoke, onRe
                   <td><div className="flex flex-wrap gap-1">{c.scopes.map(s => <ScopeBadge key={s} scope={s} />)}</div></td>
                   <td className="text-xs text-gray-500">{when(c.created_at)}</td>
                   <td className="text-xs text-gray-500">{c.last_used_at ? when(c.last_used_at) : <Badge>Never</Badge>}</td>
-                  <td className="text-right"><Button size="sm" variant="danger" onClick={() => setTarget(c)}>Revoke</Button></td>
+                  <td className="text-right whitespace-nowrap">
+                    {!showUser && c.can_copy && <Button size="sm" variant="secondary" className="mr-2" onClick={() => copyKey(c)}>Copy key</Button>}
+                    <Button size="sm" variant="danger" onClick={() => setTarget(c)}>Revoke</Button>
+                  </td>
                 </tr>))}
             </tbody>
           </table>

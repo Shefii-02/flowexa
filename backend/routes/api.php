@@ -183,6 +183,7 @@ Route::prefix('v1')->group(function () {
             Route::put('tools',             [$c, 'updateTools'])->middleware($admin);
             Route::post('keys',             [$c, 'createKey'])->middleware('throttle:20,1');
             Route::get('mine',              [$c, 'mine']);
+            Route::get('mine/{id}/key',     [$c, 'showKey'])->whereNumber('id')->middleware('throttle:30,1');
             Route::delete('mine/{id}',      [$c, 'revokeMine'])->whereNumber('id');
             Route::get('activity',          [$c, 'activity']);
             Route::get('activity/export',   [$c, 'exportActivity'])->middleware($admin);
