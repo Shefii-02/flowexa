@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 class McpOAuthService
 {
     public const SCOPES = OAuthMetadataController::SCOPES;
+    public const KEY_PREFIX = 'tzk_';
     public const CODE_TTL = 60;
     public const ACCESS_TTL = 3600;
     public const REFRESH_TTL_DAYS = 30;
@@ -178,15 +179,34 @@ class McpOAuthService
         $this->revokeGrant($grant, 'Revoked by the AI app.');
     }
 
-    /** The active grant behind a bearer token, or null if unknown, expired or revoked. */
+    /** The active grant behind a bearer token (`tzm_` OAuth access token or `tzk_` API key), or null if unknown, expired or revoked. */
     public function resolveAccessToken(#[\SensitiveParameter] string $bearer): ?McpOAuthGrant
     {
-        if (! str_starts_with($bearer, 'tzm_')) return null;
+        $isKey = str_starts_with($bearer, self::KEY_PREFIX);
+        if (! $isKey && ! str_starts_with($bearer, 'tzm_')) return null;
         $hash = self::hash($bearer);
         $grant = McpOAuthGrant::where('access_hash', $hash)->whereNull('revoked_at')->first();
         if (! $grant || ! hash_equals((string) $grant->access_hash, $hash)) return null;
-        if (! $grant->access_expires_at || $grant->access_expires_at->isPast()) return null;
+        // An API key is a grant whose client_id starts with `apikey_`; it may carry an optional expiry, an OAuth token must have one.
+        if ($isKey !== $grant->isApiKey()) return null;
+        if ($grant->access_expires_at ? $grant->access_expires_at->isPast() : ! $isKey) return null;
         return $grant;
+    }
+
+    /** Creates an API key for the user. Returns the grant and the plain key, which is shown once and never stored. */
+    public function createApiKey(User $u, string $name, array $scopes, ?\DateTimeInterface $expiresAt): array
+    {
+        $plain = self::KEY_PREFIX . Str::random(48);
+        $grant = McpOAuthGrant::create([
+            'user_id' => $u->id, 'company_id' => $u->company_id, 'client_id' => McpOAuthGrant::KEY_CLIENT_PREFIX . Str::lower(Str::random(16)),
+            'client_name' => $name, 'scopes' => self::normalizeScopes($scopes),
+            'access_hash' => self::hash($plain), 'access_expires_at' => $expiresAt,
+        ]);
+        McpActivity::record('connected', [
+            'grant_id' => $grant->id, 'user_id' => $u->id, 'company_id' => $u->company_id, 'client_name' => $name,
+            'result_summary' => 'API key created',
+        ]);
+        return [$grant, $plain];
     }
 
     public static function challengeFor(#[\SensitiveParameter] string $verifier): string

@@ -21,7 +21,7 @@ export default function ConnectionsTable({ title, rows, showUser, onRevoke, onRe
   return (
     <div className="card">
       <div className="card-header"><h3 className="card-title">{title}</h3></div>
-      {rows && rows.length === 0 ? <EmptyState icon="🔌" title="No connections yet" desc="Apps appear here once someone signs in through the connect steps above." /> : (
+      {rows && rows.length === 0 ? <EmptyState icon="🔌" title="No connections yet" desc="Apps appear here once someone signs in through the connect steps above, or you create an API key." /> : (
         <div className="table-wrapper">
           <table className="table">
             <thead><tr>{showUser && <th>User</th>}<th>App</th><th>Access</th><th>Connected</th><th>Last used</th><th /></tr></thead>
@@ -29,7 +29,7 @@ export default function ConnectionsTable({ title, rows, showUser, onRevoke, onRe
               {(rows ?? []).map(c => (
                 <tr key={c.id}>
                   {showUser && <td>{c.user?.name ?? <span className="text-gray-400">Deleted user</span>}</td>}
-                  <td className="font-medium">{c.client_name}</td>
+                  <td className="font-medium">{c.client_name}{c.type === 'api_key' && <Badge className="ml-2">API key</Badge>}</td>
                   <td><div className="flex flex-wrap gap-1">{c.scopes.map(s => <ScopeBadge key={s} scope={s} />)}</div></td>
                   <td className="text-xs text-gray-500">{when(c.created_at)}</td>
                   <td className="text-xs text-gray-500">{c.last_used_at ? when(c.last_used_at) : <Badge>Never</Badge>}</td>

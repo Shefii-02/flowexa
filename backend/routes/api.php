@@ -181,6 +181,7 @@ Route::prefix('v1')->group(function () {
             Route::put('settings',          [$c, 'updateSettings'])->middleware($admin);
             Route::get('tools',             [$c, 'tools']);
             Route::put('tools',             [$c, 'updateTools'])->middleware($admin);
+            Route::post('keys',             [$c, 'createKey'])->middleware('throttle:20,1');
             Route::get('mine',              [$c, 'mine']);
             Route::delete('mine/{id}',      [$c, 'revokeMine'])->whereNumber('id');
             Route::get('activity',          [$c, 'activity']);

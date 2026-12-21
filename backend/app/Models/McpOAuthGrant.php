@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One user's connection of one AI app to one company. Tokens are stored only as SHA-256 hashes. */
 class McpOAuthGrant extends Model
 {
+    /** client_id prefix of a grant that is an API key (tzk_ token, created in the portal) rather than an OAuth connection. */
+    public const KEY_CLIENT_PREFIX = 'apikey_';
+
     protected $table = 'mcp_oauth_grants';
     protected $fillable = [
         'user_id', 'company_id', 'client_id', 'client_name', 'scopes', 'access_hash', 'access_expires_at',
@@ -28,6 +31,8 @@ class McpOAuthGrant extends Model
         if (in_array($scope, $have, true)) return true;
         return $scope === 'teamzo.read' && in_array('teamzo.write', $have, true);
     }
+
+    public function isApiKey(): bool { return str_starts_with((string) $this->client_id, self::KEY_CLIENT_PREFIX); }
 
     public function isActive(): bool { return $this->revoked_at === null; }
 }

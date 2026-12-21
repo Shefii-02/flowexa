@@ -7,6 +7,7 @@ import { CompanySwitch, HowToConnect } from './ai-connections/OverviewSections'
 import ConnectionsTable from './ai-connections/ConnectionsTable'
 import FeaturesCard from './ai-connections/FeaturesCard'
 import ActivityLog from './ai-connections/ActivityLog'
+import ApiKeyCard from './ai-connections/ApiKeyCard'
 import UsageGuide from './ai-connections/UsageGuide'
 
 export type McpSection = 'connect' | 'guide' | 'features' | 'logs'
@@ -64,6 +65,7 @@ export default function AiConnectionsPage({ section = 'connect' }: { section?: M
       {section === 'connect' && (<>
         {!settings.enabled && <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">The connector is switched off for your company. Turn it on under <b>Features &amp; controls</b> first.</div>}
         <HowToConnect mcpUrl={settings.mcp_url} />
+        <ApiKeyCard mcpUrl={settings.mcp_url} onCreated={() => { loadConnections(admin); setLogKey(k => k + 1) }} />
         <ConnectionsTable title="My connections" rows={mine} onRevoke={mcpApi.revokeMine} onRevoked={() => { loadConnections(admin); setLogKey(k => k + 1) }} />
         {admin && <ConnectionsTable title="All connections" showUser rows={all} onRevoke={mcpApi.revoke} onRevoked={() => { loadConnections(admin); setLogKey(k => k + 1) }} />}
       </>)}

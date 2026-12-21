@@ -143,6 +143,33 @@ class McpConnectionsController extends Controller
         return response()->json($grants->map(fn (McpOAuthGrant $g) => $this->grantRow($g))->values());
     }
 
+    /** POST /mcp-connections/keys {name, scopes[], expires_in_days?} — create an API key for the signed-in user. The plain key is returned once. */
+    public function createKey(Request $r): JsonResponse
+    {
+        $data = $r->validate([
+            'name'            => ['required', 'string', 'max:100'],
+            'scopes'          => ['nullable', 'array'],
+            'scopes.*'        => ['string', Rule::in(McpOAuthService::SCOPES)],
+            'expires_in_days' => ['nullable', 'integer', 'min:1', 'max:730'],
+        ]);
+        $u = auth()->user();
+        if (! $u->canUseChannel('ai')) {
+            return response()->json(['message' => 'AI app access is disabled for your account.', 'error_code' => 'ai_access_disabled'], 403);
+        }
+        $active = McpOAuthGrant::where('company_id', $u->company_id)->where('user_id', $u->id)->whereNull('revoked_at')
+            ->where('client_id', 'like', McpOAuthGrant::KEY_CLIENT_PREFIX . '%')->count();
+        if ($active >= 10) {
+            return response()->json(['message' => 'You already have 10 API keys. Revoke one first.'], 422);
+        }
+
+        [$grant, $plain] = $this->oauth->createApiKey(
+            $u, trim($data['name']), (array) ($data['scopes'] ?? []),
+            isset($data['expires_in_days']) ? now()->addDays((int) $data['expires_in_days']) : null,
+        );
+
+        return response()->json(['key' => $plain, 'connection' => $this->grantRow($grant)], 201);
+    }
+
     /** DELETE /mcp-connections/mine/{id} — revoke one of your own connections (no delete permission needed). */
     public function revokeMine(int $id): Response
     {
@@ -254,7 +281,8 @@ class McpConnectionsController extends Controller
     private function grantRow(McpOAuthGrant $g): array
     {
         return [
-            'id' => $g->id, 'client_name' => $g->client_name, 'scopes' => array_values((array) $g->scopes),
+            'id' => $g->id, 'client_name' => $g->client_name, 'type' => $g->isApiKey() ? 'api_key' : 'oauth',
+            'expires_at' => $g->access_expires_at && $g->isApiKey() ? $g->access_expires_at->toIso8601String() : null, 'scopes' => array_values((array) $g->scopes),
             'created_at' => $g->created_at?->toIso8601String(), 'last_used_at' => $g->last_used_at?->toIso8601String(),
         ];
     }
