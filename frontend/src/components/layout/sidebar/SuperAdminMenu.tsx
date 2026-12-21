@@ -30,6 +30,9 @@ export const SUPERADMIN_NAV: { id: string; section: string; icon: string; label:
       { to: '/superadmin/addons', icon: '🧩', label: 'Add-ons' },
       { to: '/superadmin/coupons', icon: '🎟️', label: 'Coupons' },
       { to: '/superadmin/topup', icon: '💬', label: 'Top-up Packages' },
+      { to: '/superadmin/pricing-calculator', icon: '🧮', label: 'Pricing Calculator' },
+      { to: '/superadmin/pricing-deck', icon: '🖥️', label: 'Pricing Deck' },
+      { to: '/superadmin/presentations', icon: '📽️', label: 'Presentations' },
     ]
   },
   {

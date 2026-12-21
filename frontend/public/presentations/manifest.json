@@ -1,0 +1,58 @@
+[
+  {
+    "slug": "services-pricing",
+    "name": "Services & Pricing",
+    "description": "Client pricing: services, combos, yearly and monthly plans",
+    "title": "Teamzo – Services and pricing",
+    "slides": 25,
+    "pptx": "Teamzo - Services and Pricing.pptx"
+  },
+  {
+    "slug": "company-admin",
+    "name": "Company Admin",
+    "description": "Owner and directors: every module, report and setting",
+    "title": "Teamzo – Company Admin access",
+    "slides": 21,
+    "pptx": "Teamzo - Company Admin.pptx"
+  },
+  {
+    "slug": "administrators",
+    "name": "Administrators",
+    "description": "Users & access, company setup, integrations, security, billing",
+    "title": "Teamzo – Administrators access",
+    "slides": 20,
+    "pptx": "Teamzo - Administrators.pptx"
+  },
+  {
+    "slug": "sales-team",
+    "name": "Sales Team",
+    "description": "Leads, follow-ups, targets and team-head work",
+    "title": "Teamzo – Sales Team access",
+    "slides": 19,
+    "pptx": "Teamzo - Sales Team.pptx"
+  },
+  {
+    "slug": "marketing-team",
+    "name": "Marketing Team",
+    "description": "Campaigns, automations, audiences, ads and reports",
+    "title": "Teamzo – Marketing Team access",
+    "slides": 19,
+    "pptx": "Teamzo - Marketing Team.pptx"
+  },
+  {
+    "slug": "hr-team",
+    "name": "HR Team",
+    "description": "People, attendance, leave, payroll and approvals",
+    "title": "Teamzo – HR Team access",
+    "slides": 20,
+    "pptx": "Teamzo - HR Team.pptx"
+  },
+  {
+    "slug": "accounts-team",
+    "name": "Accounts Team",
+    "description": "Invoices, purchases, payments, GST and month end",
+    "title": "Teamzo – Accounts Team access",
+    "slides": 19,
+    "pptx": "Teamzo - Accounts Team.pptx"
+  }
+]

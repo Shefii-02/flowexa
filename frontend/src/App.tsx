@@ -138,6 +138,9 @@ import SuperAdminUsage from '@/pages/superadmin/SuperAdminUsage'
 import CronJobsPage from '@/pages/superadmin/CronJobsPage'
 import IndustryTemplatesPage from '@/pages/superadmin/IndustryTemplatesPage'
 import AgentPlaybookTemplatesPage from '@/pages/superadmin/AgentPlaybookTemplatesPage'
+import PricingCalculatorPage from '@/pages/superadmin/PricingCalculatorPage'
+import PricingDeckPage from '@/pages/superadmin/PricingDeckPage'
+import PresentationsPage from '@/pages/superadmin/PresentationsPage'
 
 // Meta Ads pages
 import AdAccountPage from '@/pages/meta-ads/ad-account/AdAccountPage'
@@ -748,6 +751,18 @@ export default function App() {
               <Route
                 path="superadmin/agent-playbook-templates"
                 element={<SuperAdminRoute><AgentPlaybookTemplatesPage /></SuperAdminRoute>}
+              />
+              <Route
+                path="superadmin/pricing-calculator"
+                element={<SuperAdminRoute><PricingCalculatorPage /></SuperAdminRoute>}
+              />
+              <Route
+                path="superadmin/pricing-deck"
+                element={<SuperAdminRoute><PricingDeckPage /></SuperAdminRoute>}
+              />
+              <Route
+                path="superadmin/presentations"
+                element={<SuperAdminRoute><PresentationsPage /></SuperAdminRoute>}
               />
             </Route>
 
