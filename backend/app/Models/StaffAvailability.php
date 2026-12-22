@@ -25,6 +25,22 @@ class StaffAvailability extends Model
         'last_assigned_at' => 'datetime',
     ];
 
+    private static ?bool $rotationColumn = null;
+
+    /** Has the `last_assigned_at` migration run? Round robin degrades to the old ordering instead of erroring when it has not. */
+    public static function hasRotationColumn(): bool
+    {
+        return self::$rotationColumn ??= Schema::hasColumn('staff_availability', 'last_assigned_at');
+    }
+
+    /** This person has had their turn (a lead was assigned or offered to them): the next lead goes to someone else first. */
+    public static function stampTurn(int $staffId): void
+    {
+        if (self::hasRotationColumn()) {
+            static::where('staff_id', $staffId)->update(['last_assigned_at' => now()]);
+        }
+    }
+
     public function staff(): BelongsTo   { return $this->belongsTo(User::class, 'staff_id'); }
     public function company(): BelongsTo { return $this->belongsTo(Company::class); }
 

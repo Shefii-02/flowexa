@@ -66,6 +66,7 @@ class SendLeadNotifications implements ShouldQueue
         ]);
 
         $assignment->update(['status' => 'notified']);
+        \App\Models\StaffAvailability::stampTurn($nextStaff->id);   // offered = their turn is used, so the next lead (arriving before they accept) goes to the next person
 
         dispatch(new PushLeadNotification($notification->id, $nextStaff->id));
 
