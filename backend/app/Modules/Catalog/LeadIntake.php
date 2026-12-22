@@ -40,10 +40,7 @@ class LeadIntake
             return ['contact' => null, 'lead' => null, 'assigned' => false];
         }
 
-        $contact = Contact::firstOrCreate(
-            ['company_id' => $company->id, 'phone' => $phone],
-            ['name' => $fields['name'] ?? null, 'email' => $fields['email'] ?? null],
-        );
+        $contact = Contact::forPhone($company->id, $phone, ['name' => $fields['name'] ?? null, 'email' => $fields['email'] ?? null]);
         if (!$contact->wasRecentlyCreated) {
             $contact->fill(array_filter([
                 'name'  => $contact->name  ?: ($fields['name'] ?? null),
@@ -52,7 +49,7 @@ class LeadIntake
         }
 
         // a new lead from a switched-off source is held for staff instead of created (an open lead continues as usual)
-        $hasOpen = Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->whereNotIn('stage', ['enrolled', 'lost'])->exists();
+        $hasOpen = (bool) \App\Services\OpenLeadResolver::open($company->id, $contact->id);
         if (!$hasOpen && \App\Services\LeadSourceGate::intercept($company->id, $contact->id, $this->sourceType($source), [
             'origin_type' => $originType, 'origin_id' => $originId, 'origin_label' => $originLabel,
             'notes' => ucfirst(str_replace('_', ' ', $source)) . ' · ' . collect($fields)->except(['name', 'phone', 'email'])->map(fn ($v, $k) => "$k: " . (is_bool($v) ? ($v ? 'yes' : 'no') : $v))->implode(', '),
@@ -61,6 +58,11 @@ class LeadIntake
         }
 
         $lead = $this->createLead($company->id, $contact->id, $fields, $source, $originType, $originId, $originLabel);
+
+        // a repeat enquiry on a lead that already has its staff member: it stays with them — no new assignment round
+        if ($lead && !$lead->wasRecentlyCreated && $lead->assigned_to) {
+            return ['contact' => $contact, 'lead' => $lead, 'assigned' => true, 'repeat' => true];
+        }
 
         $assigned = false;
         try {
@@ -77,9 +79,9 @@ class LeadIntake
         int $companyId, int $contactId, array $fields, string $source,
         ?string $originType, ?int $originId, ?string $originLabel,
     ): ?Lead {
-        $existing = Lead::where('company_id', $companyId)->where('contact_id', $contactId)
-            ->whereNotIn('stage', ['enrolled', 'lost'])->latest()->first();
+        $existing = \App\Services\OpenLeadResolver::open($companyId, $contactId);
         if ($existing) {
+            \App\Services\OpenLeadResolver::noteRepeat($existing, $this->sourceType($source), ['origin' => $originLabel]);   // same staff keeps it — only a timeline entry
             return $existing;
         }
 
@@ -88,6 +90,12 @@ class LeadIntake
             ->map(fn ($v, $k) => "$k: " . (is_bool($v) ? ($v ? 'yes' : 'no') : $v))
             ->implode(', ');
 
+        // check + create under one per-contact lock: two simultaneous submissions make one lead
+        return \App\Services\OpenLeadResolver::createOnce($companyId, $contactId, fn () => $this->insertLead($companyId, $contactId, $source, $note, $originType, $originId, $originLabel))[0];
+    }
+
+    private function insertLead(int $companyId, int $contactId, string $source, string $note, ?string $originType, ?int $originId, ?string $originLabel): ?Lead
+    {
         try {
             /** @var \App\Modules\Lead\Repositories\Interfaces\LeadRepositoryInterface $repo */
             $repo = app(\App\Modules\Lead\Repositories\Interfaces\LeadRepositoryInterface::class);
@@ -123,7 +131,7 @@ class LeadIntake
 
     private function normalizePhone(string $phone): string
     {
-        $d = preg_replace('/\D+/', '', $phone);
+        $d = \App\Support\Phone::normalize($phone);
         return strlen($d) >= 8 ? $d : '';
     }
 }

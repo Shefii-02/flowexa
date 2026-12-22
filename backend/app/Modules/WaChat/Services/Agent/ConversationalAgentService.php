@@ -423,13 +423,8 @@ class ConversationalAgentService
 
         $contact = Contact::forPhone($in->companyId, $in->phone, ['name' => $in->phone, 'source' => $source], $in->chatId);
 
-        $hasOpenLead = Lead::where('company_id', $in->companyId)
-            ->where('contact_id', $contact->id)
-            ->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])
-            ->exists();
-
-        if (!$hasOpenLead && !\App\Services\LeadSourceGate::intercept($in->companyId, $contact->id, $source, ['origin_type' => $originType, 'origin_id' => $originId, 'origin_label' => $originLabel, 'notes' => 'Auto-created by AI Agent on first WhatsApp message.'])) {
-            $newLead = Lead::create([
+        if (!\App\Services\OpenLeadResolver::open($in->companyId, $contact->id) && !\App\Services\LeadSourceGate::intercept($in->companyId, $contact->id, $source, ['origin_type' => $originType, 'origin_id' => $originId, 'origin_label' => $originLabel, 'notes' => 'Auto-created by AI Agent on first WhatsApp message.'])) {
+            [$newLead, $created] = \App\Services\OpenLeadResolver::createOnce($in->companyId, $contact->id, fn () => Lead::create([
                 'company_id'   => $in->companyId,
                 'contact_id'   => $contact->id,
                 'stage'        => 'new',
@@ -438,8 +433,10 @@ class ConversationalAgentService
                 'origin_id'    => $originId,
                 'origin_label' => $originLabel,
                 'notes'        => 'Auto-created by AI Agent on first WhatsApp message.',
-            ]);
-            $this->tagAiLead($newLead, $contact, $in);
+            ]));
+            if ($created) {
+                $this->tagAiLead($newLead, $contact, $in);
+            }
         }
 
         return $contact;

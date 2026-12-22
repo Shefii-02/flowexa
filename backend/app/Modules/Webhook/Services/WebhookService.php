@@ -1709,10 +1709,16 @@ class WebhookService
      */
     private function autoCreateLead(Company $company, Contact $contact, FlowNode $node, bool $record = true): array
     {
-        $category  = $node->lead_category;
-        $existing = $this->leadRepository->findByContact($contact->id, $company->id, $category);
-        if ($existing && !in_array($existing->stage, ['enrolled', 'lost'])) {
+        $category = $node->lead_category;
+        // ONE open lead per customer, whatever its category / source (a WA Chat first-message lead has no category — a flow click
+        // must not add a second one). A repeat click is logged on the existing lead and keeps its staff member.
+        $existing = \App\Services\OpenLeadResolver::open($company->id, $contact->id);
+        if ($existing) {
             Log::info("Lead already active for contact {$contact->id} — skipping auto-create");
+            if (blank($existing->category) && $category) {
+                $existing->forceFill(['category' => $category, 'flow_node_id' => $existing->flow_node_id ?: $node->id])->save();
+            }
+            \App\Services\OpenLeadResolver::noteRepeat($existing, 'flow', ['category' => $category, 'node' => $node->title]);
             if ($record) $this->recordNodeHit($company, $contact, $node, $existing->id, false);
             return ['lead_id' => $existing->id, 'created' => false];
         }
@@ -1731,7 +1737,11 @@ class WebhookService
         );
 
         try {
-            $lead = $this->leadRepository->create($company->id, $dto);
+            [$lead, $created] = \App\Services\OpenLeadResolver::createOnce($company->id, $contact->id, fn () => $this->leadRepository->create($company->id, $dto));
+            if (!$created) {
+                if ($record) $this->recordNodeHit($company, $contact, $node, $lead->id, false);
+                return ['lead_id' => $lead->id, 'created' => false];
+            }
             Log::info("Auto-created lead {$lead->id} for contact {$contact->id} from flow node {$node->id}");
             if ($record) $this->recordNodeHit($company, $contact, $node, $lead->id, true);
             return ['lead_id' => $lead->id, 'created' => true];
@@ -1767,16 +1777,13 @@ class WebhookService
     // ─── Resolve or create contact ────────────────────────────────────────────
     private function resolveContact(Company $company, InboundMessageDTO $dto): Contact
     {
-        $contact = Contact::firstOrCreate(
-            ['company_id' => $company->id, 'phone' => $dto->phone],
-            [
-                'wa_id'    => $dto->waId,
-                'opted_in' => true,
-                // The WhatsApp display name the customer set — the best label we get from the
-                // Cloud API (it does not expose profile photos).
-                'name'     => $dto->profileName ?: null,
-            ]
-        );
+        $contact = Contact::forPhone($company->id, $dto->phone, [
+            'wa_id'    => $dto->waId,
+            'opted_in' => true,
+            // The WhatsApp display name the customer set — the best label we get from the
+            // Cloud API (it does not expose profile photos).
+            'name'     => $dto->profileName ?: null,
+        ]);
 
         // Backfill the name on an existing contact that has none, or whose "name" is just the
         // phone number (older auto-created rows), without ever clobbering a name a human set.

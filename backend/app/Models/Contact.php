@@ -36,19 +36,29 @@ class Contact extends Model
     /** A contact of this company known by this phone — or by an identifier it used to have (e.g. the @lid digits it arrived with). */
     public static function findByPhone(int $companyId, string $phone): ?self
     {
+        // a real number matches under every spelling it may be stored as (9876543210 / 919876543210 / +919876543210)
+        $variants = (strlen(preg_replace('/\D+/', '', $phone)) <= 15 && !str_contains($phone, '@')) ? \App\Support\Phone::variants($phone) : [];
+        $variants = $variants ?: [$phone];
         return static::where('company_id', $companyId)
-            ->where(function ($q) use ($phone) {
-                $q->where('phone', $phone);
+            ->where(function ($q) use ($phone, $variants) {
+                $q->whereIn('phone', $variants);
                 if (self::aliasesAvailable()) { $q->orWhereJsonContains('phone_aliases', $phone); }
             })
             ->orderByRaw('phone = ? desc', [$phone])   // an exact match wins over an alias
+            ->orderBy('id')
             ->first();
+    }
+
+    /** The stored form of a new contact's number: country code first (91…), but a WhatsApp privacy id / odd value is left as it came. */
+    public static function canonicalPhone(string $phone): string
+    {
+        return (!str_contains($phone, '@') && strlen(preg_replace('/\D+/', '', $phone)) <= 13 && self::isRealPhone($phone)) ? (\App\Support\Phone::normalize($phone) ?: $phone) : $phone;
     }
 
     /** firstOrCreate by phone that also recognises an alias — use for anything created from an inbound chat. */
     public static function forPhone(int $companyId, string $phone, array $defaults = [], ?string $waId = null): self
     {
-        $contact = static::findByPhone($companyId, $phone) ?? static::firstOrCreate(['company_id' => $companyId, 'phone' => $phone], $defaults);
+        $contact = static::findByPhone($companyId, $phone) ?? static::firstOrCreate(['company_id' => $companyId, 'phone' => self::canonicalPhone($phone)], $defaults);
         // keep the chat id the message really came from (e.g. 88630978687215@lid): for a privacy-id chat it is the only way back to the
         // conversation — the "phone" is just its digits. Set once, never overwritten.
         if ($waId !== null && $waId !== '' && ($contact->wa_id === null || $contact->wa_id === '') && strlen($waId) <= 30) {

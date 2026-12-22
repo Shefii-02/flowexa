@@ -212,10 +212,7 @@ class MetaLeadService
                 return $metaLead;
             }
 
-            $contact = Contact::firstOrCreate(
-                ['company_id' => $account->company_id, 'phone' => $phone],
-                ['name' => $fields['name'] ?? null, 'email' => $fields['email'] ?? null],
-            );
+            $contact = Contact::forPhone((int) $account->company_id, $phone, ['name' => $fields['name'] ?? null, 'email' => $fields['email'] ?? null]);
             if ($contact->wasRecentlyCreated === false) {
                 // Fill gaps on an existing contact without clobbering.
                 $contact->fill(array_filter([
@@ -240,12 +237,11 @@ class MetaLeadService
     /** Reuse an active CRM lead for this contact, else create one attributed to Meta Ads. */
     private function attachCrmLead(int $contactId, int $companyId, MetaLead $metaLead, ?int $campaignId, ?string $campaignName, ?int $accountId = null): ?Lead
     {
-        $existing = Lead::where('company_id', $companyId)
-            ->where('contact_id', $contactId)
-            ->whereNotIn('stage', ['enrolled', 'lost'])
-            ->latest()
-            ->first();
-        if ($existing) return $existing;
+        $existing = \App\Services\OpenLeadResolver::open($companyId, $contactId);
+        if ($existing) {
+            \App\Services\OpenLeadResolver::noteRepeat($existing, 'meta_ads', ['campaign' => $campaignName, 'form' => $metaLead->form?->name]);   // same staff keeps it
+            return $existing;
+        }
 
         $note = 'From Meta lead ad'
             . ($campaignName ? " · campaign: {$campaignName}" : '')
@@ -308,7 +304,7 @@ class MetaLeadService
 
     private function normalizePhone(string $phone): string
     {
-        $digits = preg_replace('/\D+/', '', $phone);
+        $digits = \App\Support\Phone::normalize($phone);
         return strlen($digits) >= 8 ? $digits : '';
     }
 

@@ -13,7 +13,7 @@ class StaffAvailability extends Model
 
     protected $fillable = [
         'company_id', 'staff_id',
-        'is_online', 'is_available', 'last_seen_at',
+        'is_online', 'is_available', 'last_seen_at', 'last_assigned_at',
         'current_leads_count', 'today_leads_count', 'today_conversions', 'total_conversions',
         'avg_response_time_minutes', 'conversion_rate', 'performance_score', 'status',
     ];
@@ -22,6 +22,7 @@ class StaffAvailability extends Model
         'is_online'     => 'boolean',
         'is_available'  => 'boolean',
         'last_seen_at'  => 'datetime',
+        'last_assigned_at' => 'datetime',
     ];
 
     public function staff(): BelongsTo   { return $this->belongsTo(User::class, 'staff_id'); }

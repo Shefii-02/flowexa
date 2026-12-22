@@ -84,16 +84,10 @@ class WaChatLeadAttributionService
 
         $contact = Contact::forPhone($companyId, $phone, ['name' => $phone, 'source' => $source], $chatId);
 
-        // A lead already open for this contact (not enrolled/lost) means this reply is
-        // a continuation of an existing conversation — nothing new to create. A contact
-        // whose only leads are already closed gets a fresh one below: re-engaging after
-        // conversion is a new conversation, not a reopening of the old one.
-        $hasOpenLead = Lead::where('company_id', $companyId)
-            ->where('contact_id', $contact->id)
-            ->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])
-            ->exists();
-
-        if ($hasOpenLead) {
+        // A lead already open for this contact (not enrolled/lost) means this reply is a continuation of an existing
+        // conversation — nothing new to create. Check + create run under one per-contact lock so the AI agent / flow
+        // handling the same message cannot create a second lead.
+        if (\App\Services\OpenLeadResolver::open($companyId, $contact->id)) {
             return false;
         }
 
@@ -108,7 +102,7 @@ class WaChatLeadAttributionService
             return false;
         }
 
-        $lead = Lead::create([
+        [$lead, $created] = \App\Services\OpenLeadResolver::createOnce($companyId, $contact->id, fn () => Lead::create([
             'company_id'   => $companyId,
             'contact_id'   => $contact->id,
             'stage'        => 'new',
@@ -120,7 +114,10 @@ class WaChatLeadAttributionService
             'notes'        => $campaignId
                 ? "Auto-created from a reply to campaign #{$campaignId}."
                 : 'Auto-created on first WhatsApp message.',
-        ]);
+        ]));
+        if (!$created) {
+            return false;
+        }
 
         // Route it to staff right away — availability-based (StaffScorer/roundRobinPick only
         // ever pick a staff member whose StaffAvailability.is_available is true and who isn't

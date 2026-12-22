@@ -295,13 +295,8 @@ class RagOrchestrator
             );
 
             // Only create a lead if there is no open one already
-            $hasOpenLead = Lead::where('company_id', $companyId)
-                ->where('contact_id', $contact->id)
-                ->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])
-                ->exists();
-
-            if (!$hasOpenLead && !\App\Services\LeadSourceGate::intercept($companyId, $contact->id, 'wa_chat', ['origin_type' => $session ? 'wa_session' : null, 'origin_id' => $session?->id, 'origin_label' => $originLabel, 'notes' => 'Auto-created by AI Agent on first WhatsApp message.'])) {
-                Lead::create([
+            if (!\App\Services\OpenLeadResolver::open($companyId, $contact->id) && !\App\Services\LeadSourceGate::intercept($companyId, $contact->id, 'wa_chat', ['origin_type' => $session ? 'wa_session' : null, 'origin_id' => $session?->id, 'origin_label' => $originLabel, 'notes' => 'Auto-created by AI Agent on first WhatsApp message.'])) {
+                \App\Services\OpenLeadResolver::createOnce($companyId, $contact->id, fn () => Lead::create([
                     'company_id'   => $companyId,
                     'contact_id'   => $contact->id,
                     'stage'        => 'new',
@@ -310,7 +305,7 @@ class RagOrchestrator
                     'origin_id'    => $session?->id,
                     'origin_label' => $originLabel,
                     'notes'        => 'Auto-created by AI Agent on first WhatsApp message.',
-                ]);
+                ]));
             }
         } catch (\Exception $e) {
             Log::warning('RagOrchestrator: failed to ensure contact/lead for ' . $contactPhone . ': ' . $e->getMessage());

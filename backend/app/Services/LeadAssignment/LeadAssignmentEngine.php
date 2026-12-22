@@ -313,6 +313,7 @@ class LeadAssignmentEngine
         $availability = StaffAvailability::ensureExists($companyId, $staff->id);
         $availability->increment('current_leads_count');
         $availability->increment('today_leads_count');
+        $availability->forceFill(['last_assigned_at' => now()])->saveQuietly();   // round robin: the person served longest ago goes next
 
         if ($staff->max_leads > 0 && $availability->fresh()->current_leads_count >= $staff->max_leads) {
             $availability->update(['status' => 'busy', 'is_available' => false]);
@@ -392,6 +393,7 @@ class LeadAssignmentEngine
                 ->when($rr['weightage'] ?? true, fn ($w) => $w->orderByRaw('today_leads_count / GREATEST(COALESCE((SELECT lead_weight FROM users WHERE users.id = staff_availability.staff_id), 1), 1)'))   // weightage: a weight-2 person is due twice the leads of a weight-1 colleague
                 ->orderBy('today_leads_count'))
             ->when($rr['idle'], fn ($q) => $q->orderByRaw('last_seen_at IS NULL DESC')->orderBy('last_seen_at'))
+            ->orderByRaw('last_assigned_at IS NOT NULL')->orderBy('last_assigned_at')   // strict rotation: never-served first, then longest since served
             ->orderBy('staff_id')
             ->lockForUpdate()   // inside assign()'s transaction: a concurrent lead waits, then sees the bumped count and picks someone else
             ->first();
@@ -423,6 +425,7 @@ class LeadAssignmentEngine
                 ($rr['load'] ?? true) ? (int) ($rows[$u->id]->today_leads_count ?? 0) / (($rr['weightage'] ?? true) ? max(1, (int) ($u->lead_weight ?? 1)) : 1) : 0,
                 ($rr['load'] ?? true) ? (int) ($rows[$u->id]->today_leads_count ?? 0) : 0,
                 ($rr['idle'] ?? true) ? ($rows[$u->id]->last_seen_at?->getTimestamp() ?? 0) : 0,
+                $rows[$u->id]->last_assigned_at?->getTimestamp() ?? 0,   // strict rotation: longest since served goes next
                 $u->id])
             ->first();
     }

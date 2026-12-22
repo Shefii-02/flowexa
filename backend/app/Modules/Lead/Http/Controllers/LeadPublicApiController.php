@@ -96,8 +96,7 @@ class LeadPublicApiController extends Controller
         ]);
 
         // the number: digits only; a plain 10-digit number gets the token's country code
-        $digits = preg_replace('/\D+/', '', $d['phone']);
-        if ($t->default_country_code && strlen($digits) === 10) { $digits = $t->default_country_code . $digits; }
+        $digits = \App\Support\Phone::normalize($d['phone'], $t->default_country_code);   // 10 digits → token's country code (91 when unset); 0091 / 09… cleaned
         if (strlen($digits) < 8) { return response()->json(['message' => 'Validation failed', 'errors' => ['phone' => ['Enter a valid phone number with country code.']]], 422); }
 
         $category = $d['category'] ?? $t->default_category;
@@ -114,8 +113,8 @@ class LeadPublicApiController extends Controller
         }
 
         $company = \App\Models\Company::findOrFail($cid);
-        $existed = ($c = Contact::where('company_id', $cid)->where('phone', $digits)->first())
-            ? Lead::where('company_id', $cid)->where('contact_id', $c->id)->whereNotIn('stage', ['enrolled', 'lost'])->exists() : false;
+        $existed = ($c = Contact::findByPhone($cid, $digits))
+            ? (bool) \App\Services\OpenLeadResolver::open($cid, $c->id) : false;
 
         $notes = trim(($d['notes'] ?? '') . (isset($d['reference']) ? "\nRef: {$d['reference']}" : ''));
         $res = $this->intake->capture($company, ['phone' => $digits, 'name' => $d['name'] ?? null, 'email' => $d['email'] ?? null] + ($notes !== '' ? ['notes' => $notes] : []),
