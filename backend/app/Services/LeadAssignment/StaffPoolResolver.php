@@ -83,6 +83,7 @@ class StaffPoolResolver
     {
         if (! $this->attendanceGated($companyId)) { return $pool; }
         $online = $this->onlineIds($companyId);
+        $this->healFromAttendance($companyId, $online);
         $narrowed = $pool === null ? $online : array_values(array_intersect($pool, $online));
         return $narrowed ?: [self::NOBODY];
     }
@@ -110,9 +111,9 @@ class StaffPoolResolver
 
         $pool = match ($scope) {
             'all'             => null,
-            'online'          => $this->onlineIds($companyId),
+            'online'          => $this->healed($companyId),
             'selected'        => $selected,
-            'selected_online' => array_values(array_intersect($selected, $this->onlineIds($companyId))),
+            'selected_online' => array_values(array_intersect($selected, $this->healed($companyId))),
             'selected_any'    => $selected,
         };
 
@@ -120,6 +121,29 @@ class StaffPoolResolver
             return null;
         }
         return $pool ?: [self::NOBODY];
+    }
+
+    private function healed(int $companyId): array
+    {
+        $ids = $this->onlineIds($companyId);
+        $this->healFromAttendance($companyId, $ids);
+        return $ids;
+    }
+
+    /**
+     * Attendance is the truth for "is this person here": someone clocked in right now whose availability row still says offline (they clocked in
+     * before the row existed, or before auto-availability was switched on — the row is only synced at the moment of a punch) is put back online.
+     * Only offline rows are touched: "away" / "busy" are deliberate states, and a person on a break is not in $online.
+     * @param int[] $online
+     */
+    public function healFromAttendance(int $companyId, array $online): void
+    {
+        if (!$online) { return; }
+        try {
+            foreach ($online as $id) { \App\Models\StaffAvailability::ensureExists($companyId, (int) $id); }
+            \App\Models\StaffAvailability::where('company_id', $companyId)->whereIn('staff_id', $online)->where('status', 'offline')
+                ->update(['status' => 'online', 'is_online' => true, 'is_available' => true, 'last_seen_at' => now()]);
+        } catch (\Throwable) {}
     }
 
     /** Employees who are on the clock right now. @return int[] */
