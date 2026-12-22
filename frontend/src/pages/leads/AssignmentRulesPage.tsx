@@ -7,6 +7,7 @@ import StaffScopePicker, { needsStaff, type StaffOpt, type StaffScope } from './
 import toast from 'react-hot-toast'
 import RoutingRulesPanel from './components/RoutingRulesPanel'
 import AutoAssignRunsPanel from './components/AutoAssignRunsPanel'
+import EligibleStaffPanel from './components/EligibleStaffPanel'
 import LeadSourcesPanel from './components/LeadSourcesPanel'
 import LeadSheetPanel from './components/LeadSheetPanel'
 import VerticalTabs, { type VTab } from '@/components/layout/VerticalTabs'
@@ -34,6 +35,7 @@ export default function AssignmentRulesPage() {
   const [rule, setRule] = useState<Rule | null>(null)
   const [saving, setSaving] = useState(false)
   const [running, setRunning] = useState(false)
+  const [savedTick, setSavedTick] = useState(0)   // bumps on every save so the live eligible list re-evaluates at once
   type RunCondition = { name: string; ok: boolean; detail: string }
   type RunResult = { at: Date; message: string; routed: number; found: number; durationMs: number; conditions: RunCondition[] }
   const [lastRun, setLastRun] = useState<RunResult | null>(null)   // what the last Run now did, with each condition met or not
@@ -70,6 +72,7 @@ export default function AssignmentRulesPage() {
     try {
       await leadAssignmentApi.saveRule(rule)
       toast.success('Assignment rules saved')
+      setSavedTick(t => t + 1)
       load()
     } catch (e) { toast.error(getError(e)) }
     finally { setSaving(false) }
@@ -97,6 +100,7 @@ export default function AssignmentRulesPage() {
   const notifying = rule.notification_mode === 'uber' || rule.notification_mode === 'hybrid'
   const tabs: VTab[] = [
     { id: 'routing',    icon: '🧭', label: 'Routing',                   desc: 'How the next lead picks its staff member' },
+    { id: 'eligible',   icon: '✅', label: 'Eligible staff (live)',     desc: 'Who can take the next lead now, and why others cannot' },
     { id: 'sources',    icon: '🔌', label: 'Lead sources',              desc: 'Switch incoming channels on or off' },
     { id: 'run-report', icon: '📋', label: 'Auto-assign report', desc: 'What each run placed, and why the rest were left' },
     { id: 'routing-rules', icon: '🎯', label: 'Category & campaign routing', desc: 'Send chosen leads only to chosen staff' },
@@ -325,6 +329,7 @@ export default function AssignmentRulesPage() {
             {id === 'sources' && <><LeadSourcesPanel /><LeadSheetPanel /></>}
             {id === 'routing-rules' && <RoutingRulesPanel />}
             {id === 'run-report' && <AutoAssignRunsPanel />}
+            {id === 'eligible' && <EligibleStaffPanel refreshKey={savedTick} />}
             {id === 'weights' && algo && (
               <section className={card}>
           <div className="flex items-center justify-between">

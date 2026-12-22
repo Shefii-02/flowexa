@@ -597,6 +597,12 @@ class LeadAssignmentController extends Controller
         return response()->json(['data' => $rows->map(fn ($r) => $r->toArray() + ['by' => $r->user_id ? ($names[$r->user_id] ?? 'Someone') : 'Scheduled sweep'])]);
     }
 
+    // GET /api/v1/lead-assignment-rules/eligibility — who can take the next lead right now, and why the others cannot
+    public function eligibility(\App\Services\LeadAssignment\StaffEligibilityReport $report): JsonResponse
+    {
+        return response()->json(['data' => $report->build(Auth::user()->company)]);
+    }
+
     // GET /api/v1/staff/availability
     public function staffAvailability(): JsonResponse
     {

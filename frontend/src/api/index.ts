@@ -865,6 +865,7 @@ export const leadAssignmentApi = {
   runNow: () => api.post('/lead-assignment-rules/run-now'),
   staffLimits: (staffId: number, d: { max_leads?: number; lead_weight?: number }) => api.patch(`/lead-assignment-rules/staff/${staffId}/limits`, d),
   runs: () => api.get('/lead-assignment-rules/runs'),
+  eligibility: () => api.get('/lead-assignment-rules/eligibility'),
   routingList: () => api.get('/lead-assignment-rules/routing'),
   routingSave: (d: Record<string, unknown>, id?: number) => id ? api.put(`/lead-assignment-rules/routing/${id}`, d) : api.post('/lead-assignment-rules/routing', d),
   routingDelete: (id: number) => api.delete(`/lead-assignment-rules/routing/${id}`),
