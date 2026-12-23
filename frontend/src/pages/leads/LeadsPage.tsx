@@ -27,6 +27,7 @@ import DuplicateLeadPrompt, { type ExistingLead } from './components/DuplicateLe
 
 import { useLeadStages } from '@/hooks/useLeadStages'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
+import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
 
 const shortWhen = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -937,8 +938,8 @@ export default function LeadsPage() {
                               <div className="flex gap-2 whitespace-nowrap">
                                 <Link to={`/crm/leads/${pid(l.id)}`} className="text-xs text-blue-600 hover:underline">View</Link>
                                 {(l.contact as any)?.phone && (l.contact as any)?.phone_is_real !== false && <>
-                                  <button title="Call (the outcome is asked afterwards)" onClick={() => startCall({ leadId: l.id, name: l.contact?.name || l.contact?.phone || `Lead #${l.id}`, phone: `+${String((l.contact as any).phone).replace(/\D+/g, '')}` })} className="text-sm leading-none">📞</button>
-                                  <a title="WhatsApp" href={`https://wa.me/${String((l.contact as any).phone).replace(/\D+/g, '')}`} target="_blank" rel="noreferrer" className="text-sm leading-none">💬</a>
+                                  <button title="Call (the outcome is asked afterwards)" onClick={() => startCall({ leadId: l.id, name: l.contact?.name || l.contact?.phone || `Lead #${l.id}`, phone: `+${String((l.contact as any).phone).replace(/\D+/g, '')}` })} className="leading-none"><CallIcon size={20} /></button>
+                                  <a title="WhatsApp" href={`https://wa.me/${String((l.contact as any).phone).replace(/\D+/g, '')}`} target="_blank" rel="noreferrer" className="leading-none"><WhatsAppIcon size={20} /></a>
                                 </>}
                                 {adminTools && <button onClick={() => { setShowAssign(l); setAssignUserId('') }} className="text-xs text-brand-600 hover:underline">Assign</button>}   {/* a salesperson asks for a transfer instead */}
                               </div>

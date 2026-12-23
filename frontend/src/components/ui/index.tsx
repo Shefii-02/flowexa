@@ -177,7 +177,7 @@ export const ConfirmModal = ({ open, title, message,confirmLabel ="confirm", can
 )
 
 // ── Stat Card ─────────────────────────────────────────────────────────────────
-interface StatCardProps { label: string; value: string | number; sub?: string; icon?: string; color?: string }
+interface StatCardProps { label: string; value: string | number; sub?: string; icon?: ReactNode; color?: string }
 export const StatCard = ({ label, value, sub, icon, color = 'text-gray-900' }: StatCardProps) => (
   <div className="stat-card">
     <div className="flex items-center justify-between">

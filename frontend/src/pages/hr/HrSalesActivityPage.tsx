@@ -8,6 +8,7 @@ import { usePermission } from '@/store'
 import { Badge, Button, Spinner, StatCard } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import { pid } from '@/lib/publicId'
+import { CallIcon } from '@/components/ui/BrandIcons'
 
 type Targets = { daily_new_lead_calls: number; daily_follow_up_calls: number; monthly_calls: number; monthly_conversions: number; max_cost_per_conversion: number }
 type Row = {
@@ -43,7 +44,7 @@ function Detail({ row, date }: { row: Row; date: string }) {
     <div className="card p-4 space-y-4">
       <div className="flex items-center justify-between"><h3 className="card-title">{row.name} — {date}</h3></div>
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <StatCard label="New-lead calls" value={`${row.day.new_calls}${row.targets.daily_new_lead_calls ? ` / ${row.targets.daily_new_lead_calls}` : ''}`} icon="📞" />
+        <StatCard label="New-lead calls" value={`${row.day.new_calls}${row.targets.daily_new_lead_calls ? ` / ${row.targets.daily_new_lead_calls}` : ''}`} icon={<CallIcon size={24} />} />
         <StatCard label="Follow-up calls" value={`${row.day.follow_up_calls}${row.targets.daily_follow_up_calls ? ` / ${row.targets.daily_follow_up_calls}` : ''}`} icon="🔁" />
         <StatCard label="Talk time" value={`${row.day.talk_minutes} min`} icon="⏱️" />
         <StatCard label="Converted today" value={row.day.converted} icon="🏆" />
@@ -155,7 +156,7 @@ export default function HrSalesActivityPage() {
       ) : tab === 'targets' ? <TargetsEditor staff={team?.staff ?? []} onSaved={load} /> : team && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            <StatCard label="New-lead calls today" value={fmt.number(team.totals.day.new_calls)} icon="📞" />
+            <StatCard label="New-lead calls today" value={fmt.number(team.totals.day.new_calls)} icon={<CallIcon size={24} />} />
             <StatCard label="Follow-up calls today" value={fmt.number(team.totals.day.follow_up_calls)} icon="🔁" />
             <StatCard label="Leads received today" value={fmt.number(team.totals.day.assigned)} icon="📨" />
             <StatCard label="Converted today" value={fmt.number(team.totals.day.converted)} icon="🏆" />

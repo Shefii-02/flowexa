@@ -7,6 +7,7 @@ import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import { getError } from '@/utils'
+import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
 
 type Item = { kind: 'followup' | 'task' | 'event'; task_id: number | null; lead_id: number | null; title: string; sub: string | null; phone: string | null; at: string; priority: string | null; stage: string | null; link: string }
 const ICON = { followup: '🔁', task: '📋', event: '📅' } as const
@@ -39,8 +40,8 @@ export default function MyDayPage() {
       </Link>
       <div className={`text-xs whitespace-nowrap ${late ? 'text-red-600 font-medium' : 'text-gray-500'}`}>{late ? `${dateOf(x.at)} · ` : ''}{timeOf(x.at)}</div>
       <div className="flex items-center gap-1 shrink-0">
-        {x.phone && <button title="Call (then log how it went)" onClick={() => (x.lead_id ? startCall({ leadId: x.lead_id, name: x.title, taskId: x.task_id, phone: x.phone! }) : (window.location.href = `tel:${x.phone}`))} className="w-8 h-8 rounded-full hover:bg-indigo-50">📞</button>}
-        {x.phone && <a title="WhatsApp" href={`https://wa.me/${digits(x.phone)}`} target="_blank" rel="noreferrer" className="w-8 h-8 rounded-full hover:bg-green-50 flex items-center justify-center">💬</a>}
+        {x.phone && <button title="Call (then log how it went)" onClick={() => (x.lead_id ? startCall({ leadId: x.lead_id, name: x.title, taskId: x.task_id, phone: x.phone! }) : (window.location.href = `tel:${x.phone}`))} className="w-8 h-8 rounded-full hover:bg-indigo-50 flex items-center justify-center"><CallIcon size={22} /></button>}
+        {x.phone && <a title="WhatsApp" href={`https://wa.me/${digits(x.phone)}`} target="_blank" rel="noreferrer" className="w-8 h-8 rounded-full hover:bg-green-50 flex items-center justify-center"><WhatsAppIcon size={22} /></a>}
         {x.task_id && <button title="Done" onClick={() => done(x)} className="w-8 h-8 rounded-full text-emerald-600 hover:bg-emerald-50 font-bold">✔</button>}
         {x.task_id && <button title="Snooze 1 hour" onClick={() => snooze(x, '1h')} className="w-8 h-8 rounded-full hover:bg-amber-50">⏰</button>}
         {x.task_id && <button title="Tomorrow 10:00" onClick={() => snooze(x, 'tomorrow')} className="w-8 h-8 rounded-full hover:bg-sky-50">🌙</button>}

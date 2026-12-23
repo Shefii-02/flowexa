@@ -8,6 +8,7 @@ import { FlatLink, FlatGroup, SectionHeader, GroupHeader, SubLink, NestedAccordi
 import { useAccordion } from './accordionContext'
 import { SidebarPrefsContext } from '../sidebarPrefs'
 import { useContext } from 'react'
+import { WhatsAppIcon } from '@/components/ui/BrandIcons'
 
 export default function ChannelsMenu() {
   const sidebarPrefs = useContext(SidebarPrefsContext)
@@ -38,7 +39,7 @@ export default function ChannelsMenu() {
         {/* {canViewWaChat && ( */}
         <Accordion
           id="wa-chat"
-          icon="💬"
+          icon={<WhatsAppIcon size={18} />}
           label="WA Chat"
           basePaths={['/wa-chat']}
           isOpen={openAccordion === 'wa-chat'}
@@ -48,7 +49,7 @@ export default function ChannelsMenu() {
           <SubLink to="/wa-chat/dashboard" icon="📊" label="Dashboard" />
           <SubLink to="/wa-chat/sessions" icon="📱" label="Sessions" />
           {/* {canViewChats &&  */}
-          <SubLink to="/wa-chat/chats" icon="💬" label="Chats" />
+          <SubLink to="/wa-chat/chats" icon={<WhatsAppIcon size={16} />} label="Chats" />
           {/* }
           {canViewMsgSend &&  */}
           <SubLink to="/wa-chat/message-sender" icon="📨" label="Create Campaign" end />

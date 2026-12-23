@@ -5,6 +5,7 @@ import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { SectionHeader, NestedAccordion } from './primitives'
 import { QLink } from './SalesShortMenu'
 import { CommonTabs } from './CommonTabs'
+import { WhatsAppIcon } from '@/components/ui/BrandIcons'
 
 // ── Marketing team menu ───────────────────────────────────────────────────────
 // Organised by what a marketer does, not by channel: Engage → Automate → Grow → Measure. Technical pages (sessions, API, webhooks,
@@ -24,7 +25,7 @@ export function MarketingNav() {
       <SectionHeader label="Engage" />
       <QLink top to="/inbox" icon="📥" label="Inbox" badge={counts.unread_other} badgeTone="red" />
       <NestedAccordion id="m-campaigns" icon="📢" label="Campaigns" basePaths={['/wa-chat/message-sender', '/wa-cloud/campaigns']}>
-        <QLink to="/wa-chat/message-sender" icon="💬" label="WA Chat campaign" badge={running} badgeTone="amber" />
+        <QLink to="/wa-chat/message-sender" icon={<WhatsAppIcon size={16} />} label="WA Chat campaign" badge={running} badgeTone="amber" />
         <QLink to="/wa-cloud/campaigns" icon="☁️" label="WA Cloud campaign" />
         <QLink to="/wa-chat/message-sender/history" icon="🕐" label="History & reports" />
       </NestedAccordion>
@@ -70,7 +71,7 @@ export function MarketingNav() {
         <QLink to="/wa-cloud/campaigns" icon="☁️" label="WA Cloud campaigns" />
         <QLink to="/meta-ads/insights" icon="📣" label="Ads insights" />
         <QLink to="/instagram/insights" icon="📸" label="Instagram insights" />
-        <QLink to="/wa-chat/analytics" icon="💬" label="WA Chat inbox analytics" />
+        <QLink to="/wa-chat/analytics" icon={<WhatsAppIcon size={16} />} label="WA Chat inbox analytics" />
         <QLink to="/wa-cloud/analytics" icon="☁️" label="WA Cloud inbox analytics" />
         <QLink to="/website-widget/analytics" icon="🌐" label="Website chat" />
         <QLink to="/wa-cloud/message-logs" icon="🧾" label="Message logs" />

@@ -44,6 +44,8 @@ const Swatches = ({ value, onChange }: { value: string; onChange: (c: string) =>
 
 
 import { useLeadStages } from '@/hooks/useLeadStages'
+import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
+import WaLabelsCard from './components/WaLabelsCard'
 
 export default function LeadDetailPage() {
   const { keys: STAGES, stages: STAGE_ROWS } = useLeadStages()
@@ -454,13 +456,13 @@ export default function LeadDetailPage() {
                   )}
                   <div className="grid grid-cols-2 gap-2">
                     {hidden
-                      ? <button type="button" disabled title="Needs the customer's real number" className={off}>📞 Phone call</button>
-                      : <a href={`tel:+${String(lead.contact.phone).replace(/\D+/g, '')}`} className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">📞 Phone call</a>}
+                      ? <button type="button" disabled title="Needs the customer's real number" className={off}><CallIcon size={16} className="opacity-50" /> Phone call</button>
+                      : <a href={`tel:+${String(lead.contact.phone).replace(/\D+/g, '')}`} className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"><CallIcon size={16} /> Phone call</a>}
                     <button type="button" disabled title="IVR calling is not available yet" className={off}>☎️ IVR call</button>
                     {!hidden && <QuickMessageButton leadId={lead.id} phone={String(lead.contact.phone)} name={lead.contact.name || ''} staff={user?.name} company={user?.company?.name} onDone={() => void load()} />}
                     <CheckInButton leadId={lead.id} onDone={() => void load()} />
                     {canQuote && <QuotationButton leadId={lead.id} />}
-                    <button type="button" onClick={() => setChatMode('wachat')} className="flex items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 py-2 text-xs font-medium text-green-800 hover:bg-green-100">💬 WA Chat</button>
+                    <button type="button" onClick={() => setChatMode('wachat')} className="flex items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 py-2 text-xs font-medium text-green-800 hover:bg-green-100"><WhatsAppIcon size={16} /> WA Chat</button>
                     {hidden
                       ? <button type="button" disabled title="Needs the customer's real number" className={off}>📥 WA shared inbox</button>
                       : <button type="button" onClick={() => setChatMode('inbox')} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-2 text-xs font-medium text-blue-800 hover:bg-blue-100">📥 WA shared inbox</button>}
@@ -671,6 +673,8 @@ export default function LeadDetailPage() {
             )}
           </div>
 
+          {/* WhatsApp labels — one block per WA Chat number the contact has a chat on; changes go to WhatsApp */}
+          {lead.contact && <WaLabelsCard contactId={lead.contact.id} />}
         </div>
       )}
 

@@ -6,6 +6,7 @@ import { useDecodedParams as useParams, pid } from '@/lib/publicId'
 import { leadApi } from '@/api'
 import { Badge, EmptyState, Spinner, StatCard } from '@/components/ui'
 import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
+import { CallIcon } from '@/components/ui/BrandIcons'
 
 type Tab = 'new' | 'contacts' | 'followups' | 'missed' | 'completed'
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
@@ -58,7 +59,7 @@ export default function StaffWorkPage() {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3" data-testid="work-cards">
             <StatCard label="New contacts" value={fmt.number(c.new_contacts?.total ?? 0)} sub={`${c.new_contacts?.today ?? 0} came in today · still New`} icon="🆕" />
-            <StatCard label="Contacts today" value={fmt.number(c.contacts_today)} sub={`${c.calls_today} calls`} icon="📞" />
+            <StatCard label="Contacts today" value={fmt.number(c.contacts_today)} sub={`${c.calls_today} calls`} icon={<CallIcon size={24} />} />
             <StatCard label="Assigned today" value={fmt.number(c.assigned_today)} icon="📨" />
             <StatCard label="Total follow-ups" value={fmt.number(c.followups_total?.total ?? 0)} sub={`${c.followups_total?.pending ?? 0} pending · ${c.followups_total?.completed ?? 0} completed · all dates`} icon="🗓️" />
             <StatCard label="Follow-ups today" value={fmt.number(c.followups_today.total)} sub={`${c.followups_today.pending} pending · ${c.followups_today.completed} completed`} icon="🔁" />

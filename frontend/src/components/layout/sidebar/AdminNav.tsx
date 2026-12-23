@@ -1,6 +1,7 @@
 import { SectionHeader, NestedAccordion } from './primitives'
 import { QLink } from './SalesShortMenu'
 import { AttendanceLeaveLinks } from './CommonTabs'
+import { WhatsAppIcon } from '@/components/ui/BrandIcons'
 
 // ── Administrators menu ───────────────────────────────────────────────────────
 // Grouped by what an administrator does: Users & access, Company, Integrations, Security, Billing, Data, Help. Short links, media library, sticky notes,
@@ -29,7 +30,7 @@ export function AdminNav() {
       <SectionHeader label="Integrations" />
       <NestedAccordion id="a-integ" icon="🔌" label="Integrations" basePaths={['/settings/integrations', '/settings/ai-connections', '/wa-chat/sessions', '/wa-cloud/phone-numbers', '/wa-chat/api-services']}>
         <QLink to="/settings/integrations" icon="🔌" label="All integrations" />
-        <QLink to="/wa-chat/sessions" icon="💬" label="WhatsApp Chat numbers" />
+        <QLink to="/wa-chat/sessions" icon={<WhatsAppIcon size={16} />} label="WhatsApp Chat numbers" />
         <QLink to="/wa-cloud/phone-numbers" icon="☁️" label="WhatsApp Cloud numbers" />
         <QLink to="/settings/integrations/google-sheets" icon="📊" label="Google Sheets" />
         <QLink to="/settings/integrations/drive" icon="🗂️" label="Drive" />

@@ -9,6 +9,7 @@ import toast from 'react-hot-toast'
 import { type StaffInsight, StatusDot, Chips, MethodChips, when } from './components/staffInsights'
 import { pid } from '@/lib/publicId'
 import DateRangeBar, { RANGE_PRESETS } from '@/components/dashboard/DateRangeBar'
+import { CallIcon } from '@/components/ui/BrandIcons'
 
 export default function LeadsByStaffPage() {
   const [rows, setRows] = useState<StaffInsight[]>([])
@@ -97,7 +98,7 @@ export default function LeadsByStaffPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-3" data-testid="staff-range-cards">
               <StatCard label="New leads" value={fmt.number(sum_.team.new_leads)} sub={`${sum_.team.unassigned_new} unassigned`} icon="🆕" />
               <StatCard label="Assigned" value={fmt.number(sum_.team.assigned)} icon="📨" />
-              <StatCard label="Contacted" value={fmt.number(sum_.team.contacted)} sub={`${fmt.number(sum_.team.calls)} calls`} icon="📞" />
+              <StatCard label="Contacted" value={fmt.number(sum_.team.contacted)} sub={`${fmt.number(sum_.team.calls)} calls`} icon={<CallIcon size={24} />} />
               <StatCard label="Follow-ups due" value={fmt.number(sum_.team.followups.total)} sub={`${sum_.team.followups.pending} pending · ${sum_.team.followups.completed} done`} icon="🔁" />
               <StatCard label="Missed" value={fmt.number(sum_.team.missed.pending)} sub={`${sum_.team.missed.completed} completed late`} icon="⏰" color={sum_.team.missed.pending ? 'text-red-600' : 'text-gray-900'} />
               <StatCard label="Enrolled" value={fmt.number(sum_.team.enrolled)} sub={`${sum_.team.conversion}% of new`} icon="🏆" color="text-green-700" />

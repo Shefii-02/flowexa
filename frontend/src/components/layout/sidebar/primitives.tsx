@@ -112,7 +112,7 @@ export function FlatGroup({ label, extra, children }: { label: string; extra?: R
 
 // ── Flat nav link ──────────────────────────────────────────────────────────────
 /** `section` ties the link to a hideable web section (Staff Access / company / platform settings) — hidden when that section is switched off for you. */
-export function FlatLink({ to, icon, label, end, section, badge }: { to: string; icon: string; label: string; end?: boolean; section?: string; badge?: number }) {
+export function FlatLink({ to, icon, label, end, section, badge }: { to: string; icon: React.ReactNode; label: string; end?: boolean; section?: string; badge?: number }) {
   const prefs = useContext(SidebarPrefsContext)
   const allowed = usePermissionAny(PAGE_PERMS[to])   // hidden when the person holds none of the permissions that open this page
   if (!useEntitled(to) || !allowed) return null
@@ -143,7 +143,7 @@ export function CountBadge({ n }: { n?: number | null }) {
 }
 
 // ── Accordion sub-link ─────────────────────────────────────────────────────────
-export function SubLink({ to, icon, label, end, badge }: { to: string; icon: string; label: string; end?: boolean; badge?: number | null }) {
+export function SubLink({ to, icon, label, end, badge }: { to: string; icon: React.ReactNode; label: string; end?: boolean; badge?: number | null }) {
   const allowed = usePermissionAny(PAGE_PERMS[to])
   if (!useEntitled(to) || !allowed) return null
   return (
@@ -172,7 +172,7 @@ export function NestedAccordion({
 }: {
   badge?: number | null
   id?: string
-  icon: string
+  icon: React.ReactNode
   label: string
   basePaths: string[]
   children: React.ReactNode
@@ -228,7 +228,7 @@ export function Accordion({
 }: {
   badge?: number | null
   id?: string
-  icon: string
+  icon: React.ReactNode
   label: string
   basePaths: string[]
   isOpen: boolean

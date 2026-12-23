@@ -1438,6 +1438,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/{contact}/labels', [ContactController::class, 'syncLabels'])
                 ->name('sync-labels');
 
+            // WhatsApp labels of the contact's chat, per WA Chat session — read and written through the chat gateway (tagging, like the labels above)
+            Route::get('/{contact}/wa-labels', [\App\Modules\WaChat\Http\Controllers\ContactWaLabelController::class, 'index'])->whereNumber('contact')->name('wa-labels');
+            Route::post('/{contact}/wa-labels', [\App\Modules\WaChat\Http\Controllers\ContactWaLabelController::class, 'sync'])->whereNumber('contact')->name('wa-labels.sync');
+
             Route::delete('/{contact}/labels/{label}', [ContactController::class, 'removeLabel'])
                 ->name('remove-labels');
 

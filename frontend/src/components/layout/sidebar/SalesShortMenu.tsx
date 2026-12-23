@@ -13,7 +13,7 @@ import { useSettingsTabs } from '@/lib/settingsTabs'
 // query (?stage=new); they're active only when the page AND that query match.
 // `needs` = an extra permission the link requires; `personal` = a page about the signed-in person themselves (profile, display, devices),
 // open to everyone whatever their role grants.
-export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone }: { to: string; icon: string; label: string; top?: boolean; needs?: string; personal?: boolean; badge?: number; badgeTone?: 'red' | 'indigo' | 'amber' }) {
+export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone }: { to: string; icon: React.ReactNode; label: string; top?: boolean; needs?: string; personal?: boolean; badge?: number; badgeTone?: 'red' | 'indigo' | 'amber' }) {
   const loc = useLocation()
   const [base, query = ''] = to.split('?')
   const allowed = usePermissionAny(personal ? undefined : PAGE_PERMS[base])

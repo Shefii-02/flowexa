@@ -5,11 +5,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import { usePermissionAny } from '@/store'
 import { PAGE_PERMS } from '@/lib/pagePermissions'
+import { WhatsAppIcon } from '@/components/ui/BrandIcons'
 
 type Conv = { channel: string; channel_label: string; id: number; name: string; sub: string | null; preview: string | null; unread: number; at: string | null; status: string; assignee: string | null; to: string }
 
 const CHANNELS = [
-  { to: '/wa-chat/chats', key: '', icon: '💬', name: 'WhatsApp Chat', desc: 'Chats on your linked numbers' },
+  { to: '/wa-chat/chats', key: '', icon: <WhatsAppIcon size={28} />, name: 'WhatsApp Chat', desc: 'Chats on your linked numbers' },
   { to: '/wa-cloud/inbox', key: 'wa_cloud', icon: '☁️', name: 'WhatsApp Cloud', desc: 'Shared Business inbox' },
   { to: '/instagram/inbox', key: 'instagram', icon: '📸', name: 'Instagram', desc: 'Direct messages' },
   { to: '/messenger/inbox', key: 'messenger', icon: '💭', name: 'Messenger', desc: 'Facebook page messages' },

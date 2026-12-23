@@ -67,6 +67,10 @@ export const contactApi = {
   update: (id: number, d: Record<string, unknown>) => api.put(`/contacts/${id}`, d),
   /** The leads this contact has referred. */
   referrals: (id: number) => api.get(`/contacts/${id}/referrals`),
+  /** The contact's WhatsApp labels, one block per WA Chat number it has a chat on. */
+  waLabels: (id: number) => api.get(`/contacts/${id}/wa-labels`),
+  /** Make the chat on one number carry exactly these labels (new names are created first); the change goes to WhatsApp. */
+  setWaLabels: (id: number, d: { session_id: number; label_ids: string[]; new_names?: string[] }) => api.post(`/contacts/${id}/wa-labels`, d),
   /** Two contacts side by side (e.g. an @lid contact and the existing one that owns the real number). */
   compare: (id: number, otherId: number) => api.get(`/contacts/${id}/compare/${otherId}`),
   /** Fold this contact into another: leads, chats, tasks, labels… move over and this one is removed. */

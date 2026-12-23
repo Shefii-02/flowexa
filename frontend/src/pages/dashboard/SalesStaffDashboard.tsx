@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui'
 import { useAppSelector } from '@/store'
 import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import { fmt } from '@/utils'
+import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
 
 const inr = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const STAGE_COLOR: Record<string, string> = { new: '#6366f1', contacted: '#0ea5e9', follow_up: '#f59e0b', qualified: '#8b5cf6', enrolled: '#10b981', lost: '#ef4444' }
@@ -69,8 +70,8 @@ function FocusStrip({ focus, fu, reload }: { focus: any; fu: any; reload: () => 
             <ul className="space-y-1.5">{focus.today_items.map((x: any, i: number) => (
               <li key={i} className="flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-indigo-50 text-sm">
                 <Link to={x.link} className="flex items-center gap-2 flex-1 min-w-0"><span>{KIND_ICON[x.kind]}</span><span className="flex-1 truncate text-gray-800">{x.title}</span><span className="text-[11px] text-gray-400 whitespace-nowrap">{timeOf(x.at)}</span></Link>
-                {x.phone && <button onClick={() => (x.lead_id ? startCall({ leadId: x.lead_id, name: x.title, taskId: x.task_id, phone: x.phone }) : (window.location.href = `tel:${x.phone}`))} title="Call (then log how it went)" className="px-1 text-sm">📞</button>}
-                {x.phone && <a href={`https://wa.me/${digits(x.phone)}`} target="_blank" rel="noreferrer" title="WhatsApp" className="px-1 text-sm">💬</a>}
+                {x.phone && <button onClick={() => (x.lead_id ? startCall({ leadId: x.lead_id, name: x.title, taskId: x.task_id, phone: x.phone }) : (window.location.href = `tel:${x.phone}`))} title="Call (then log how it went)" className="px-1"><CallIcon size={20} /></button>}
+                {x.phone && <a href={`https://wa.me/${digits(x.phone)}`} target="_blank" rel="noreferrer" title="WhatsApp" className="px-1"><WhatsAppIcon size={20} /></a>}
                 {x.task_id && <button onClick={() => done(x)} title="Mark done" className="px-1 text-emerald-600">✔</button>}
                 {x.task_id && <button onClick={() => snooze(x.task_id, x.at, 1)} title="Snooze 1 hour" className="px-1 text-amber-600">⏰</button>}
               </li>))}</ul>)}
@@ -159,7 +160,7 @@ function LeadList({ title, rows, empty, link, right }: { title: string; rows: an
         <table className="w-full text-sm"><tbody>{rows.map((l: any) => (
           <tr key={l.id} className="border-b border-gray-50 last:border-0">
             <td className="py-2"><Link to={l.id ? `/crm/leads/${l.id}` : '/tasks/followups'} className="font-medium text-gray-800 hover:text-indigo-600">{l.name}</Link><div className="text-[11px] text-gray-400">{l.phone}</div></td>
-            <td className="py-2 text-right whitespace-nowrap">{l.phone && l.id ? <button onClick={() => startCall({ leadId: l.id, name: l.name, phone: l.phone })} title="Call and log it" className="mr-2 text-sm">📞</button> : null}{right(l)}</td></tr>))}</tbody></table>)}
+            <td className="py-2 text-right whitespace-nowrap">{l.phone && l.id ? <button onClick={() => startCall({ leadId: l.id, name: l.name, phone: l.phone })} title="Call and log it" className="mr-2 align-middle"><CallIcon size={20} /></button> : null}{right(l)}</td></tr>))}</tbody></table>)}
     </Card>
   )
 }
