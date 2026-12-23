@@ -75,6 +75,11 @@ export default function LeadDetailPage() {
   const [chatMode, setChatMode] = useState<null | 'auto' | 'wachat' | 'inbox'>(null)   // which chat drawer is open (null = closed)
   const [assignOpen, setAssignOpen] = useState(false) // drawer with the staff list
   const [contactForm, setContactForm] = useState({ name: '', email: '', phone: '' })
+  // the form starts with the contact's current number (a WhatsApp private id is not a number, so that one starts empty)
+  const contactFormFor = (c?: Lead['contact'] | null) => ({ name: c?.name ?? '', email: c?.email ?? '', phone: c?.phone && c.phone_is_real !== false ? formatPhone(c.phone) : '' })
+  const digits = (v?: string | null) => String(v ?? '').replace(/\D+/g, '')
+  /** the typed number, only when it differs from the saved one — an untouched number is never re-sent */
+  const phoneEdit = (c?: Lead['contact'] | null) => (digits(contactForm.phone) && digits(contactForm.phone) !== digits(c?.phone) ? contactForm.phone.trim() : '')
   const [contactSaving, setContactSaving] = useState(false)
   const [mergeOther, setMergeOther] = useState<number | null>(null)   // the existing contact that already has the number being entered
   const [listings, setListings] = useState<any[]>([])
@@ -147,7 +152,7 @@ export default function LeadDetailPage() {
   }
 
   useEffect(() => {
-    if (editing && lead) { setContactForm({ name: lead.contact?.name ?? '', email: lead.contact?.email ?? '', phone: '' }); setEditCats(myCategories(lead)); setEditCost((lead as any).cost != null ? String((lead as any).cost) : '') }
+    if (editing && lead) { setContactForm(contactFormFor(lead.contact)); setEditCats(myCategories(lead)); setEditCost((lead as any).cost != null ? String((lead as any).cost) : '') }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing])
 
@@ -157,10 +162,10 @@ export default function LeadDetailPage() {
     try {
       // contact information (name / email / phone) is saved first — a phone already used by another contact opens the merge panel instead
       const c = lead.contact
-      const contactChanged = !!c && (contactForm.name.trim() !== (c.name ?? '') || contactForm.email.trim() !== (c.email ?? '') || contactForm.phone.trim() !== '')
+      const contactChanged = !!c && (contactForm.name.trim() !== (c.name ?? '') || contactForm.email.trim() !== (c.email ?? '') || phoneEdit(c) !== '')
       if (c && contactChanged) {
         try {
-          const phone = contactForm.phone.trim()
+          const phone = phoneEdit(c)
           await contactApi.update(c.id, { name: contactForm.name.trim() || null, email: contactForm.email.trim() || null, ...(phone ? { phone } : {}) })
         } catch (e) {
           const d = (e as { response?: { data?: { error_code?: string; other_contact_id?: number; other_deleted?: boolean } } })?.response?.data
@@ -291,7 +296,7 @@ export default function LeadDetailPage() {
     if (!lead?.contact) return
     setContactSaving(true)
     try {
-      const phone = contactForm.phone.trim()
+      const phone = phoneEdit(lead.contact)
       await contactApi.update(lead.contact.id, { name: contactForm.name.trim() || null, email: contactForm.email.trim() || null, ...(phone ? { phone } : {}) })
       setContactEditing(false); toast.success('Contact updated.')
       load()   // the phone may have changed (and with it "is this a real number")
@@ -428,7 +433,7 @@ export default function LeadDetailPage() {
               <p className="text-sm font-semibold text-gray-800">Contact details</p>
               {lead.contact && (
                 <button className="text-xs text-brand-600 hover:underline"
-                  onClick={() => { setContactForm({ name: lead.contact?.name ?? '', email: lead.contact?.email ?? '', phone: '' }); setContactEditing(true) }}>Edit</button>
+                  onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>Edit</button>
               )}
             </div>
             <div className="space-y-2.5">
@@ -444,7 +449,7 @@ export default function LeadDetailPage() {
                   {hidden && (
                     <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                       WhatsApp is hiding this customer's real number, so calling and the shared inbox can't work yet. Chat with them in <b>WA Chat</b>, or{' '}
-                      <button type="button" className="font-medium underline" onClick={() => { setContactForm({ name: lead.contact?.name ?? '', email: lead.contact?.email ?? '', phone: '' }); setContactEditing(true) }}>add their real number</button>.
+                      <button type="button" className="font-medium underline" onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>add their real number</button>.
                     </p>
                   )}
                   <div className="grid grid-cols-2 gap-2">
@@ -541,7 +546,7 @@ export default function LeadDetailPage() {
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Contact information</p>
                     <button className="text-xs text-brand-600 hover:underline"
-                      onClick={() => { setContactForm({ name: lead.contact?.name ?? '', email: lead.contact?.email ?? '', phone: '' }); setContactEditing(true) }}>Edit</button>
+                      onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>Edit</button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <Field label="Name">{lead.contact.name || '—'}</Field>
@@ -728,9 +733,9 @@ export default function LeadDetailPage() {
               <div>
                 <span className="label">Phone</span>
                 <input type="tel" inputMode="tel" className="input w-full mt-1 font-mono" value={contactForm.phone} maxLength={20}
-                  placeholder={lead.contact.phone_is_real === false ? 'e.g. 919876543210 (country code first)' : formatPhone(lead.contact.phone || '')}
+                  placeholder="e.g. 919876543210 (country code first)"
                   onChange={(e) => setContactForm((f) => ({ ...f, phone: e.target.value }))} />
-                <p className="text-xs text-gray-400 mt-1">Leave empty to keep the current number.</p>
+                <p className="text-xs text-gray-400 mt-1">Change it only if the number is wrong.</p>
               </div>
             </div>
           )}
@@ -836,9 +841,9 @@ export default function LeadDetailPage() {
               </p>
             )}
             <input type="tel" inputMode="tel" className="input w-full mt-1 font-mono" value={contactForm.phone} maxLength={20}
-              placeholder={lead.contact?.phone_is_real === false ? 'e.g. 919876543210 (country code first)' : formatPhone(lead.contact?.phone || '')}
+              placeholder="e.g. 919876543210 (country code first)"
               onChange={(e) => setContactForm((f) => ({ ...f, phone: e.target.value }))} />
-            <p className="text-xs text-gray-400 mt-1">{lead.contact?.phone_is_real === false ? 'Digits with the country code, 7–15 digits.' : 'Leave empty to keep the current number. Changing it replaces the number this contact is reached on.'}</p>
+            <p className="text-xs text-gray-400 mt-1">{lead.contact?.phone_is_real === false ? 'Digits with the country code, 7–15 digits.' : 'Change the number only if it is wrong — the new number replaces the one this contact is reached on.'}</p>
           </div>
         </div>
       </SideDrawer>

@@ -29,9 +29,13 @@ function StaffAvatar({ name, src }: { name?: string; src?: string | null }) {
   )
 }
 
+/** A steady colour per person (same name → same colour), so the menu header says at a glance whose actions these are. */
+const NAME_COLORS = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#db2777', '#0891b2', '#dc2626', '#4f46e5']
+const nameColor = (name: string) => NAME_COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % NAME_COLORS.length]
+
 type MenuItem = { label: string; onClick?: () => void; to?: string; danger?: boolean }
 /** The row's "Actions ▾" menu — only the entries the signed-in person is allowed to use. */
-function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[] }) {
+function ActionsMenu({ items, staffName }: { items: (MenuItem | false | null | undefined)[]; staffName?: string }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; right: number; maxHeight?: number }>({ top: 0, right: 0 })   // fixed, so the table's scroll area never clips the menu
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -69,7 +73,13 @@ function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[]
       <button ref={btnRef} type="button" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); window.dispatchEvent(new CustomEvent('staff-actions-open', { detail: myId })); setOpen((o) => !o) }} aria-haspopup="menu" aria-expanded={open}
         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Actions <span aria-hidden>▾</span></button>
       {open && (
-        <div ref={menuRef} role="menu" style={{ top: pos.top, right: pos.right, maxHeight: pos.maxHeight }} className="fixed z-50 w-40 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+        <div ref={menuRef} role="menu" style={{ top: pos.top, right: pos.right, maxHeight: pos.maxHeight }} className="fixed z-50 w-44 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+          {staffName && (
+            <div className="sticky top-0 mb-1 flex items-center gap-1.5 border-b border-gray-100 bg-white px-3 py-1.5 text-[11px] font-semibold" style={{ color: nameColor(staffName) }}>
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: nameColor(staffName) }} aria-hidden />
+              <span className="truncate" title={staffName}>{staffName}</span>
+            </div>
+          )}
           {list.map((it) => (
             <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.to ? navigate(it.to) : it.onClick?.() }}
               className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-gray-50 ${it.danger ? 'text-red-600' : 'text-gray-700'}`}>{it.label}</button>
@@ -232,7 +242,7 @@ export default function StaffPage() {
                       <Badge variant={u.is_active ? 'green' : 'gray'}>{u.is_active ? 'Active' : 'Inactive'}</Badge>
                     </td>
                     <td>
-                      <ActionsMenu items={[
+                      <ActionsMenu staffName={u.name} items={[
                         canManage && { label: 'View details', to: `/staff/view/${pid(u.id)}` },
                         { label: 'Devices', onClick: () => setDeviceUser(u) },
                         canLoginAs && u.id !== me?.id && u.role?.name !== 'owner' && u.is_active && { label: 'View as (read-only)', onClick: () => loginAs(u, true) },
