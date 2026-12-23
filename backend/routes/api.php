@@ -1106,6 +1106,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/{lead}/wa-chat',     [\App\Modules\Lead\Http\Controllers\LeadWaChatController::class, 'show'])->middleware('permission:leads.view')->whereNumber('lead')->name('wa-chat');
             Route::post('/{lead}/wa-chat/send', [\App\Modules\Lead\Http\Controllers\LeadWaChatController::class, 'send'])->middleware('permission:leads.view')->whereNumber('lead')->name('wa-chat.send');
             Route::post('/{lead}/wa-chat/send-media', [\App\Modules\Lead\Http\Controllers\LeadWaChatController::class, 'sendMedia'])->middleware('permission:leads.view')->whereNumber('lead')->name('wa-chat.send-media');
+            Route::get('/{lead}/wa-chat/media', [\App\Modules\Lead\Http\Controllers\LeadWaChatController::class, 'mediaFile'])->middleware('permission:leads.view')->whereNumber('lead')->name('wa-chat.media');
             Route::post('/{lead}/wa-chat/react', [\App\Modules\Lead\Http\Controllers\LeadWaChatController::class, 'react'])->middleware('permission:leads.view')->whereNumber('lead')->name('wa-chat.react');
             Route::get('/{lead}/campaigns',   [\App\Modules\Lead\Http\Controllers\LeadActivityController::class, 'campaigns'])->middleware('permission:leads.view')->whereNumber('lead')->name('campaigns');
             Route::get('/{lead}/activities',  [\App\Modules\Lead\Http\Controllers\LeadActivityController::class, 'index'])->middleware('permission:leads.view')->whereNumber('lead')->name('activities.index');

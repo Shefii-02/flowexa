@@ -18,7 +18,7 @@ const bodyOf = (m: any) => messageLabel(m)   // the words, or what kind of messa
 type Actions = { onReply: (m: any) => void; onReact: (m: any, emoji: string) => void; reaction?: string | null }
 const canAct = (m: any) => !!m.wa_message_id && !['revoked', 'masked', 'reaction', 'system'].includes(String(m.type))
 
-function Bubble({ m, actions }: { m: any; actions?: Actions }) {
+function Bubble({ m, actions, loadMedia }: { m: any; actions?: Actions; loadMedia?: () => Promise<{ url: string; mimetype?: string }> }) {
   const out = m.direction === 'outbound'
   const quote = m.content?.reply_to as { body?: string; type?: string; direction?: string } | undefined
   const mine = actions?.reaction ?? m.content?.my_reaction ?? null
@@ -32,7 +32,7 @@ function Bubble({ m, actions }: { m: any; actions?: Actions }) {
           <div className="line-clamp-2">{quote.body || messageLabel({ type: quote.type })}</div>
         </div>
       )}
-      <div className="break-words"><MessageBody message={m} /></div>
+      <div className="break-words"><MessageBody message={m} loadMedia={loadMedia} /></div>
       <div className="text-[10px] text-gray-500 text-right">{fmt(m.created_at)}</div>
       {mine && <span className="absolute -bottom-3 right-2 rounded-full border border-gray-200 bg-white px-1 text-sm leading-5 shadow-sm">{mine}</span>}
     </div>
@@ -391,7 +391,7 @@ export function LeadChatDrawer({ open, contactId, phone, name, onClose, leadId, 
             {wa.loading && !d ? <p className="text-sm text-gray-500">Loading…</p> : (
               <div className="flex flex-col gap-1.5">
                 {d && d.total > d.messages.length && <button onClick={() => setWaLimit(l => Math.min(200, l + 100))} className="self-center text-xs text-brand-600 hover:underline mb-1">↑ Load older messages</button>}
-                {(d?.messages ?? []).map((m: any) => <Bubble key={m.id} m={m} actions={d?.available && d.chat_id && d.session ? { ...waActions, reaction: waReacts[m.wa_message_id] } : undefined} />)}
+                {(d?.messages ?? []).map((m: any) => <Bubble key={m.id} m={m} loadMedia={leadId && d?.chat_id && d.session && m.wa_message_id ? () => leadApi.waChatMedia(leadId, { chat_id: d.chat_id!, session_id: d.session!.id, message_id: m.wa_message_id }) : undefined} actions={d?.available && d.chat_id && d.session ? { ...waActions, reaction: waReacts[m.wa_message_id] } : undefined} />)}
                 {d && !d.available && <p className="text-sm text-gray-500">No WhatsApp Chat conversation for this contact yet.</p>}
               </div>
             )}

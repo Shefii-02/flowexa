@@ -1,7 +1,7 @@
 // What one chat message looks like, whatever its kind — photo, video, voice note / audio, document, sticker, location, contact card, poll, call,
 // deleted, hidden … — so no screen has to print "[unknown]" or "[image]". Works for WA Cloud messages and WA Chat (gateway) messages: both carry
 // { type, content: { body, media?: { url, mimetype, filename, voice?, omitted? }, location? } }.
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 const norm = (t?: string | null): string => {
   const v = String(t || 'text').toLowerCase()
@@ -41,7 +41,58 @@ const parseVcard = (body: string) => {
   return { names, numbers }
 }
 
-export default function MessageBody({ message }: { message: any }): JSX.Element {
+type Loaded = { url: string; mimetype?: string }
+
+/** The player / picture / link for a media message once its file url is known. */
+function mediaElement(t: string, media: { url: string; filename?: string | null }): JSX.Element {
+  if (t === 'image' || t === 'sticker') {
+    return <a href={media.url} target="_blank" rel="noreferrer"><img src={media.url} alt={media.filename || t} loading="lazy" style={{ maxWidth: t === 'sticker' ? 130 : 240, maxHeight: 260, borderRadius: 8, display: 'block' }} /></a>
+  }
+  if (t === 'video') return <video src={media.url} controls preload="metadata" style={{ maxWidth: 260, maxHeight: 260, borderRadius: 8, display: 'block' }} />
+  if (t === 'audio' || t === 'voice') {
+    return <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{t === 'voice' && <span>🎤</span>}<audio src={media.url} controls preload="auto" style={{ maxWidth: 230, height: 36 }} /></div>
+  }
+  return (
+    <a href={media.url} target="_blank" rel="noreferrer" download={media.filename || undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none', color: 'inherit' }}>
+      <span style={{ fontSize: 24 }}>📄</span><span style={{ textDecoration: 'underline', wordBreak: 'break-all' }}>{media.filename || 'Open document'}</span></a>
+  )
+}
+
+/**
+ * A file the message list left out (big, or older than the gateway keeps inline). Shows what it is with a button that fetches the real file when
+ * asked — so a thread never downloads every old voice note and video just to open. Without a loader (nothing to fetch from) it stays a label.
+ */
+function LazyMedia({ t, media, loader, caption, fallback }: { t: string; media: { filename?: string | null }; loader?: () => Promise<Loaded>; caption: ReactNode; fallback: JSX.Element }) {
+  const [file, setFile] = useState<Loaded | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => () => { if (file?.url.startsWith('blob:')) URL.revokeObjectURL(file.url) }, [file])
+  if (file) return <>{mediaElement(t, { url: file.url, filename: media.filename })}{caption}</>
+  if (!loader) return <>{fallback}{caption}</>
+  const verb = t === 'audio' || t === 'voice' ? '▶ Play' : t === 'video' ? '▶ Play video' : t === 'image' || t === 'sticker' ? '🖼 Show photo' : '⬇ Open file'
+  const load = async () => {
+    setBusy(true); setErr('')
+    try { setFile(await loader()) }
+    catch (e: any) {
+      // a failed blob download carries its JSON error as a Blob
+      let msg = e?.response?.data?.message
+      if (!msg && e?.response?.data instanceof Blob) { try { msg = JSON.parse(await e.response.data.text()).message } catch { /* generic below */ } }
+      setErr(msg || 'Could not load this file.')
+    } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {fallback}
+        <button type="button" onClick={load} disabled={busy} style={{ border: '1px solid #d1d5db', borderRadius: 6, padding: '2px 8px', fontSize: 12, background: '#fff', cursor: 'pointer' }}>{busy ? 'Loading…' : verb}</button>
+      </div>
+      {err && <div style={{ color: '#b91c1c', fontSize: 11, marginTop: 2 }}>{err}</div>}
+      {caption}
+    </>
+  )
+}
+
+export default function MessageBody({ message, loadMedia }: { message: any; loadMedia?: () => Promise<Loaded> }): JSX.Element {
   const t = norm(message?.type)
   const c = message?.content
   const body: string = typeof c === 'string' ? c : String(c?.body ?? c?.text ?? c?.caption ?? message?.body ?? '')
@@ -57,20 +108,9 @@ export default function MessageBody({ message }: { message: any }): JSX.Element 
 
   if (['image', 'sticker', 'video', 'audio', 'voice', 'document'].includes(t)) {
     if (!media || media.omitted || !media.url) {
-      return <>{placeholder(media?.filename || (media?.omitted ? 'too large to preview' : undefined))}{caption}</>
+      return <LazyMedia t={t} media={media ?? {}} loader={loadMedia} caption={caption} fallback={placeholder(media?.filename || (media?.omitted ? (loadMedia ? 'not loaded yet' : 'too large to preview') : undefined))} />
     }
-    let el: JSX.Element
-    if (t === 'image' || t === 'sticker') {
-      el = <a href={media.url} target="_blank" rel="noreferrer"><img src={media.url} alt={media.filename || t} loading="lazy" style={{ maxWidth: t === 'sticker' ? 130 : 240, maxHeight: 260, borderRadius: 8, display: 'block' }} /></a>
-    } else if (t === 'video') {
-      el = <video src={media.url} controls preload="metadata" style={{ maxWidth: 260, maxHeight: 260, borderRadius: 8, display: 'block' }} />
-    } else if (t === 'audio' || t === 'voice') {
-      el = <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{t === 'voice' && <span>🎤</span>}<audio src={media.url} controls preload="none" style={{ maxWidth: 230, height: 36 }} /></div>
-    } else {
-      el = <a href={media.url} target="_blank" rel="noreferrer" download={media.filename || undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none', color: 'inherit' }}>
-        <span style={{ fontSize: 24 }}>📄</span><span style={{ textDecoration: 'underline', wordBreak: 'break-all' }}>{media.filename || 'Open document'}</span></a>
-    }
-    return <>{el}{caption}</>
+    return <>{mediaElement(t, media)}{caption}</>
   }
 
   if (t === 'location') {

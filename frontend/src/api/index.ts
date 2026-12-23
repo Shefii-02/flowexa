@@ -367,6 +367,11 @@ export const leadApi = {
     if (o.voice) fd.append('voice', '1'); if (o.reply_to) fd.append('reply_to', o.reply_to)
     return api.post(`/leads/${id}/wa-chat/send-media`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
+  /** The real file of a WhatsApp Chat message the thread list left out (big or old) — an object URL ready for <audio>/<video>/<img>/<a>. */
+  waChatMedia: async (id: number, p: { chat_id: string; session_id: number; message_id: string }): Promise<{ url: string; mimetype: string }> => {
+    const r = await api.get(`/leads/${id}/wa-chat/media`, { params: p, responseType: 'blob' })
+    return { url: URL.createObjectURL(r.data as Blob), mimetype: (r.data as Blob).type }
+  },
   waChatReact: (id: number, body: { chat_id: string; session_id: number; message_id: string; emoji: string }) => api.post(`/leads/${id}/wa-chat/react`, body),
   setCategories: (id: number, categories: string[]) => api.put(`/leads/${id}/categories`, { categories }),
   bulkStatus: (leadIds: number[], d: { stage?: string; reason?: string; priority?: string; category?: string; clear_category?: boolean; categories?: string[]; category_mode?: 'add' | 'replace' | 'remove' }) => api.post('/leads/bulk-status', { lead_ids: leadIds, ...d }),

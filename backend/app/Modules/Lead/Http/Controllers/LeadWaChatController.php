@@ -191,6 +191,38 @@ class LeadWaChatController extends Controller
         return response()->json(['message' => 'Sent.']);
     }
 
+    /**
+     * GET /leads/{lead}/wa-chat/media?chat_id=&session_id=&message_id=
+     * The real file of one message (voice note, video, photo, document) that the thread list left out because it was big or old. The bytes
+     * come from the gateway's stored copy and are streamed to the signed-in person only — never exposed with the gateway key.
+     */
+    public function mediaFile(Request $request, int $lead)
+    {
+        $data = $request->validate(['chat_id' => ['required', 'string', 'max:100'], 'session_id' => ['required', 'integer'], 'message_id' => ['required', 'string', 'max:200']]);
+        $t = $this->target($lead, $data['chat_id'], (int) $data['session_id']);
+        if ($t instanceof JsonResponse) { return $t; }
+        [$u, , $session] = $t;
+
+        try {
+            $res = Http::withHeaders(['X-API-Key' => $u->company->wa_chat_token])->timeout(40)
+                ->get("{$this->base()}/api/sessions/{$session->session_name}/messages/" . rawurlencode($data['chat_id']) . '/' . rawurlencode($data['message_id']) . '/media');
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Could not reach the WhatsApp gateway.'], 502);
+        }
+        if ($res->status() === 404) {
+            return response()->json(['message' => 'WhatsApp did not keep a copy of this file, so it cannot be shown here. Open it on the phone.'], 404);
+        }
+        if (!$res->successful()) {
+            return response()->json(['message' => 'The file could not be loaded (gateway answered HTTP ' . $res->status() . ').'], 422);
+        }
+
+        return response($res->body(), 200, [
+            'Content-Type' => (string) ($res->header('Content-Type') ?: 'application/octet-stream'),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
     /** POST /leads/{lead}/wa-chat/react  {chat_id, session_id, message_id, emoji} — an empty emoji removes our reaction. */
     public function react(Request $request, int $lead): JsonResponse
     {
