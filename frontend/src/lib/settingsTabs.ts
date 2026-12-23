@@ -13,6 +13,7 @@ export const SETTINGS_TABS = [
   { id: 'permissions', icon: '🛡️', label: 'Permissions',    desc: 'Roles and what each can do' },
   { id: 'push',        icon: '🔔', label: 'Push',           desc: 'Notification preferences' },
   { id: 'mobile',      icon: '📱', label: 'Mobile App',     desc: 'Tabs, profile menu and Explore tiles' },
+  { id: 'denied',      icon: '🚫', label: 'Access denied',  desc: 'Where staff hit a permission wall, and how to fix it' },
   { id: 'data',        icon: '🧹', label: 'Data cleanup',   desc: 'Back up, clear and restore your data' },
 ] as const
 
@@ -34,7 +35,7 @@ export function useSettingsTabs(): readonly SettingsTabDef[] {
   return useMemo(() => {
     // Staff management lives in Staff, Roles and Staff access — the Settings → Staff tab only duplicated them, so it is no longer offered here
     const base = (isSuper ? SETTINGS_TABS.filter(t => t.id !== 'company' && t.id !== 'hours' && t.id !== 'mobile') : SETTINGS_TABS).filter(t => t.id !== 'staff')
-    const need: Record<string, boolean> = { company: canSettings, hours: canSettings, mobile: canSettings, staff: canStaff, permissions: canRoles, data: canManageData }
+    const need: Record<string, boolean> = { company: canSettings, hours: canSettings, mobile: canSettings, staff: canStaff, permissions: canRoles, data: canManageData, denied: canManageData }
     return base.filter(t => need[t.id] ?? true)
   }, [isSuper, canSettings, canStaff, canRoles, canManageData])
 }

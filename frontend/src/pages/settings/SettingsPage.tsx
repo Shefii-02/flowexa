@@ -7,6 +7,7 @@ import { Button, Input } from '@/components/ui'
 import { getError } from '@/utils'
 import { useCurrentUser, usePermission, useIsSuperAdmin } from '@/store'
 import DataCleanupTab from './DataCleanupTab'
+import AccessDeniedTab from './AccessDeniedTab'
 import { SIDEBAR_SECTIONS } from '@/components/layout/sidebarPrefs'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
 import LinkedDevicesModal, { LinkedDevicesPanel, type DeviceService } from '@/components/devices/LinkedDevicesModal'
@@ -737,6 +738,7 @@ export default function SettingsPage() {
       {tab === 'push'         && <PushTab />}
       {tab === 'mobile'       && <MobileAppTab />}
       {tab === 'data'         && <DataCleanupTab />}
+      {tab === 'denied'       && <AccessDeniedTab />}
     </>
   )
 

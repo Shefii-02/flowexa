@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\ApiRequestLog;
+use App\Models\PermissionDenial;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -61,6 +62,8 @@ class LogApiRequest
             }
         }
 
+        if ($response->getStatusCode() === 403) { $this->recordDenial($request, $response, $path); }
+
         try {
             /** @var User|null $user */
             $user  = $request->attributes->get('__log_user');
@@ -83,6 +86,44 @@ class LogApiRequest
                 'response_summary' => $status >= 400 ? $this->responseSummary($response) : null,
                 'is_error'         => $status >= 400,
                 'created_at'       => now(),
+            ]);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** A 403 from a signed-in company user → one (bumped) row for the company admin's Settings → Access denied list. */
+    private function recordDenial(Request $request, Response $response, string $path): void
+    {
+        try {
+            /** @var User|null $user */
+            $user = $request->attributes->get('__log_user');
+            if (! $user || ! $user->company_id || str_starts_with($path, 'api/v1/permission-denials')) { return; }
+
+            $body  = json_decode((string) $response->getContent(), true) ?: [];
+            $perms = array_values(array_filter((array) ($body['required_permission'] ?? [])));
+            $code  = $body['error_code'] ?? ($perms ? 'permission_denied' : null);
+            if ($code === 'view_as_read_only') { return; }
+            $role  = $user->role?->name;
+            $key   = [
+                'company_id' => $user->company_id, 'user_id' => $user->id, 'method' => $request->method(),
+                'path' => '/' . mb_substr($path, 0, 480), 'status' => 'pending',
+            ];
+
+            $row = PermissionDenial::where($key)->first();
+            if ($row) {
+                $row->update(['hits' => $row->hits + 1, 'last_at' => now()]);
+                return;
+            }
+            PermissionDenial::create($key + [
+                'actor_role'          => $role,
+                'route_name'          => optional($request->route())->getName(),
+                'client'              => strtolower((string) $request->header('X-Client')) === 'mobile' ? 'app' : 'portal',
+                'error_code'          => $code,
+                'message'             => mb_substr((string) ($body['message'] ?? 'Permission denied.'), 0, 500),
+                'required_permission' => $perms ? mb_substr(implode(', ', $perms), 0, 500) : null,
+                'solution'            => PermissionDenial::solutionFor($code, $perms, $role),
+                'last_at'             => now(),
             ]);
         } catch (Throwable $e) {
             report($e);

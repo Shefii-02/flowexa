@@ -1174,6 +1174,14 @@ export const dataManagementApi = {
   importBackup: (file: File, password: string) => { const fd = new FormData(); fd.append('file', file); fd.append('password', password); return api.post('/data-management/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } }) },
 }
 
+// ── Settings → Access denied: the 403s staff hit, for the company owner / admin ──
+export const permissionDenialApi = {
+  list: (params: Record<string, unknown>) => api.get('/permission-denials', { params }),
+  setStatus: (ids: number[], status: 'pending' | 'solved') => api.post('/permission-denials/status', { ids, status }),
+  remove: (ids: number[]) => api.post('/permission-denials/bulk-delete', { ids }),
+  removeSolved: () => api.post('/permission-denials/bulk-delete', { all_solved: true }),
+}
+
 // ── Leads → API Integration: bearer tokens other systems use to push / read leads ──
 export const leadApiTokenApi = {
   list: () => api.get('/leads/api-tokens'),

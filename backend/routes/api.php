@@ -405,6 +405,14 @@ Route::prefix('v1')->group(function () {
             Route::post('import',          [$c, 'import']);
         });
 
+        // Access denied — every 403 the staff hit, for the company owner / admin (Settings → Access denied)
+        Route::prefix('permission-denials')->name('permission-denials.')->group(function () {
+            $c = \App\Modules\Settings\Http\Controllers\PermissionDenialController::class;
+            Route::get('/',            [$c, 'index']);
+            Route::post('status',      [$c, 'setStatus']);
+            Route::post('bulk-delete', [$c, 'bulkDelete']);
+        });
+
         // Company profile (owner/admin)
         Route::prefix('company')->name('company.')->middleware('permission:settings.manage')->group(function () {
             Route::get('/',                  [CompanyController::class, 'show'])->name('show');
