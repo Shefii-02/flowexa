@@ -1036,6 +1036,11 @@ Route::prefix('v1')->group(function () {
             Route::get('/sidebar-counts', [LeadController::class, 'sidebarCounts'])->middleware('permission:leads.view')->name('sidebar_counts');
             Route::get('/logs',       [LeadController::class, 'logs'])->middleware(['permission:leads.view', 'advanced:leads.manage'])->name('logs');   // Lead Logs is a team-head screen
             // verification of converted / closed leads — fixed paths, registered before any /{lead} route
+            // the contacts handed to ME to check (any staff member who can see leads): confirm as a lead, or say why not
+            Route::get('/held/mine',          [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'mine'])->middleware('permission:leads.view')->name('held.mine');
+            Route::post('/held/mine/move',    [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'mineMove'])->middleware('permission:leads.view')->name('held.mine.move');
+            Route::post('/held/mine/discard', [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'mineDiscard'])->middleware('permission:leads.view')->name('held.mine.discard');
+            Route::post('/held/assign',  [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'assign'])->middleware('permission:leads.manage')->name('held.assign');
             Route::get('/held',          [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'index'])->middleware('permission:leads.manage')->name('held.index');
             Route::post('/held/move',    [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'move'])->middleware('permission:leads.manage')->name('held.move');
             Route::post('/held/discard', [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'discard'])->middleware('permission:leads.manage')->name('held.discard');

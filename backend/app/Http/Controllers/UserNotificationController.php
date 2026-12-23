@@ -78,6 +78,7 @@ class UserNotificationController extends Controller
                 'my_day' => (int) $tasks()->where('due_at', '<=', now()->endOfDay())->count(),                                       // overdue + due today (follow-ups and tasks)
                 'my_day_overdue' => (int) $tasks()->where('due_at', '<', now()->startOfDay())->count(),
                 'new_leads' => (int) \App\Models\Lead::where('company_id', $cid)->where('assigned_to', $uid)->where('stage', 'new')->count(),
+                'held_mine' => \Illuminate\Support\Facades\Schema::hasColumn('held_leads', 'assigned_to') ? (int) \App\Models\HeldLead::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'held')->count() : 0,   // contacts waiting for my check
                 'team_admin' => $u->isOwner() || $u->isSuperAdmin(),   // company admin: the team view is on by default
                 'team_day' => $u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.manage', 'leads.view_all', 'staff.view']) || count(array_diff(array_map('intval', (array) $u->accessible_user_ids), [$uid])) > 0,   // may open Team Day Overview
                 'followups_due' => (int) $tasks()->where('type', 'followup')->where('due_at', '<=', now()->endOfDay())->count(),

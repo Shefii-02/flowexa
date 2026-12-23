@@ -312,8 +312,9 @@ class LeadSourceGate
         if ($row) {
             $row->fill($fill)->forceFill(['hits' => $row->hits + 1, 'last_captured_at' => $now])->save();
         } else {
-            HeldLead::create($fill + ['company_id' => $companyId, 'contact_id' => $contactId, 'source' => $key, 'status' => 'held', 'hits' => 1, 'first_captured_at' => $now, 'last_captured_at' => $now]);
+            $row = HeldLead::create($fill + ['company_id' => $companyId, 'contact_id' => $contactId, 'source' => $key, 'status' => 'held', 'hits' => 1, 'first_captured_at' => $now, 'last_captured_at' => $now]);
         }
+        if ($review) { app(\App\Modules\Lead\Services\HeldLeadService::class)->autoAssign($row); }   // a contact waiting for review goes to a staff member to check
         return true;
     }
 }

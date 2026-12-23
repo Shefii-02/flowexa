@@ -54,6 +54,7 @@ export function SalesNav() {
       <SectionHeader label="My work" />
       <QLink top to="/my-day" icon="✅" label="My Day" badge={counts.my_day} badgeTone={counts.my_day_overdue > 0 ? 'red' : 'indigo'} />            {/* overdue · today · tomorrow in one list */}
       <QLink top to="/crm/leads?mine=1" icon="🎯" label="My Leads" badge={counts.new_leads} badgeTone="amber" />          {/* New · Follow-up · Converted · Lost · Transferred are tabs inside the page */}
+      <QLink top personal to="/crm/leads/review" icon="🔎" label="To Review" badge={counts.held_mine} badgeTone="amber" />   {/* contacts handed to me to check: a lead or not? the badge counts what is waiting */}
       <QLink top to="/inbox" icon="📥" label="Inbox" />   {/* WhatsApp Chat · Cloud · Instagram · Messenger · Website — pick the channel on the page */}
       <QLink top to="/crm/contacts" icon="👥" label="Contacts" />
       <QLink top to="/tasks/calendar" icon="📅" label="Calendar" />

@@ -48,10 +48,38 @@ class HeldLeadService
         }
     }
 
-    public function discard(HeldLead $h, int $userId, ?string $note = null): void
+    /** Why a held contact was not a lead — fixed choices, so they can be counted. */
+    public const REASONS = ['doubt' => 'Doubt / general query', 'technical' => 'Technical / support issue', 'wrong_message' => 'Wrong number or message', 'not_admission' => 'Not related to admission', 'other' => 'Other'];
+
+    public function discard(HeldLead $h, int $userId, ?string $note = null, ?string $reason = null): void
     {
         if ($h->status === 'held') {
-            $this->finish($h, 'discarded', null, $userId, $note ?: 'Discarded by staff.');
+            if ($reason && isset(self::REASONS[$reason]) && \Illuminate\Support\Facades\Schema::hasColumn('held_leads', 'discard_reason')) {
+                $h->forceFill(['discard_reason' => $reason])->save();
+            }
+            $this->finish($h, 'discarded', null, $userId, $note ?: ($reason && isset(self::REASONS[$reason]) ? 'Not a lead — ' . self::REASONS[$reason] : 'Discarded by staff.'));
+        }
+    }
+
+    /**
+     * Hands a contact that is waiting for review to a staff member, by the company's normal round robin (available, under their lead cap,
+     * fewest leads today, longest idle). Nobody free → it stays unassigned and a team head sees it. Never throws: holding must not fail.
+     */
+    public function autoAssign(HeldLead $h): void
+    {
+        try {
+            if ($h->assigned_to || $h->status !== 'held' || !\Illuminate\Support\Facades\Schema::hasColumn('held_leads', 'assigned_to')) { return; }
+            $company = \App\Models\Company::find($h->company_id);
+            if (!$company) { return; }
+            $staff = app(\App\Services\LeadAssignment\LeadAssignmentEngine::class)->roundRobinPick($company);
+            if (!$staff) { return; }
+            $h->forceFill(['assigned_to' => $staff->id, 'assigned_at' => now()])->save();
+            // count it as "served" for rotation, so the next held contact goes to a different person
+            if (\App\Models\StaffAvailability::hasRotationColumn()) {
+                \App\Models\StaffAvailability::where('company_id', $h->company_id)->where('staff_id', $staff->id)->update(['last_assigned_at' => now()]);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Held lead auto-assign failed: ' . $e->getMessage());
         }
     }
 

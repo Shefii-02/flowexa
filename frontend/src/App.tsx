@@ -37,6 +37,7 @@ import WidgetLeadsPage from '@/pages/wa-agent/widget/WidgetLeadsPage'
 import WidgetAnalyticsPage from '@/pages/wa-agent/widget/WidgetAnalyticsPage'
 import ChannelLeadsPage from '@/pages/instagram/ChannelLeadsPage'
 import HeldLeadsPage from '@/pages/leads/HeldLeadsPage'
+import MyHeldLeadsPage from '@/pages/leads/MyHeldLeadsPage'
 import DeletedLeadsPage from '@/pages/leads/DeletedLeadsPage'
 import LeadReportsPage from '@/pages/leads/LeadReportsPage'
 import LeadSourcesPage from '@/pages/leads/LeadSourcesPage'
@@ -431,6 +432,7 @@ export default function App() {
               <Route path="crm/leads/logs" element={<LeadLogsPage />} />
               <Route path="crm/leads/verification" element={<LeadVerificationPage />} />
               <Route path="crm/leads/held" element={<HeldLeadsPage />} />
+              <Route path="crm/leads/review" element={<MyHeldLeadsPage />} />
               <Route path="crm/leads/deleted" element={<DeletedLeadsPage />} />
               <Route path="crm/leads/reports" element={<LeadReportsPage />} />
               <Route path="crm/leads/sources" element={<LeadSourcesPage />} />

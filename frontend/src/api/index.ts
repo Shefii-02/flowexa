@@ -294,6 +294,11 @@ export const heldLeadApi = {
   list: (p?: Record<string, unknown>) => api.get('/leads/held', { params: p }),
   move: (d: Record<string, unknown>) => api.post('/leads/held/move', d),
   discard: (d: Record<string, unknown>) => api.post('/leads/held/discard', d),
+  assign: (ids: number[], staff_id: number | null) => api.post('/leads/held/assign', { ids, staff_id }),
+  // the contacts handed to me to check
+  mine: (status: 'held' | 'moved' | 'discarded' = 'held') => api.get('/leads/held/mine', { params: { status } }),
+  mineMove: (ids: number[]) => api.post('/leads/held/mine/move', { ids }),
+  mineDiscard: (ids: number[], reason: string) => api.post('/leads/held/mine/discard', { ids, reason }),
 }
 
 // ── Lead verification (converted / closed leads) ─
