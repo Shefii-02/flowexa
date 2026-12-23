@@ -377,7 +377,7 @@ export default function LeadDetailPage() {
   const setSub = (k: 'main' | 'activity') => { const next = new URLSearchParams(params); if (k === 'main') next.delete('sub'); else next.set('sub', k); setParams(next, { replace: true }) }
   const setTab = (id: string) => setParams(id === 'pipeline' ? {} : { tab: id }, { replace: true })
   return (
-    <div className="space-y-5 max-w-6xl">
+    <div className="space-y-5 ">
       <Link to="/crm/leads" className="text-xs text-gray-400 hover:underline">← All leads</Link>
 
       {/* Header */}
