@@ -215,7 +215,7 @@ class LeadSourceController extends Controller
             'enabled' => (bool) ($switches["{$type}:{$id}"] ?? true), 'held' => (int) ($held["{$type}:{$id}"] ?? 0)];
 
         return [
-            'wa_chat'        => WahaSession::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($s) => $make('wa_session', $s->id, $s->display_name ?: $s->session_name, trim(($s->phone ? '+' . $s->phone : '') . ' · ' . $s->status, ' ·') ?: null))->all(),
+            'wa_chat'        => WahaSession::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($s) => $make('wa_session', $s->id, $s->shownName(), $s->status ?: null))->all(),
             'whatsapp_cloud' => WaPhoneNumber::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($n) => $make('phone_number', $n->id, $n->label ?: (string) $n->display_number, $n->display_number))->all(),
             'instagram'      => InstagramAccount::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($a) => $make('instagram_account', $a->id, $a->username ? '@' . ltrim($a->username, '@') : ($a->name ?: "Account #{$a->id}"), $a->name))->all(),
             'website'        => ChatWidget::where('company_id', $company->id)->orderBy('id')->get()->map(fn ($w) => $make('widget', $w->id, $w->name ?: "Widget #{$w->id}", null))->all(),

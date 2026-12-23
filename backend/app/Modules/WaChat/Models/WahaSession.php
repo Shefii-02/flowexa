@@ -22,6 +22,31 @@ class WahaSession extends Model
         'gateway_created_at' => 'datetime',
     ];
 
+    /**
+     * How the session is shown to people: its real WhatsApp number ("+919207058543"), not the internal name ("co3-1pm8aaayes"). A name the
+     * company typed for it is kept in front ("Sales line (+91…)"). Falls back to that name, then the internal one, until the number is known.
+     */
+    public function shownName(): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $this->phone);
+        $custom = trim((string) $this->display_name);
+        if ($digits !== '') {
+            return $custom !== '' && $custom !== $this->session_name ? "{$custom} (+{$digits})" : "+{$digits}";
+        }
+
+        return $custom !== '' ? $custom : (string) $this->session_name;
+    }
+
+    /** shownName() for a session id, looked up once per request (a list of leads shows the same few sessions over and over). */
+    public static function shownNameFor(int|string|null $id): ?string
+    {
+        static $cache = [];
+        if (!$id) { return null; }
+        if (!array_key_exists($id, $cache)) { $cache[$id] = static::find($id)?->shownName(); }
+
+        return $cache[$id];
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

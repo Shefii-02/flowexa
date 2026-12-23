@@ -31,6 +31,16 @@ class Lead extends Model
         'sale_value'     => 'decimal:2',
     ];
 
+    /** A lead that came in on a WA Chat session shows that session's real number, not the name it was stored with (which is the internal one). */
+    public function getOriginLabelAttribute($value)
+    {
+        if (($this->attributes['origin_type'] ?? null) === 'wa_session' && !empty($this->attributes['origin_id'])) {
+            return \App\Modules\WaChat\Models\WahaSession::shownNameFor($this->attributes['origin_id']) ?? $value;
+        }
+
+        return $value;
+    }
+
     // ── Relationships ─────────────────────────────────────────────────────────
     public function company(): BelongsTo    { return $this->belongsTo(Company::class); }
     public function contact(): BelongsTo    { return $this->belongsTo(Contact::class); }

@@ -149,7 +149,7 @@ class WaChatLeadAttributionService
         if (!$session) {
             return [null, null, null];
         }
-        return ['wa_session', $session->id, $session->display_name ?: $session->session_name];
+        return ['wa_session', $session->id, $session->shownName()];
     }
 
     /** @return array{0:?string,1:?int,2:?string} [originType, originId, originLabel] */
