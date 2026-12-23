@@ -146,6 +146,9 @@ export default function InboxPage() {
   // status tabs inside either main tab: All · Unread · Read · Closed (they add up: Unread + Read + Closed = All)
   const [stateTab, setStateTab]           = useState<'all' | 'unread' | 'read' | 'closed'>('all')
   const [stateCounts, setStateCounts]     = useState<Record<string, number>>({})
+  // inside "Assigned to me": narrow by where the customer is in my pipeline (the stage of my latest lead for them)
+  const [leadStage, setLeadStage]          = useState<'' | 'new' | 'contacted' | 'follow_up' | 'lost' | 'enrolled'>('')
+  const [stageCounts, setStageCounts]     = useState<Record<string, number>>({})
   const [onlyUnassigned, setOnlyUnassigned] = useState(false)
   const [onlyStarred, setOnlyStarred]     = useState(false)   // only the chats I starred
   const [search, setSearch]               = useState('')
@@ -185,13 +188,14 @@ export default function InboxPage() {
   const [tabCounts, setTabCounts] = useState<Record<string, number>>({})
   const fetchConversations = useCallback((p: number) => conversationApi.list({
     mine: filter === 'mine' ? 1 : undefined,
+    lead_stage: filter === 'mine' && leadStage ? leadStage : undefined,
     unassigned: filter === 'all' && onlyUnassigned ? 1 : undefined,   // "unassigned" only makes sense in the All tab
     state: stateTab !== 'all' ? stateTab : undefined,
     starred: onlyStarred ? 1 : undefined,
     search: debouncedSearch || undefined,
     page: p,
     per_page: PER_PAGE,
-  }), [filter, stateTab, onlyUnassigned, onlyStarred, debouncedSearch])
+  }), [filter, leadStage, stateTab, onlyUnassigned, onlyStarred, debouncedSearch])
 
   const loadList = useCallback(() => {
     const token = ++listReqRef.current
@@ -202,6 +206,7 @@ export default function InboxPage() {
         setConversations(r.data.conversations || [])
         if (r.data.counts) setTabCounts(r.data.counts)
         if (r.data.state_counts) setStateCounts(r.data.state_counts)
+        if (r.data.stage_counts) setStageCounts(r.data.stage_counts)
         setPage(1); setHasMoreConv(!!r.data.has_more); setTotalConv(r.data.total ?? (r.data.conversations || []).length)
       })
       .catch(e => { if (listReqRef.current === token) toast.error(getError(e)) })
@@ -213,7 +218,7 @@ export default function InboxPage() {
   useEffect(() => {
     const t = setInterval(() => {
       if (document.hidden) return
-      fetchConversations(1).then(r => { if (r.data.counts) setTabCounts(r.data.counts); if (r.data.state_counts) setStateCounts(r.data.state_counts) }).catch(() => {})
+      fetchConversations(1).then(r => { if (r.data.counts) setTabCounts(r.data.counts); if (r.data.state_counts) setStateCounts(r.data.state_counts); if (r.data.stage_counts) setStageCounts(r.data.stage_counts) }).catch(() => {})
     }, 30_000)
     return () => clearInterval(t)
   }, [fetchConversations])
@@ -474,9 +479,9 @@ export default function InboxPage() {
           </div>
           <div className="wa-tabs" role="tablist">
             {([['all', 'All chats'], ['mine', 'Assigned to me']] as const).map(([f, label]) => (
-              <button key={f} role="tab" aria-selected={filter === f} className={`wa-tab ${filter === f ? 'is-active' : ''}`} onClick={() => { setFilter(f); if (f === 'mine') setOnlyUnassigned(false) }}>
+              <button key={f} role="tab" aria-selected={filter === f} className={`wa-tab ${filter === f ? 'is-active' : ''}`} onClick={() => { setFilter(f); setLeadStage(''); if (f === 'mine') setOnlyUnassigned(false) }}>
                 {label}
-                {tabCounts[f] !== undefined && <span className="wa-chip__count" title={`${tabCounts[f]} chat(s)`}>{tabCounts[f] > 999 ? '999+' : tabCounts[f]}</span>}
+                {f !== 'all' && tabCounts[f] !== undefined && <span className="wa-chip__count" title={`${tabCounts[f]} chat(s)`}>{tabCounts[f] > 999 ? '999+' : tabCounts[f]}</span>}
               </button>
             ))}
           </div>
@@ -487,6 +492,15 @@ export default function InboxPage() {
               </button>
             ))}
           </div>
+          {filter === 'mine' && (
+            <div className="wa-subtabs" role="tablist" aria-label="Lead stage" style={{ marginTop: 6 }}>
+              {([['', 'All', 'all'], ['new', 'New', 'new'], ['contacted', 'Contacted', 'contacted'], ['follow_up', 'Follow-up', 'follow_up'], ['lost', 'Lost', 'lost'], ['enrolled', 'Converted', 'enrolled']] as const).map(([k, label, ck]) => (
+                <button key={k || 'all'} role="tab" aria-selected={leadStage === k} className={`wa-subtab ${leadStage === k ? 'is-active' : ''}`} onClick={() => setLeadStage(k)}>
+                  {label}<span className="wa-subtab__n">{stageCounts[ck] !== undefined ? (stageCounts[ck] > 999 ? '999+' : stageCounts[ck]) : ''}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {(
             <div className="wa-filters" style={{ marginTop: 8 }}>
               <button className={`wa-chip ${onlyStarred ? 'is-active' : ''}`} aria-pressed={onlyStarred} onClick={() => setOnlyStarred(v => !v)}>★ Starred{tabCounts.starred !== undefined && <span className="wa-chip__count">{tabCounts.starred}</span>}</button>

@@ -169,7 +169,22 @@ class AuthController extends Controller
             'language'   => ['sometimes', 'string', 'max:5'],
             'department' => ['sometimes', 'string', 'max:60'],
             'avatar'     => ['sometimes', 'file', 'image', 'max:4096'],
-        ]);
+            // the login email — must stay unique across all users
+            'email'      => ['sometimes', 'email', 'max:150', \Illuminate\Validation\Rule::unique('users', 'email')->ignore(auth()->id())],
+        ], ['email.unique' => 'A user with this email already exists.']);
+
+        // Changing the email changes how this person signs in (and where a password reset goes), so it needs the current password again.
+        if (isset($d['email'])) {
+            $d['email'] = strtolower(trim($d['email']));
+            if ($d['email'] === strtolower((string) auth()->user()->email)) {
+                unset($d['email']);   // unchanged — nothing to confirm
+            } else {
+                $request->validate(['current_password' => ['required', 'string']]);
+                if (!\Illuminate\Support\Facades\Hash::check((string) $request->input('current_password'), auth()->user()->password)) {
+                    return response()->json(['message' => 'Your password is not correct, so the email was not changed.'], 422);
+                }
+            }
+        }
 
         if ($request->hasFile('avatar')) {
             // into the Media Library → "Profile Photos" folder; the old photo is removed

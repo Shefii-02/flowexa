@@ -48,7 +48,16 @@ class ConversationController extends Controller
             default  => $q,
         };
 
+        // "Assigned to me" can be narrowed by where the customer is in MY pipeline: the stage of the latest lead of that contact that is assigned to me.
+        // new · contacted · follow_up · lost · enrolled (= converted).
+        $stages = ['new', 'contacted', 'follow_up', 'lost', 'enrolled'];
+        $leadStage = $request->boolean('mine') && in_array($request->query('lead_stage'), $stages, true) ? $request->query('lead_stage') : null;
+        $inLeadStage = fn ($q, string $st) => $q->whereExists(fn ($l) => $l->selectRaw('1')->from('leads')
+            ->whereColumn('leads.contact_id', 'wa_conversations.contact_id')->where('leads.assigned_to', $user->id)->whereNull('leads.deleted_at')->where('leads.stage', $st)
+            ->whereRaw('leads.id = (SELECT MAX(l2.id) FROM leads l2 WHERE l2.contact_id = wa_conversations.contact_id AND l2.assigned_to = ? AND l2.deleted_at IS NULL)', [$user->id]));
+
         $conversations = $visible()
+            ->when($leadStage, fn ($q, $st) => $inLeadStage($q, $st))
             ->when($state !== 'all', fn ($q) => $inState($q, $state))
             ->withExists(['stars as starred' => fn ($s) => $s->where('user_id', $user->id)])   // this user's own star
             ->when($request->boolean('starred'), fn ($q) => $q->whereHas('stars', fn ($s) => $s->where('user_id', $user->id)))
@@ -89,6 +98,7 @@ class ConversationController extends Controller
         // Counts for the status tabs: within the same scope as the list (All chats / Assigned to me, the number and the Unassigned filter),
         // not narrowed by the search box or by the status tab itself.
         $scoped = fn () => $visible()
+            ->when($leadStage, fn ($q, $st) => $inLeadStage($q, $st))
             ->when($request->boolean('mine'), fn ($q) => $q->where('assigned_to', auth()->id()))
             ->when($request->filled('wa_phone_number_id'), fn ($q) => $q->where('wa_phone_number_id', $request->integer('wa_phone_number_id')))
             ->when($request->boolean('unassigned'), $unassigned);
@@ -98,10 +108,16 @@ class ConversationController extends Controller
             'read'   => $inState($scoped(), 'read')->count(),
             'closed' => $inState($scoped(), 'closed')->count(),
         ];
+        // chats assigned to me, split by lead stage (not narrowed by the stage tab itself, nor the status tab or the search box)
+        $stageCounts = $request->boolean('mine') ? array_merge(
+            ['all' => $visible()->where('assigned_to', $user->id)->count()],
+            array_combine($stages, array_map(fn ($st) => $inLeadStage($visible()->where('assigned_to', $user->id), $st)->count(), $stages)),
+        ) : null;
 
         return response()->json([
             'counts'        => $counts,
             'state_counts'  => $stateCounts,
+            'stage_counts'  => $stageCounts,
             'conversations' => $conversations->items(),
             'total'         => $conversations->total(),
             'page'          => $conversations->currentPage(),
