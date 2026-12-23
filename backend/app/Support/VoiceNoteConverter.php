@@ -17,25 +17,32 @@ class VoiceNoteConverter
     {
         $in   = (string) $file->getRealPath();
         $head = strtolower((string) ($file->getClientMimeType() ?: $file->getMimeType()));
-        $kept = str_contains($head, 'ogg') || str_contains($head, 'mp4') || str_contains($head, 'aac') || str_contains($head, 'mpeg') || str_contains($head, 'amr');
         $dir  = "wa-outbound/{$companyId}";
+        $name = 'voice-' . bin2hex(random_bytes(8));
 
-        if ($kept) {
-            $ext  = str_contains($head, 'ogg') ? 'ogg' : (str_contains($head, 'mp4') || str_contains($head, 'aac') ? 'm4a' : (str_contains($head, 'amr') ? 'amr' : 'mp3'));
-            $mime = str_contains($head, 'ogg') ? 'audio/ogg' : (str_contains($head, 'mp4') || str_contains($head, 'aac') ? 'audio/mp4' : (str_contains($head, 'amr') ? 'audio/amr' : 'audio/mpeg'));
-            $path = $file->storeAs($dir, 'voice-' . bin2hex(random_bytes(8)) . ".{$ext}", 'public');
+        // Already Ogg/Opus (Firefox) — exactly what WhatsApp wants, keep it. Everything else (Chrome's MP4/AAC "m4a" and WebM, Safari's MP4) is
+        // converted: only Ogg/Opus goes out as a real voice message (mic bubble, waveform), an .m4a goes out as a plain audio file at best.
+        if (str_contains($head, 'ogg')) {
+            $path = $file->storeAs($dir, "{$name}.ogg", 'public');
+            $ext = 'ogg'; $mime = 'audio/ogg';
         } else {
             $tmp = tempnam(sys_get_temp_dir(), 'vn') . '.ogg';
-            $cmd = escapeshellarg((string) env('FFMPEG_PATH', 'ffmpeg')) . ' -y -loglevel error -i ' . escapeshellarg($in) . ' -vn -c:a libopus -b:a 32k -ar 48000 -ac 1 -f ogg ' . escapeshellarg($tmp) . ' 2>&1';
+            $cmd = escapeshellarg((string) env('FFMPEG_PATH', 'ffmpeg')) . ' -y -loglevel error -i ' . escapeshellarg($in)
+                . ' -vn -c:a libopus -b:a 32k -ar 48000 -ac 1 -application voip -f ogg ' . escapeshellarg($tmp) . ' 2>&1';
             @exec($cmd, $out, $code);
-            if ($code !== 0 || !is_file($tmp) || filesize($tmp) < 200) {
+            if ($code === 0 && is_file($tmp) && filesize($tmp) >= 200) {
+                Storage::disk('public')->put($dir . "/{$name}.ogg", file_get_contents($tmp));
+                $path = $dir . "/{$name}.ogg"; $ext = 'ogg'; $mime = 'audio/ogg';
+            } elseif (str_contains($head, 'mp4') || str_contains($head, 'aac') || str_contains($head, 'mpeg') || str_contains($head, 'amr')) {
+                // no ffmpeg here: the file is still something WhatsApp Cloud accepts, so send it as it is (as an audio file, not a voice message)
+                $ext  = str_contains($head, 'mpeg') ? 'mp3' : (str_contains($head, 'amr') ? 'amr' : 'm4a');
+                $mime = str_contains($head, 'mpeg') ? 'audio/mpeg' : (str_contains($head, 'amr') ? 'audio/amr' : 'audio/mp4');
+                $path = $file->storeAs($dir, "{$name}.{$ext}", 'public');
+            } else {
                 @unlink($tmp);
                 throw new \RuntimeException('This server cannot convert voice recordings yet (ffmpeg is not installed). Ask your admin, or attach an audio file instead.');
             }
-            $path = $dir . '/voice-' . bin2hex(random_bytes(8)) . '.ogg';
-            Storage::disk('public')->put($path, file_get_contents($tmp));
             @unlink($tmp);
-            $ext = 'ogg'; $mime = 'audio/ogg';
         }
 
         $url = Storage::disk('public')->url($path);
