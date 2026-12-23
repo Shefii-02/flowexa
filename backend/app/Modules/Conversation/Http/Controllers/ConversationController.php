@@ -205,7 +205,7 @@ class ConversationController extends Controller
     // 24 hours WhatsApp itself decides whether to accept it (see metaFailure()).
     public function sendMedia(Request $request, int $id): JsonResponse
     {
-        $d = $request->validate(['file' => ['required', 'file', 'max:16384'], 'caption' => ['nullable', 'string', 'max:1024']]);   // 16 MB
+        $d = $request->validate(['file' => ['required', 'file', 'max:16384'], 'caption' => ['nullable', 'string', 'max:1024'], 'voice' => ['nullable', 'boolean'], 'reply_to' => ['nullable', 'integer']]);   // 16 MB
         $user = auth()->user();
         $conversation = $this->visibleConversation($id)->load('waPhoneNumber');
         if (!$user->hasPermission('inbox.view_all') && (int) $conversation->assigned_to !== (int) $user->id) {
@@ -218,25 +218,33 @@ class ConversationController extends Controller
         }
 
         $file = $request->file('file');
-        $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType());
-        $type = str_starts_with($mime, 'image/') && in_array($mime, ['image/jpeg', 'image/png'], true) ? 'image'
-            : (str_starts_with($mime, 'video/') && in_array($mime, ['video/mp4', 'video/3gpp'], true) ? 'video'
-            : (str_starts_with($mime, 'audio/') ? 'audio' : 'document'));
-        $path = $file->store('wa-outbound/' . $company->id, 'public');
-        $url = \Illuminate\Support\Facades\Storage::disk('public')->url($path);
-        if (!preg_match('#^https?://#i', $url)) { $url = url($url); }
+        if ($request->boolean('voice')) {
+            // a voice note recorded in the browser: WebM is converted to Ogg/Opus, which is what WhatsApp Cloud accepts
+            try { $v = \App\Support\VoiceNoteConverter::store($file, (int) $company->id); }
+            catch (\RuntimeException $e) { return response()->json(['message' => $e->getMessage()], 422); }
+            [$type, $mime, $url, $name, $size] = ['audio', $v['mime'], $v['url'], $v['name'], $v['size']];
+        } else {
+            $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType());
+            $type = str_starts_with($mime, 'image/') && in_array($mime, ['image/jpeg', 'image/png'], true) ? 'image'
+                : (str_starts_with($mime, 'video/') && in_array($mime, ['video/mp4', 'video/3gpp'], true) ? 'video'
+                : (str_starts_with($mime, 'audio/') ? 'audio' : 'document'));
+            $path = $file->store('wa-outbound/' . $company->id, 'public');
+            $url = \Illuminate\Support\Facades\Storage::disk('public')->url($path);
+            if (!preg_match('#^https?://#i', $url)) { $url = url($url); }
+            $name = $file->getClientOriginalName();
+            $size = $file->getSize();
+        }
         $caption = trim((string) ($d['caption'] ?? ''));
-        $name = $file->getClientOriginalName();
 
         $message = WaMessage::create([
             'conversation_id' => $conversation->id, 'company_id' => $company->id, 'direction' => 'outbound', 'sender_type' => 'agent', 'sent_by' => $user->id,
-            'type' => $type, 'content' => ['body' => $caption, 'media' => ['url' => $url, 'mime' => $mime, 'mimetype' => $mime, 'filename' => $name, 'size' => $file->getSize()]],
+            'type' => $type, 'content' => ['body' => $caption, 'media' => ['url' => $url, 'mime' => $mime, 'mimetype' => $mime, 'filename' => $name, 'size' => $size] + ($request->boolean('voice') ? ['voice' => true] : [])] + $this->replyContent($conversation->id, $d['reply_to'] ?? null),
             'status' => 'queued',
         ]);
         broadcast(new WaMessageReceived($message->fresh(['conversation', 'sentBy'])));
 
         $payload = ['messaging_product' => 'whatsapp', 'to' => $conversation->phone, 'type' => $type,
-            $type => array_filter(['link' => $url, 'caption' => $type === 'audio' ? null : ($caption ?: null), 'filename' => $type === 'document' ? $name : null])];
+            $type => array_filter(['link' => $url, 'caption' => $type === 'audio' ? null : ($caption ?: null), 'filename' => $type === 'document' ? $name : null])] + $this->replyContext($conversation->id, $d['reply_to'] ?? null);
         try {
             $response = Http::withToken($company->decrypt_wa_access_token)->timeout(30)->post("https://graph.facebook.com/v21.0/{$number->phone_number_id}/messages", $payload);
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
@@ -254,6 +262,65 @@ class ConversationController extends Controller
         $message->update(['wa_message_id' => $response->json('messages.0.id'), 'status' => 'sent', 'status_updated_at' => now()]);
         \App\Models\MessageLog::recordCloudOutbound($company->id, $conversation->phone, $type, $caption !== '' ? $caption : "[{$type}]", 'inbox', $response->json('messages.0.id'));
         $conversation->update(['last_message_at' => now()]);
+        broadcast(new WaMessageReceived($message->fresh(['conversation', 'sentBy'])));
+
+        return response()->json(['message' => $message->fresh()]);
+    }
+
+    /** Meta's `context` block for a reply: the WhatsApp id of the message being answered (only a message of this very conversation counts). */
+    private function replyContext(int $conversationId, ?int $replyTo): array
+    {
+        $wa = $replyTo ? WaMessage::where('conversation_id', $conversationId)->where('id', $replyTo)->value('wa_message_id') : null;
+
+        return $wa ? ['context' => ['message_id' => $wa]] : [];
+    }
+
+    /** What to keep on our own copy of a reply so the thread can show "replying to …" (a short preview, not the whole message). */
+    private function replyContent(int $conversationId, ?int $replyTo): array
+    {
+        $m = $replyTo ? WaMessage::where('conversation_id', $conversationId)->find($replyTo) : null;
+        if (!$m) { return []; }
+        $c = (array) $m->content;
+
+        return ['reply_to' => ['id' => $m->id, 'type' => $m->type, 'direction' => $m->direction,
+            'body' => mb_substr((string) ($c['body'] ?? $c['text'] ?? $c['caption'] ?? ''), 0, 140)]];
+    }
+
+    // POST /conversations/{id}/messages/{messageId}/react { emoji } — react to a message in the thread (empty emoji removes our reaction)
+    public function react(Request $request, int $id, int $messageId): JsonResponse
+    {
+        $d = $request->validate(['emoji' => ['present', 'nullable', 'string', 'max:16']]);
+        $user = auth()->user();
+        $conversation = $this->visibleConversation($id)->load('waPhoneNumber');
+        if (!$user->hasPermission('inbox.view_all') && (int) $conversation->assigned_to !== (int) $user->id) {
+            return response()->json(['message' => $conversation->assigned_to ? 'This conversation is assigned to another agent.' : 'Claim this conversation before replying.'], 403);
+        }
+        $company = $user->company;
+        $number = $conversation->waPhoneNumber;
+        if (!$number || !$company->decrypt_wa_access_token) {
+            return response()->json(['message' => 'WhatsApp credentials not configured for this number.'], 422);
+        }
+        $message = WaMessage::where('conversation_id', $conversation->id)->findOrFail($messageId);
+        if (!$message->wa_message_id) {
+            return response()->json(['message' => 'This message has no WhatsApp id yet, so it cannot be reacted to.'], 422);
+        }
+        $emoji = (string) ($d['emoji'] ?? '');
+
+        try {
+            $response = Http::withToken($company->decrypt_wa_access_token)->timeout(15)
+                ->post("https://graph.facebook.com/v21.0/{$number->phone_number_id}/messages", [
+                    'messaging_product' => 'whatsapp', 'to' => $conversation->phone, 'type' => 'reaction',
+                    'reaction' => ['message_id' => $message->wa_message_id, 'emoji' => $emoji],
+                ]);
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            return response()->json(['message' => 'Timed out contacting Meta.'], 422);
+        }
+        if ($response->failed()) {
+            return response()->json(['message' => $this->metaFailure($response), 'window_closed' => $this->isWindowError($response)], 422);
+        }
+        $content = (array) $message->content;
+        if ($emoji === '') { unset($content['my_reaction']); } else { $content['my_reaction'] = $emoji; }
+        $message->update(['content' => $content]);
         broadcast(new WaMessageReceived($message->fresh(['conversation', 'sentBy'])));
 
         return response()->json(['message' => $message->fresh()]);
@@ -359,7 +426,7 @@ class ConversationController extends Controller
 
      $graphVersion = 'v21.0';
 
-        $d = $request->validate(['body' => ['required', 'string', 'max:4096']]);
+        $d = $request->validate(['body' => ['required', 'string', 'max:4096'], 'reply_to' => ['nullable', 'integer']]);
 
         $conversation = WaConversation::where('id', $id)
             ->where('company_id', auth()->user()->company_id)
@@ -411,7 +478,7 @@ class ConversationController extends Controller
             'sender_type'     => 'agent',
             'sent_by'         => auth()->id(),
             'type'            => 'text',
-            'content'         => ['body' => $d['body']],
+            'content'         => ['body' => $d['body']] + $this->replyContent($conversation->id, $d['reply_to'] ?? null),
             'status'          => 'queued',
         ]);
 
@@ -426,7 +493,7 @@ class ConversationController extends Controller
                     'to'                => $conversation->phone,
                     'type'              => 'text',
                     'text'              => ['body' => $d['body']],
-                ]);
+                ] + $this->replyContext($conversation->id, $d['reply_to'] ?? null));
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             Log::info($e);
             $message->update(['status' => 'failed', 'failure_reason' => 'Timed out contacting Meta.']);

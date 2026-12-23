@@ -112,6 +112,12 @@ class OpenWaMessageService
         ], fn($v) => $v !== null));
     }
 
+    /** Reacts to a message with an emoji (an empty emoji removes our reaction). `$messageId` is the gateway's WhatsApp message id. */
+    public function react(string $sessionId, string $apiKey, string $chatId, string $messageId, string $emoji): Response
+    {
+        return $this->post($sessionId, $apiKey, 'react', ['chatId' => $chatId, 'messageId' => $messageId, 'emoji' => $emoji]);
+    }
+
     // $mediaType: image | video | audio | document. $payload takes base64 XOR url, plus optional
     // mimetype, filename, caption, quotedMessageId — same shape as SendMediaPayload on the frontend.
     public function sendMedia(string $sessionId, string $apiKey, string $chatId, string $mediaType, array $payload): Response

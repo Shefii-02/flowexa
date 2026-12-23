@@ -287,8 +287,8 @@ export default function LeadDetailPage() {
   // WhatsApp Chat leads (or a contact with no real number) read their chat live from the chat gateway by chat id
   const waFirst = !!lead && (lead.source === 'wa_chat' || lead.contact?.phone_is_real === false)
   // The server already saved the number (at lead creation, hourly, or just now on opening) — this only announces it and refreshes the page.
-  const fillRealNumber = useCallback((phone: string) => {
-    toast.success(`Real number found: ${formatPhone(phone)} — saved on the contact.`)
+  const fillRealNumber = useCallback((phone: string, merged?: boolean) => {
+    if (!merged) toast.success(`Real number found: ${formatPhone(phone)} — saved on the contact.`)   // a merge announces itself in the chat hook
     load()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 

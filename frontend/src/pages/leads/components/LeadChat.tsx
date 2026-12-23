@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { conversationApi, leadApi, phoneApi, templateApi } from '@/api'
 import { getError, formatPhone } from '@/utils'
 import MessageBody, { messageLabel } from '@/components/chat/MessageBody'
+import { EmojiButton, MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
 
 // Chat on a lead's page: a small preview card (latest messages) and a drawer with the contact's chats listing + the thread.
 // Everything here is read-only and passes peek=1, so looking at a chat never clears the agents' unread count.
@@ -13,13 +14,27 @@ type Conv = { id: number; phone: string; status: string; unread_count: number; l
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
 const bodyOf = (m: any) => messageLabel(m)   // the words, or what kind of message it was — never "[unknown]"
 
-function Bubble({ m }: { m: any }) {
+/** What the reply / react hover buttons need to know about a message. */
+type Actions = { onReply: (m: any) => void; onReact: (m: any, emoji: string) => void; reaction?: string | null }
+const canAct = (m: any) => !!m.wa_message_id && !['revoked', 'masked', 'reaction', 'system'].includes(String(m.type))
+
+function Bubble({ m, actions }: { m: any; actions?: Actions }) {
   const out = m.direction === 'outbound'
+  const quote = m.content?.reply_to as { body?: string; type?: string; direction?: string } | undefined
+  const mine = actions?.reaction ?? m.content?.my_reaction ?? null
   return (
-    <div className={`max-w-[85%] rounded-lg px-2.5 py-1.5 text-[13px] shadow-sm ${out ? 'self-end bg-[#d9fdd3]' : 'self-start bg-white'}`}>
+    <div className={`group relative max-w-[85%] rounded-lg px-2.5 py-1.5 text-[13px] shadow-sm ${mine ? 'mb-3' : ''} ${out ? 'self-end bg-[#d9fdd3]' : 'self-start bg-white'}`}>
+      {actions && canAct(m) && <MessageActions mine={out} current={mine} onReply={() => actions.onReply(m)} onReact={(e) => actions.onReact(m, e)} />}
       {out && m.sent_by?.name && <div className="text-[10px] font-semibold text-green-800">{m.sent_by.name}</div>}
+      {quote && (
+        <div className="mb-1 rounded border-l-4 border-green-500 bg-black/5 px-2 py-1 text-[11px] text-gray-600">
+          <div className="font-semibold text-green-700">{quote.direction === 'outbound' ? 'You' : 'Customer'}</div>
+          <div className="line-clamp-2">{quote.body || messageLabel({ type: quote.type })}</div>
+        </div>
+      )}
       <div className="break-words"><MessageBody message={m} /></div>
       <div className="text-[10px] text-gray-500 text-right">{fmt(m.created_at)}</div>
+      {mine && <span className="absolute -bottom-3 right-2 rounded-full border border-gray-200 bg-white px-1 text-sm leading-5 shadow-sm">{mine}</span>}
     </div>
   )
 }
@@ -41,7 +56,7 @@ function useChats(contactId: number | undefined, phone: string) {
 
 type WaChat = {
   available: boolean; chat_id: string | null; session: { id: number; name: string } | null; messages: any[]; total: number
-  phone_is_real: boolean; resolved_phone: string | null; real_number_saved?: string | null; phone_conflict: { id: number; name: string; deleted: boolean } | null
+  phone_is_real: boolean; resolved_phone: string | null; real_number_saved?: string | null; merged_into?: { id: number; name: string } | null; phone_conflict: { id: number; name: string; deleted: boolean } | null
 }
 
 /**
@@ -49,7 +64,7 @@ type WaChat = {
  * the contact's "phone" can't be used for that: for a privacy id it's just digits that aren't a number. When the gateway can say which
  * real number the id belongs to, it is saved on the contact automatically (once).
  */
-export function useWaChat(leadId: number | undefined, enabled: boolean, limit = 100, onNumberFound?: (phone: string) => void) {
+export function useWaChat(leadId: number | undefined, enabled: boolean, limit = 100, onNumberFound?: (phone: string, merged?: boolean) => void) {
   const [state, setState] = useState<{ loading: boolean; data: WaChat | null; error?: string }>({ loading: enabled, data: null })
   const [tick, setTick] = useState(0)
   const reported = useRef(false)
@@ -68,7 +83,8 @@ export function useWaChat(leadId: number | undefined, enabled: boolean, limit = 
     // the SERVER found and saved the real number just now (it also does this when the lead is created, and hourly) — the page only announces it
     if (!d || reported.current || !d.real_number_saved) return
     reported.current = true
-    onNumberFound?.(d.real_number_saved)
+    if (d.merged_into) toast.success(`This contact was merged into ${d.merged_into.name} — they already had ${formatPhone(d.real_number_saved)}.`, { duration: 7000 })
+    onNumberFound?.(d.real_number_saved, !!d.merged_into)
   }, [d, onNumberFound])
   return { ...state, reload: () => setTick(t => t + 1) }
 }
@@ -76,7 +92,7 @@ export function useWaChat(leadId: number | undefined, enabled: boolean, limit = 
 /** The inline preview on the lead page. */
 export function LeadChatCard({ contactId, phone, name, onOpen, leadId, waFirst = false, onNumberFound, onReviewConflict }: {
   contactId?: number; phone: string; name?: string | null; onOpen: () => void
-  leadId?: number; waFirst?: boolean; onNumberFound?: (phone: string) => void; onReviewConflict?: (otherContactId: number) => void
+  leadId?: number; waFirst?: boolean; onNumberFound?: (phone: string, merged?: boolean) => void; onReviewConflict?: (otherContactId: number) => void
 }) {
   const wa = useWaChat(leadId, waFirst, 100, onNumberFound)
   const chats = useChats(contactId, phone)
@@ -127,7 +143,9 @@ export function LeadChatCard({ contactId, phone, name, onOpen, leadId, waFirst =
 }
 
 /** Reply box under the live WhatsApp Chat thread — sends a normal chat message through the lead's session. */
-function WaComposer({ leadId, chatId, sessionId, onSent }: { leadId?: number; chatId: string; sessionId: number; onSent: () => void }) {
+type ReplyTo<I> = { id: I; who: string; text: string } | null
+
+function WaComposer({ leadId, chatId, sessionId, onSent, replyTo, onClearReply }: { leadId?: number; chatId: string; sessionId: number; onSent: () => void; replyTo: ReplyTo<string>; onClearReply: () => void }) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const send = async () => {
@@ -135,18 +153,30 @@ function WaComposer({ leadId, chatId, sessionId, onSent }: { leadId?: number; ch
     if (!t || !leadId || sending) return
     setSending(true)
     try {
-      await leadApi.waChatSend(leadId, { text: t, chat_id: chatId, session_id: sessionId })
-      setText('')
+      await leadApi.waChatSend(leadId, { text: t, chat_id: chatId, session_id: sessionId, reply_to: replyTo?.id ?? null })
+      setText(''); onClearReply()
       onSent()
+    } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
+  }
+  const sendVoice = async (file: File) => {
+    if (!leadId || sending) return
+    setSending(true)
+    try {
+      await leadApi.waChatSendMedia(leadId, file, { chat_id: chatId, session_id: sessionId, voice: true, reply_to: replyTo?.id ?? null })
+      toast.success('Voice note sent.'); onClearReply(); onSent()
     } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
   }
   return (
     <div className="px-4 py-3 border-t border-gray-100">
+      {replyTo && <ReplyBar who={replyTo.who} text={replyTo.text} onCancel={onClearReply} />}
       <div className="flex items-end gap-2">
+        <EmojiButton disabled={sending} onPick={e => setText(t => t + e)} />
         <textarea value={text} onChange={e => setText(e.target.value)} rows={1} placeholder="Type a message…"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
           className="flex-1 resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:border-green-500 max-h-28" />
-        <button onClick={send} disabled={sending || !text.trim()} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{sending ? '…' : 'Send'}</button>
+        {text.trim()
+          ? <button onClick={send} disabled={sending} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{sending ? '…' : 'Send'}</button>
+          : <VoiceButton busy={sending} onRecorded={sendVoice} />}
       </div>
       <div className="mt-1 text-[10px] text-gray-400">Sent from the WhatsApp Chat gateway · Enter to send, Shift+Enter for a new line</div>
     </div>
@@ -159,7 +189,7 @@ const placeholders = (body: string) => { const m = [...(body || '').matchAll(/\{
  * Reply box for the shared WhatsApp Cloud inbox. Inside WhatsApp's 24 hours after the customer's last message, free text is allowed;
  * after that (or when there has never been a chat) only an approved TEMPLATE can be sent, so the text box is replaced by a template picker.
  */
-function InboxComposer({ conv, phone, contactId, onSent }: { conv: Conv | null; phone: string; contactId?: number; onSent: () => void }) {
+function InboxComposer({ conv, phone, contactId, onSent, replyTo, onClearReply }: { conv: Conv | null; phone: string; contactId?: number; onSent: () => void; replyTo: ReplyTo<number>; onClearReply: () => void }) {
   const open = !!conv?.window_open
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -188,15 +218,24 @@ function InboxComposer({ conv, phone, contactId, onSent }: { conv: Conv | null; 
     const t = text.trim(); if (!t || !conv || sending) return
     setSending(true)
     try {
-      try { await conversationApi.send(conv.id, { body: t }) }
-      catch (e: any) {
-        // nobody has claimed this conversation yet: claim it for the person replying (first come, first served), then send
-        if (e?.response?.status === 403 && /claim this conversation/i.test(e?.response?.data?.message ?? '')) {
-          await conversationApi.claim(conv.id)
-          await conversationApi.send(conv.id, { body: t })
-        } else throw e
-      }
-      setText(''); onSent()
+      await withClaim(() => conversationApi.send(conv.id, { body: t, reply_to: replyTo?.id ?? null }))
+      setText(''); onClearReply(); onSent()
+    } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
+  }
+  // nobody has claimed this conversation yet: claim it for the person replying (first come, first served), then send
+  const withClaim = async (fn: () => Promise<unknown>) => {
+    try { await fn() }
+    catch (e: any) {
+      if (conv && e?.response?.status === 403 && /claim this conversation/i.test(e?.response?.data?.message ?? '')) { await conversationApi.claim(conv.id); await fn() }
+      else throw e
+    }
+  }
+  const sendVoice = async (file: File) => {
+    if (!conv || sending) return
+    setSending(true)
+    try {
+      await withClaim(() => conversationApi.sendMedia(conv.id, file, undefined, { voice: true, reply_to: replyTo?.id ?? null }))
+      toast.success('Voice note sent.'); onClearReply(); onSent()
     } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
   }
   const sendTemplate = async () => {
@@ -210,11 +249,15 @@ function InboxComposer({ conv, phone, contactId, onSent }: { conv: Conv | null; 
 
   const textBox = (
     <div className="px-4 py-3 border-t border-gray-100">
+      {replyTo && <ReplyBar who={replyTo.who} text={replyTo.text} onCancel={onClearReply} />}
       <div className="flex items-end gap-2">
+        <EmojiButton disabled={sending} onPick={e => setText(t => t + e)} />
         <textarea value={text} onChange={e => setText(e.target.value)} rows={1} placeholder="Type a message…"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText() } }}
           className="flex-1 resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:border-green-500 max-h-28" />
-        <button onClick={sendText} disabled={sending || !text.trim()} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{sending ? '…' : 'Send'}</button>
+        {text.trim()
+          ? <button onClick={sendText} disabled={sending} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{sending ? '…' : 'Send'}</button>
+          : <VoiceButton busy={sending} onRecorded={sendVoice} />}
       </div>
       <div className="mt-1 text-[10px] text-gray-400">Replying from the shared inbox{open && conv?.last_inbound_at ? ` · the 24-hour window is open until ${fmt(new Date(new Date(conv.last_inbound_at).getTime() + 864e5).toISOString())}` : ' · more than 24 hours since the customer wrote — WhatsApp may refuse it'}</div>
     </div>
@@ -255,6 +298,39 @@ export function LeadChatDrawer({ open, contactId, phone, name, onClose, leadId, 
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
+  // reply / react on a message (the reply bar sits above the reply box; WhatsApp Chat reactions are remembered here, WhatsApp Cloud ones on the message)
+  const [replyTo, setReplyTo] = useState<ReplyTo<any>>(null)
+  const [waReacts, setWaReacts] = useState<Record<string, string>>({})
+  const clearReply = () => setReplyTo(null)
+  useEffect(() => { setReplyTo(null) }, [activeId, open])
+  const preview = (m: any) => bodyOf(m) || 'Message'
+  const waActions: Actions = {
+    onReply: (m) => setReplyTo({ id: m.wa_message_id, who: m.direction === 'outbound' ? 'yourself' : (name || 'customer'), text: preview(m) }),
+    onReact: async (m, emoji) => {
+      const d = wa.data
+      if (!leadId || !d?.chat_id || !d.session) return
+      try {
+        await leadApi.waChatReact(leadId, { chat_id: d.chat_id, session_id: d.session.id, message_id: m.wa_message_id, emoji })
+        setWaReacts(r => { const n = { ...r }; if (emoji) n[m.wa_message_id] = emoji; else delete n[m.wa_message_id]; return n })
+      } catch (e) { toast.error(getError(e)) }
+    },
+  }
+  const cloudActions: Actions = {
+    onReply: (m) => setReplyTo({ id: m.id, who: m.direction === 'outbound' ? 'yourself' : (name || 'customer'), text: preview(m) }),
+    onReact: async (m, emoji) => {
+      if (activeId === null) return
+      const call = () => conversationApi.react(activeId, m.id, emoji)
+      try {
+        let r
+        try { r = await call() }
+        catch (e: any) {
+          if (e?.response?.status === 403 && /claim this conversation/i.test(e?.response?.data?.message ?? '')) { await conversationApi.claim(activeId); r = await call() } else throw e
+        }
+        const saved = r.data?.message
+        setMsgs(ms => ms.map(x => (x.id === m.id ? { ...x, content: saved?.content ?? x.content } : x)))
+      } catch (e) { toast.error(getError(e)) }
+    },
+  }
 
   useEffect(() => { if (open && chats.convs.length && activeId === null) setActiveId(chats.convs[0].id) }, [open, chats.convs, activeId])
   useEffect(() => { if (!open) { setActiveId(null); setMsgs([]) } }, [open])
@@ -296,13 +372,13 @@ export function LeadChatDrawer({ open, contactId, phone, name, onClose, leadId, 
             {wa.loading && !d ? <p className="text-sm text-gray-500">Loading…</p> : (
               <div className="flex flex-col gap-1.5">
                 {d && d.total > d.messages.length && <button onClick={() => setWaLimit(l => Math.min(200, l + 100))} className="self-center text-xs text-brand-600 hover:underline mb-1">↑ Load older messages</button>}
-                {(d?.messages ?? []).map((m: any) => <Bubble key={m.id} m={m} />)}
+                {(d?.messages ?? []).map((m: any) => <Bubble key={m.id} m={m} actions={d?.available && d.chat_id && d.session ? { ...waActions, reaction: waReacts[m.wa_message_id] } : undefined} />)}
                 {d && !d.available && <p className="text-sm text-gray-500">No WhatsApp Chat conversation for this contact yet.</p>}
               </div>
             )}
           </div>
           {d?.available && d.chat_id && d.session
-            ? <WaComposer leadId={leadId} chatId={d.chat_id} sessionId={d.session.id} onSent={wa.reload} />
+            ? <WaComposer leadId={leadId} chatId={d.chat_id} sessionId={d.session.id} onSent={wa.reload} replyTo={replyTo} onClearReply={clearReply} />
             : <div className="px-5 py-2 border-t border-gray-100 text-[11px] text-gray-400">Live from the WhatsApp Chat gateway.</div>}
         </div>
       </div>
@@ -343,12 +419,12 @@ export function LeadChatDrawer({ open, contactId, phone, name, onClose, leadId, 
             <div className="flex flex-col gap-1.5">
               {hasMore && <button onClick={older} disabled={loadingOlder} className="self-center text-xs text-brand-600 hover:underline mb-1">{loadingOlder ? 'Loading…' : '↑ Load older messages'}</button>}
               {msgs.length === 0 && activeId !== null && <p className="text-sm text-gray-500">No messages in this chat.</p>}
-              {msgs.map(m => <Bubble key={m.id} m={m} />)}
+              {msgs.map(m => <Bubble key={m.id} m={m} actions={chats.convs.some(c => c.id === activeId) ? cloudActions : undefined} />)}
             </div>
           )}
         </div>
         {!chats.loading && <InboxComposer key={activeId ?? 'new'} conv={chats.convs.find(c => c.id === activeId) ?? null} phone={phone} contactId={contactId}
-          onSent={() => { setReloadKey(k => k + 1); chats.reload() }} />}
+          onSent={() => { setReloadKey(k => k + 1); chats.reload() }} replyTo={replyTo} onClearReply={clearReply} />}
         <div className="px-5 py-1.5 border-t border-gray-50 text-[10px] text-gray-400">Looking here does not mark the chat as read.</div>
       </div>
     </div>

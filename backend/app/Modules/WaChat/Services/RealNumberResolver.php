@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class RealNumberResolver
 {
-    public const SAVED = 'saved', CONFLICT = 'conflict', UNRESOLVED = 'unresolved', SKIPPED = 'skipped';
+    public const SAVED = 'saved', MERGED = 'merged', CONFLICT = 'conflict', UNRESOLVED = 'unresolved', SKIPPED = 'skipped';
 
     public function __construct(private readonly ContactService $contacts) {}
 
@@ -33,6 +33,10 @@ class RealNumberResolver
     }
 
     /**
+     * When another contact already holds that number, this contact IS that person (WhatsApp itself says the privacy id belongs to that number),
+     * so it is merged into the existing contact on the spot: leads, chats, tasks and labels move over, the old id is kept as an alias, and the
+     * existing contact keeps its own number, name and email. Only a DELETED holder is left alone (reported as a conflict).
+     *
      * @return array{outcome:string, phone?:string, other_id?:int, other_name?:string, other_deleted?:bool}
      */
     public function resolve(Contact $contact, ?WahaSession $preferred = null): array
@@ -55,7 +59,17 @@ class RealNumberResolver
             // someone else already holds this number — never overwrite; staff decide (compare / merge) from the lead
             $other = Contact::withTrashed()->where('company_id', $contact->company_id)->where('id', '!=', $contact->id)
                 ->where(fn ($q) => $q->where('phone', $phone)->when(Contact::aliasesAvailable(), fn ($w) => $w->orWhereJsonContains('phone_aliases', $phone)))->first();
-            return $this->record($contact, self::CONFLICT, ['phone' => $phone] + ($other ? ['other_id' => (int) $other->id, 'other_name' => $other->name ?: (string) $other->phone, 'other_deleted' => $other->trashed()] : []));
+            $info = ['phone' => $phone] + ($other ? ['other_id' => (int) $other->id, 'other_name' => $other->name ?: (string) $other->phone, 'other_deleted' => $other->trashed()] : []);
+            if ($other && !$other->trashed()) {
+                try {
+                    app(\App\Modules\Contact\Services\ContactMergeService::class)->merge($contact, $other, (int) $contact->company_id);
+                    Log::info("RealNumberResolver: contact #{$contact->id} merged into #{$other->id} (same real number {$phone})");
+                    return ['outcome' => self::MERGED] + $info;
+                } catch (\Throwable $m) {
+                    Log::warning("RealNumberResolver: auto-merge of #{$contact->id} into #{$other->id} failed — {$m->getMessage()}");   // falls back to "staff decide"
+                }
+            }
+            return $this->record($contact, self::CONFLICT, $info);
         }
 
         $this->record($contact, self::SAVED);

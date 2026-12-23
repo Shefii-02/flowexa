@@ -22,7 +22,7 @@ class WaChatSendService
      * @return array{message_id: ?string, status: string}
      * @throws WaChatGatewayException with the portal's sentence when the message was not sent
      */
-    public function sendText(Company $company, WahaSession $session, string $chatId, string $text): array
+    public function sendText(Company $company, WahaSession $session, string $chatId, string $text, ?string $quotedMessageId = null): array
     {
         $token = $this->token($company);
         if ((int) $session->company_id !== (int) $company->id) {
@@ -30,7 +30,7 @@ class WaChatSendService
         }
 
         try {
-            $res = (new OpenWaMessageService())->sendText($session->session_name, $token, $chatId, $text, null, null, 'manual');
+            $res = (new OpenWaMessageService())->sendText($session->session_name, $token, $chatId, $text, null, $quotedMessageId, 'manual');
         } catch (\Throwable) {
             throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
         }
@@ -52,14 +52,14 @@ class WaChatSendService
      * @return array{message_id: ?string, status: string}
      * @throws WaChatGatewayException
      */
-    public function sendMedia(Company $company, WahaSession $session, string $chatId, string $type, string $url, ?string $caption = null, ?string $filename = null): array
+    public function sendMedia(Company $company, WahaSession $session, string $chatId, string $type, string $url, ?string $caption = null, ?string $filename = null, ?string $quotedMessageId = null): array
     {
         $token = $this->token($company);
         if ((int) $session->company_id !== (int) $company->id) {
             throw new WaChatGatewayException('That WhatsApp session no longer exists.', 422);
         }
         try {
-            $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'origin' => 'manual'], fn ($v) => $v !== null && $v !== ''));
+            $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'quotedMessageId' => $quotedMessageId, 'origin' => 'manual'], fn ($v) => $v !== null && $v !== ''));
         } catch (\RuntimeException $e) {
             throw new WaChatGatewayException($e->getMessage(), 422);   // the service's own sentences: "link is a web page", "larger than 16 MB" …
         } catch (\Throwable) {
@@ -72,6 +72,27 @@ class WaChatSendService
         $id = $res->json('messageId') ?? $res->json('data.messageId') ?? $res->json('id') ?? $res->json('data.id');
 
         return ['message_id' => is_scalar($id) ? (string) $id : null, 'status' => 'sent'];
+    }
+
+    /**
+     * React to (or, with an empty emoji, un-react) a message in a chat.
+     * @throws WaChatGatewayException
+     */
+    public function react(Company $company, WahaSession $session, string $chatId, string $messageId, string $emoji): void
+    {
+        $token = $this->token($company);
+        if ((int) $session->company_id !== (int) $company->id) {
+            throw new WaChatGatewayException('That WhatsApp session no longer exists.', 422);
+        }
+        try {
+            $res = (new OpenWaMessageService())->react($session->session_name, $token, $chatId, $messageId, $emoji);
+        } catch (\Throwable) {
+            throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
+        }
+        if (!$res->successful()) {
+            $msg = $res->json('message') ?: "Reaction not sent (gateway returned HTTP {$res->status()}).";
+            throw new WaChatGatewayException(is_string($msg) ? $msg : 'Reaction not sent.', 422);
+        }
     }
 
     /**

@@ -361,7 +361,13 @@ export const leadApi = {
   setReferrer: (id: number, d: Record<string, unknown>) => api.put(`/leads/${id}/referrer`, d),
   /** The lead's WhatsApp Chat conversation, read live from the chat gateway (+ the real number behind an @lid id, when it can be resolved). */
   waChat: (id: number, limit = 100) => api.get(`/leads/${id}/wa-chat`, { params: { limit } }),
-  waChatSend: (id: number, body: { text: string; chat_id: string; session_id: number }) => api.post(`/leads/${id}/wa-chat/send`, body),
+  waChatSend: (id: number, body: { text: string; chat_id: string; session_id: number; reply_to?: string | null }) => api.post(`/leads/${id}/wa-chat/send`, body),
+  waChatSendMedia: (id: number, file: File, o: { chat_id: string; session_id: number; voice?: boolean; reply_to?: string | null }) => {
+    const fd = new FormData(); fd.append('file', file); fd.append('chat_id', o.chat_id); fd.append('session_id', String(o.session_id))
+    if (o.voice) fd.append('voice', '1'); if (o.reply_to) fd.append('reply_to', o.reply_to)
+    return api.post(`/leads/${id}/wa-chat/send-media`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  waChatReact: (id: number, body: { chat_id: string; session_id: number; message_id: string; emoji: string }) => api.post(`/leads/${id}/wa-chat/react`, body),
   setCategories: (id: number, categories: string[]) => api.put(`/leads/${id}/categories`, { categories }),
   bulkStatus: (leadIds: number[], d: { stage?: string; reason?: string; priority?: string; category?: string; clear_category?: boolean; categories?: string[]; category_mode?: 'add' | 'replace' | 'remove' }) => api.post('/leads/bulk-status', { lead_ids: leadIds, ...d }),
   delete: (id: number, reason?: string, confirmUnpaid = false) => api.delete(`/leads/${id}`, reason || confirmUnpaid ? { data: { reason, ...(confirmUnpaid ? { confirm_unpaid: true } : {}) } } : undefined),
@@ -648,17 +654,20 @@ export const conversationApi = {
   // PUT /conversations/{id}/star — my personal star on a chat · POST close / reopen — finish with a customer (a new message from them reopens it)
   star: (id: number, starred: boolean) => api.put(`/conversations/${id}/star`, { starred }),
   // POST /conversations/{id}/media — a photo, video, audio file or document (any time; after 24 h WhatsApp itself decides whether to accept it)
-  sendMedia: (id: number, file: File, caption?: string) => {
+  sendMedia: (id: number, file: File, caption?: string, opts?: { voice?: boolean; reply_to?: number | null }) => {
     const fd = new FormData(); fd.append('file', file); if (caption) fd.append('caption', caption)
+    if (opts?.voice) fd.append('voice', '1'); if (opts?.reply_to) fd.append('reply_to', String(opts.reply_to))
     return api.post(`/conversations/${id}/media`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
+  // POST /conversations/{id}/messages/{messageId}/react — an emoji reaction on a message; an empty emoji removes ours
+  react: (id: number, messageId: number, emoji: string) => api.post(`/conversations/${id}/messages/${messageId}/react`, { emoji }),
   close: (id: number) => api.post(`/conversations/${id}/close`),
   reopen: (id: number) => api.post(`/conversations/${id}/reopen`),
 
   // POST /conversations/{id}/messages — send a reply. Backend enforces who's allowed
   // to reply (assigned agent, or admin/team_leader override) — a 403 here means
   // permission was denied server-side, not just a UI restriction.
-  send: (id: number, payload: { body: string }) =>
+  send: (id: number, payload: { body: string; reply_to?: number | null }) =>
     api.post(`/conversations/${id}/messages`, payload),
 }
 

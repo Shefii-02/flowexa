@@ -26,13 +26,13 @@ class ResolveRealNumbers extends Command
             ->where(fn ($w) => $w->whereNull('phone_lookup_status')->orWhere(fn ($r) => $r->whereIn('phone_lookup_status', ['unresolved', 'conflict'])->where('phone_lookup_at', '<', now()->subDay())))
             ->orderByRaw('phone_lookup_at is not null')->orderBy('id')->limit((int) $this->option('limit'));
 
-        $n = ['saved' => 0, 'conflict' => 0, 'unresolved' => 0, 'skipped' => 0];
+        $n = ['saved' => 0, 'merged' => 0, 'conflict' => 0, 'unresolved' => 0, 'skipped' => 0];
         foreach ($q->get() as $contact) {
             if (!RealNumberResolver::applies($contact)) { continue; }
             if ($this->option('dry-run')) { $this->line("would look up contact #{$contact->id} ({$contact->wa_id})"); continue; }
             $n[$resolver->resolve($contact)['outcome']]++;
         }
-        $this->info("Real numbers: {$n['saved']} found and saved, {$n['conflict']} already belong to another contact, {$n['unresolved']} not resolvable yet.");
+        $this->info("Real numbers: {$n['saved']} found and saved, {$n['merged']} merged into the contact that already had the number, {$n['conflict']} held by a deleted contact, {$n['unresolved']} not resolvable yet.");
         return self::SUCCESS;
     }
 }

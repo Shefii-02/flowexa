@@ -67,12 +67,16 @@ class LeadWaChatController extends Controller
 
         // is there a real number behind a privacy id? The server finds it AND saves it (the same resolver the inbound job and the hourly
         // sweep use) — the page only shows the result. A number somebody else already holds is reported, never overwritten.
-        $resolved = null; $conflict = null; $saved = null;
+        $resolved = null; $conflict = null; $saved = null; $mergedInto = null;
         if ($chatId && str_ends_with($chatId, '@lid') && !$contact->phoneLooksReal()) {
             $r = app(\App\Modules\WaChat\Services\RealNumberResolver::class)->resolve($contact, $session);
             if ($r['outcome'] === 'saved') {
                 $saved = $r['phone'];
                 $contact->refresh();
+            } elseif ($r['outcome'] === 'merged') {
+                // this contact was folded into the one that already had the number — the page refreshes onto that contact
+                $saved = $r['phone'];
+                $mergedInto = ['id' => $r['other_id'], 'name' => $r['other_name']];
             } elseif ($r['outcome'] === 'conflict') {
                 $resolved = $r['phone'];
                 $conflict = isset($r['other_id']) ? ['id' => $r['other_id'], 'name' => $r['other_name'], 'deleted' => $r['other_deleted']] : null;
@@ -85,7 +89,8 @@ class LeadWaChatController extends Controller
             'session'        => $session ? ['id' => $session->id, 'name' => $session->display_name ?: $session->session_name, 'session_name' => $session->session_name] : null,
             'messages'       => $found ? $found[2]['messages'] : [],
             'total'          => $found ? $found[2]['total'] : 0,
-            'phone_is_real'  => $contact->phoneLooksReal(),
+            'phone_is_real'  => $mergedInto ? true : $contact->phoneLooksReal(),
+            'merged_into'    => $mergedInto,
             'resolved_phone' => $resolved,      // only set when someone else already has that number
             'real_number_saved' => $saved,      // the real number was just found and saved on the contact
             'phone_conflict' => $conflict,
@@ -103,6 +108,7 @@ class LeadWaChatController extends Controller
             'text'       => ['required', 'string', 'max:4000'],
             'chat_id'    => ['required', 'string', 'max:100'],
             'session_id' => ['required', 'integer'],
+            'reply_to'   => ['nullable', 'string', 'max:200'],   // the WhatsApp id of the message being replied to
         ]);
         $u = auth()->user();
         $l = $this->leads->show($lead, $u->company_id, $u->id, $u->hasPermission('leads.view_all'));
@@ -120,11 +126,88 @@ class LeadWaChatController extends Controller
         }
 
         try {
-            $this->sender->sendText($u->company, $session, $data['chat_id'], $data['text']);   // a free chat message, the same send the AI connector uses
+            $this->sender->sendText($u->company, $session, $data['chat_id'], $data['text'], $data['reply_to'] ?? null);   // a free chat message, the same send the AI connector uses
         } catch (WaChatGatewayException $e) {
             return response()->json(['message' => $e->getMessage()], $e->status);
         }
         return response()->json(['message' => 'Sent.']);
+    }
+
+    /** Resolves the lead's contact + the session + checks the chat id belongs to the contact. @return array{0: \App\Models\User, 1: \App\Models\Contact, 2: WahaSession}|JsonResponse */
+    private function target(int $lead, string $chatId, int $sessionId): array|JsonResponse
+    {
+        $u = auth()->user();
+        $l = $this->leads->show($lead, $u->company_id, $u->id, $u->hasPermission('leads.view_all'));
+        $contact = $l->contact;
+        if (!$contact || !$u->company?->wa_chat_token || !config('services.open_wa.base_url')) {
+            return response()->json(['message' => WaChatSendService::NOT_SET_UP], 409);
+        }
+        if (!in_array($chatId, $this->chatCandidates($contact), true)) {
+            return response()->json(['message' => 'That chat does not belong to this lead.'], 422);
+        }
+        $session = WahaSession::where('company_id', $u->company_id)->find($sessionId);
+        if (!$session) {
+            return response()->json(['message' => 'That WhatsApp session no longer exists.'], 422);
+        }
+
+        return [$u, $contact, $session];
+    }
+
+    /**
+     * POST /leads/{lead}/wa-chat/send-media  multipart {file, chat_id, session_id, voice?, reply_to?, caption?}
+     * A photo / video / document / audio file — or, with voice=1, a voice note recorded in the browser (converted to something WhatsApp plays).
+     */
+    public function sendMedia(Request $request, int $lead): JsonResponse
+    {
+        $data = $request->validate([
+            'file' => ['required', 'file', 'max:16384'], 'chat_id' => ['required', 'string', 'max:100'], 'session_id' => ['required', 'integer'],
+            'voice' => ['nullable', 'boolean'], 'reply_to' => ['nullable', 'string', 'max:200'], 'caption' => ['nullable', 'string', 'max:1024'],
+        ]);
+        $t = $this->target($lead, $data['chat_id'], (int) $data['session_id']);
+        if ($t instanceof JsonResponse) { return $t; }
+        [$u, , $session] = $t;
+        $file = $request->file('file');
+
+        try {
+            if ($request->boolean('voice')) {
+                $v = \App\Support\VoiceNoteConverter::store($file, (int) $u->company_id);
+                [$type, $url, $name, $caption] = ['audio', $v['url'], $v['name'], null];
+            } else {
+                $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType());
+                $type = str_starts_with($mime, 'image/') ? 'image' : (str_starts_with($mime, 'video/') ? 'video' : (str_starts_with($mime, 'audio/') ? 'audio' : 'document'));
+                $path = $file->store('wa-outbound/' . $u->company_id, 'public');
+                $url  = \Illuminate\Support\Facades\Storage::disk('public')->url($path);
+                if (!preg_match('#^https?://#i', $url)) { $url = url($url); }
+                [$name, $caption] = [$file->getClientOriginalName(), trim((string) ($data['caption'] ?? '')) ?: null];
+            }
+            $this->sender->sendMedia($u->company, $session, $data['chat_id'], $type, $url, $caption, $name, $data['reply_to'] ?? null);
+        } catch (WaChatGatewayException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['message' => 'Sent.']);
+    }
+
+    /** POST /leads/{lead}/wa-chat/react  {chat_id, session_id, message_id, emoji} — an empty emoji removes our reaction. */
+    public function react(Request $request, int $lead): JsonResponse
+    {
+        $data = $request->validate([
+            'chat_id' => ['required', 'string', 'max:100'], 'session_id' => ['required', 'integer'],
+            'message_id' => ['required', 'string', 'max:200'], 'emoji' => ['present', 'nullable', 'string', 'max:16'],
+        ]);
+        $t = $this->target($lead, $data['chat_id'], (int) $data['session_id']);
+        if ($t instanceof JsonResponse) { return $t; }
+        [$u, , $session] = $t;
+
+        try {
+            $this->sender->react($u->company, $session, $data['chat_id'], $data['message_id'], (string) ($data['emoji'] ?? ''));
+        } catch (WaChatGatewayException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status);
+        }
+
+        return response()->json(['message' => 'Reacted.']);
     }
 
     /** The chat ids this contact's conversation could be under, most likely first. @return string[] */
@@ -170,6 +253,7 @@ class LeadWaChatController extends Controller
 
             return [
                 'id'         => $m['id'] ?? $m['waMessageId'] ?? uniqid(),
+                'wa_message_id' => $m['waMessageId'] ?? null,   // what the gateway needs to quote or react to this message
                 'direction'  => ($m['direction'] ?? '') === 'outgoing' ? 'outbound' : 'inbound',
                 'type'       => $type,
                 'content'    => $content,
