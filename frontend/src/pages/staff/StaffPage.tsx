@@ -1,7 +1,7 @@
 // src/pages/staff/StaffPage.tsx
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { fetchStaffThunk } from '@/store/slices'
@@ -33,7 +33,9 @@ type MenuItem = { label: string; onClick?: () => void; to?: string; danger?: boo
 /** The row's "Actions ▾" menu — only the entries the signed-in person is allowed to use. */
 function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[] }) {
   const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState({ top: 0, right: 0 })   // fixed, so the table's scroll area never clips the menu
+  const [pos, setPos] = useState<{ top: number; right: number; maxHeight?: number }>({ top: 0, right: 0 })   // fixed, so the table's scroll area never clips the menu
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const list = items.filter(Boolean) as MenuItem[]
   useEffect(() => {
@@ -43,12 +45,24 @@ function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[]
     window.addEventListener('scroll', close, true)
     return () => { document.removeEventListener('click', close); window.removeEventListener('scroll', close, true) }
   }, [open])
+  // Once the menu is drawn we know its height: open it upward when there is no room below (last rows of the list), and scroll inside it
+  // when neither side fits (small / zoomed screens) — so every action stays reachable.
+  useLayoutEffect(() => {
+    if (!open || !btnRef.current || !menuRef.current) return
+    const b = btnRef.current.getBoundingClientRect(), h = menuRef.current.offsetHeight, gap = 8
+    const below = window.innerHeight - b.bottom - gap, above = b.top - gap
+    const right = Math.max(gap, window.innerWidth - b.right)
+    if (h <= below) setPos({ top: b.bottom + 4, right })
+    else if (h <= above) setPos({ top: b.top - h - 4, right })
+    else if (below >= above) setPos({ top: b.bottom + 4, right, maxHeight: below - 4 })
+    else setPos({ top: gap, right, maxHeight: above - 4 })
+  }, [open])
   return (
     <div className="relative inline-block text-left">
-      <button type="button" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); setOpen((o) => !o) }} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btnRef} type="button" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); setOpen((o) => !o) }} aria-haspopup="menu" aria-expanded={open}
         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Actions <span aria-hidden>▾</span></button>
       {open && (
-        <div role="menu" style={{ top: pos.top, right: pos.right }} className="fixed z-50 w-40 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+        <div ref={menuRef} role="menu" style={{ top: pos.top, right: pos.right, maxHeight: pos.maxHeight }} className="fixed z-50 w-40 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
           {list.map((it) => (
             <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.to ? navigate(it.to) : it.onClick?.() }}
               className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-gray-50 ${it.danger ? 'text-red-600' : 'text-gray-700'}`}>{it.label}</button>
