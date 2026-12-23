@@ -31,6 +31,9 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   const [rows, setRows] = useState<Row[]>([])
   const [note, setNote] = useState('')
   const [hasPlan, setHasPlan] = useState(false)
+  // the first installment can be taken right now: mark it paid with how it was paid
+  const [paidNow, setPaidNow] = useState(false)
+  const [pf, setPf] = useState({ amount: '', paid_on: ymd(new Date()), method: 'UPI', reference: '' })
   const [saving, setSaving] = useState(false)
   const canCost = usePermission('leads.manage')   // the lead cost is a team-head figure (same rule as the call log)
 
@@ -38,7 +41,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   useEffect(() => {
     if (!open || !lead) return
     setListingId(lead.listing_id ? String(lead.listing_id) : ''); setSale(lead.sale_value != null ? String(lead.sale_value) : ''); setCost(lead.cost != null ? String(lead.cost) : '')
-    setPay('full'); setCount('3'); setEvery('month'); setFirst(addDays(ymd(new Date()), 30)); setNote('')
+    setPaidNow(false); setPf({ amount: '', paid_on: ymd(new Date()), method: 'UPI', reference: '' }); setPay('full'); setCount('3'); setEvery('month'); setFirst(addDays(ymd(new Date()), 30)); setNote('')
     installmentApi.forLead(lead.id).then((r) => setHasPlan(!!r.data?.plan)).catch(() => setHasPlan(false))
   }, [open, lead?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -60,20 +63,30 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
     setRows(out)
   }, [pay, count, every, first, total])
   const sum = useMemo(() => r2(rows.reduce((a, r) => a + (+r.amount || 0), 0)), [rows])
-  const planOk = pay === 'full' || (total > 0 && rows.length > 0 && Math.abs(sum - total) <= 0.009 && rows.every((r) => r.due_date))
+  const firstAmt = +rows[0]?.amount || 0
+  const payAmt = pf.amount === '' ? firstAmt : +pf.amount
+  const paidOk = !paidNow || (payAmt > 0 && payAmt <= firstAmt + 0.009 && !!pf.paid_on && !!pf.method)
+  const planOk = pay === 'full' || (total > 0 && rows.length > 0 && Math.abs(sum - total) <= 0.009 && rows.every((r) => r.due_date) && paidOk)
 
   const save = async () => {
     if (!lead) return
     setSaving(true)
     try {
       await leadApi.update(lead.id, { listing_id: listingId ? Number(listingId) : null, ...(sale !== '' ? { sale_value: Number(sale) } : {}) })
+      let firstInst: any = null
       if (canCost && cost !== '') await leadActivityApi.setCost(lead.id, Number(cost))
       if (pay === 'installments') {
-        await installmentApi.createPlan(lead.id, { total_amount: total, installments: rows.map((r) => ({ due_date: r.due_date, amount: +r.amount })), note: note.trim().slice(0, 255) || undefined })
+        const made = await installmentApi.createPlan(lead.id, { total_amount: total, installments: rows.map((r) => ({ due_date: r.due_date, amount: +r.amount })), note: note.trim().slice(0, 255) || undefined })
+        firstInst = (made.data?.installments ?? [])[0]
       }
       if (moveToStage && lead.stage !== 'enrolled') await leadApi.update(lead.id, { stage: 'enrolled', reason: note.trim() || undefined })
+      // recorded after the stage change, so the sale credit lands on an enrolled lead
+      if (paidNow && firstInst) {
+        try { await installmentApi.pay(firstInst.id, { amount: payAmt, late_fee_amount: 0, paid_on: pf.paid_on, method: pf.method, reference: pf.reference.trim() || undefined }) }
+        catch (e) { toast.error(`Plan saved, but the first payment was not recorded: ${getError(e)} — record it from the Installments tab.`) }
+      }
       if (note.trim()) await leadApi.addNote(lead.id, `Sale: ${note.trim()}`)
-      toast.success(pay === 'installments' ? `Saved — ${rows.length} installment${rows.length === 1 ? '' : 's'} set up.` : 'Conversion details saved.')
+      toast.success(pay === 'installments' ? `Saved — ${rows.length} installment${rows.length === 1 ? '' : 's'} set up${paidNow ? ', first marked paid' : ''}.` : 'Conversion details saved.')
       onSaved({ installments: pay === 'installments' })
     } catch (e) { toast.error(getError(e)) } finally { setSaving(false) }
   }
@@ -138,6 +151,25 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
             <p className={`text-xs ${Math.abs(sum - total) <= 0.009 ? 'text-gray-500' : 'text-red-600'}`}>
               Total of installments {fmt.currency(sum)} · deal value {fmt.currency(total)}{Math.abs(sum - total) > 0.009 ? ' — they must match' : ' ✓'}
             </p>
+            <label className="flex items-center gap-2 font-medium text-gray-700">
+              <input type="checkbox" checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} /> First installment is already paid — mark it as paid
+            </label>
+            {paidNow && (
+              <div className="grid grid-cols-2 gap-3 rounded-md bg-green-50 border border-green-200 p-3" data-testid="conv-first-paid">
+                <label className="block"><span className="label">Amount paid (₹)</span>
+                  <input type="number" min={0} step="0.01" className="input w-full mt-1" placeholder={String(firstAmt)} value={pf.amount} onChange={(e) => setPf({ ...pf, amount: e.target.value })} />
+                  {payAmt > firstAmt + 0.009 && <span className="text-xs text-red-600">More than installment #1 ({fmt.currency(firstAmt)})</span>}
+                  {payAmt > 0 && payAmt < firstAmt - 0.009 && <span className="text-xs text-gray-500">Part payment — {fmt.currency(firstAmt - payAmt)} stays due.</span>}</label>
+                <label className="block"><span className="label">Paid on</span>
+                  <input type="date" className="input w-full mt-1" value={pf.paid_on} max={ymd(new Date())} onChange={(e) => setPf({ ...pf, paid_on: e.target.value })} /></label>
+                <label className="block"><span className="label">Method</span>
+                  <select className="select w-full mt-1" value={pf.method} onChange={(e) => setPf({ ...pf, method: e.target.value })}>
+                    {['UPI', 'Cash', 'Card', 'Bank transfer', 'Cheque', 'Other'].map((m) => <option key={m}>{m}</option>)}
+                  </select></label>
+                <label className="block"><span className="label">Reference no.</span>
+                  <input className="input w-full mt-1" placeholder="Transaction id / receipt no." maxLength={100} value={pf.reference} onChange={(e) => setPf({ ...pf, reference: e.target.value })} /></label>
+              </div>
+            )}
           </div>
         )}
 
