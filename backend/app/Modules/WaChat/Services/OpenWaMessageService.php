@@ -246,6 +246,14 @@ class OpenWaMessageService
         if (str_starts_with($mime, 'text/html')) {
             throw new \RuntimeException('The media link points to a web page, not a file. Use a direct link to the image/video/PDF itself.');
         }
+        // Content sniffing can't tell an audio-only MP4 / WebM / Ogg from a video (a voice note recorded in the browser is exactly that), so for an
+        // audio block the container is trusted when the file's own name says audio, or the sniffed type is one of those containers.
+        if ($mediaType === 'audio') {
+            $ext = strtolower(pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+            $byExt = ['m4a' => 'audio/mp4', 'ogg' => 'audio/ogg', 'oga' => 'audio/ogg', 'opus' => 'audio/ogg', 'webm' => 'audio/webm', 'mp3' => 'audio/mpeg', 'aac' => 'audio/aac', 'amr' => 'audio/amr'];
+            $asAudio = ['video/mp4' => 'audio/mp4', 'video/webm' => 'audio/webm', 'video/ogg' => 'audio/ogg', 'application/ogg' => 'audio/ogg'];
+            if (!str_starts_with($mime, 'audio/') && isset($asAudio[$mime]) && isset($byExt[$ext])) { $mime = $byExt[$ext]; }   // .m4a / .ogg / .opus … are audio files
+        }
         $prefix = ['image' => 'image/', 'video' => 'video/', 'audio' => 'audio/'][$mediaType] ?? null;
         if ($prefix && !str_starts_with($mime, $prefix)) {
             throw new \RuntimeException("The link is a {$mime} file, but this block is set to {$mediaType}. Change the block type or the link.");

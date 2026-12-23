@@ -17,7 +17,7 @@ class ResolveContactRealNumber implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $tries = 2;
+    public int $tries = 5;   // the first look a few seconds after the first message, then again after 1 min, 5 min and 30 min if the gateway cannot map the id yet
     public int $timeout = 60;
     /** a few seconds, so the contact and lead the same message created are saved first */
     public const DELAY_SECONDS = 8;
@@ -39,8 +39,16 @@ class ResolveContactRealNumber implements ShouldQueue
     public function handle(RealNumberResolver $resolver): void
     {
         $contact = Contact::findByPhone($this->companyId, $this->phone);
-        if (!$contact || !RealNumberResolver::applies($contact)) { return; }
+        if (!$contact) { $this->retryIn(10); return; }                 // the message that triggered this has not finished saving its contact yet
+        if (!RealNumberResolver::applies($contact)) { return; }        // it already has a real number (or is not a privacy id)
         $session = WahaSession::where('company_id', $this->companyId)->find($this->sessionId);
-        $resolver->resolve($contact, $session);
+        // A number someone else already holds is MERGED right here (see RealNumberResolver), so a duplicate never sits waiting for somebody to open it.
+        $r = $resolver->resolve($contact, $session);
+        if (($r['outcome'] ?? null) === RealNumberResolver::UNRESOLVED) { $this->retryIn([60, 300, 1800][max(0, min(2, $this->attempts() - 1))]); }
+    }
+
+    private function retryIn(int $seconds): void
+    {
+        if ($this->attempts() < $this->tries && $this->job) { $this->release($seconds); }
     }
 }
