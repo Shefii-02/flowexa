@@ -52,14 +52,15 @@ class WaChatSendService
      * @return array{message_id: ?string, status: string}
      * @throws WaChatGatewayException
      */
-    public function sendMedia(Company $company, WahaSession $session, string $chatId, string $type, string $url, ?string $caption = null, ?string $filename = null, ?string $quotedMessageId = null): array
+    public function sendMedia(Company $company, WahaSession $session, string $chatId, string $type, string $url, ?string $caption = null, ?string $filename = null, ?string $quotedMessageId = null, bool $ptt = false): array
     {
         $token = $this->token($company);
         if ((int) $session->company_id !== (int) $company->id) {
             throw new WaChatGatewayException('That WhatsApp session no longer exists.', 422);
         }
         try {
-            $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'quotedMessageId' => $quotedMessageId, 'origin' => 'manual'], fn ($v) => $v !== null && $v !== ''));
+            // no `origin` here: the gateway's media payload does not accept that field (text only) and refuses the whole request
+            $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'quotedMessageId' => $quotedMessageId, 'ptt' => $ptt ?: null], fn ($v) => $v !== null && $v !== ''));
         } catch (\RuntimeException $e) {
             throw new WaChatGatewayException($e->getMessage(), 422);   // the service's own sentences: "link is a web page", "larger than 16 MB" …
         } catch (\Throwable) {

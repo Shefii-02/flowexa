@@ -182,6 +182,9 @@ class OpenWaMessageService
             throw $e;
         }
 
+        // a voice message (ptt) must say it is Opus, which is what WhatsApp plays as a voice note
+        if (!empty($extra['ptt']) && $file['mimetype'] === 'audio/ogg') { $file['mimetype'] = 'audio/ogg; codecs=opus'; }
+
         return $this->sendMedia($sessionId, $apiKey, $chatId, $mediaType, array_merge($extra, [
             'base64'   => $file['base64'],
             'mimetype' => $file['mimetype'],

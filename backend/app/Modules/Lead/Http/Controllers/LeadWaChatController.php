@@ -180,7 +180,8 @@ class LeadWaChatController extends Controller
                 if (!preg_match('#^https?://#i', $url)) { $url = url($url); }
                 [$name, $caption] = [$file->getClientOriginalName(), trim((string) ($data['caption'] ?? '')) ?: null];
             }
-            $this->sender->sendMedia($u->company, $session, $data['chat_id'], $type, $url, $caption, $name, $data['reply_to'] ?? null);
+            // a recording that is Ogg/Opus goes out as a real voice message (mic bubble); an MP4/AAC one (Safari) as an audio file
+            $this->sender->sendMedia($u->company, $session, $data['chat_id'], $type, $url, $caption, $name, $data['reply_to'] ?? null, $request->boolean('voice') && str_ends_with((string) $name, '.ogg'));
         } catch (WaChatGatewayException $e) {
             return response()->json(['message' => $e->getMessage()], $e->status);
         } catch (\RuntimeException $e) {
