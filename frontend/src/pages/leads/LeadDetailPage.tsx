@@ -147,7 +147,7 @@ export default function LeadDetailPage() {
   }
 
   useEffect(() => {
-    if (editing && lead) { setEditCats(myCategories(lead)); setEditCost((lead as any).cost != null ? String((lead as any).cost) : '') }
+    if (editing && lead) { setContactForm({ name: lead.contact?.name ?? '', email: lead.contact?.email ?? '', phone: '' }); setEditCats(myCategories(lead)); setEditCost((lead as any).cost != null ? String((lead as any).cost) : '') }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing])
 
@@ -155,6 +155,19 @@ export default function LeadDetailPage() {
     if (!lead) return
     setSaving(true)
     try {
+      // contact information (name / email / phone) is saved first — a phone already used by another contact opens the merge panel instead
+      const c = lead.contact
+      const contactChanged = !!c && (contactForm.name.trim() !== (c.name ?? '') || contactForm.email.trim() !== (c.email ?? '') || contactForm.phone.trim() !== '')
+      if (c && contactChanged) {
+        try {
+          const phone = contactForm.phone.trim()
+          await contactApi.update(c.id, { name: contactForm.name.trim() || null, email: contactForm.email.trim() || null, ...(phone ? { phone } : {}) })
+        } catch (e) {
+          const d = (e as { response?: { data?: { error_code?: string; other_contact_id?: number; other_deleted?: boolean } } })?.response?.data
+          if (d?.error_code === 'phone_taken' && d.other_contact_id && !d.other_deleted) setMergeOther(d.other_contact_id)
+          toast.error(getError(e)); setSaving(false); return
+        }
+      }
       const { category: _unused, ...rest } = editForm   // categories are saved below (several, first = primary)
       const { data } = await leadApi.update(lead.id, { ...rest, listing_id: editForm.listing_id || null, sale_value: editForm.sale_value || null })
       let next = data.lead as Lead
@@ -170,6 +183,7 @@ export default function LeadDetailPage() {
       setLead(next)
       toast.success('Lead updated.')
       setEditing(false)
+      if (contactChanged) load()   // the phone may have changed (and with it "is this a real number")
       if (thenInstallments) setParams({ tab: 'installments' }, { replace: true })
     } catch (e) { toast.error(getError(e)) }
     finally { setSaving(false) }
@@ -522,6 +536,20 @@ export default function LeadDetailPage() {
               <button className="text-xs text-brand-600 hover:underline" onClick={() => setEditing(true)}>Edit</button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+              {lead.contact && (
+                <div className="sm:col-span-2 rounded-lg bg-gray-50 p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Contact information</p>
+                    <button className="text-xs text-brand-600 hover:underline"
+                      onClick={() => { setContactForm({ name: lead.contact?.name ?? '', email: lead.contact?.email ?? '', phone: '' }); setContactEditing(true) }}>Edit</button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Field label="Name">{lead.contact.name || '—'}</Field>
+                    <Field label="Phone"><span className="font-mono">{phoneLabel(lead.contact)}</span></Field>
+                    <Field label="Email">{lead.contact.email || '—'}</Field>
+                  </div>
+                </div>
+              )}
               <Field label="Source">{lead.source ? (lead.source_label ?? lead.source) : '—'}</Field>
               <Field label="Origin">{lead.origin_label ?? '—'}</Field>
               <Field label="Priority"><span className={`badge ${priorityConfig[lead.priority].badge}`}>{priorityConfig[lead.priority].label}</span></Field>
@@ -692,6 +720,20 @@ export default function LeadDetailPage() {
           {lead.stage === 'enrolled' && <Button variant="secondary" onClick={() => handleSave(true)} loading={saving} disabled={!editForm.sale_value}>Save &amp; installments</Button>}
           <Button onClick={() => handleSave()} loading={saving}>Save changes</Button></>}>
         <div className="p-5 space-y-4 text-sm">
+          {lead.contact && (
+            <div className="rounded-lg border border-gray-200 p-3 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Contact information</p>
+              <div><span className="label">Name</span><input className="input w-full mt-1" value={contactForm.name} maxLength={100} onChange={(e) => setContactForm((f) => ({ ...f, name: e.target.value }))} /></div>
+              <div><span className="label">Email</span><input type="email" className="input w-full mt-1" value={contactForm.email} maxLength={150} onChange={(e) => setContactForm((f) => ({ ...f, email: e.target.value }))} /></div>
+              <div>
+                <span className="label">Phone</span>
+                <input type="tel" inputMode="tel" className="input w-full mt-1 font-mono" value={contactForm.phone} maxLength={20}
+                  placeholder={lead.contact.phone_is_real === false ? 'e.g. 919876543210 (country code first)' : formatPhone(lead.contact.phone || '')}
+                  onChange={(e) => setContactForm((f) => ({ ...f, phone: e.target.value }))} />
+                <p className="text-xs text-gray-400 mt-1">Leave empty to keep the current number.</p>
+              </div>
+            </div>
+          )}
           <div>
             <span className="label">Priority</span>
             <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Priority">
