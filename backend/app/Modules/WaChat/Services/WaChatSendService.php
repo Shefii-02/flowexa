@@ -58,21 +58,34 @@ class WaChatSendService
         if ((int) $session->company_id !== (int) $company->id) {
             throw new WaChatGatewayException('That WhatsApp session no longer exists.', 422);
         }
-        try {
-            // no `origin` here: the gateway's media payload does not accept that field (text only) and refuses the whole request
-            $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'quotedMessageId' => $quotedMessageId, 'ptt' => $ptt ?: null], fn ($v) => $v !== null && $v !== ''));
-        } catch (\RuntimeException $e) {
-            throw new WaChatGatewayException($e->getMessage(), 422);   // the service's own sentences: "link is a web page", "larger than 16 MB" …
-        } catch (\Throwable) {
-            throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
-        }
-        if (!$res->successful()) {
-            $msg = $res->json('message') ?: "File not sent (gateway returned HTTP {$res->status()}).";
-            throw new WaChatGatewayException(is_string($msg) ? $msg : 'File not sent.', 422);
-        }
-        $id = $res->json('messageId') ?? $res->json('data.messageId') ?? $res->json('id') ?? $res->json('data.id');
 
-        return ['message_id' => is_scalar($id) ? (string) $id : null, 'status' => 'sent'];
+        // A voice message (ptt) is tried first; if WhatsApp Web refuses it (it does so with a bare, unhelpful error for some recordings), the same
+        // recording is sent as a normal audio file so the customer still gets it.
+        $modes = $ptt ? [true, false] : [false];
+        foreach ($modes as $i => $asVoice) {
+            $last = $i === count($modes) - 1;
+            try {
+                // no `origin` here: the gateway's media payload does not accept that field (text only) and refuses the whole request
+                $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'quotedMessageId' => $quotedMessageId, 'ptt' => $asVoice ?: null], fn ($v) => $v !== null && $v !== ''));
+            } catch (\RuntimeException $e) {
+                throw new WaChatGatewayException($e->getMessage(), 422);   // the service's own sentences: "link is a web page", "larger than 16 MB" …
+            } catch (\Throwable) {
+                throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
+            }
+            if ($res->successful()) {
+                $id = $res->json('messageId') ?? $res->json('data.messageId') ?? $res->json('id') ?? $res->json('data.id');
+
+                return ['message_id' => is_scalar($id) ? (string) $id : null, 'status' => 'sent'];
+            }
+            if ($last) {
+                $msg = $res->json('message') ?: "File not sent (gateway returned HTTP {$res->status()}).";
+                $msg = is_array($msg) ? implode(' ', array_map('strval', $msg)) : (string) $msg;
+                // a one-or-two-character message is an internal WhatsApp Web error, not something a person can act on
+                throw new WaChatGatewayException(mb_strlen(trim($msg)) <= 3 ? "WhatsApp could not send this file (gateway answered \"{$msg}\", HTTP {$res->status()})." : $msg, 422);
+            }
+        }
+
+        throw new WaChatGatewayException('File not sent.', 422);
     }
 
     /**

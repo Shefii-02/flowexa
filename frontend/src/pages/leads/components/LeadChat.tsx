@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { conversationApi, leadApi, phoneApi, templateApi } from '@/api'
 import { getError, formatPhone } from '@/utils'
 import MessageBody, { messageLabel } from '@/components/chat/MessageBody'
-import { EmojiButton, MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
+import { AttachButton, EmojiButton, MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
 
 // Chat on a lead's page: a small preview card (latest messages) and a drawer with the contact's chats listing + the thread.
 // Everything here is read-only and passes peek=1, so looking at a chat never clears the agents' unread count.
@@ -166,11 +166,21 @@ function WaComposer({ leadId, chatId, sessionId, onSent, replyTo, onClearReply }
       toast.success('Voice note sent.'); onClearReply(); onSent()
     } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
   }
+  // a photo / video / document; whatever is typed in the box goes along as its caption
+  const sendFile = async (file: File) => {
+    if (!leadId || sending || !window.confirm(`Send "${file.name}"${text.trim() ? ' with your text as the caption' : ''}?`)) return
+    setSending(true)
+    try {
+      await leadApi.waChatSendMedia(leadId, file, { chat_id: chatId, session_id: sessionId, reply_to: replyTo?.id ?? null, caption: text.trim() || undefined })
+      toast.success('File sent.'); setText(''); onClearReply(); onSent()
+    } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
+  }
   return (
     <div className="px-4 py-3 border-t border-gray-100">
       {replyTo && <ReplyBar who={replyTo.who} text={replyTo.text} onCancel={onClearReply} />}
       <div className="flex items-end gap-2">
         <EmojiButton disabled={sending} onPick={e => setText(t => t + e)} />
+        <AttachButton disabled={sending} onPick={sendFile} />
         <textarea value={text} onChange={e => setText(e.target.value)} rows={1} placeholder="Type a message…"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
           className="flex-1 resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:border-green-500 max-h-28" />
@@ -230,6 +240,14 @@ function InboxComposer({ conv, phone, contactId, onSent, replyTo, onClearReply }
       else throw e
     }
   }
+  const sendFile = async (file: File) => {
+    if (!conv || sending || !window.confirm(`Send "${file.name}"${text.trim() ? ' with your text as the caption' : ''}?`)) return
+    setSending(true)
+    try {
+      await withClaim(() => conversationApi.sendMedia(conv.id, file, text.trim() || undefined, { reply_to: replyTo?.id ?? null }))
+      toast.success('File sent.'); setText(''); onClearReply(); onSent()
+    } catch (e) { toast.error(getError(e)) } finally { setSending(false) }
+  }
   const sendVoice = async (file: File) => {
     if (!conv || sending) return
     setSending(true)
@@ -252,6 +270,7 @@ function InboxComposer({ conv, phone, contactId, onSent, replyTo, onClearReply }
       {replyTo && <ReplyBar who={replyTo.who} text={replyTo.text} onCancel={onClearReply} />}
       <div className="flex items-end gap-2">
         <EmojiButton disabled={sending} onPick={e => setText(t => t + e)} />
+        <AttachButton disabled={sending} onPick={sendFile} />
         <textarea value={text} onChange={e => setText(e.target.value)} rows={1} placeholder="Type a message…"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText() } }}
           className="flex-1 resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:border-green-500 max-h-28" />

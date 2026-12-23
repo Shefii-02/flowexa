@@ -362,8 +362,8 @@ export const leadApi = {
   /** The lead's WhatsApp Chat conversation, read live from the chat gateway (+ the real number behind an @lid id, when it can be resolved). */
   waChat: (id: number, limit = 100) => api.get(`/leads/${id}/wa-chat`, { params: { limit } }),
   waChatSend: (id: number, body: { text: string; chat_id: string; session_id: number; reply_to?: string | null }) => api.post(`/leads/${id}/wa-chat/send`, body),
-  waChatSendMedia: (id: number, file: File, o: { chat_id: string; session_id: number; voice?: boolean; reply_to?: string | null }) => {
-    const fd = new FormData(); fd.append('file', file); fd.append('chat_id', o.chat_id); fd.append('session_id', String(o.session_id))
+  waChatSendMedia: (id: number, file: File, o: { chat_id: string; session_id: number; voice?: boolean; reply_to?: string | null; caption?: string }) => {
+    const fd = new FormData(); fd.append('file', file); fd.append('chat_id', o.chat_id); fd.append('session_id', String(o.session_id)); if (o.caption) fd.append('caption', o.caption)
     if (o.voice) fd.append('voice', '1'); if (o.reply_to) fd.append('reply_to', o.reply_to)
     return api.post(`/leads/${id}/wa-chat/send-media`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
   },

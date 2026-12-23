@@ -31,6 +31,27 @@ export function EmojiButton({ onPick, disabled }: { onPick: (e: string) => void;
   )
 }
 
+const MAX_FILE_MB = 16
+
+/** 📎 button: pick a photo, video or document; `onPick` gets the file once it passes the size check (WhatsApp's limit is 16 MB). */
+export function AttachButton({ onPick, disabled }: { onPick: (file: File) => void; disabled?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <button type="button" disabled={disabled} onClick={() => ref.current?.click()} title="Attach a photo, video or file" aria-label="Attach a file"
+        className="h-9 w-9 rounded-lg border border-gray-200 text-lg hover:bg-gray-50 disabled:opacity-50">📎</button>
+      <input ref={ref} type="file" hidden
+        accept="image/jpeg,image/png,video/mp4,video/3gpp,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+        onChange={e => {
+          const f = e.target.files?.[0]; e.target.value = ''
+          if (!f) return
+          if (f.size > MAX_FILE_MB * 1024 * 1024) { toast.error(`That file is larger than ${MAX_FILE_MB} MB, which WhatsApp does not accept.`); return }
+          onPick(f)
+        }} />
+    </>
+  )
+}
+
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const MAX_SECONDS = 300
 
