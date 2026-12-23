@@ -59,14 +59,16 @@ class WaChatSendService
             throw new WaChatGatewayException('That WhatsApp session no longer exists.', 422);
         }
 
-        // A voice message (ptt) is tried first; if WhatsApp Web refuses it (it does so with a bare, unhelpful error for some recordings), the same
-        // recording is sent as a normal audio file so the customer still gets it.
-        $modes = $ptt ? [true, false] : [false];
-        foreach ($modes as $i => $asVoice) {
+        // Audio is tried as a voice message (ptt) first, then as a normal audio file, and finally as a plain document attachment. WhatsApp Web
+        // sometimes refuses audio with a bare one-letter error while accepting the very same bytes as a file, so the customer still gets it.
+        $modes = $type === 'audio'
+            ? array_values(array_filter([$ptt ? ['audio', true] : null, ['audio', false], ['document', false]]))
+            : [[$type, false]];
+        foreach ($modes as $i => [$sendType, $asVoice]) {
             $last = $i === count($modes) - 1;
             try {
                 // no `origin` here: the gateway's media payload does not accept that field (text only) and refuses the whole request
-                $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $type, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'quotedMessageId' => $quotedMessageId, 'ptt' => $asVoice ?: null], fn ($v) => $v !== null && $v !== ''));
+                $res = (new OpenWaMessageService())->sendMediaFromUrl($session->session_name, $token, $chatId, $sendType, $url, array_filter(['caption' => $caption, 'filename' => $filename, 'quotedMessageId' => $quotedMessageId, 'ptt' => $asVoice ?: null], fn ($v) => $v !== null && $v !== ''));
             } catch (\RuntimeException $e) {
                 throw new WaChatGatewayException($e->getMessage(), 422);   // the service's own sentences: "link is a web page", "larger than 16 MB" …
             } catch (\Throwable) {
