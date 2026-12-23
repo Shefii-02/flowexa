@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { installmentApi, staffApi } from '@/api'
 import { Badge, Button, Drawer, Input, Spinner } from '@/components/ui'
+import { usePermission } from '@/store'
 import { getError } from '@/utils'
 
 const money = (n: any) => (n === null || n === undefined || n === '' ? '—' : `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`)
@@ -19,6 +20,7 @@ type Row = { due_date: string; amount: string }
 export default function LeadInstallments({ leadId, saleValue }: { leadId: number; saleValue?: number | string | null }) {
   const [d, setD] = useState<any>(null)
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
+  const canListStaff = usePermission('staff.view')   // the follow-up person pickers need the staff list; without staff.view they simply stay hidden (a refused call would pop the Access Denied page)
   const [setup, setSetup] = useState(false)
   const [total, setTotal] = useState(String(saleValue ?? ''))
   const [count, setCount] = useState('3')
@@ -32,7 +34,7 @@ export default function LeadInstallments({ leadId, saleValue }: { leadId: number
 
   const load = useCallback(() => { installmentApi.forLead(leadId).then((r) => setD(r.data)).catch((e) => toast.error(getError(e))) }, [leadId])
   useEffect(() => { load() }, [load])
-  useEffect(() => { staffApi.list({ per_page: 200 }).then((r) => setStaff((r.data.data ?? r.data.staff ?? []).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {}) }, [])
+  useEffect(() => { if (!canListStaff) return; staffApi.list({ per_page: 200 }).then((r) => setStaff((r.data.data ?? r.data.staff ?? []).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {}) }, [canListStaff])
 
   const split = () => {
     const n = Math.max(1, Math.min(60, +count || 1)); const t = +total || 0
