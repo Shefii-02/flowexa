@@ -889,6 +889,9 @@ class WahaSessionController extends Controller
             $body = $payload['body'] ?? ($payload['text'] ?? '');
             $type = $payload['type'] ?? 'text';
 
+            // A person answered a lead (from the phone, or in the chat screen): a "New" lead becomes "Contacted".
+            \App\Modules\Lead\Services\LeadReplyTracker::handleOutbound((int) $session->company_id, $payload);
+
             if ($to && !str_ends_with((string) $to, '@g.us')) {
                 $phone = preg_replace('/@.*/', '', (string) $to);
 
