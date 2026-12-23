@@ -1,7 +1,7 @@
 // src/pages/staff/StaffPage.tsx
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { fetchStaffThunk } from '@/store/slices'
@@ -35,6 +35,7 @@ function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[]
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; right: number; maxHeight?: number }>({ top: 0, right: 0 })   // fixed, so the table's scroll area never clips the menu
   const btnRef = useRef<HTMLButtonElement>(null)
+  const myId = useId()
   const menuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const list = items.filter(Boolean) as MenuItem[]
@@ -45,6 +46,12 @@ function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[]
     window.addEventListener('scroll', close, true)
     return () => { document.removeEventListener('click', close); window.removeEventListener('scroll', close, true) }
   }, [open])
+  // Opening one row's menu closes every other row's (their button stops the click, so the outside-click above never reaches them)
+  useEffect(() => {
+    const other = (e: Event) => { if ((e as CustomEvent).detail !== myId) setOpen(false) }
+    window.addEventListener('staff-actions-open', other)
+    return () => window.removeEventListener('staff-actions-open', other)
+  }, [myId])
   // Once the menu is drawn we know its height: open it upward when there is no room below (last rows of the list), and scroll inside it
   // when neither side fits (small / zoomed screens) — so every action stays reachable.
   useLayoutEffect(() => {
@@ -59,7 +66,7 @@ function ActionsMenu({ items }: { items: (MenuItem | false | null | undefined)[]
   }, [open])
   return (
     <div className="relative inline-block text-left">
-      <button ref={btnRef} type="button" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); setOpen((o) => !o) }} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btnRef} type="button" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); window.dispatchEvent(new CustomEvent('staff-actions-open', { detail: myId })); setOpen((o) => !o) }} aria-haspopup="menu" aria-expanded={open}
         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Actions <span aria-hidden>▾</span></button>
       {open && (
         <div ref={menuRef} role="menu" style={{ top: pos.top, right: pos.right, maxHeight: pos.maxHeight }} className="fixed z-50 w-40 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg">

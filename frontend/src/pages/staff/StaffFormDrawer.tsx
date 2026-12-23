@@ -136,7 +136,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     setSaving(true)
     try {
       if (editUser) {
-        const payload: any = { name: form.name, role_id: +form.role_id, phone: personal.phone || null, department: form.department, max_leads: maxLeadsValue, lead_weight: leadWeightValue }
+        const payload: any = { name: form.name, email: form.email.trim(), role_id: +form.role_id, phone: personal.phone || null, department: form.department, max_leads: maxLeadsValue, lead_weight: leadWeightValue }
         if (form.password) { payload.password = form.password; payload.password_confirmation = form.password_confirmation }
         await staffApi.update(editUser.id, payload)
         await staffExtrasApi.update(editUser.id, { designation: extras.designation || null, joined_on: extras.joined_on || null, accessible_user_ids: extras.accessible, languages: langList(extras.languages) })
@@ -185,7 +185,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
 
       <div className="grid grid-cols-2 gap-4">
         <Input label="Full name" value={form.name} onChange={(e) => set('name', e.target.value)} required />
-        <Input label="Email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!editUser} required={!editUser} />
+        <Input label="Email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} required />
         {INVITE_ENABLED && !editUser && <label className="col-span-2 flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-0.5" checked={invite} onChange={(e) => setInvite(e.target.checked)} /><span><b>Email an invitation</b> — they choose their own password; nobody else needs to know it.<span className="block text-xs text-gray-400">Untick to type a password yourself.</span></span></label>}
         {(editUser || !invite) && <>
         <PasswordInput label={editUser ? 'New password (optional)' : 'Password'} autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} required={!editUser} />

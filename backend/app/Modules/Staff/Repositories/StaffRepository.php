@@ -86,6 +86,7 @@ class StaffRepository implements StaffRepositoryInterface
             'name'       => $dto->name,
             'role_id'    => $dto->roleId,
             'phone'      => $dto->phone,
+            'email'      => $dto->email,
             'department' => $dto->department,
             'max_leads'  => $dto->maxLeads,
             'lead_weight' => $dto->leadWeight !== null ? max(1, min(10, $dto->leadWeight)) : null,
