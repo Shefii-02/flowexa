@@ -11,7 +11,7 @@ import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { FlowPreviewPanel } from '../components/FlowPreviewPanel'
 import {
-  HeaderEditor, OptionsEditor, AiAgentPicker, optionsFromNode, validateOptions, isChildKind, isActionKind, aiKey,
+  HeaderEditor, OptionsEditor, AiAgentPicker, optionsFromNode, validateOptions, reuseCandidates, isChildKind, isActionKind, aiKey,
   type OptionDraft,
 } from '../components/FlowOptionsEditor'
 
@@ -375,7 +375,7 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
           </div>
         )}
 
-        {richList && <OptionsEditor nodeType={form.type as 'list' | 'button'} options={options} setOptions={setOptions} onOpenChild={openChild} confirmRemove={confirmRemoveOption} reuseNodes={allNodes.filter((n: any) => n.id !== node.id && n.is_active).map((n: any) => ({ reply_id: n.reply_id, title: n.title }))} SurveyFormSelect={SurveyFormSelect} />}
+        {richList && <OptionsEditor nodeType={form.type as 'list' | 'button'} options={options} setOptions={setOptions} onOpenChild={openChild} confirmRemove={confirmRemoveOption} reuseNodes={reuseCandidates(allNodes, node.id)} SurveyFormSelect={SurveyFormSelect} />}
 
         {!isSurvey && (<>
           <label className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-800">

@@ -29,7 +29,7 @@ import toast from 'react-hot-toast'
 import { FlowPreviewPanel } from './components/FlowPreviewPanel'
 import FlowCanvasHelpDrawer from './canvas/FlowCanvasHelpDrawer'
 import FlowMessagesDrawer from './canvas/FlowMessagesDrawer'
-import { HeaderEditor, OptionsEditor, AiAgentPicker, OptionDraft, optionsFromNode, validateOptions, isChildKind, isActionKind, aiKey } from './components/FlowOptionsEditor'
+import { HeaderEditor, OptionsEditor, AiAgentPicker, OptionDraft, optionsFromNode, validateOptions, reuseCandidates, isChildKind, isActionKind, aiKey } from './components/FlowOptionsEditor'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface FlowNode {
@@ -238,7 +238,7 @@ function DupTreeItem({ dn, depth, expanded, onToggle, onUpdate, onRemove }: { dn
 const MAIN_MENU_PREFIX = 'MAIN_MENU__', BACK_PREFIX = 'BACK__'
 const isMMNode = (r: string) => r?.startsWith(MAIN_MENU_PREFIX), isBackNode = (r: string) => r?.startsWith(BACK_PREFIX)
 const GLOBAL_MENU_KW = ['menu', 'main menu', 'hi', 'hello', 'start', 'restart'], GLOBAL_BACK_KW = ['back']
-type ChatMsg = { from: 'bot' | 'user'; text: string; id: string; time: string }
+type ChatMsg = { from: 'bot' | 'user'; text: string; id: string; time: string; media?: { type: string; url: string; name?: string }; footer?: string }
 
 function FlowTestPreview({ nodes, startId, nonce, onRestart, builderName, onClose }: { nodes: any[]; startId: number | null; nonce: number; onRestart: () => void; builderName?: string; onClose?: () => void }) {
   const byId = useMemo(() => Object.fromEntries(nodes.map(n => [n.id, n])), [nodes])
@@ -251,13 +251,29 @@ function FlowTestPreview({ nodes, startId, nonce, onRestart, builderName, onClos
   const [botTyping, setBotTyping] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const mid = useRef(0); const nid = () => String(mid.current++)
+  // What WhatsApp shows when a node is reached: header image/video/document + text + footer, every multi-message block,
+  // then the "send together" extra cards, one bubble each — same as the real bot.
+  const msgsOf = (n: any, depth = 0): Omit<ChatMsg, 'id' | 'time'>[] => {
+    const out: Omit<ChatMsg, 'id' | 'time'>[] = []
+    const mm: any[] = n.multi_messages || []
+    if (mm.length) {
+      mm.forEach(b => out.push(b.type === 'text' ? { from: 'bot', text: b.content || '' } : { from: 'bot', text: b.caption || '', media: b.url ? { type: b.type, url: b.url, name: b.filename } : undefined }))
+    } else {
+      const hasMedia = ['image', 'video', 'document'].includes(n.media_type) && !!n.media_url
+      const head = n.header_type === 'text' && n.header_text ? `*${n.header_text}*` : ''
+      out.push({ from: 'bot', text: [head, n.message || (hasMedia ? '' : '[no message]')].filter(Boolean).join('\n'), media: hasMedia ? { type: n.media_type, url: n.media_url, name: n.media_filename } : undefined, footer: n.footer_text || undefined })
+    }
+    if (depth < 3) (byPid[String(n.id)] || []).filter((c: any) => c.send_with_parent && c.is_active).forEach((c: any) => out.push(...msgsOf(c, depth + 1)))
+    return out
+  }
+  const pushNode = (n: any) => setLog(l => [...l, ...msgsOf(n).map(p => ({ ...p, id: nid(), time: nowTime() }))])
   const say = (from: ChatMsg['from'], text: string) => setLog(l => [...l, { from, text, id: nid(), time: nowTime() }])
   const sayBot = (text: string, delay = 500) => { setBotTyping(true); setTimeout(() => { setBotTyping(false); say('bot', text) }, delay) }
-  useEffect(() => { const t = startId ?? root?.id ?? null; setCurId(t); setHist([]); setBotTyping(false); setLog(t && byId[t] ? [{ from: 'bot', text: byId[t].message || '[no message]', id: nid(), time: nowTime() }] : []) }, [startId, nonce, root?.id])
+  useEffect(() => { const t = startId ?? root?.id ?? null; setCurId(t); setHist([]); setBotTyping(false); setLog(t && byId[t] ? msgsOf(byId[t]).map(p => ({ ...p, id: nid(), time: nowTime() })) : []) }, [startId, nonce, root?.id])
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }) }, [log, botTyping])
-  const cur = curId ? byId[curId] : null, children = curId ? (byPid[String(curId)] || []) : []
+  const cur = curId ? byId[curId] : null, children = curId ? (byPid[String(curId)] || []).filter((c: any) => !c.send_with_parent) : []
   const isDeadEnd = !!cur && children.length === 0 && !(cur.action_buttons?.length) && !cur.is_dead_end && cur.type !== 'text' && cur.type !== 'survey' && cur.type !== 'template' && cur.type !== 'knowledge_base'
-  const goTo = (nodeId: number) => { const n = byId[nodeId]; setCurId(nodeId); sayBot(n?.message || '[no message]') }
+  const goTo = (nodeId: number) => { const n = byId[nodeId]; setCurId(nodeId); setBotTyping(true); setTimeout(() => { setBotTyping(false); if (n) pushNode(n); else say('bot', '[no message]') }, 500) }
   const goChild = (child: any) => { say('user', child.title); setHist(h => curId !== null ? [...h, curId] : h); goTo(child.id) }
   const goMenu = (label: string) => { if (!root) return; say('user', label); setHist([]); goTo(root.id) }
   const goBack = (label: string) => { say('user', label); setHist(h => { if (h.length === 0) { if (root) goTo(root.id); return h }; const p = h[h.length - 1]; goTo(p); return h.slice(0, -1) }) }
@@ -269,7 +285,7 @@ function FlowTestPreview({ nodes, startId, nonce, onRestart, builderName, onClos
     {isDeadEnd && <div className="bg-red-50 border-b border-red-200 text-red-600 text-[11px] px-3 py-1">⚠️ Dead end — no children, not terminal</div>}
     {cur?.is_dead_end && <div className="bg-gray-100 border-b border-gray-200 text-gray-500 text-[11px] px-3 py-1">🔚 Terminal node</div>}
     <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-2 min-h-0">
-      {log.map(m => (<div key={m.id} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[85%] rounded-lg px-3 py-1.5 text-[13px] whitespace-pre-wrap shadow-sm ${m.from === 'user' ? 'bg-[#dcf8c6] rounded-tr-none' : 'bg-white rounded-tl-none'}`}>{m.text}<span className="block text-right text-[10px] text-gray-400 mt-0.5">{m.time}</span></div></div>))}
+      {log.map(m => (<div key={m.id} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[85%] rounded-lg px-3 py-1.5 text-[13px] whitespace-pre-wrap shadow-sm ${m.from === 'user' ? 'bg-[#dcf8c6] rounded-tr-none' : 'bg-white rounded-tl-none'}`}>{m.media && (m.media.type === 'image' ? <img src={m.media.url} alt="" className="rounded-md mb-1 max-h-56 w-full object-cover" /> : m.media.type === 'video' ? <video src={m.media.url} controls className="rounded-md mb-1 max-h-56 w-full" /> : <a href={m.media.url} target="_blank" rel="noreferrer" className="block rounded-md bg-gray-100 px-2 py-2 mb-1 text-xs text-blue-600 truncate">📄 {m.media.name || 'Document'}</a>)}{m.text}{m.footer && <span className="block text-[11px] text-gray-400 mt-1">{m.footer}</span>}<span className="block text-right text-[10px] text-gray-400 mt-0.5">{m.time}</span></div></div>))}
       {botTyping && <div className="flex justify-start"><div className="bg-white rounded-lg rounded-tl-none px-3 py-2 shadow-sm flex items-center gap-1">{[0, 120, 240].map(d => (<span key={d} className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: `${d}ms` }} />))}</div></div>}
       {!botTyping && cur && children.length > 0 && (<div className="flex justify-start"><div className="max-w-[85%] bg-white rounded-lg shadow-sm overflow-hidden">{children.map((c: any) => (<button key={c.id} onClick={() => onOpt(c)} className="w-full text-left px-3 py-2 text-[13px] text-[#128C7E] border-t first:border-t-0 border-gray-100 hover:bg-gray-50 flex items-center gap-1.5"><span>{isMMNode(c.reply_id) ? '🏠' : isBackNode(c.reply_id) ? '🔙' : '▸'}</span>{c.title}</button>))}</div></div>)}
       {!botTyping && cur && (cur.action_buttons?.length || 0) > 0 && (<div className="flex justify-start"><div className="max-w-[85%] bg-white rounded-lg shadow-sm overflow-hidden">{cur.action_buttons.map((b: any, i: number) => (<div key={i} className="px-3 py-2 text-[13px] text-[#128C7E] border-t first:border-t-0 border-gray-100"><span>{b.type === 'url' ? '🔗' : b.type === 'phone' ? '📞' : '📋'} {b.text}</span><span className="block text-[10px] text-gray-400 truncate">{b.type === 'url' ? b.url : b.type === 'phone' ? b.phone : `Code: ${b.code}`}</span></div>))}</div></div>)}
@@ -827,7 +843,7 @@ export default function FlowNodesPage() {
           )}
 
           {(form.type === 'list' || form.type === 'button') && !form.is_dynamic && (
-            <OptionsEditor nodeType={form.type} options={options} setOptions={setOptions} onOpenChild={openChildOption} confirmRemove={confirmRemoveOption} SurveyFormSelect={SurveyFormSelect} reuseNodes={nodes.filter(n => n.id !== editN?.id && n.is_active).map(n => ({ reply_id: n.reply_id, title: n.title }))} />
+            <OptionsEditor nodeType={form.type} options={options} setOptions={setOptions} onOpenChild={openChildOption} confirmRemove={confirmRemoveOption} SurveyFormSelect={SurveyFormSelect} reuseNodes={reuseCandidates(nodes, editN?.id)} />
           )}
 
           <div className="grid grid-cols-2 gap-4 items-start">

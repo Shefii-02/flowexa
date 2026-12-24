@@ -179,7 +179,7 @@ interface OptionsProps {
   confirmRemove?: (opt: OptionDraft) => boolean
   SurveyFormSelect: ComponentType<{ value: number | null; onChange: (id: number | null, form?: any) => void }>
   /** nodes an option may reuse (Call Now, Back to Home ...) instead of getting its own copy */
-  reuseNodes?: { reply_id: string; title: string }[]
+  reuseNodes?: { reply_id: string; title: string; shared?: boolean }[]
 }
 
 export function OptionsEditor({ nodeType, options, setOptions, onOpenChild, confirmRemove, SurveyFormSelect, reuseNodes = [] }: OptionsProps) {
@@ -211,6 +211,22 @@ export function OptionsEditor({ nodeType, options, setOptions, onOpenChild, conf
             </div>
           : null}
       </div>
+
+      {(() => {
+        const used = new Set(options.map(o => o.reuse).filter(Boolean))
+        const quick = [{ reply_id: 'WELCOME', title: '🏠 Back to Home' }, ...reuseNodes.filter(n => n.shared)].filter(n => !used.has(n.reply_id))
+        if (!quick.length) return null
+        return (
+          <div className="flex gap-1.5 flex-wrap items-center px-4 py-2 border-b border-gray-100 bg-indigo-50/40">
+            <span className="text-[11px] text-indigo-700 font-semibold">♻️ Common buttons — one click:</span>
+            {quick.map(n => (
+              <button key={n.reply_id} type="button" disabled={full} title="Adds a button that opens the shared node — nothing to write"
+                onClick={() => setOptions([...options, { ...emptyOption(isList ? 'row' : 'reply'), title: n.title.replace(/^🏠\s*/, '').slice(0, titleMax), reuse: n.reply_id }])}
+                className="text-xs px-2.5 py-1 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 disabled:opacity-40 disabled:cursor-not-allowed">+ {n.title}</button>
+            ))}
+          </div>
+        )
+      })()}
 
       {!isList && (
         <div className="flex gap-1.5 flex-wrap px-4 py-2 border-b border-gray-100">
@@ -377,4 +393,15 @@ export function AiAgentPicker({ agentId, kbIds, onChange }: {
       </div>
     </div>
   )
+}
+
+/** Nodes worth offering as one-click common buttons: ones other options already reuse, plus root-level Call / WhatsApp / Home style nodes. */
+export function reuseCandidates(nodes: any[], excludeId?: number | null): { reply_id: string; title: string; shared: boolean }[] {
+  const uses: Record<string, number> = {}
+  nodes.forEach(n => { if (n.redirect_to_reply_id) uses[n.redirect_to_reply_id] = (uses[n.redirect_to_reply_id] || 0) + 1 })
+  const kw = /call|whatsapp|home|menu|contact|enquir/i
+  return nodes.filter(n => n.id !== excludeId && n.is_active).map(n => ({
+    reply_id: n.reply_id, title: n.title,
+    shared: (uses[n.reply_id] || 0) > 0 || (n.parent_id == null && kw.test(n.title)),
+  }))
 }
