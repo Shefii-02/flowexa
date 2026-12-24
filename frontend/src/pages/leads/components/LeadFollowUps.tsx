@@ -14,7 +14,7 @@ type Task = { id: number; title: string; description: string | null; priority: s
 const toLocal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 const tomorrow9 = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return toLocal(d) }
 
-export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0, onChanged }: { leadId: number; assignedTo?: number | null; reloadKey?: number; onChanged?: () => void }) {
+export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0, onChanged, closed = false }: { leadId: number; assignedTo?: number | null; reloadKey?: number; onChanged?: () => void; closed?: boolean }) {
   const { keys: PRIORITIES } = useLeadPriorities()
   const [rows, setRows] = useState<Task[] | null>(null)
   const [f, setF] = useState({ due: tomorrow9(), priority: 'medium', note: '' })
@@ -59,7 +59,8 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0, onCha
 
   return (
     <div className="space-y-4">
-      <div className="card p-5 space-y-3">
+      {/* a closed lead (enrolled / lost) has nothing left to follow up: no new follow-up can be added (the list below stays for the history) */}
+      {!closed && <div className="card p-5 space-y-3">
         <p className="text-sm font-semibold text-gray-800">Add a follow-up</p>
         {open.length > 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="followup-warning">
@@ -78,7 +79,7 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0, onCha
         </div>
         <label className="text-xs text-gray-600 block">Note
           <textarea className="input mt-1" rows={2} placeholder="e.g. call tomorrow about the fee — they asked for a discount" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
-      </div>
+      </div>}
 
       <div className="card p-5">
         <div className="flex items-center justify-between mb-3">

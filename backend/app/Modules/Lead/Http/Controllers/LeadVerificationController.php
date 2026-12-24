@@ -77,7 +77,7 @@ class LeadVerificationController extends Controller
         $listQ = ($f['status'] ?? 'pending') === 'rejected'
             ? $rejectedQ()->orderByDesc('leads.verification_rejected_at')
             : $this->withStatus($base, $f['status'] ?? 'pending')->orderByRaw(self::CLOSED_AT . ' DESC')->orderByDesc('leads.id');
-        $page = $listQ->with(['contact:id,name,phone', 'assignedTo:id,name', 'verifiedBy:id,name'])->paginate((int) ($f['per_page'] ?? 25));
+        $page = $listQ->with(['contact:id,name,phone,email', 'assignedTo:id,name', 'verifiedBy:id,name', 'listing:id,title'])->paginate((int) ($f['per_page'] ?? 25));
         $labels = LeadStageService::all((int) auth()->user()->company_id)->pluck('label', 'key');
 
         $page->getCollection()->transform(fn (Lead $l) => [
@@ -88,7 +88,8 @@ class LeadVerificationController extends Controller
             'outcome' => $l->stage === 'enrolled' ? 'converted' : 'closed', 'stage' => $l->stage,
             'closed_at' => ($l->stage === 'enrolled' ? $l->enrolled_at : $l->lost_at)?->toIso8601String(),
             'staff' => $l->assignedTo?->name, 'staff_id' => $l->assigned_to,
-            'category' => $l->category, 'source' => $l->source, 'sale_value' => $l->sale_value, 'cost' => $l->cost,
+            'email' => $l->contact?->email, 'created_at' => $l->created_at?->toIso8601String(), 'product' => $l->listing?->title,
+            'category' => $l->category, 'source' => $l->source, 'source_label' => $l->source ? $l->source_label : null, 'sale_value' => $l->sale_value, 'cost' => $l->cost,
             'verified_at' => $l->verified_at?->toIso8601String(), 'verified_by' => $l->verifiedBy?->name,
         ]);
 

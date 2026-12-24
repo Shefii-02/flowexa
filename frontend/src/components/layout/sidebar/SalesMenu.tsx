@@ -7,6 +7,22 @@ import { FlatLink, FlatGroup, SectionHeader, GroupHeader, SubLink, NestedAccordi
 import { useAccordion } from './accordionContext'
 import { useLeadSidebarCounts } from '@/lib/useLeadSidebarCounts'
 import { QLink } from './SalesShortMenu'
+import { NavLink, useLocation } from 'react-router-dom'
+import { CountBadge } from './primitives'
+import { cn } from '@/utils'
+import { REVIEW_PATHS } from '@/pages/leads/components/LeadReviewShell'
+
+/** "Review & Approvals" — a single sidebar item that opens the first review page this person may use; active on any of the review pages. */
+function ReviewLink({ canVerify, canManage, badge }: { canVerify: boolean; canManage: boolean; badge: number }) {
+  const { pathname } = useLocation()
+  const to = canVerify ? '/crm/leads/verification' : canManage ? '/crm/leads/held' : '/crm/leads/switch-requests'
+  const active = REVIEW_PATHS.some((p) => pathname.startsWith(p))
+  return (
+    <NavLink to={to} className={cn('flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] transition-colors', active ? 'bg-brand-100 text-brand-700 font-medium' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-800')}>
+      <span className="text-sm leading-none w-4 text-center">✅</span><span className="flex-1">Review &amp; Approvals</span><CountBadge n={badge} />
+    </NavLink>
+  )
+}
 
 export default function SalesMenu() {
   const canVerifyLeads = usePermission('leads.verify')
@@ -68,15 +84,9 @@ export default function SalesMenu() {
         <SubLink to="/crm/leads/by-staff" icon="👤" label="Leads by Staff" />
         <SubLink to="/crm/installments" icon="💸" label="Installments" />
         <SubLink to="/crm/leads/logs" icon="📜" label="Lead Logs" />
-        {/* Checks and approvals — verification, held contacts, deleted leads, follow-up cover, switch requests */}
-        <NestedAccordion id="lead-review" icon="✅" label="Review & Approvals" basePaths={['/crm/leads/verification', '/crm/leads/held', '/crm/leads/deleted', '/crm/leads/follow-up-cover', '/crm/leads/switch-requests']}
-          badge={(lead.verify_pending ?? 0) + (lead.held ?? 0) + (lead.switch_requests ?? 0)}>
-          {canVerifyLeads && <SubLink to="/crm/leads/verification" icon="✅" label="Verify Leads" badge={lead.verify_pending} badgeTone="bg-green-600" />}
-          {canManageLeads && <SubLink to="/crm/leads/held" icon="🛂" label="Lead Review (Held)" badge={lead.held} badgeTone="bg-amber-500" />}
-          {canManageLeads && <SubLink to="/crm/leads/deleted" icon="🗑️" label="Deleted Leads" />}
-          {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
-          <SubLink to="/crm/leads/switch-requests" icon="🔁" label="Switch Requests" badge={lead.switch_requests} badgeTone="bg-rose-600" />
-        </NestedAccordion>
+        {/* Checks and approvals — ONE item; its pages (verify, held, deleted, follow-up cover, switch requests) are a vertical list inside the page */}
+        <ReviewLink canVerify={canVerifyLeads} canManage={canManageLeads}
+          badge={(lead.verify_pending ?? 0) + (lead.held ?? 0) + (lead.switch_requests ?? 0)} />
         <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
 
         {/* Basic — at-a-glance metrics */}

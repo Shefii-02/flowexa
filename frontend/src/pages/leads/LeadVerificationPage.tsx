@@ -14,7 +14,7 @@ import { pid } from '@/lib/publicId'
 
 type Row = {
   id: number; contact: string; phone: string; outcome: 'converted' | 'closed'; closed_at: string | null; staff: string | null
-  category: string | null; source: string | null; sale_value: string | null; cost: string | null; verified_at: string | null; verified_by: string | null
+  category: string | null; source: string | null; source_label?: string | null; email?: string | null; created_at?: string | null; product?: string | null; sale_value: string | null; cost: string | null; verified_at: string | null; verified_by: string | null
   stage?: string; rollback_to?: string | null   // rollback_to = the stage a Reject sends it back to
   rejected_at?: string | null; reject_reason?: string | null
 }
@@ -144,17 +144,23 @@ export default function LeadVerificationPage() {
             <div className="table-wrapper"><table className="table">
               <thead><tr>
                 <th className="w-8"><input type="checkbox" checked={allOnPage} disabled={pageIds.length === 0} onChange={() => setPicked(allOnPage ? new Set() : new Set(pageIds))} /></th>
-                <th>Lead</th><th>Outcome</th><th>Date</th><th>Staff</th><th>Category / source</th><th className="text-right">Sale value</th><th className="text-right">Cost</th><th>Status</th><th></th>
+                <th>Customer / lead</th><th>Outcome</th><th>Product</th><th>Created</th><th>{status === 'rejected' ? 'Closed' : 'Closed on'}</th><th>Staff</th><th className="text-right">Deal value</th><th className="text-right">Lead cost</th><th>Status</th><th></th>
               </tr></thead>
               <tbody>{rows.map(r => (
                 <tr key={r.id} className={status === 'rejected' ? 'bg-red-50/60' : r.rejected_at ? 'bg-amber-50/70' : picked.has(r.id) ? 'bg-brand-50/40' : ''}>   {/* red = sent back; amber = closed again after an earlier rejection */}
                   <td><input type="checkbox" checked={picked.has(r.id)} disabled={!!r.verified_at} onChange={() => toggle(r.id)} /></td>
                   <td><Link to={`/crm/leads/${pid(r.id)}`} className="font-medium text-brand-700 hover:underline">{r.contact}</Link><p className="text-xs text-gray-400 font-mono">{r.phone}</p>
+                    {r.email && <p className="text-xs text-gray-400">{r.email}</p>}
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {r.category && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">{r.category}</span>}
+                      {r.source && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">{r.source_label ?? r.source}</span>}
+                    </div>
                     {r.rejected_at && <p className="mt-0.5 text-[11px] text-red-600" title={r.reject_reason ?? ''}>↩ {status === 'rejected' ? 'Rejected' : 'Rejected earlier'} {fmt.relative(r.rejected_at)}{r.reject_reason ? ` — ${r.reject_reason}` : ''}</p>}</td>
                   <td>{status === 'rejected' ? <Badge variant="yellow">Back in {r.stage ? stageConfig[r.stage].label : 'earlier stage'}</Badge> : <Badge variant={r.outcome === 'converted' ? 'green' : 'red'}>{r.outcome === 'converted' ? 'Converted' : 'Closed'}</Badge>}</td>
+                  <td className="text-sm text-gray-700 max-w-[180px]">{r.product ?? <span className="text-gray-300">—</span>}</td>
+                  <td className="text-xs text-gray-600 whitespace-nowrap">{r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
                   <td className="text-xs text-gray-600 whitespace-nowrap">{r.closed_at ? new Date(r.closed_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
                   <td className="text-sm">{r.staff ?? <span className="text-gray-300">—</span>}</td>
-                  <td className="text-xs text-gray-600">{r.category ?? '—'}<span className="block text-gray-400">{r.source ?? ''}</span></td>
                   <td className="text-right text-sm">{money(r.sale_value)}</td>
                   <td className="text-right text-sm text-gray-500">{money(r.cost)}</td>
                   <td className="text-xs">{r.verified_at ? <span className="text-green-700">✔ {r.verified_by ?? 'Verified'}<span className="block text-gray-400">{fmt.relative(r.verified_at)}</span></span> : <span className="text-amber-600">Waiting</span>}</td>

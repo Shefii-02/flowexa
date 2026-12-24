@@ -28,6 +28,7 @@ class LeadResource extends JsonResource
             'origin_label'   => $this->origin_label,
             'notes'          => $this->notes,
             'crm_id'         => $this->crm_id,
+            'lost_reason_category' => $this->lost_reason_category,   // the reason type picked when it was marked lost
             'close_reason'   => $this->close_reason,   // the note given when it was closed (enrolled / lost)
             'followed_up_at' => $this->followed_up_at?->toIso8601String(),
             'enrolled_at'    => $this->enrolled_at?->toIso8601String(),

@@ -164,6 +164,7 @@ import LeadSettingsPage from '@/pages/leads/LeadSettingsPage'
 import LeadRulesPage from '@/pages/leads/LeadRulesPage'
 import LeadWaReplyPage from '@/pages/leads/LeadWaReplyPage'
 import LeadIgnoredNumbersPage from '@/pages/leads/LeadIgnoredNumbersPage'
+import LeadReviewShell from '@/pages/leads/components/LeadReviewShell'
 import LeadSettingsShell from '@/pages/leads/components/LeadSettingsShell'
 import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
@@ -411,12 +412,12 @@ export default function App() {
               <Route path="crm/leads/api/docs" element={<LeadSettingsShell><LeadApiIntegrationPage /></LeadSettingsShell>} />
               <Route path="crm/leads/api/leads" element={<LeadSettingsShell><LeadApiIntegrationPage /></LeadSettingsShell>} />
               <Route path="crm/leads/priorities" element={<LeadSettingsShell><LeadPrioritiesPage /></LeadSettingsShell>} />
-              <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
+              <Route path="crm/leads/follow-up-cover" element={<LeadReviewShell><FollowUpCoverPage /></LeadReviewShell>} />
               <Route path="crm/leads/settings" element={<LeadSettingsShell><LeadSettingsPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/rules" element={<LeadSettingsShell><LeadRulesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/wa-reply" element={<LeadSettingsShell><LeadWaReplyPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/ignored-numbers" element={<LeadSettingsShell><LeadIgnoredNumbersPage /></LeadSettingsShell>} />
-              <Route path="crm/leads/switch-requests" element={<SwitchRequestsPage />} />
+              <Route path="crm/leads/switch-requests" element={<LeadReviewShell><SwitchRequestsPage /></LeadReviewShell>} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />
               <Route path="crm/catalog" element={<CatalogPage />} />
@@ -438,10 +439,10 @@ export default function App() {
               <Route path="crm/installments" element={<InstallmentsPage />} />
               <Route path="hr/admin/installment-rules" element={<InstallmentRulesPage />} />
               <Route path="crm/leads/logs" element={<LeadLogsPage />} />
-              <Route path="crm/leads/verification" element={<LeadVerificationPage />} />
-              <Route path="crm/leads/held" element={<HeldLeadsPage />} />
+              <Route path="crm/leads/verification" element={<LeadReviewShell><LeadVerificationPage /></LeadReviewShell>} />
+              <Route path="crm/leads/held" element={<LeadReviewShell><HeldLeadsPage /></LeadReviewShell>} />
               <Route path="crm/leads/review" element={<MyHeldLeadsPage />} />
-              <Route path="crm/leads/deleted" element={<DeletedLeadsPage />} />
+              <Route path="crm/leads/deleted" element={<LeadReviewShell><DeletedLeadsPage /></LeadReviewShell>} />
               <Route path="crm/leads/reports" element={<LeadReportsPage />} />
               <Route path="crm/leads/sources" element={<LeadSettingsShell><LeadSourcesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/staff/:staffId" element={<StaffLeadsPage />} />

@@ -479,9 +479,18 @@ export default function LeadDetailPage() {
       <div className="card p-5">
         <p className="text-sm font-semibold text-gray-800 mb-4">Pipeline</p>
         {LOST_KEYS.includes(lead.stage) ? (
-          <div className="flex items-center gap-3">
-            <Badge variant="red" className="text-sm px-3 py-1">{stageConfig[lead.stage]?.label ?? 'Lost'}</Badge>
-            <button disabled={stageUpdating} onClick={() => handleStageChange('new')} className="text-xs text-brand-600 hover:underline">Reopen as New</button>
+          <div className="space-y-2">
+            <div className="flex items-center gap-3">
+              <Badge variant="red" className="text-sm px-3 py-1">{stageConfig[lead.stage]?.label ?? 'Lost'}</Badge>
+              {lead.lost_at && <span className="text-xs text-gray-400">{fmt.date(lead.lost_at)}</span>}
+              <button disabled={stageUpdating} onClick={() => handleStageChange('new')} className="text-xs text-brand-600 hover:underline">Reopen as New</button>
+            </div>
+            {/* why it was closed: the reason type picked, then the note written when it was marked lost */}
+            <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-900" data-testid="lost-reason">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-red-400">Reason</p>
+              {lead.lost_reason_category && <span className="mr-2 inline-block rounded-full bg-white px-2 py-0.5 text-xs font-medium text-red-700 border border-red-200 capitalize">{String(lead.lost_reason_category).replace(/_/g, ' ')}</span>}
+              <span className="whitespace-pre-wrap">{lead.close_reason || (lead.lost_reason_category ? '' : 'No reason was recorded.')}</span>
+            </div>
           </div>
         ) : (
           <div className="flex items-center">
@@ -509,7 +518,7 @@ export default function LeadDetailPage() {
       </div>
           </div>
           {/* the lead's follow-up beneath */}
-          <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} reloadKey={fuTick} onChanged={() => void load()} />
+          <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} closed={['enrolled', 'lost'].includes(lead.stage)} reloadKey={fuTick} onChanged={() => void load()} />
           </>)}
           {sub === 'activity' && (
           <div className="max-w-3xl">
