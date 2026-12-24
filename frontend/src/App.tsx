@@ -161,6 +161,7 @@ import LeadApiIntegrationPage from '@/pages/leads/LeadApiIntegrationPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
 import LeadSettingsPage from '@/pages/leads/LeadSettingsPage'
+import LeadRulesPage from '@/pages/leads/LeadRulesPage'
 import LeadWaReplyPage from '@/pages/leads/LeadWaReplyPage'
 import LeadIgnoredNumbersPage from '@/pages/leads/LeadIgnoredNumbersPage'
 import LeadSettingsShell from '@/pages/leads/components/LeadSettingsShell'
@@ -412,6 +413,7 @@ export default function App() {
               <Route path="crm/leads/priorities" element={<LeadSettingsShell><LeadPrioritiesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
               <Route path="crm/leads/settings" element={<LeadSettingsShell><LeadSettingsPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/settings/rules" element={<LeadSettingsShell><LeadRulesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/wa-reply" element={<LeadSettingsShell><LeadWaReplyPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/ignored-numbers" element={<LeadSettingsShell><LeadIgnoredNumbersPage /></LeadSettingsShell>} />
               <Route path="crm/leads/switch-requests" element={<SwitchRequestsPage />} />
