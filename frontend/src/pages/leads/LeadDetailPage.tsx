@@ -400,6 +400,7 @@ export default function LeadDetailPage() {
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className={`badge ${stageConfig[lead.stage].badge}`}>{stageConfig[lead.stage].label}</span>
             <span className={`badge ${priorityConfig[lead.priority].badge}`}>{priorityConfig[lead.priority].label} priority</span>
+            {lead.listing?.title ? <span className="badge bg-indigo-50 text-indigo-700" title="Product / service enquired">🎓 {lead.listing.title}</span> : <button type="button" onClick={() => setEditing(true)} className="badge bg-amber-50 text-amber-700 hover:bg-amber-100">+ Add product / service</button>}
             {myCategories(lead).map((c) => <Badge key={c} variant="gray">{c}</Badge>)}
             {lead.source && <Badge variant="gray">{lead.source_label ?? lead.source}</Badge>}
           </div>

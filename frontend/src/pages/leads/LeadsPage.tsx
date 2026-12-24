@@ -942,7 +942,7 @@ export default function LeadsPage() {
                   <table className="table">
                     <thead><tr>
                       <th className="w-8"><input type="checkbox" checked={selectedIds.size === list.length} onChange={toggleSelectAll} /></th>
-                      <th>Contact</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th>{showAssignee && <th>Assigned to</th>}<th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
+                      <th>Contact</th><th>Product / service</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th>{showAssignee && <th>Assigned to</th>}<th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
                     </tr></thead>
                     <tbody>
                       {list.map((l) => {
@@ -958,6 +958,7 @@ export default function LeadsPage() {
                                   onClick={() => { setSearch(l.contact?.phone || ''); setPage(1) }}
                                   className="mt-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 hover:bg-amber-100">🔁 {l.repeat_count} more lead{l.repeat_count > 1 ? 's' : ''}</button>)}
                             </td>
+                            <td className="text-xs">{l.listing?.title ? <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700" title="Product / service enquired">{l.listing.title}</span> : <span className="text-gray-300">—</span>}</td>
                             <td>
                               {/* the stage is read-only here — it is moved from the lead's own page (tap a pipeline step) */}
                               <span className={`badge ${stageConfig[l.stage].badge}`} data-testid="lead-stage-badge">{stageConfig[l.stage].label}</span>
@@ -1402,6 +1403,7 @@ function KanbanCard({ lead, sources, busy, onClick, onStar }: { lead: Lead; sour
       </div>
       {lead.contact?.name && lead.contact?.phone && <p className="text-[11px] font-mono text-gray-400 truncate">{formatPhone(lead.contact.phone)}</p>}
       <p className="text-xs text-gray-400 mt-0.5 truncate">{lead.category || 'General'}</p>
+      {lead.listing?.title && <p className="mt-0.5 truncate text-[11px] font-medium text-indigo-600" title="Product / service">🎓 {lead.listing.title}</p>}
       <div className="flex items-center justify-between mt-2">
         <span className={`badge ${priorityConfig[lead.priority].badge} text-xs`}>{priorityConfig[lead.priority].label}</span>
         {lead.assigned_to ? <span className="text-xs text-gray-400">{lead.assigned_to.name?.split(' ')[0]}</span> : <span className="text-[11px] text-gray-300">Unassigned</span>}
