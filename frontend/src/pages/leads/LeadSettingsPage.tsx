@@ -22,7 +22,9 @@ function LeadRulesSetup() {
   const canManage = usePermission('leads.manage')
   const [r, setR] = useState<Rules | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => toast.error(getError(e))) }, [])
+  const [err, setErr] = useState('')   // a failed load shows a message + Retry instead of a spinner that never ends
+  const load = () => { setErr(''); api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => setErr(getError(e))) }
+  useEffect(load, [])
   const save = async (patch: Partial<Rules>) => {
     if (!r) return
     const prev = r; setR({ ...r, ...patch }); setBusy(true)
@@ -38,7 +40,7 @@ function LeadRulesSetup() {
   return (
     <div className="card divide-y divide-gray-100">
       <p className="px-4 py-3 text-sm font-semibold text-gray-800">Verification &amp; follow-up cover</p>
-      {!r ? <div className="p-6"><Spinner /></div> : <>
+      {!r ? (err ? <div className="p-4 text-sm text-red-600">Could not load these settings: {err} <button type="button" className="ml-2 underline" onClick={load}>Retry</button></div> : <div className="p-6"><Spinner /></div>) : <>
         {row('verify_converted', '🏆', 'Verify converted / enrolled leads', 'On: a converted lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_closed', '❌', 'Verify closed / lost leads', 'On: a closed lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_deleted', '🗑️', 'Verify deleted leads', 'On: a deleted lead must be verified (Deleted Leads page) before it can be deleted permanently. Off: no verification.')}
@@ -60,7 +62,9 @@ export default function LeadSettingsPage() {
   const [v, setV] = useState<Record<string, boolean> | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const canManage = usePermission('leads.manage')
-  useEffect(() => { api.get('/leads/contact-actions').then((r) => setV(r.data.data)).catch((e) => toast.error(getError(e))) }, [])
+  const [loadErr, setLoadErr] = useState('')
+  const loadActions = () => { setLoadErr(''); api.get('/leads/contact-actions').then((r) => setV(r.data.data)).catch((e) => setLoadErr(getError(e))) }
+  useEffect(loadActions, [])
 
   const flip = async (key: string) => {
     if (!v) return
@@ -79,7 +83,7 @@ export default function LeadSettingsPage() {
       </div>
       <div className="card divide-y divide-gray-100">
         <p className="px-4 py-3 text-sm font-semibold text-gray-800">Contact details — action buttons</p>
-        {!v ? <div className="p-6"><Spinner /></div> : CONTACT_ACTIONS.map((a) => (
+        {!v ? (loadErr ? <div className="p-4 text-sm text-red-600">Could not load: {loadErr} <button type="button" className="ml-2 underline" onClick={loadActions}>Retry</button></div> : <div className="p-6"><Spinner /></div>) : CONTACT_ACTIONS.map((a) => (
           <label key={a.key} className="flex items-center gap-3 px-4 py-3 cursor-pointer">
             <span className="text-lg w-6 text-center">{a.icon}</span>
             <span className="flex-1"><span className="block text-sm font-medium text-gray-800">{a.label}</span><span className="block text-xs text-gray-400">{a.hint}</span></span>
