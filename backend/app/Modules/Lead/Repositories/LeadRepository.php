@@ -384,6 +384,13 @@ class LeadRepository implements LeadRepositoryInterface
             'unassigned'     => (clone $leads)->whereNull('assigned_to')->where('stage', '!=', 'lost')->count(),
             'new_assigned'   => (clone $newToday)->whereNotNull('assigned_to')->count(),
             'followups_today' => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereIn('t.lead_id', $ids), 'today_pending')->distinct()->count('t.lead_id'),
+            // missed = the follow-up's date AND time have passed with no call in time; pending (New) = assigned leads still in the New stage, not yet worked
+            'followups_missed' => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $companyId)->whereIn('t.lead_id', clone $ids), 'missed_pending')->distinct()->count('t.lead_id'),
+            'new_pending'    => (clone $leads)->whereNotNull('assigned_to')->where('stage', 'new')->count(),
+            // the review group's badges (summed on its parent): contacts held for review · closed leads awaiting verification · open switch requests
+            'held'           => \Illuminate\Support\Facades\Schema::hasTable('held_leads') ? \App\Models\HeldLead::where('company_id', $companyId)->where('status', 'held')->count() : 0,
+            'verify_pending' => (clone $leads)->whereIn('stage', ['enrolled', 'lost'])->whereNull('verified_at')->whereNull('verification_rejected_at')->count(),
+            'switch_requests' => \App\Models\LeadSwitchRequest::where('company_id', $companyId)->where('status', 'pending')->count(),
         ];
     }
 

@@ -43,7 +43,6 @@ import LeadReportsPage from '@/pages/leads/LeadReportsPage'
 import LeadSourcesPage from '@/pages/leads/LeadSourcesPage'
 import LeadLogsPage from '@/pages/leads/LeadLogsPage'
 import LeadDetailPage from '@/pages/leads/LeadDetailPage'
-import LeadsSummaryPage from '@/pages/leads/LeadsSummaryPage'
 import DealsPage from '@/pages/crm/DealsPage'
 import CrmTasksPage from '@/pages/crm/TasksPage'
 import CalendarPage from '@/pages/crm/CalendarPage'
@@ -97,7 +96,6 @@ import HrLeaveTypesPage from '@/pages/hr/HrLeaveTypesPage'
 import HrStaffSetupPage from '@/pages/hr/HrStaffSetupPage'
 import HrOfficeDetailsPage from '@/pages/hr/HrOfficeDetailsPage'
 import HrStaffAvailabilityPage from '@/pages/hr/HrStaffAvailabilityPage'
-import AssignmentPage from '@/pages/leads/AssignmentPage'
 import AssignmentRulesPage from '@/pages/leads/AssignmentRulesPage'
 import LeadNotificationPopup from '@/components/leads/LeadNotificationPopup'
 import AiHandoffOfferPopup from '@/components/leads/AiHandoffOfferPopup'
@@ -163,6 +161,7 @@ import LeadApiIntegrationPage from '@/pages/leads/LeadApiIntegrationPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
 import LeadSettingsPage from '@/pages/leads/LeadSettingsPage'
+import LeadIgnoredNumbersPage from '@/pages/leads/LeadIgnoredNumbersPage'
 import LeadSettingsShell from '@/pages/leads/components/LeadSettingsShell'
 import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
@@ -412,6 +411,7 @@ export default function App() {
               <Route path="crm/leads/priorities" element={<LeadSettingsShell><LeadPrioritiesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
               <Route path="crm/leads/settings" element={<LeadSettingsShell><LeadSettingsPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/settings/ignored-numbers" element={<LeadSettingsShell><LeadIgnoredNumbersPage /></LeadSettingsShell>} />
               <Route path="crm/leads/switch-requests" element={<SwitchRequestsPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />
@@ -443,9 +443,9 @@ export default function App() {
               <Route path="crm/leads/staff/:staffId" element={<StaffLeadsPage />} />
               <Route path="crm/leads/staff/:staffId/work" element={<StaffWorkPage />} />
               <Route path="crm/leads/:id" element={<LeadDetailPage />} />
-              <Route path="crm/leads/summary" element={<LeadsSummaryPage />} />
+              <Route path="crm/leads/summary" element={<Navigate to="/crm/leads/reports?tab=leadsSummary" replace />} />
               <Route path="crm/leads/report" element={<Navigate to="/crm/leads/reports?tab=custom" replace />} />
-              <Route path="crm/leads/assignments" element={<AssignmentPage />} />
+              <Route path="crm/leads/assignments" element={<Navigate to="/crm/leads/reports?tab=queues" replace />} />
               <Route path="crm/leads/staff-availability" element={<Navigate to="/hr/admin/staff-availability" replace />} />
               <Route path="crm/leads/assignment-rules" element={<LeadSettingsShell><AssignmentRulesPage /></LeadSettingsShell>} />
               <Route path="wallet" element={<Navigate to="/plan-purchase?section=wallet" replace />} />

@@ -35,8 +35,8 @@ class StaffWorkController extends Controller
         // follow-ups whose due date is in the range (cancelled ones never count)
         $due = fn () => DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at')
             ->where('t.type', 'followup')->whereIn('t.status', ['open', 'done'])->whereBetween('t.due_at', [$from, $to]);
-        // Missed is "as it stands now", NOT limited to the dates: a follow-up only counts as missed once its day (+ grace) has passed, so a
-        // due-date range that includes today could never contain one — Missed read 0 for everyone while View showed the real number.
+        // Missed is "as it stands now", NOT limited to the dates: a follow-up only counts as missed once its date AND time have passed (and the lead was not called in the grace days), so a
+        // due-date range could miss ones that are overdue now — Missed read 0 for everyone while View showed the real number.
         // Same definition as the View page and the Leads page card.
         $missed = fn (string $b) => LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at'), $b);
         $enr = fn () => $leads()->whereIn('l.stage', $won)->whereBetween('l.enrolled_at', [$from, $to]);

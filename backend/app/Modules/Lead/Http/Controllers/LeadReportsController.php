@@ -85,7 +85,7 @@ class LeadReportsController extends Controller
         $follow = DB::table('crm_tasks')->where('company_id', $this->cid())->where('type', 'followup')->where('status', 'done')->whereBetween('completed_at', [$f, $t])
             ->selectRaw('assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
         $contacted = DB::table('lead_activities')->where('company_id', $this->cid())->whereBetween('happened_at', [$f, $t])->selectRaw('user_id u, COUNT(DISTINCT lead_id) n')->groupBy('u')->pluck('n', 'u');
-        // missed = the follow-up's day passed and the lead was not called on it or within 2 days after (see LeadFollowUpService)
+        // missed = the follow-up's date AND time passed and the lead was not called on it or within 2 days after (see LeadFollowUpService)
         $missedP = LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $this->cid())->whereBetween('t.due_at', [$f, $t]), 'missed_pending')
             ->selectRaw('t.assigned_to u, COUNT(DISTINCT t.lead_id) n')->groupBy('u')->pluck('n', 'u');
 
@@ -345,13 +345,14 @@ class LeadReportsController extends Controller
             ->selectRaw('leads.assigned_to u, COUNT(*) n, AVG(GREATEST(0, TIMESTAMPDIFF(MINUTE, leads.created_at, a.happened_at))) mins')->groupBy('u')->get()->keyBy('u');
         $newLeads = DB::table('leads')->where('company_id', $cid)->whereNull('deleted_at')->whereBetween('created_at', [$f, $t])->whereNotNull('assigned_to')
             ->selectRaw('assigned_to u, COUNT(*) n')->groupBy('u')->pluck('n', 'u');
-        // overdue = missed and still open: past its day, and the lead was not called on it or within 2 days after
+        // overdue = missed and still open: its date AND time have passed, and the lead was not called on it or within 2 days after
         $overdue = LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_pending')
             ->selectRaw('t.assigned_to u, COUNT(DISTINCT t.lead_id) n, MIN(t.due_at) oldest')->groupBy('u')->get()->keyBy('u');
         $lateDone = LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->where('t.company_id', $cid), 'missed_done')
             ->selectRaw('t.assigned_to u, COUNT(DISTINCT t.lead_id) n')->groupBy('u')->pluck('n', 'u');
-        // due in the period — cancelled ones (replaced by a newer follow-up) never count against anyone
+        // due in the period — cancelled ones (replaced by a newer follow-up) never count against anyone; an open one whose time has not come yet is not due
         $missed = DB::table('crm_tasks')->where('company_id', $cid)->where('type', 'followup')->whereIn('status', ['open', 'done'])->whereBetween('due_at', [$f, $t])
+            ->where(fn ($x) => $x->where('status', 'done')->orWhere('due_at', '<=', now()))
             ->selectRaw("assigned_to u, COUNT(*) due, SUM(status = 'done') done")->groupBy('u')->get()->keyBy('u');
         $staleRows = DB::table('leads')->where('leads.company_id', $cid)->whereNull('leads.deleted_at')->whereNotIn('leads.stage', ['enrolled', 'lost'])->whereNotNull('leads.assigned_to')
             ->whereRaw('COALESCE((SELECT MAX(a.happened_at) FROM lead_activities a WHERE a.lead_id = leads.id), leads.created_at) < ?', [now()->subDays($stale)])

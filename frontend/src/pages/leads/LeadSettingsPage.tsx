@@ -4,9 +4,7 @@ import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 import { usePermission } from '@/store'
-
-// the lead sources an ignored number can be limited to (keys = LeadSourceGate::SOURCES)
-const SOURCE_CHIPS: [string, string][] = [['wa_chat', 'WA Chat'], ['whatsapp_cloud', 'WA Cloud'], ['instagram', 'Instagram'], ['website', 'Website chat'], ['meta_ads', 'Meta Ads'], ['flow', 'Flow Builder'], ['api', 'Lead API']]
+import { useLeadStages } from '@/hooks/useLeadStages'
 
 export const CONTACT_ACTIONS: { key: string; icon: string; label: string; hint: string }[] = [
   { key: 'phone_call',    icon: '📞', label: 'Phone call',        hint: 'Dials the customer from the phone' },
@@ -18,30 +16,75 @@ export const CONTACT_ACTIONS: { key: string; icon: string; label: string; hint: 
   { key: 'wa_inbox',      icon: '📥', label: 'WA shared inbox',   hint: 'Open the customer’s shared-inbox conversation' },
 ]
 
+type Rule = { change_status: boolean; status: string; followup: boolean; followup_days: number; followup_time: string; enabled?: boolean; message?: string }
+type WaReply = { phone: Rule; auto: Rule }
+
+/** What a WhatsApp reply does to a "New" lead — one block for a person's reply (phone / chat screen), one for the auto reply (recognised by its text). */
+function WaReplySetup() {
+  const canManage = usePermission('leads.manage')
+  const { stages } = useLeadStages()
+  const [v, setV] = useState<WaReply | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => { api.get('/leads/wa-reply').then((r) => setV(r.data.data)).catch((e) => toast.error(getError(e))) }, [])
+  const set = (k: 'phone' | 'auto', patch: Partial<Rule>) => setV((p) => (p ? { ...p, [k]: { ...p[k], ...patch } } : p))
+  const save = async () => {
+    if (!v) return
+    setSaving(true)
+    try { const r = await api.put('/leads/wa-reply', v); setV(r.data.data); toast.success('Saved') } catch (e) { toast.error(getError(e)) } finally { setSaving(false) }
+  }
+  const options = (stages ?? []).filter((s) => s.type !== 'won')
+  const block = (k: 'phone' | 'auto', title: string, hint: string) => {
+    const r = v![k]; const off = !canManage || (k === 'auto' && !r.enabled)
+    return (
+      <div className="px-4 py-4 space-y-3">
+        <div>
+          <p className="text-sm font-semibold text-gray-800">{title}</p>
+          <p className="text-xs text-gray-400">{hint}</p>
+        </div>
+        {k === 'auto' && (
+          <>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" disabled={!canManage} checked={!!r.enabled} onChange={(e) => set(k, { enabled: e.target.checked })} />Recognise our auto reply</label>
+            <textarea className="input w-full text-sm" rows={3} disabled={!canManage} value={r.message ?? ''} onChange={(e) => set(k, { message: e.target.value })}
+              placeholder="Type the auto-reply message exactly as it is sent — a sent message that contains this text counts as the auto reply" />
+          </>
+        )}
+        <fieldset disabled={off} className={`space-y-3 ${off ? 'opacity-50' : ''}`}>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={r.change_status} onChange={(e) => set(k, { change_status: e.target.checked })} />Change a New lead’s status to</label>
+            <select className="input w-44" disabled={!r.change_status} value={r.status} onChange={(e) => set(k, { status: e.target.value })}>
+              {options.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={r.followup} onChange={(e) => set(k, { followup: e.target.checked })} />Set the next follow-up</label>
+            <input type="number" min={0} max={365} className="input w-20" disabled={!r.followup} value={r.followup_days} onChange={(e) => set(k, { followup_days: Math.max(0, Number(e.target.value) || 0) })} />
+            <span className="text-gray-500">day(s) after, at</span>
+            <input type="time" className="input w-32" disabled={!r.followup} value={r.followup_time} onChange={(e) => set(k, { followup_time: e.target.value })} />
+          </div>
+        </fieldset>
+      </div>
+    )
+  }
+  return (
+    <div className="card divide-y divide-gray-100">
+      <div className="px-4 py-3">
+        <p className="text-sm font-semibold text-gray-800">WA Chat replies — lead status</p>
+        <p className="text-xs text-gray-400">Applies when a message goes out to a lead that is still “New”. Each change adds an automatic note (with the time) to the lead’s activity log.</p>
+      </div>
+      {!v ? <div className="p-6"><Spinner /></div> : <>
+        {block('phone', 'Reply from the phone or chat screen', 'A person answers the lead (typed on the phone itself or in WA Chat). Counts as contacted.')}
+        {block('auto', 'Auto reply', 'The automatic message sent when a lead writes in. It is told apart from a person’s reply by its text.')}
+        {canManage && <div className="px-4 py-3"><button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button></div>}
+      </>}
+    </div>
+  )
+}
+
 /** Company-wide switches for the lead page. Today: which buttons the Contact details card shows. */
 export default function LeadSettingsPage() {
   const [v, setV] = useState<Record<string, boolean> | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const canManage = usePermission('leads.manage')
-  type Ign = { id: number; number: string; label: string | null; sources: string[]; added_by: string | null; added_at: string | null }
-  const [ignored, setIgnored] = useState<Ign[] | null>(null)
-  const [bulk, setBulk] = useState('')
-  const [pickSrc, setPickSrc] = useState<string[]>([])   // none ticked = ignore on every source
-  const toggle = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k])
-  const loadIgnored = () => api.get('/leads/ignored-numbers').then((r) => setIgnored(r.data.data ?? [])).catch(() => setIgnored([]))
-  useEffect(() => { void loadIgnored() }, [])
-  // one number per line, or paste many: "919876543210, Ravi (sales)" — the label is optional
-  const addIgnored = async () => {
-    const numbers = bulk.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [n, ...rest] = l.split(/[,\t;]/); return { number: n.trim(), label: rest.join(' ').trim() || undefined } })
-    if (!numbers.length) return toast.error('Enter at least one number.')
-    try { const r = await api.post('/leads/ignored-numbers', { numbers, sources: pickSrc }); toast.success(r.data.message); setBulk(''); void loadIgnored() } catch (e) { toast.error(getError(e)) }
-  }
-  const setRowSources = async (r: Ign, sources: string[]) => {
-    setIgnored((l) => (l ?? []).map((x) => (x.id === r.id ? { ...x, sources } : x)))
-    try { await api.put(`/leads/ignored-numbers/${r.id}`, { sources }) } catch (e) { toast.error(getError(e)); void loadIgnored() }
-  }
-  const removeIgnored = async (id: number) => { try { await api.delete(`/leads/ignored-numbers/${id}`); void loadIgnored() } catch (e) { toast.error(getError(e)) } }
-
   useEffect(() => { api.get('/leads/contact-actions').then((r) => setV(r.data.data)).catch((e) => toast.error(getError(e))) }, [])
 
   const flip = async (key: string) => {
@@ -69,47 +112,7 @@ export default function LeadSettingsPage() {
           </label>
         ))}
       </div>
-      <div className="card divide-y divide-gray-100">
-        <div className="px-4 py-3">
-          <p className="text-sm font-semibold text-gray-800">Ignored numbers</p>
-          <p className="text-xs text-gray-400 mt-0.5">Chats from these numbers (for example a staff member’s own one-to-one messages) are never captured as a lead, from any source. Leads that already exist are left as they are.</p>
-        </div>
-        {canManage && (
-          <div className="space-y-2 px-4 py-3">
-            <textarea className="input w-full font-mono text-sm" rows={3} value={bulk} onChange={(e) => setBulk(e.target.value)}
-              placeholder={'One per line — number, then an optional name:\n919876543210, Ravi (sales)\n98765 43210'} />
-            <div>
-              <p className="text-xs text-gray-500 mb-1">Ignore on which sources? <span className="text-gray-400">(none ticked = all sources)</span></p>
-              <div className="flex flex-wrap gap-1.5">
-                {SOURCE_CHIPS.map(([k, l]) => (
-                  <button key={k} type="button" onClick={() => setPickSrc(toggle(pickSrc, k))}
-                    className={`rounded-full border px-2.5 py-1 text-xs ${pickSrc.includes(k) ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>{l}</button>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <button type="button" className="btn-primary" onClick={() => void addIgnored()}>Add numbers</button>
-              <span className="text-xs text-gray-400">9876543210, +91 98765 43210 and 919876543210 are the same number.</span>
-            </div>
-          </div>
-        )}
-        {ignored === null ? <div className="p-4"><Spinner /></div> : ignored.length === 0 ? <p className="px-4 py-3 text-sm text-gray-400">No ignored numbers.</p> : ignored.map((r) => (
-          <div key={r.id} className="space-y-1.5 px-4 py-2.5 text-sm">
-            <div className="flex items-center gap-3">
-              <span className="font-mono text-gray-800">+{r.number}</span>
-              <span className="flex-1 text-gray-500">{r.label}{r.added_by && <span className="ml-2 text-xs text-gray-300">added by {r.added_by}{r.added_at ? ` · ${new Date(r.added_at).toLocaleDateString()}` : ''}</span>}</span>
-              {canManage && <button type="button" className="text-xs text-red-500 hover:underline" onClick={() => void removeIgnored(r.id)}>Remove</button>}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-gray-400">{r.sources.length ? 'Ignored on:' : 'Ignored on all sources —'}</span>
-              {SOURCE_CHIPS.map(([k, l]) => (
-                <button key={k} type="button" disabled={!canManage} onClick={() => void setRowSources(r, toggle(r.sources, k))}
-                  className={`rounded-full border px-2 py-0.5 text-[11px] ${r.sources.includes(k) ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700' : 'border-gray-200 text-gray-400'} ${canManage ? 'hover:bg-gray-50' : ''}`}>{l}</button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      <WaReplySetup />
     </div>
   )
 }

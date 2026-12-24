@@ -13,7 +13,9 @@ import { useSettingsTabs } from '@/lib/settingsTabs'
 // query (?stage=new); they're active only when the page AND that query match.
 // `needs` = an extra permission the link requires; `personal` = a page about the signed-in person themselves (profile, display, devices),
 // open to everyone whatever their role grants.
-export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone }: { to: string; icon: React.ReactNode; label: string; top?: boolean; needs?: string; personal?: boolean; badge?: number; badgeTone?: 'red' | 'indigo' | 'amber' }) {
+export type BadgeTone = 'red' | 'indigo' | 'amber' | 'green' | 'sky' | 'purple' | 'rose'
+export const BADGE_BG: Record<BadgeTone, string> = { red: 'bg-red-500', indigo: 'bg-indigo-500', amber: 'bg-amber-500', green: 'bg-green-600', sky: 'bg-sky-500', purple: 'bg-purple-500', rose: 'bg-rose-600' }
+export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone }: { to: string; icon: React.ReactNode; label: string; top?: boolean; needs?: string; personal?: boolean; badge?: number; badgeTone?: BadgeTone }) {
   const loc = useLocation()
   const [base, query = ''] = to.split('?')
   const allowed = usePermissionAny(personal ? undefined : PAGE_PERMS[base])
@@ -30,7 +32,7 @@ export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone 
     )}>
       <span className={cn('leading-none text-center', top ? 'text-base w-5' : 'text-sm w-4')}>{icon}</span>
       <span className="flex-1">{label}</span>
-      {!!badge && badge > 0 && <span className={cn('min-w-[18px] px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-center text-white', badgeTone === 'red' ? 'bg-red-500' : badgeTone === 'amber' ? 'bg-amber-500' : 'bg-indigo-500')}>{badge > 99 ? '99+' : badge}</span>}
+      {!!badge && badge > 0 && <span className={cn('min-w-[18px] px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-center text-white', BADGE_BG[badgeTone ?? 'indigo'])}>{badge > 99 ? '99+' : badge}</span>}
     </NavLink>
   )
 }

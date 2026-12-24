@@ -36,6 +36,17 @@ class LeadSwitchRequestController extends Controller
             'data' => $rows->map(fn ($x) => $x->toArray() + ['lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values()])]);
     }
 
+    // GET /leads/switch-targets — the colleagues leads can be switched to (active, role can open leads). Needs only leads.view, so people without
+    // the staff-list permission (a Sales team member) still get a list to pick from.
+    public function targets(): JsonResponse
+    {
+        $me = auth()->id();
+        $rows = User::where('company_id', $this->cid())->where('is_active', true)->where('id', '!=', $me)->with('role')->orderBy('name')->get()
+            ->filter(fn ($m) => $m->hasAnyPermission(['leads.view', 'leads.manage']))
+            ->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'department' => $m->department ?? null])->values();
+        return response()->json(['data' => $rows]);
+    }
+
     // POST /leads/switch-requests { lead_ids[], to_user_id, reason }
     public function store(Request $r): JsonResponse
     {

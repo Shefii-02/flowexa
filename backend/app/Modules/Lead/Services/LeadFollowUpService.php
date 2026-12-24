@@ -21,29 +21,37 @@ class LeadFollowUpService
     /**
      * Narrows a query on `crm_tasks as t` to one follow-up bucket (and, with $staffId, to the follow-ups assigned to that staff member):
      *  today_*  — follow-ups due today (pending = still open, done = completed; cancelled ones never count)
-     *  missed_* — the follow-up's day has passed and the lead was NOT called on that day or in the GRACE_DAYS days after it
+     *  missed_* — the follow-up's date AND time have passed and the lead was NOT called on that day or in the GRACE_DAYS days after it
      *             (a call in that window = it was followed up in time, so it is not missed). pending = still open;
      *             done = completed, but only after that window had closed (last 30 days).
      */
     public static function scopeTasks($q, string $bucket, ?int $staffId = null)
     {
-        $start = now()->startOfDay(); $end = now()->endOfDay();
+        $start = now()->startOfDay(); $end = now()->endOfDay(); $now = now();
         $q->where('t.type', 'followup')->whereNotNull('t.lead_id')->when($staffId, fn ($x) => $x->where('t.assigned_to', $staffId));
         [$when, $kind] = explode('_', $bucket) + [1 => 'all'];
+        $g = (int) self::GRACE_DAYS + 1;   // the due day + GRACE_DAYS more
+        $calledInTime = fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 't.lead_id')
+            ->whereRaw('la.happened_at >= DATE(t.due_at)')->whereRaw("la.happened_at < DATE_ADD(DATE(t.due_at), INTERVAL {$g} DAY)");
+        $notCalledInTime = fn ($x) => $x->whereNotExists($calledInTime);
+        // A follow-up is missed from the MOMENT its date AND time pass (not only once its day is over) — unless the lead was called on its day / in the grace days.
+        // today_* and missed_* never overlap: an open follow-up due today is "pending" until its time passes, then "missed" (or stays pending when it was called in time).
+        $missedOpen = fn ($x) => $x->where('t.status', 'open')->where('t.due_at', '<', $now)->where($notCalledInTime);
         if ($when === 'today') {
-            $q->whereBetween('t.due_at', [$start, $end])
-              ->when($kind === 'pending', fn ($x) => $x->where('t.status', 'open'))
-              ->when($kind === 'done', fn ($x) => $x->where('t.status', 'done'))
-              ->when($kind === 'all', fn ($x) => $x->whereIn('t.status', ['open', 'done']));
+            $q->whereBetween('t.due_at', [$start, $end]);
+            $pending = fn ($x) => $x->where('t.status', 'open')->where(fn ($y) => $y->where('t.due_at', '>=', $now)->orWhereExists($calledInTime));
+            $done = fn ($x) => $x->where('t.status', 'done');
+            $q->where(function ($x) use ($kind, $pending, $done) {
+                if ($kind === 'pending') { $x->where($pending); }
+                elseif ($kind === 'done') { $x->where($done); }
+                else { $x->where($pending)->orWhere($done); }
+            });
         } else {
-            $g = (int) self::GRACE_DAYS + 1;   // the due day + GRACE_DAYS more
-            $notCalledInTime = fn ($x) => $x->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 't.lead_id')
-                ->whereRaw('la.happened_at >= DATE(t.due_at)')->whereRaw("la.happened_at < DATE_ADD(DATE(t.due_at), INTERVAL {$g} DAY)"));
             $late = fn ($x) => $x->where('t.status', 'done')->whereRaw("t.completed_at >= DATE_ADD(DATE(t.due_at), INTERVAL {$g} DAY)")->where('t.completed_at', '>=', now()->subDays(30));
-            $q->where('t.due_at', '<', $start)->where(function ($x) use ($kind, $late, $notCalledInTime) {
-                if ($kind === 'pending') { $x->where('t.status', 'open')->where($notCalledInTime); }
+            $q->where('t.due_at', '<', $now)->where(function ($x) use ($kind, $late, $missedOpen) {
+                if ($kind === 'pending') { $x->where($missedOpen); }
                 elseif ($kind === 'done') { $x->where($late); }
-                else { $x->where(fn ($y) => $y->where('t.status', 'open')->where($notCalledInTime))->orWhere($late); }
+                else { $x->where($missedOpen)->orWhere($late); }
             });
         }
 

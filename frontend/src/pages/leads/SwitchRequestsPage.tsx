@@ -28,7 +28,7 @@ export default function SwitchRequestsPage() {
     leadSwitchApi.list(status || undefined).then((r) => { setRows(r.data.data ?? []); setCanReview(!!r.data.can_review) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
   }, [status])
   useEffect(() => { load() }, [load])
-  useEffect(() => { staffApi.performance().then((r) => setStaff(r.data.performance ?? [])).catch(() => {}) }, [])
+  useEffect(() => { staffApi.performance().then((r) => setStaff(r.data.performance ?? [])).catch(() => leadSwitchApi.targets().then((r) => setStaff(r.data.data ?? [])).catch(() => {})) }, [])
 
   const decide = async () => {
     if (!deciding) return

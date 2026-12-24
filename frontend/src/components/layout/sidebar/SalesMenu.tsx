@@ -50,25 +50,27 @@ export default function SalesMenu() {
           icon="🎯"
           label="Leads"
           basePaths={['/crm/leads']}
-          badge={(lead.unassigned ?? 0) + (lead.new_assigned ?? 0) + (lead.followups_today ?? 0)}
+          badge={(lead.unassigned ?? 0) + (lead.new_assigned ?? 0) + (lead.followups_today ?? 0) + (lead.followups_missed ?? 0) + (lead.new_pending ?? 0) + (lead.held ?? 0) + (lead.verify_pending ?? 0) + (lead.switch_requests ?? 0)}
 
         >
           <SubLink to="/crm/leads/dashboard" icon="📊" label="Dashboard" />
           {/* Shared by both views — the lead list itself */}
           <SubLink to="/crm/leads" icon="🎯" label="All Leads" end />
           <QLink to="/crm/leads?card=unassigned" icon="🙋" label="Unassigned" badge={lead.unassigned} badgeTone="amber" />
-          <QLink to="/crm/leads?card=new_assigned" icon="🆕" label="New Assigned" badge={lead.new_assigned} />
-          <QLink to="/crm/leads?card=fu_today_pending" icon="🔁" label="Today's Follow-ups" badge={lead.followups_today} badgeTone="red" />
+          <QLink to="/crm/leads?card=new_assigned" icon="🆕" label="New Assigned" badge={lead.new_assigned} badgeTone="indigo" />
+          <QLink to="/crm/leads?card=new_pending" icon="🌱" label="Pending (New)" badge={lead.new_pending} badgeTone="sky" />
+          <QLink to="/crm/leads?card=fu_today_pending" icon="🔁" label="Today's Follow-ups" badge={lead.followups_today} badgeTone="purple" />
+          <QLink to="/crm/leads?card=fu_missed_pending" icon="⏰" label="Missed Follow-ups" badge={lead.followups_missed} badgeTone="red" />
 
           <SubLink to="/crm/leads/by-staff" icon="👤" label="Leads by Staff" />
           <SubLink to="/crm/installments" icon="💸" label="Installments" />
           <SubLink to="/crm/leads/logs" icon="📜" label="Lead Logs" />
-          {canVerifyLeads && <SubLink to="/crm/leads/verification" icon="✅" label="Verify Leads" />}
-          {canManageLeads && <SubLink to="/crm/leads/held" icon="🛂" label="Lead Review (Held)" />}
+          {canVerifyLeads && <SubLink to="/crm/leads/verification" icon="✅" label="Verify Leads" badge={lead.verify_pending} badgeTone="bg-green-600" />}
+          {canManageLeads && <SubLink to="/crm/leads/held" icon="🛂" label="Lead Review (Held)" badge={lead.held} badgeTone="bg-amber-500" />}
           {canManageLeads && <SubLink to="/crm/leads/deleted" icon="🗑️" label="Deleted Leads" />}
           {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
           <SubLink to="/crm/leads/settings" icon="⚙️" label="Leads Settings" />   {/* Stages · Priorities · Categories · Sources · Assignment rules · API live inside it as tabs */}
-          <SubLink to="/crm/leads/switch-requests" icon="🔁" label="Switch Requests" />
+          <SubLink to="/crm/leads/switch-requests" icon="🔁" label="Switch Requests" badge={lead.switch_requests} badgeTone="bg-rose-600" />
           <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
 
           {/* Basic — at-a-glance metrics */}

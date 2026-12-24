@@ -1118,6 +1118,7 @@ export const expenseClaimApi = {
   receiptBlob: (id: number, n: number) => api.get(`/expense-claims/${id}/receipts/${n}`, { responseType: 'blob' }),
 }
 export const leadSwitchApi = {
+  targets: () => api.get('/leads/switch-targets'),
   list: (status?: string) => api.get('/leads/switch-requests', { params: status ? { status } : {} }),
   request: (d: { lead_ids: number[]; to_user_id: number; reason: string }) => api.post('/leads/switch-requests', d),
   review: (id: number, decision: 'approved' | 'rejected', note?: string) => api.post(`/leads/switch-requests/${id}/review`, { decision, note }),

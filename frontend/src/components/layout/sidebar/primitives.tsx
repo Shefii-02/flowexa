@@ -137,13 +137,13 @@ export function FlatLink({ to, icon, label, end, section, badge }: { to: string;
   )
 }
 
-export function CountBadge({ n }: { n?: number | null }) {
+export function CountBadge({ n, tone }: { n?: number | null; tone?: string }) {
   if (!n) return null
-  return <span className="min-w-[1.25rem] text-center rounded-full bg-red-500 text-white text-[10px] font-semibold px-1.5 leading-[1.1rem]">{n > 99 ? '99+' : n}</span>
+  return <span className={`min-w-[1.25rem] text-center rounded-full ${tone ?? 'bg-red-500'} text-white text-[10px] font-semibold px-1.5 leading-[1.1rem]`}>{n > 99 ? '99+' : n}</span>
 }
 
 // ── Accordion sub-link ─────────────────────────────────────────────────────────
-export function SubLink({ to, icon, label, end, badge }: { to: string; icon: React.ReactNode; label: string; end?: boolean; badge?: number | null }) {
+export function SubLink({ to, icon, label, end, badge, badgeTone }: { to: string; icon: React.ReactNode; label: string; end?: boolean; badge?: number | null; badgeTone?: string }) {
   const allowed = usePermissionAny(PAGE_PERMS[to])
   if (!useEntitled(to) || !allowed) return null
   return (
@@ -161,7 +161,7 @@ export function SubLink({ to, icon, label, end, badge }: { to: string; icon: Rea
     >
       <span className="text-sm leading-none w-4 text-center">{icon}</span>
       <span className="flex-1">{label}</span>
-      <CountBadge n={badge} />
+      <CountBadge n={badge} tone={badgeTone} />
     </NavLink>
   )
 }

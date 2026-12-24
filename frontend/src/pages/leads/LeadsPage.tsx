@@ -180,6 +180,7 @@ export default function LeadsPage() {
       case 'unassigned': return { unassigned: 1 }
       case 'lost_unowned': return { stage: 'lost', no_owner: 1 }
       case 'assigned': return { assigned: 1 }
+      case 'new_pending': return { stage: 'new', assigned: 1 }   // sidebar: assigned leads still in the New stage
       case 'new': return t
       case 'new_assigned': return { ...t, assigned: 1 }
       case 'new_unassigned': return { ...t, unassigned: 1 }
@@ -246,6 +247,7 @@ export default function LeadsPage() {
 
   useEffect(() => {
     if (canSeeStaff) staffApi.performance().then((r) => setCounsellors(r.data.performance || [])).catch(() => {})
+    else leadSwitchApi.targets().then((r) => setCounsellors(r.data.data || [])).catch(() => {})   // no staff-list right: still list the colleagues leads can be switched to
     leadCategoryApi.list({ names_only: true, active_only: true }).then((r) => setCategories(r.data.categories ?? [])).catch(() => {})
     leadApi.sources().then((r) => setSources(r.data.sources ?? {})).catch(() => {})
   }, [])

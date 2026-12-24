@@ -80,4 +80,36 @@ class LeadContactActionsController extends Controller
 
         return response()->json(['data' => $this->current(), 'message' => 'Saved']);
     }
+
+    /** GET /leads/wa-reply — what a WhatsApp reply / auto reply does to a "New" lead (see LeadReplyTracker) */
+    public function waReplyShow(): JsonResponse
+    {
+        return response()->json(['data' => \App\Modules\Lead\Services\LeadReplyTracker::settings((int) auth()->user()->company_id)]);
+    }
+
+    /** PUT /leads/wa-reply — leads.manage */
+    public function waReplyUpdate(Request $request): JsonResponse
+    {
+        $rules = fn ($p) => [
+            "$p.change_status" => 'boolean', "$p.status" => 'string|max:50', "$p.followup" => 'boolean',
+            "$p.followup_days" => 'integer|min:0|max:365', "$p.followup_time" => ['string', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+        ];
+        $d = $request->validate($rules('phone') + $rules('auto') + ['phone' => 'array', 'auto' => 'array', 'auto.enabled' => 'boolean', 'auto.message' => 'nullable|string|max:2000']);
+        $cid = (int) auth()->user()->company_id;
+        foreach (['phone', 'auto'] as $k) {
+            if (isset($d[$k]['status']) && !in_array($d[$k]['status'], \App\Modules\Lead\Services\LeadStageService::keys($cid), true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(["$k.status" => 'Pick one of your lead stages.']);
+            }
+        }
+        if (($d['auto']['enabled'] ?? false) && trim((string) ($d['auto']['message'] ?? '')) === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['auto.message' => 'Type the auto-reply message so it can be recognised.']);
+        }
+        $company = auth()->user()->company;
+        $settings = (array) $company->settings;
+        $cur = \App\Modules\Lead\Services\LeadReplyTracker::settings($cid);
+        $settings['lead_wa_reply'] = ['phone' => array_merge($cur['phone'], $d['phone'] ?? []), 'auto' => array_merge($cur['auto'], $d['auto'] ?? [])];
+        $company->update(['settings' => $settings]);
+
+        return response()->json(['data' => \App\Modules\Lead\Services\LeadReplyTracker::settings($cid), 'message' => 'Saved']);
+    }
 }

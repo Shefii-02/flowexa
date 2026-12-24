@@ -1004,6 +1004,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('/quick-messages/{id}',   [\App\Modules\Lead\Http\Controllers\QuickMessageController::class, 'destroy'])->middleware('permission:leads.view')->whereNumber('id');
             Route::post('/{lead}/voice-notes',            [\App\Modules\Lead\Http\Controllers\LeadVoiceNoteController::class, 'store'])->middleware('permission:leads.view')->whereNumber('lead');
             Route::get('/{lead}/voice-notes/{event}',    [\App\Modules\Lead\Http\Controllers\LeadVoiceNoteController::class, 'show'])->middleware('permission:leads.view')->whereNumber(['lead', 'event']);
+            Route::get('/switch-targets',           [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'targets'])->middleware('permission:leads.view');
             Route::get('/switch-requests',          [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'index'])->middleware('permission:leads.view');
             Route::post('/switch-requests',         [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'store'])->middleware('permission:leads.view');
             Route::post('/switch-requests/{id}/review', [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'review'])->middleware('permission:leads.manage');
@@ -1011,6 +1012,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/rebalance',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'rebalance'])->middleware('permission:leads.manage');
             Route::post('/hand-over',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'handOver'])->middleware('permission:leads.manage');
             Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
+            Route::get('/wa-reply',                 [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'waReplyShow'])->middleware('permission:leads.view');
+            Route::put('/wa-reply',                 [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'waReplyUpdate'])->middleware('permission:leads.manage');
             Route::get('/contact-actions',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'show'])->middleware('permission:leads.view');
             Route::get('/ignored-numbers',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'ignoredIndex'])->middleware('permission:leads.view');
             Route::post('/ignored-numbers',         [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'ignoredStore'])->middleware('permission:leads.manage');

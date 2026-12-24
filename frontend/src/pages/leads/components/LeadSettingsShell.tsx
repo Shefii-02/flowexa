@@ -5,6 +5,7 @@ import { usePermission } from '@/store'
 // The lead set-up pages in one place: the sidebar has a single "Leads Settings" link, and these tabs switch between the pages.
 const TABS: { to: string; label: string; icon: string; manage?: boolean }[] = [
   { to: '/crm/leads/settings', label: 'General', icon: '⚙️' },
+  { to: '/crm/leads/settings/ignored-numbers', label: 'Ignored numbers', icon: '🚫' },
   { to: '/crm/leads/stages', label: 'Stages', icon: '🧩', manage: true },
   { to: '/crm/leads/priorities', label: 'Priorities', icon: '🚩', manage: true },
   { to: '/crm/leads/categories', label: 'Categories', icon: '📂' },

@@ -5,17 +5,22 @@ import { leadReportApi } from '@/api'
 import { EmptyState, Spinner } from '@/components/ui'
 import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
 import LeadsReportPage from './LeadsReportPage'
+import LeadsSummaryPage from './LeadsSummaryPage'
+import AssignmentPage from './AssignmentPage'
 import { ChannelsTab, DeletedTab, DisciplineTab, FunnelTab, LostReasonsTab, PerformanceTab, SourceRevenueTab, TrendsTab, VerificationTab } from './LeadReportTabs'
 import { useLeadStages } from '@/hooks/useLeadStages'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 
-type Tab = 'scheduled' | 'staff' | 'performance' | 'rejected' | 'summary' | 'campaigns' | 'funnel' | 'lostReasons' | 'discipline' | 'sourceRevenue' | 'trends' | 'channels' | 'verification' | 'deleted' | 'custom'
+type Tab = 'scheduled' | 'staff' | 'performance' | 'rejected' | 'summary' | 'campaigns' | 'funnel' | 'lostReasons' | 'discipline' | 'sourceRevenue' | 'trends' | 'channels' | 'verification' | 'deleted' | 'custom' | 'leadsSummary' | 'queues'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'scheduled', label: 'Scheduled follow-ups' }, { id: 'staff', label: 'Staff report' }, { id: 'performance', label: 'Staff performance' }, { id: 'rejected', label: 'Rejected leads' },
   { id: 'summary', label: 'Detailed summary' }, { id: 'campaigns', label: 'Campaign-wise (Facebook)' }, { id: 'funnel', label: 'Funnel' }, { id: 'lostReasons', label: 'Lost reasons' }, { id: 'discipline', label: 'Follow-up discipline' },
   { id: 'sourceRevenue', label: 'Source revenue & ad spend' }, { id: 'trends', label: 'Trends' }, { id: 'channels', label: 'Channels' },
   { id: 'verification', label: 'Verification' }, { id: 'deleted', label: 'Deleted leads' }, { id: 'custom', label: 'Custom report' },
+  { id: 'leadsSummary', label: 'Leads summary' }, { id: 'queues', label: 'Assignment queues' },
 ]
+type Embedded = 'custom' | 'leadsSummary' | 'queues'   // whole pages shown inside a tab — no date bar, no CSV, nothing to load here
+const isEmbedded = (t: Tab): t is Embedded => t === 'custom' || t === 'leadsSummary' || t === 'queues'
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const monthStart = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth(), 1)) }
 const monthEnd = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)) }
@@ -66,10 +71,10 @@ export default function LeadReportsPage() {
   const [dayItems, setDayItems] = useState<any[]>([])
 
   const load = useCallback(() => {
-    if (tab === 'custom') { setLoading(false); return }
+    if (isEmbedded(tab)) { setLoading(false); return }
     setLoading(true); setDay(null)
     const t = tab
-    leadReportApi[t as Exclude<Tab, 'custom'>]({ from, to }).then(r => setLoaded({ tab: t, data: r.data })).catch(e => toast.error(getError(e))).finally(() => setLoading(false))
+    leadReportApi[t as Exclude<Tab, Embedded>]({ from, to }).then(r => setLoaded({ tab: t, data: r.data })).catch(e => toast.error(getError(e))).finally(() => setLoading(false))
   }, [tab, from, to])
   useEffect(() => { load() }, [load])
 
@@ -98,14 +103,16 @@ export default function LeadReportsPage() {
         <p className="page-sub">Scheduled follow-ups, staff performance, rejected leads, a detailed summary and campaign-wise results. Team heads see everyone; staff see their own.</p>
       </div>
 
-      <div className="flex flex-wrap gap-1 border-b border-gray-200" role="tablist">
+      <div className="flex flex-col lg:flex-row gap-5 items-start">
+      {/* report list — a vertical sidebar on desktop, a scrollable row on small screens */}
+      <nav className="w-full lg:w-56 lg:shrink-0 lg:sticky lg:top-4 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible card p-2" role="tablist" aria-orientation="vertical">
         {TABS.map(t => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === t.id ? 'border-brand-600 text-brand-700 font-medium' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>{t.label}</button>
+            className={`whitespace-nowrap lg:whitespace-normal text-left rounded-lg px-3 py-2 text-sm transition-colors ${tab === t.id ? 'bg-brand-50 text-brand-700 font-medium' : 'text-gray-600 hover:bg-gray-50'}`}>{t.label}</button>
         ))}
-      </div>
-
-      {tab === 'custom' ? <LeadsReportPage embedded /> : <>
+      </nav>
+      <div className="min-w-0 flex-1 space-y-5">
+      {tab === 'custom' ? <LeadsReportPage embedded /> : tab === 'leadsSummary' ? <LeadsSummaryPage /> : tab === 'queues' ? <AssignmentPage /> : <>
       <div className="card p-4 flex flex-wrap items-end gap-3">
         <label className="text-xs text-gray-600">From<input type="date" className="input mt-1" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label className="text-xs text-gray-600">To<input type="date" className="input mt-1" value={to} onChange={e => setTo(e.target.value)} /></label>
@@ -220,6 +227,8 @@ export default function LeadReportsPage() {
         </>
       )}
       </>}
+      </div>
+      </div>
     </div>
   )
 }
