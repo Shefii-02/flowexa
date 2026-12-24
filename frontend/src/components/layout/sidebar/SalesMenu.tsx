@@ -55,7 +55,7 @@ export default function SalesMenu() {
       >
         <SubLink to="/crm/leads/dashboard" icon="📊" label="Dashboard" />
         {/* The lead list and its quick views — one group, badges per view */}
-        <NestedAccordion id="lead-queues" icon="🎯" label="Lead Queues" basePaths={['/crm/leads']}
+        <NestedAccordion id="lead-queues" icon="🎯" label="Leads List" basePaths={['/crm/leads']}
           badge={(lead.unassigned ?? 0) + (lead.new_assigned ?? 0) + (lead.new_pending ?? 0) + (lead.followups_today ?? 0) + (lead.followups_missed ?? 0)}>
           <SubLink to="/crm/leads" icon="🎯" label="All Leads" end />
           <QLink to="/crm/leads?card=unassigned" icon="🙋" label="Unassigned" badge={lead.unassigned} badgeTone="amber" />
