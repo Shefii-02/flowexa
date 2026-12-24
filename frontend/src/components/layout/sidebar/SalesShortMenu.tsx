@@ -59,6 +59,7 @@ export function SalesNav() {
       <QLink top to="/crm/contacts" icon="👥" label="Contacts" />
       <QLink top to="/tasks/calendar" icon="📅" label="Calendar" />
       <QLink top to="/tasks" icon="📋" label="Tasks" badge={counts.tasks_open} />
+      <QLink top to="/crm/catalog" icon="📦" label="Catalog" />
 
       {counts.team_day && <>
         {/* sales head / team leader (company admin by default): the team's tabs — each link still needs its own permission */}

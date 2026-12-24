@@ -32,7 +32,7 @@ export const PAGE_SECTIONS: PageSection[] = [
     p('/wa-cloud/audit-log', 'Audit Log', 'wa_cloud.view'),
   ] },
   { section: 'AI Agent', pages: [
-    p('/ai-agent/dashboard', 'Dashboard', 'wa_agent.leads.view'), p('/ai-agent/knowledge-base', 'Knowledge Base', 'wa_agent.knowledge.view'), p('/ai-agent/catalog', 'Catalog', 'catalog.view'),
+    p('/ai-agent/dashboard', 'Dashboard', 'wa_agent.leads.view'), p('/ai-agent/knowledge-base', 'Knowledge Base', 'wa_agent.knowledge.view'), 
     p('/ai-agent/pipelines', 'Pipelines', 'wa_agent.pipelines.view'), p('/ai-agent/agent', 'Agent & Chat Tester', 'wa_agent.ai.view'), p('/ai-agent/playbook', 'Agents & Playbook', 'wa_agent.ai.view'),
     p('/ai-agent/lead-intelligence', 'Lead Intelligence', 'wa_agent.leads.view'), p('/ai-agent/logs', 'Logs', 'wa_agent.ai.view'), p('/ai-agent/settings', 'Settings & AI Config', 'wa_agent.ai.manage'),
   ] },
@@ -52,7 +52,7 @@ export const PAGE_SECTIONS: PageSection[] = [
   ] },
   { section: 'CRM', pages: [
     p('/crm/dashboard', 'Dashboard', 'contacts.view'), p('/crm/contacts', 'Contacts', 'contacts.view'), p('/crm/labels', 'Labels', 'labels.view'),
-    p('/crm/deals', 'Deals Pipeline', 'contacts.view'), p('/crm/segments', 'Segments', 'contacts.view'), p('/crm/blacklist', 'Blacklist', 'blacklist.view'),
+    p('/crm/deals', 'Deals Pipeline', 'contacts.view'), p('/crm/segments', 'Segments', 'contacts.view'), p('/crm/blacklist', 'Blacklist', 'blacklist.view'), p('/crm/catalog', 'Catalog', 'catalog.view'),
   ] },
   { section: 'Tasks', pages: [
     p('/tasks/dashboard', 'Dashboard', 'contacts.view'), p('/tasks', 'Tasks', 'contacts.view'), p('/tasks/followups', 'Follow-ups', 'contacts.view'), p('/tasks/calendar', 'Calendar', 'contacts.view'),

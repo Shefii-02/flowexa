@@ -30,7 +30,7 @@ class IndustryTemplate extends Model
     {
         return [
             'name'                  => $this->name,
-            'listing_type'          => $this->listing_type,
+            'listing_type'          => Listing::normalizeType($this->listing_type),
             'attribute_schema'      => $this->attribute_schema ?? [],
             'qualification_fields'  => $this->qualification_fields ?? [],
             'question_flow'         => $this->question_flow ?? [],

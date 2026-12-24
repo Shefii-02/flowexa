@@ -56,6 +56,14 @@ function AttrInput({ field, value, onChange }: { field: AttributeField; value: u
   )
 }
 
+// Wording per business type — the stored value stays one of product | service | property | course
+const WORDS: Record<string, { noun: string; price: string; location: string }> = {
+  product:  { noun: 'product',  price: 'Price',        location: 'Location / store' },
+  service:  { noun: 'service',  price: 'Fee / charge', location: 'Branch / location' },
+  property: { noun: 'property', price: 'Price / rent', location: 'Location / area' },
+  course:   { noun: 'course',   price: 'Course fee',   location: 'Centre / branch' },
+}
+
 export default function CatalogPage() {
   const [templates, setTemplates] = useState<Record<string, IndustryTemplate>>({})
   const [activeKey, setActiveKey] = useState('generic')
@@ -80,6 +88,8 @@ export default function CatalogPage() {
 
   const template = templates[activeKey]
   const listingType = template?.listing_type ?? 'product'
+  const words = WORDS[listingType] ?? WORDS.product
+  const noun = words.noun
 
   const load = async () => {
     setLoading(true)
@@ -204,7 +214,7 @@ export default function CatalogPage() {
     setCustomRows(rows => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)))
   const removeCustomRow = (i: number) => setCustomRows(rows => rows.filter((_, idx) => idx !== i))
 
-  const shown = useMemo(() => listings.filter(l => l.type === listingType), [listings, listingType])
+  const shown = listings   // every item of the company, whatever its type — the catalog page used to hide items not matching the active industry template
 
   return (
     <div className="space-y-5">
@@ -220,7 +230,7 @@ export default function CatalogPage() {
         )}
         <Button variant="secondary" loading={exporting} onClick={handleExport}>↓ Export</Button>
         <Button variant="secondary" onClick={openImport}>↑ Import CSV</Button>
-        <Button onClick={() => openEditor(emptyDraft(listingType))}>+ Add {listingType}</Button>
+        <Button onClick={() => openEditor(emptyDraft(listingType))}>+ Add {noun}</Button>
       </div>
 
       {template && (
@@ -233,9 +243,9 @@ export default function CatalogPage() {
       {loading ? (
         <p className="text-sm text-gray-400">Loading…</p>
       ) : shown.length === 0 ? (
-        <EmptyState icon="📦" title={`No ${listingType}s yet`}
+        <EmptyState icon="📦" title={`No ${noun}s yet`}
           desc="Add your catalog so the AI can answer accurately and match customer requirements"
-          action={<Button onClick={() => openEditor(emptyDraft(listingType))}>Add {listingType}</Button>} />
+          action={<Button onClick={() => openEditor(emptyDraft(listingType))}>Add {noun}</Button>} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map(l => (
@@ -243,6 +253,7 @@ export default function CatalogPage() {
               {l.media?.[0]?.url && <img src={l.media[0].url} alt="" className="w-full h-32 object-cover rounded-lg mb-2" />}
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-sm text-gray-900">{l.title}</p>
+                {l.type !== listingType && <Badge variant="gray">{l.type}</Badge>}
                 <Badge variant={l.status === 'active' ? 'green' : l.status === 'sold' ? 'red' : 'gray'}>{l.status}</Badge>
               </div>
               {l.location && <p className="text-xs text-gray-400 mt-0.5">{l.location}</p>}
@@ -267,7 +278,7 @@ export default function CatalogPage() {
 
       {/* Editor */}
       <Modal open={editor !== null} onClose={() => setEditor(null)} size="lg"
-        title={editor?.id ? 'Edit listing' : `New ${listingType}`}
+        title={editor?.id ? 'Edit listing' : `New ${noun}`}
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setEditor(null)}>Cancel</Button>
@@ -279,7 +290,7 @@ export default function CatalogPage() {
             <Input label="Title *" value={editor.title} onChange={e => setEditor({ ...editor, title: e.target.value })} />
             <Textarea label="Description" rows={2} value={editor.description} onChange={e => setEditor({ ...editor, description: e.target.value })} />
             <div className="grid grid-cols-2 gap-3">
-              <Input label="Price" type="number" value={editor.price} onChange={e => setEditor({ ...editor, price: e.target.value })} />
+              <Input label={words.price} type="number" value={editor.price} onChange={e => setEditor({ ...editor, price: e.target.value })} />
               <Input label="Unit" value={editor.price_unit} onChange={e => setEditor({ ...editor, price_unit: e.target.value })} placeholder="total / per_month" />
               <Input label="Staff incentive %" type="number" value={editor.incentive_percentage} onChange={e => setEditor({ ...editor, incentive_percentage: e.target.value })} placeholder="e.g. 5 — overrides the rule" />
               <div>
@@ -290,7 +301,7 @@ export default function CatalogPage() {
                 </select>
               </div>
             </div>
-            <Input label="Location / area" value={editor.location} onChange={e => setEditor({ ...editor, location: e.target.value })} />
+            <Input label={words.location} value={editor.location} onChange={e => setEditor({ ...editor, location: e.target.value })} />
 
             {template && template.attribute_schema.length > 0 && (
               <div className="rounded-lg border border-gray-200 p-3">
@@ -377,7 +388,7 @@ export default function CatalogPage() {
       </Modal>
 
       {/* Import */}
-      <Modal open={showImport} onClose={() => setShowImport(false)} title={`Import ${listingType}s (CSV)`} size="md"
+      <Modal open={showImport} onClose={() => setShowImport(false)} title={`Import ${noun}s (CSV)`} size="md"
         footer={
           <>
             <Button variant="secondary" onClick={() => setShowImport(false)}>Cancel</Button>
@@ -387,7 +398,7 @@ export default function CatalogPage() {
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3 bg-brand-50 border border-brand-100 rounded-lg px-3 py-2">
             <p className="text-xs text-gray-700">
-              <b>1.</b> Download the sample for your business type (<b>{template?.name ?? 'your business'}</b>), <b>2.</b> fill in your {listingType}s in Excel, <b>3.</b> save as CSV and upload it here.
+              <b>1.</b> Download the sample for your business type (<b>{template?.name ?? 'your business'}</b>), <b>2.</b> fill in your {noun}s in Excel, <b>3.</b> save as CSV and upload it here.
             </p>
             <Button size="sm" variant="secondary" onClick={downloadSampleCsv}>↓ Sample CSV</Button>
           </div>
@@ -402,7 +413,7 @@ export default function CatalogPage() {
           </div>
 
           <label className="text-xs text-gray-600 flex items-center gap-2">
-            If a {listingType} with the same title already exists:
+            If a {noun} with the same title already exists:
             <select className="input !py-1 !text-xs w-44" value={onDuplicate} onChange={e => setOnDuplicate(e.target.value as 'skip' | 'update')}>
               <option value="skip">Skip it</option>
               <option value="update">Update it with the new values</option>

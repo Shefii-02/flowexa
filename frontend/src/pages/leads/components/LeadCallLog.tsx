@@ -50,8 +50,8 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
   const showOutcome = mode !== 'reopen'
   const showMinutes = !quiet && mode !== 'followup' && !!MINUTES_LABEL[f.kind]
   // the lead's follow-up has its own card beside this one, and the lead cost is set when it converts — so the plain log asks for neither;
-  // only the Follow up step (a date is the point of it) shows the next-follow-up date
-  const showNext = mode === 'followup'
+  // the Follow up step (a date is the point of it, required) and the Contacted step (optional) show the next-follow-up date
+  const showNext = mode === 'followup' || mode === 'contact'
   const outcomeOpts = outcomesFor(quiet || mode === 'followup' ? 'call' : f.kind, mode === 'lost' ? ['not_interested', 'wrong_number', 'not_reachable'] : mode === 'followup' ? ['callback', 'interested', 'not_reachable'] : undefined)
   const [busy, setBusy] = useState(false)
   const [costVal, setCostVal] = useState(cost == null ? '' : String(cost))

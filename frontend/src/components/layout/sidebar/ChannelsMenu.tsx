@@ -220,7 +220,6 @@ export default function ChannelsMenu() {
           <SubLink to="/ai-agent/dashboard" icon="📊" label="Dashboard" />
           {/* {canViewKb &&  */}
           <SubLink to="/ai-agent/knowledge-base" icon="📚" label="Knowledge Base" />
-          <SubLink to="/ai-agent/catalog" icon="📦" label="Catalog" />
           {/* } */}
 
           {/* {canViewPipes &&  */}

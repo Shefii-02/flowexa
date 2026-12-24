@@ -162,6 +162,7 @@ import GoPage from '@/pages/GoPage'
 import LeadApiIntegrationPage from '@/pages/leads/LeadApiIntegrationPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
+import LeadSettingsPage from '@/pages/leads/LeadSettingsPage'
 import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
 import InstallmentRulesPage from '@/pages/hr/InstallmentRulesPage'
@@ -362,7 +363,7 @@ export default function App() {
                 <Route path="groups" element={<WaGroupsPage />} />
               </Route>
 
-              <Route path="catalog" element={<Navigate to="/ai-agent/catalog" replace />} />   {/* old URL */}
+              <Route path="catalog" element={<Navigate to="/crm/catalog" replace />} />   {/* old URL */}
               <Route path="website-widget" element={<WidgetPage />} />
               <Route path="website-widget/chats" element={<WidgetChatsPage />} />
               <Route path="website-widget/leads" element={<WidgetLeadsPage />} />
@@ -380,7 +381,7 @@ export default function App() {
                 <Route path="automation" element={<Navigate to="/ai-agent/automations" replace />} />
                 <Route path="knowledge-base" element={<WaAgentKnowledgeBase />} />
                 <Route path="pipelines" element={<WaAgentPipelines />} />
-                <Route path="catalog" element={<CatalogPage />} />
+                <Route path="catalog" element={<Navigate to="/crm/catalog" replace />} />   {/* moved to Sales */}
                 <Route path="agent" element={<WaAgentAiAgent />} />
                 <Route path="ai-agent" element={<Navigate to="/ai-agent/agent" replace />} />
                 {/* AI Schedule now lives as a section inside each channel's own automation page
@@ -409,9 +410,11 @@ export default function App() {
               <Route path="crm/leads/api/leads" element={<LeadApiIntegrationPage />} />
               <Route path="crm/leads/priorities" element={<LeadPrioritiesPage />} />
               <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
+              <Route path="crm/leads/settings" element={<LeadSettingsPage />} />
               <Route path="crm/leads/switch-requests" element={<SwitchRequestsPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />
+              <Route path="crm/catalog" element={<CatalogPage />} />
               <Route path="crm/labels" element={<LabelsPage />} />
               {/* <Route path="flow" element={<FlowPage />} /> */}
               {/* Flow Builder lives outside WA Cloud now: /flow-builders — the old /wa-cloud/… addresses forward here */}

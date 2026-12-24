@@ -42,6 +42,26 @@ class DuplicateLeadDetector
         $previousStaff = $previous->staff_id ? User::find($previous->staff_id) : null;
         $previousCampaign = $previous->campaign_id ? \App\Models\Campaign::find($previous->campaign_id) : null;
 
+        // "Same number again → same staff": any earlier lead / assignment of this number that was given to someone, within the window.
+        // Off (the default) = nothing here, the normal rules below decide.
+        if ($rule?->same_number_same_staff && $daysSince <= $windowDays) {
+            $sharedId = ($lead ? Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->where('id', '!=', $lead->id)
+                    ->whereNotNull('assigned_to')->latest('id')->value('assigned_to') : null)
+                ?? $previous->staff_id;
+            $shared = $sharedId ? User::where('company_id', $company->id)->find($sharedId) : null;
+            if ($shared) {
+                return [
+                    'is_duplicate'         => true,
+                    'previous_assignment'  => $previous,
+                    'previous_staff'       => $shared,
+                    'previous_campaign'    => $previousCampaign,
+                    'days_since_last_lead' => $daysSince,
+                    'recommended_action'   => 'assign_same_staff',
+                    'reason'               => 'Same number came again — already shared with this staff member',
+                ];
+            }
+        }
+
         // "Assign to same staff" only follows an OPEN lead of this contact (not enrolled / converted / closed / lost) that is the
         // same category + product item, or the same campaign — and whose owner is still set. Anything else is routed as a fresh lead.
         $openMatch = $lead ? $this->openMatchingLead($lead) : null;

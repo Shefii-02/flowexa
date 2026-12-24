@@ -70,7 +70,7 @@ class IndustryTemplateAdminController extends Controller
         return $request->validate([
             'key'          => [$req, 'string', 'max:60', 'alpha_dash', $keyUnique],
             'name'         => [$req, 'string', 'max:120'],
-            'listing_type' => ['sometimes', 'string', 'max:60'],
+            'listing_type' => ['sometimes', 'string', \Illuminate\Validation\Rule::in(\App\Models\Listing::TYPES)],
             'is_active'    => ['sometimes', 'boolean'],
             'sort_order'   => ['sometimes', 'integer'],
             'agent_prompt' => ['sometimes', 'nullable', 'string', 'max:3000'],

@@ -389,6 +389,7 @@ export interface LeadAssignmentRule {
   notification_timeout_seconds: number
   max_notification_rounds: number
   duplicate_window_days: number
+  same_number_same_staff?: boolean | number
   duplicate_action: 'assign_same_staff' | 'create_new' | 'merge' | 'notify_admin'
   working_hours_start: string
   working_hours_end: string

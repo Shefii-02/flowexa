@@ -1011,6 +1011,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/rebalance',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'rebalance'])->middleware('permission:leads.manage');
             Route::post('/hand-over',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'handOver'])->middleware('permission:leads.manage');
             Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
+            Route::get('/contact-actions',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'show'])->middleware('permission:leads.view');
+            Route::put('/contact-actions',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'update'])->middleware('permission:leads.manage');
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');
             // company-managed lead stages — fixed paths, registered before any /{lead} route
             // API integration: bearer tokens other systems use to push / read leads (see /api/v1/public/leads)

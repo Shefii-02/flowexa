@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import { api } from '@/api/client'
+import { Spinner } from '@/components/ui'
+import { getError } from '@/utils'
+
+export const CONTACT_ACTIONS: { key: string; icon: string; label: string; hint: string }[] = [
+  { key: 'phone_call',    icon: '📞', label: 'Phone call',        hint: 'Dials the customer from the phone' },
+  { key: 'ivr_call',      icon: '☎️', label: 'IVR call',          hint: 'Not available yet — shown greyed out' },
+  { key: 'quick_message', icon: '💬', label: 'Quick message',     hint: 'Send a saved WhatsApp message in one tap' },
+  { key: 'check_in',      icon: '📍', label: 'Check in (visit)',  hint: 'Staff check in at the customer’s location' },
+  { key: 'quotation',     icon: '🧾', label: 'Quotation',         hint: 'Still needs the quotation permission' },
+  { key: 'wa_chat',       icon: '🟢', label: 'WA Chat',           hint: 'Chat with the customer from the WA Chat number' },
+  { key: 'wa_inbox',      icon: '📥', label: 'WA shared inbox',   hint: 'Open the customer’s shared-inbox conversation' },
+]
+
+/** Company-wide switches for the lead page. Today: which buttons the Contact details card shows. */
+export default function LeadSettingsPage() {
+  const [v, setV] = useState<Record<string, boolean> | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  useEffect(() => { api.get('/leads/contact-actions').then((r) => setV(r.data.data)).catch((e) => toast.error(getError(e))) }, [])
+
+  const flip = async (key: string) => {
+    if (!v) return
+    const next = !v[key]
+    setBusy(key); setV({ ...v, [key]: next })
+    try { await api.put('/leads/contact-actions', { [key]: next }) }
+    catch (e) { setV((p) => (p ? { ...p, [key]: !next } : p)); toast.error(getError(e)) }
+    finally { setBusy(null) }
+  }
+
+  return (
+    <div className="space-y-5 max-w-2xl">
+      <div>
+        <h1 className="page-title">Leads Settings</h1>
+        <p className="page-sub">Choose which action buttons staff see in a lead’s “Contact details” card. Applies to everyone in the company.</p>
+      </div>
+      <div className="card divide-y divide-gray-100">
+        <p className="px-4 py-3 text-sm font-semibold text-gray-800">Contact details — action buttons</p>
+        {!v ? <div className="p-6"><Spinner /></div> : CONTACT_ACTIONS.map((a) => (
+          <label key={a.key} className="flex items-center gap-3 px-4 py-3 cursor-pointer">
+            <span className="text-lg w-6 text-center">{a.icon}</span>
+            <span className="flex-1"><span className="block text-sm font-medium text-gray-800">{a.label}</span><span className="block text-xs text-gray-400">{a.hint}</span></span>
+            <input type="checkbox" className="h-4 w-4" checked={!!v[a.key]} disabled={busy === a.key} onChange={() => void flip(a.key)} />
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}

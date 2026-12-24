@@ -7,11 +7,17 @@ import { FlatLink, FlatGroup, SectionHeader, GroupHeader, SubLink, NestedAccordi
 import { useAccordion } from './accordionContext'
 
 export default function WorkspaceMenu() {
-  const { counts: notifCounts } = useNotificationCounts(true)
+  const { counts: notifCounts, counts } = useNotificationCounts(true)
 
   return (
     <>
         <SectionHeader label="My workspace" />
+        <NestedAccordion id="tasks" icon="📋" label="Tasks" basePaths={['/tasks']} badge={(counts.tasks_open ?? 0) + (counts.followups_due ?? 0)}>
+          <SubLink to="/tasks/dashboard" icon="📊" label="Dashboard" />
+          <SubLink to="/tasks" icon="📋" label="Tasks" end badge={counts.tasks_open} />
+          <SubLink to="/tasks/followups" icon="🔁" label="Follow-ups" badge={counts.followups_due} />
+          <SubLink to="/tasks/calendar" icon="📅" label="Calendar" />
+        </NestedAccordion>
         <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" badge={notifCounts.todo_open} />
         <FlatLink to="/team-chat" icon="💬" label="Team chat" section="team-chat" badge={notifCounts.team_chat_unread} />
         <FlatLink to="/sticky-notes" icon="📝" label="Sticky notes" section="sticky-notes" badge={notifCounts.sticky_notes} />

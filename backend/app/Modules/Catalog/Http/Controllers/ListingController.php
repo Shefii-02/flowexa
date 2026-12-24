@@ -220,7 +220,7 @@ class ListingController extends Controller
 
             $title = trim($data['title'] ?? '');
             if ($title === '') { $errors[] = "Row {$row}: missing title"; $failed++; continue; }
-            $type = trim($data['type'] ?? '') ?: $defaultType;
+            $type = \App\Models\Listing::normalizeType(trim($data['type'] ?? '') ?: $defaultType);
 
             try {
                 // attributes: the JSON column first, then the plain attr_ columns on top
@@ -326,7 +326,7 @@ class ListingController extends Controller
     {
         $req = $creating ? 'required' : 'sometimes';
         return $request->validate([
-            'type'         => [$req, 'string', 'max:20'],
+            'type'         => [$req, 'string', Rule::in(\App\Models\Listing::TYPES)],
             'title'        => [$req, 'string', 'max:200'],
             'description'  => ['nullable', 'string', 'max:5000'],
             'status'       => ['sometimes', Rule::in(['draft', 'active', 'inactive', 'sold'])],

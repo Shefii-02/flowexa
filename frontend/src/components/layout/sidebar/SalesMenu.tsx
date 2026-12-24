@@ -16,7 +16,7 @@ export default function SalesMenu() {
 
   return (
     <>
-        <GroupHeader label="Sales" modules={['crm', 'leads', 'tasks']} />
+        <GroupHeader label="Sales" modules={['crm', 'leads']} />
         {/* ── CRM ── */}
         <NestedAccordion
           id="crm"
@@ -71,6 +71,7 @@ export default function SalesMenu() {
           {canManageLeads && <SubLink to="/crm/leads/api" icon="🔌" label="API Integration" />}
           {canManageLeads && <SubLink to="/crm/leads/priorities" icon="🚩" label="Lead Priorities" />}
           {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
+          {canManageLeads && <SubLink to="/crm/leads/settings" icon="⚙️" label="Leads Settings" />}
           <SubLink to="/crm/leads/switch-requests" icon="🔁" label="Switch Requests" />
           <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
           <SubLink to="/crm/leads/sources" icon="🧭" label="Lead Sources" />
@@ -93,13 +94,7 @@ export default function SalesMenu() {
     
         </NestedAccordion> */}
         </NestedAccordion>
-        {/* ── TASKS ── */}
-        <NestedAccordion id="tasks" icon="📋" label="Tasks" basePaths={['/tasks']} badge={(counts.tasks_open ?? 0) + (counts.followups_due ?? 0)}>
-          <SubLink to="/tasks/dashboard" icon="📊" label="Dashboard" />
-          <SubLink to="/tasks" icon="📋" label="Tasks" end badge={counts.tasks_open} />
-          <SubLink to="/tasks/followups" icon="🔁" label="Follow-ups" badge={counts.followups_due} />
-          <SubLink to="/tasks/calendar" icon="📅" label="Calendar" />
-        </NestedAccordion>
+        <FlatLink to="/crm/catalog" icon="📦" label="Catalog" section="catalog" />
         {/* ── SALES PERFORMANCE (moved here from HR) ── */}
         <NestedAccordion id="sales-perf" icon="🎯" label="Sales performance" basePaths={['/hr/target', '/hr/sales-activity', '/hr/admin/sales', '/hr/admin/incentives', '/hr/admin/installment-rules']}>
           <SubLink to="/hr/target" icon="🎯" label="My Target" />

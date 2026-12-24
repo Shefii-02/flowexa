@@ -155,8 +155,11 @@ export default function IndustryTemplatesPage() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-500 mb-1 block">Catalog listing type</label>
-                  <input value={editing.listing_type ?? ''} onChange={(e) => setField('listing_type', e.target.value)}
-                    placeholder="product / service / property / course" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                  <select value={editing.listing_type || 'product'} onChange={(e) => setField('listing_type', e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                    <option value="product">Product</option><option value="service">Service</option>
+                    <option value="property">Property</option><option value="course">Course</option>
+                  </select>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-500 mb-1 block">Sort order</label>

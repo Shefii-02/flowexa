@@ -12,7 +12,6 @@ import { FlatLink, GroupHeader } from './sidebar/primitives'
 import { AccordionCtx, type AccordionId } from './sidebar/accordionContext'
 import { WORKSPACE_GROUPS, showGroup, type MenuGroup } from './sidebar/workspaces'
 import ChannelsMenu from './sidebar/ChannelsMenu'
-import MarketingMenu from './sidebar/MarketingMenu'
 import { MarketingNav } from './sidebar/MarketingNav'
 import { HrNav } from './sidebar/HrNav'
 import { AdminNav } from './sidebar/AdminNav'
@@ -196,7 +195,6 @@ const SidebarInner = () => {
           <>
             <FlatLink to="/dashboard" icon="📊" label="Dashboard" end section="dashboard" />
             {show('channels') && <ChannelsMenu />}
-            {show('marketing') && <MarketingMenu />}
             {show('sales') && <SalesMenu />}
             {(show('accounts') || show('hr')) && <GroupHeader label="Business" modules={['finance', 'hr']} />}
             {show('accounts') && <AccountsMenu />}

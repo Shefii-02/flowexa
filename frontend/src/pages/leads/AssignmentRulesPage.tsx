@@ -204,6 +204,8 @@ export default function AssignmentRulesPage() {
               <span>Use staff weightage (1–10) — a weight-5 person is offered more leads than a weight-1 colleague</span></label>
             <label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-0.5" checked={(rule.duplicate_action ?? 'assign_same_staff') === 'assign_same_staff'} onChange={e => set('duplicate_action', e.target.checked ? 'assign_same_staff' : 'create_new')} />
               <span>Give a repeat customer to their previous agent — when that agent can still take it</span></label>
+            <label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-0.5" checked={!!rule.same_number_same_staff} onChange={e => set('same_number_same_staff', e.target.checked)} />
+              <span>Same number comes again — give it to the staff it was already shared with (priority). Off = normal assignment. Used when that staff can still take it, within the duplicate window.</span></label>
             <label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-0.5" checked={!rule.assign_outside_hours} onChange={e => set('assign_outside_hours', !e.target.checked)} />
               <span>Only assign inside working hours — a lead that arrives after hours waits (the AI agent engages) until the next working period. Run now and the Auto assign button ignore working hours.</span></label>
             <label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-0.5" checked={rule.skip_absent_staff !== false && rule.skip_absent_staff !== 0} onChange={e => set('skip_absent_staff', e.target.checked)} />

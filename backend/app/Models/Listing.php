@@ -20,6 +20,22 @@ class Listing extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /** The only values listings.type / industry_templates.listing_type may hold (the display wording is derived from these in the UI). */
+    public const TYPES = ['product', 'service', 'property', 'course'];
+
+    /** Anything free-typed ("products and service", "Courses", "Real estate") → one of TYPES. */
+    public static function normalizeType(?string $raw): string
+    {
+        $t = mb_strtolower(trim((string) $raw));
+        if (in_array($t, self::TYPES, true)) return $t;
+        return match (true) {
+            str_contains($t, 'course') || str_contains($t, 'class') || str_contains($t, 'batch') || str_contains($t, 'educat') || str_contains($t, 'program') => 'course',
+            str_contains($t, 'propert') || str_contains($t, 'real') || str_contains($t, 'plot') || str_contains($t, 'flat') => 'property',
+            str_contains($t, 'service') => 'service',
+            default => 'product',
+        };
+    }
+
     protected $table = 'listings';
     protected $guarded = [];
 
