@@ -8,7 +8,7 @@ import { cn, fmt } from '@/utils'
 import { toast } from 'react-hot-toast'
 import { SidebarPrefsContext, useSidebarPrefs } from './sidebarPrefs'
 import { useWorkspace, WORKSPACE_LABELS } from '@/lib/workspace'
-import { FlatLink, GroupHeader } from './sidebar/primitives'
+import { FlatLink, GroupHeader, pathInGroup } from './sidebar/primitives'
 import { AccordionCtx, type AccordionId } from './sidebar/accordionContext'
 import { WORKSPACE_GROUPS, showGroup, type MenuGroup } from './sidebar/workspaces'
 import ChannelsMenu from './sidebar/ChannelsMenu'
@@ -84,14 +84,17 @@ const SidebarInner = () => {
   // ── Accordion state ───────────────────────────────────────────────────────────
   // Only ONE top-level accordion open at a time
 
+  // Which top-level group owns this page. Whole path segments only: '/flow' is the legacy WA Cloud flow pages, NOT '/flow-builders' (a plain
+  // startsWith opened — and highlighted — WA Cloud on the Flow Builders page).
   const detectOpen = (path: string): AccordionId => {
-    if (path.startsWith('/wa-chat')) return 'wa-chat'
-    if (path.startsWith('/wa-cloud') || path.startsWith('/phone-numbers') || path.startsWith('/flow')) return 'wa-cloud'
-    if (path.startsWith('/ai-agent')) return 'wa-agent'
-    if (path.startsWith('/meta-ads')) return 'meta-ads'
-    if (path.startsWith('/instagram')) return 'instagram'
-    if (path.startsWith('/messenger')) return 'messenger'
-    if (path.startsWith('/settings/integrations') || path.startsWith('/settings/ai-connections')) return 'integrations'
+    const on = (...bases: string[]) => bases.some((b) => pathInGroup(path, b))
+    if (on('/wa-chat')) return 'wa-chat'
+    if (on('/wa-cloud', '/phone-numbers', '/flow')) return 'wa-cloud'
+    if (on('/ai-agent')) return 'wa-agent'
+    if (on('/meta-ads')) return 'meta-ads'
+    if (on('/instagram')) return 'instagram'
+    if (on('/messenger')) return 'messenger'
+    if (on('/settings/integrations', '/settings/ai-connections')) return 'integrations'
     return null
   }
 

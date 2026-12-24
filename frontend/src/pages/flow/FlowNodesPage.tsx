@@ -392,14 +392,14 @@ export default function FlowNodesPage() {
         if (o.id) {
           const prev = saved.find(c => c.id === o.id)
           const ai = o.kind === 'ai_agent'
-          const changed = o.title !== o.original_title || o.message !== o.original_message || o.description !== o.original_description || (survey && o.survey_form_id !== o.original_survey_form_id) || (ai && aiKey(o) !== o.original_ai) || (prev && (prev.sort_order ?? 0) !== order)
-          if (changed) await flowNodeApi.update(builderId, o.id, { title: o.title.slice(0, 24), reply_id: o.reply_id, message: survey || ai ? (o.message || '') : o.message, option_description: o.description.trim() || null, sort_order: order, ...(survey ? { type: 'survey', survey_form_id: o.survey_form_id } : ai ? { type: 'knowledge_base', ai_agent_id: o.ai_agent_id, ai_kb_ids: o.ai_kb_ids } : {}) } as any)
+          const changed = o.title !== o.original_title || o.message !== o.original_message || o.description !== o.original_description || o.reuse !== (o.original_reuse || '') || (survey && o.survey_form_id !== o.original_survey_form_id) || (ai && aiKey(o) !== o.original_ai) || (prev && (prev.sort_order ?? 0) !== order)
+          if (changed) await flowNodeApi.update(builderId, o.id, { title: o.title.slice(0, 24), reply_id: o.reply_id, message: survey || ai ? (o.message || '') : (o.reuse ? (o.message || o.title) : o.message), redirect_to_reply_id: o.reuse || null, option_description: o.description.trim() || null, sort_order: order, ...(survey ? { type: 'survey', survey_form_id: o.survey_form_id } : ai ? { type: 'knowledge_base', ai_agent_id: o.ai_agent_id, ai_kb_ids: o.ai_kb_ids } : {}) } as any)
         } else {
           let rid = slugify(`${parent.reply_id}_${o.title}`).slice(0, 190) || `${parent.reply_id}_opt`
           if (taken.has(rid)) { let k = 2; while (taken.has(`${rid}_${k}`)) k++; rid = `${rid}_${k}` }
           taken.add(rid)
           const ai = o.kind === 'ai_agent'
-          await flowNodeApi.create(builderId, { title: o.title.slice(0, 24), message: survey ? '' : o.message, option_description: o.description.trim() || null, type: survey ? 'survey' : ai ? 'knowledge_base' : o.child_type, reply_id: rid, parent_id: parent.id, sort_order: order, is_active: true, ...(survey ? { survey_form_id: o.survey_form_id } : ai ? { ai_agent_id: o.ai_agent_id, ai_kb_ids: o.ai_kb_ids } : {}) } as any)
+          await flowNodeApi.create(builderId, { title: o.title.slice(0, 24), message: survey ? '' : (o.reuse ? (o.message || o.title) : o.message), redirect_to_reply_id: o.reuse || null, option_description: o.description.trim() || null, type: survey ? 'survey' : ai ? 'knowledge_base' : o.child_type, reply_id: rid, parent_id: parent.id, sort_order: order, is_active: true, ...(survey ? { survey_form_id: o.survey_form_id } : ai ? { ai_agent_id: o.ai_agent_id, ai_kb_ids: o.ai_kb_ids } : {}) } as any)
         }
       } catch (e) { errors.push(`"${o.title}": ${getError(e)}`) }
       order++
@@ -722,6 +722,18 @@ export default function FlowNodesPage() {
         <span><span className="font-semibold text-purple-500">button</span>≤3</span>
         <span><span className="font-semibold text-green-500">text</span>terminal</span>
         <span>⠿drag · ☐select · #order · ↩redirect · 🔥triggers</span>
+      </div>
+      <details className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/50 text-xs text-gray-600">
+        <summary className="cursor-pointer px-3 py-2 font-semibold text-indigo-700">💡 How to reuse buttons &amp; capture leads (read once)</summary>
+        <div className="px-3 pb-3 space-y-2 leading-relaxed">
+          <p><b>Reuse instead of copy.</b> Make ONE node for things every branch needs (e.g. “Call Now”, “Message on WhatsApp”, “Back to Home”). In any other node's options, pick that node under <b>♻️ Reuse node</b> — no reply to write, no new copy. Edit the shared node once and every branch changes.</p>
+          <p><b>Fewer buttons per node.</b> A button node holds 3 buttons, a list 10. Put the choices customers really need first; use a <b>list</b> when you need more, and use <b>Visit website / Call phone number</b> buttons (they need no child node at all) for Call &amp; WhatsApp links.</p>
+          <p><b>Lead capture with reuse.</b> Set the <b>lead category</b> on the option (the branch the customer chose, e.g. “General PSC”) — it is captured when they tap it, <i>before</i> the jump, so the shared node does not need a category and every branch keeps its own. Set a category on the shared node only if you want a lead whichever branch led there.</p>
+          <p><b>Which node to select.</b> Capture on the node that tells you <i>what they want</i> (course / topic), not on Call/WhatsApp/Home. Use <b>Other</b> capture (non-lead) for support or general chat so it goes to the held list instead of Leads.</p>
+          <p><b>Back to Home</b> = reuse <span className="font-mono">WELCOME</span>. It never creates a lead.</p>
+        </div>
+      </details>
+      <div className="flex gap-3 text-[11px] text-gray-400 mt-2 flex-wrap">
         {/* {!dragEnabled && <span className="text-amber-500 font-medium">⚠️ Drag OFF</span>}
         {dragEnabled && <span className="text-brand-500 font-medium">🌿 Tree force-expanded while dragging</span>}
         {moving && <span className="text-brand-600 font-medium">⏳ Moving…</span>} */}
@@ -815,7 +827,7 @@ export default function FlowNodesPage() {
           )}
 
           {(form.type === 'list' || form.type === 'button') && !form.is_dynamic && (
-            <OptionsEditor nodeType={form.type} options={options} setOptions={setOptions} onOpenChild={openChildOption} confirmRemove={confirmRemoveOption} SurveyFormSelect={SurveyFormSelect} />
+            <OptionsEditor nodeType={form.type} options={options} setOptions={setOptions} onOpenChild={openChildOption} confirmRemove={confirmRemoveOption} SurveyFormSelect={SurveyFormSelect} reuseNodes={nodes.filter(n => n.id !== editN?.id && n.is_active).map(n => ({ reply_id: n.reply_id, title: n.title }))} />
           )}
 
           <div className="grid grid-cols-2 gap-4 items-start">

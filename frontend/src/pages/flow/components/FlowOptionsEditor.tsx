@@ -36,6 +36,8 @@ export interface OptionDraft {
   original_description?: string
   original_survey_form_id?: number | null
   original_ai?: string
+  reuse: string               // reply_id of an existing node this option jumps to (no new reply written); '' = write its own reply
+  original_reuse?: string
 }
 
 export const HEADER_TYPES = [
@@ -57,7 +59,7 @@ export const BUTTON_KINDS: { value: OptionKind; label: string; icon: string; hin
 
 const uid = () => Math.random().toString(36).slice(2)
 export const emptyOption = (kind: OptionKind): OptionDraft => ({
-  _key: uid(), kind, title: '', message: '', description: '', child_type: 'text', url: '', phone: '', code: '', survey_form_id: null, ai_agent_id: null, ai_kb_ids: [],
+  _key: uid(), kind, title: '', message: '', description: '', child_type: 'text', url: '', phone: '', code: '', survey_form_id: null, ai_agent_id: null, ai_kb_ids: [], reuse: '',
 })
 
 export const isChildKind = (k: OptionKind) => k === 'row' || k === 'reply' || k === 'survey_form' || k === 'ai_agent'
@@ -75,6 +77,7 @@ export function optionsFromNode(node: any | null, children: any[]): OptionDraft[
       survey_form_id: c.survey_form_id || null,
       ai_agent_id: c.ai_agent_id || null, ai_kb_ids: (c.ai_kb_ids || []).map(Number),
       original_title: c.title, original_message: c.message || '', original_description: c.option_description || '', original_survey_form_id: c.survey_form_id || null,
+      reuse: c.redirect_to_reply_id || '', original_reuse: c.redirect_to_reply_id || '',
       original_ai: aiKey({ ai_agent_id: c.ai_agent_id || null, ai_kb_ids: (c.ai_kb_ids || []).map(Number) }),
     }))
   for (const b of (node.action_buttons || []) as any[]) {
@@ -98,7 +101,7 @@ export function validateOptions(type: string, options: OptionDraft[]): string | 
     if (o.kind === 'copy_code' && (!o.code.trim() || o.code.trim().length > 15)) return `Button #${n}: enter the offer code (max 15 characters).`
     if (o.kind === 'survey_form' && !o.survey_form_id) return `Button #${n}: choose a survey form.`
     // an AI agent option needs only its label: the agent and documents are optional
-    if ((o.kind === 'row' || o.kind === 'reply') && !o.message.trim()) return `${type === 'list' ? 'Option' : 'Button'} #${n} ("${o.title}"): write the reply the bot sends when it is chosen.`
+    if ((o.kind === 'row' || o.kind === 'reply') && !o.reuse && !o.message.trim()) return `${type === 'list' ? 'Option' : 'Button'} #${n} ("${o.title}"): write the reply the bot sends when it is chosen.`
   }
   return null
 }
@@ -175,9 +178,11 @@ interface OptionsProps {
   /** ask before dropping an existing option (removing it also removes what is inside it) */
   confirmRemove?: (opt: OptionDraft) => boolean
   SurveyFormSelect: ComponentType<{ value: number | null; onChange: (id: number | null, form?: any) => void }>
+  /** nodes an option may reuse (Call Now, Back to Home ...) instead of getting its own copy */
+  reuseNodes?: { reply_id: string; title: string }[]
 }
 
-export function OptionsEditor({ nodeType, options, setOptions, onOpenChild, confirmRemove, SurveyFormSelect }: OptionsProps) {
+export function OptionsEditor({ nodeType, options, setOptions, onOpenChild, confirmRemove, SurveyFormSelect, reuseNodes = [] }: OptionsProps) {
   const isList = nodeType === 'list'
   const limit = isList ? MAX_LIST_OPTIONS : MAX_BUTTONS
   const full = options.length >= limit
@@ -272,6 +277,17 @@ export function OptionsEditor({ nodeType, options, setOptions, onOpenChild, conf
               )}
               {(o.kind === 'row' || o.kind === 'reply') && (
                 <>
+                  <div className="flex items-center gap-2 text-xs text-gray-500">
+                    <span className="whitespace-nowrap">♻️ Reuse node:</span>
+                    <select className="form-control text-xs flex-1" value={o.reuse} onChange={e => patch(o._key, { reuse: e.target.value })}>
+                      <option value="">— No, write a reply for this option —</option>
+                      <option value="WELCOME">🏠 WELCOME — main menu</option>
+                      {reuseNodes.map(n => <option key={n.reply_id} value={n.reply_id}>{n.title} · {n.reply_id}</option>)}
+                    </select>
+                  </div>
+                  {o.reuse
+                    ? <p className="text-[11px] text-indigo-500">Tapping this opens <span className="font-mono font-bold">{o.reuse}</span> — nothing to write here. If this option has a lead category it is still captured.</p>
+                    : <>
                   <textarea className="form-control text-sm" rows={2} maxLength={4096}
                     placeholder={o.id ? 'Reply the bot sends when this is chosen' : 'Reply the bot sends when this is chosen (for a list row the first 72 characters also show under the title)'}
                     value={o.message} onChange={e => patch(o._key, { message: e.target.value })} />
@@ -284,6 +300,7 @@ export function OptionsEditor({ nodeType, options, setOptions, onOpenChild, conf
                       ))}
                     </div>
                   )}
+                    </>}
                 </>
               )}
             </div>

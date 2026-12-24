@@ -235,10 +235,10 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
       try {
         if (o.id) {
           const prev = saved.find(c => c.id === o.id)
-          const changed = o.title !== o.original_title || o.message !== o.original_message || o.description !== o.original_description
+          const changed = o.title !== o.original_title || o.message !== o.original_message || o.description !== o.original_description || o.reuse !== (o.original_reuse || '')
             || (survey && o.survey_form_id !== o.original_survey_form_id) || (ai && aiKey(o) !== o.original_ai) || (prev && (prev.sort_order ?? 0) !== order)
           if (changed) await flowNodeApi.update(builderId, o.id, {
-            title: o.title.slice(0, 24), reply_id: o.reply_id, message: survey || ai ? (o.message || '') : o.message,
+            title: o.title.slice(0, 24), reply_id: o.reply_id, message: survey || ai ? (o.message || '') : (o.reuse ? (o.message || o.title) : o.message), redirect_to_reply_id: o.reuse || null,
             option_description: o.description.trim() || null, sort_order: order,
             ...(survey ? { type: 'survey', survey_form_id: o.survey_form_id } : ai ? { type: 'knowledge_base', ai_agent_id: o.ai_agent_id, ai_kb_ids: o.ai_kb_ids } : {}),
           } as any)
@@ -247,7 +247,7 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
           if (taken.has(rid)) { let k = 2; while (taken.has(`${rid}_${k}`)) k++; rid = `${rid}_${k}` }
           taken.add(rid)
           await flowNodeApi.create(builderId, {
-            title: o.title.slice(0, 24), message: survey ? '' : o.message, option_description: o.description.trim() || null,
+            title: o.title.slice(0, 24), message: survey ? '' : (o.reuse ? (o.message || o.title) : o.message), redirect_to_reply_id: o.reuse || null, option_description: o.description.trim() || null,
             type: survey ? 'survey' : ai ? 'knowledge_base' : o.child_type, reply_id: rid, parent_id: parent.id, sort_order: order, is_active: true,
             ...(survey ? { survey_form_id: o.survey_form_id } : ai ? { ai_agent_id: o.ai_agent_id, ai_kb_ids: o.ai_kb_ids } : {}),
           } as any)
@@ -375,7 +375,7 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
           </div>
         )}
 
-        {richList && <OptionsEditor nodeType={form.type as 'list' | 'button'} options={options} setOptions={setOptions} onOpenChild={openChild} confirmRemove={confirmRemoveOption} SurveyFormSelect={SurveyFormSelect} />}
+        {richList && <OptionsEditor nodeType={form.type as 'list' | 'button'} options={options} setOptions={setOptions} onOpenChild={openChild} confirmRemove={confirmRemoveOption} reuseNodes={allNodes.filter((n: any) => n.id !== node.id && n.is_active).map((n: any) => ({ reply_id: n.reply_id, title: n.title }))} SurveyFormSelect={SurveyFormSelect} />}
 
         {!isSurvey && (<>
           <label className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-800">

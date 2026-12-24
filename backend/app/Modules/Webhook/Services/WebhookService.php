@@ -1056,6 +1056,12 @@ class WebhookService
         // If node has redirect_to_reply_id, jump to that node instead.
         // Used for "Back" buttons and "Main Menu" buttons.
         if ($node->redirect_to_reply_id) {
+            // A reused (shared) target must not lose the branch the customer came from:
+            // capture this node's own lead category before jumping.
+            if ($node->capturesContact()) {
+                $this->autoCreateLead($company, $contact, $node);
+            }
+
             $targetQuery = FlowNode::where('company_id', $company->id)
                 ->where('reply_id', $node->redirect_to_reply_id)
                 ->where('is_active', true);
