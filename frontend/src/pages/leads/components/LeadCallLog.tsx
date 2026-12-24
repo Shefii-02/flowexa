@@ -44,6 +44,7 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
   const { keys: PRIORITIES } = useLeadPriorities()
   const [f, setF] = useState({ kind: 'call', outcome: '', minutes: '', notes: '', next: '', priority: 'medium' })
   const [openFollowUp, setOpenFollowUp] = useState<{ due_at: string | null; description: string | null } | null>(null)   // the lead's live follow-up task, if any
+  const [closeFu, setCloseFu] = useState<'' | 'yes' | 'no'>('')   // going back a stage with a live follow-up: close it or keep it — asked, never assumed
   const stageNow = stage ?? ''
   const quiet = mode === 'lost' || mode === 'reopen'            // closing / sending back is not a call — it must not count in the calls numbers
   const showKind = !quiet && mode !== 'followup'
@@ -74,18 +75,20 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
   const save = async () => {
     if ((mode === 'lost' || stageNow === 'lost') && !f.notes.trim()) { toast.error('Write in the notes why this lead is being closed as lost.'); return }
     if (mode === 'reopen' && !f.notes.trim()) { toast.error('Write in the notes why this lead is going back a stage.'); return }
+    if (mode === 'reopen' && openFollowUp && !closeFu) { toast.error('Choose whether to close the pending follow-up or keep it.'); return }
     if (mode === 'followup' && !f.next) { toast.error('Pick the next follow-up date.'); return }
     setBusy(true)
     try {
       const res = await leadActivityApi.log(leadId, {
         kind: quiet ? 'other' : f.kind, outcome: f.outcome || undefined, notes: f.notes || undefined, stage: stageNow || undefined,
         duration_seconds: showMinutes && f.minutes ? Math.round(Number(f.minutes) * 60) : undefined,
+        close_followups: mode === 'reopen' && openFollowUp ? closeFu === 'yes' : undefined,
         next_follow_up_at: f.next || undefined,   // as picked — see LeadFollowUps priority: f.next ? f.priority : undefined,
       })
       toast.success(stageNow ? `Moved to ${stageLabel ?? stageNow}.` : 'Logged.')
       const gone: { due_at: string | null; note: string | null }[] = res.data?.cancelled ?? []
       if (gone.length) toast(`⚠️ The earlier follow-up${gone.length > 1 ? 's were' : ' was'} cancelled: ${gone.map((g) => `${g.due_at ? fmt.date(g.due_at) : 'no date'}${g.note ? ` — “${g.note}”` : ''}`).join('; ')}`, { duration: 7000 })
-      setJustCalled(false); setF({ kind: 'call', outcome: '', minutes: '', notes: '', next: '', priority: f.priority }); load(); onChanged?.()
+      setCloseFu(''); setJustCalled(false); setF({ kind: 'call', outcome: '', minutes: '', notes: '', next: '', priority: f.priority }); load(); onChanged?.()
       api.get('/crm/tasks', { params: { tab: 'followup', lead_id: leadId, status: 'open' } }).then((r) => setOpenFollowUp((r.data.data ?? [])[0] ?? null)).catch(() => undefined)
       onSaved?.({ stage: res.data?.data?.stage ?? stageNow })
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
@@ -118,6 +121,13 @@ export default function LeadCallLog({ leadId, cost, onChanged, callSignal = 0, s
         {showMinutes && <input type="number" min={0} step="0.5" className={sel} placeholder={MINUTES_LABEL[f.kind]} value={f.minutes} onChange={e => setF({ ...f, minutes: e.target.value })} />}
       </div>
       <textarea className="textarea w-full" rows={2} placeholder={mode === 'reopen' ? 'Why is this lead going back a stage? (required)' : mode === 'lost' ? 'Why is it lost? (required — saved as the reason)' : mode === 'followup' ? 'What should the follow-up cover?' : 'What was discussed?'} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
+      {mode === 'reopen' && openFollowUp && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 space-y-1.5" data-testid="rollback-followup-ask">
+          <p>⚠️ This lead has a pending follow-up{openFollowUp.due_at ? ` on ${fmt.date(openFollowUp.due_at)}` : ''}{openFollowUp.description ? ` (“${openFollowUp.description}”)` : ''}. Close it as the lead goes back?</p>
+          <label className="flex items-center gap-2 cursor-pointer"><input type="radio" name="closeFu" checked={closeFu === 'yes'} onChange={() => setCloseFu('yes')} />Yes — close the pending follow-up(s)</label>
+          <label className="flex items-center gap-2 cursor-pointer"><input type="radio" name="closeFu" checked={closeFu === 'no'} onChange={() => setCloseFu('no')} />No — keep them</label>
+        </div>
+      )}
       {showNext && f.next && openFollowUp && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="followup-warning">
           ⚠️ This lead already has a follow-up{openFollowUp.due_at ? ` on ${fmt.date(openFollowUp.due_at)}` : ''}{openFollowUp.description ? ` (“${openFollowUp.description}”)` : ''}.

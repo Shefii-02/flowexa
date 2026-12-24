@@ -95,6 +95,7 @@ class LeadActivityController extends Controller
             'next_follow_up_at' => ['nullable', 'date', 'after:now'],
             'stage'             => ['nullable', \Illuminate\Validation\Rule::in(\App\Modules\Lead\Services\LeadStageService::keys((int) auth()->user()->company_id))],
             'happened_at'       => ['nullable', 'date', 'before_or_equal:now'],
+            'close_followups'   => ['nullable', 'boolean'],   // going back a stage: the person chose to close the lead's pending follow-ups
             'priority'          => ['nullable', 'string', 'max:10'],   // of the follow-up booked with next_follow_up_at
         ]);
         $l = $this->lead($lead);
@@ -129,6 +130,12 @@ class LeadActivityController extends Controller
                 $this->repo->update($l, new UpdateLeadDTO(stage: $stage, followedUpAt: $kind === 'note' ? null : $a->happened_at, reason: $d['notes'] ?? null));
             } else {
                 $this->repo->update($l, new UpdateLeadDTO(followedUpAt: $kind === 'note' ? null : $a->happened_at));
+            }
+            if (!empty($d['close_followups'])) {
+                $ids = \App\Models\CrmTask::where('lead_id', $l->id)->where('type', 'followup')->where('status', 'open')->get(['id', 'synced_task_id']);
+                \App\Models\CrmTask::whereIn('id', $ids->pluck('id')->merge($ids->pluck('synced_task_id')->filter()))->where('status', 'open')
+                    ->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => 'Lead moved back to ' . ($stage ?: $l->stage)]);
+                if ($ids->isNotEmpty()) { $this->repo->logEvent($l, 'followups_closed', ['count' => $ids->count(), 'reason' => 'moved back']); }
             }
             if ($toFollowUp && $l->stage !== 'follow_up') {
                 $this->repo->update($l, new UpdateLeadDTO(stage: 'follow_up', reason: 'Next follow-up booked for ' . Carbon::parse($d['next_follow_up_at'])->format('j M Y, g:i A')));
