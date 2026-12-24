@@ -1105,6 +1105,7 @@ export type ExpiryRow = {
 
 // ── Deleted leads, lead reports, staff extras, package panel ──────────────
 export const leadDeletedApi = {
+  verify: (ids: number[]) => api.post('/leads/deleted/verify', { ids }),
   list: (p?: Record<string, unknown>) => api.get('/leads/deleted', { params: p }),
   show: (id: number) => api.get(`/leads/deleted/${id}`),
   restore: (ids: number[]) => api.post('/leads/deleted/restore', { ids }),

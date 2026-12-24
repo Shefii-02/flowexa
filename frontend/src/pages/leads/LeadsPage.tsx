@@ -646,7 +646,7 @@ export default function LeadsPage() {
           { title: "Today's follow-ups", icon: '🔁', head: { key: 'fu_today', label: 'Total', value: ft.total }, parts: [{ key: 'fu_today_pending', label: 'Pending', value: ft.pending, tone: 'amber' }, { key: 'fu_today_done', label: 'Completed', value: ft.completed, tone: 'green' }] },
           { title: 'Missed follow-ups', icon: '⏰', head: { key: 'fu_missed', label: 'Total', value: fm.total }, parts: [{ key: 'fu_missed_pending', label: 'Pending', value: fm.pending, tone: 'red' }, { key: 'fu_missed_done', label: 'Completed late', value: fm.completed, tone: 'green' }] },   // missed = not called on its day or within 2 days after
         ]
-        const pick = (k: string) => { setCard((v) => (v === k && k !== 'all' ? '' : k === 'all' ? '' : k)); setStage(''); if (k !== 'all') setAssignedFilter(''); setPage(1) }   // one card at a time — it replaces the stage card
+        const pick = (k: string) => { setCard((v) => (v === k && k !== 'all' ? '' : k === 'all' ? '' : k)); setStage(''); if (k !== 'all') setAssignedFilter((urlMine || onlyMine) && me ? String(me.id) : ''); setPage(1) }   // one card at a time; in My Leads the list stays on ME (clearing it made the Sales view skip the reload — the card did nothing) — it replaces the stage card
         const TONE: Record<string, string> = { amber: 'text-amber-600', green: 'text-green-600', red: 'text-red-600' }
         return (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3" data-testid="lead-summary-cards">
@@ -761,6 +761,41 @@ export default function LeadsPage() {
         <DateRangePicker label="Closed between" from={closedFrom} to={closedTo}
           onChange={(f, t) => { setClosedFrom(f); setClosedTo(t); setPage(1) }} />
       </div>
+
+      {/* what is filtering the list right now — one badge each, ✕ removes just that one */}
+      {(() => {
+        const CARD_LABEL: Record<string, string> = {
+          unassigned: 'Unassigned', assigned: 'Assigned', lost_unowned: 'Lost, no owner', new: onlyMine ? 'Assigned to you today' : 'New today', new_assigned: 'New today · Assigned', new_unassigned: 'New today · Unassigned',
+          new_pending: 'Pending (New)', contacts: "Today's contacts", contacts_pending: "Contacts · Pending", contacts_done: 'Contacts · Completed',
+          fu_today: "Today's follow-ups", fu_today_pending: "Today's follow-ups · Pending", fu_today_done: "Today's follow-ups · Completed",
+          fu_missed: 'Missed follow-ups', fu_missed_pending: 'Missed follow-ups · Pending', fu_missed_done: 'Missed follow-ups · Completed late',
+        }
+        const mineId = (urlMine || onlyMine) && me ? String(me.id) : ''
+        const dr = (a: string, b: string) => (a && b ? (a === b ? a : `${a} → ${b}`) : a ? `from ${a}` : `until ${b}`)
+        const chips: { k: string; label: string; clear: () => void }[] = []
+        if (card) chips.push({ k: 'card', label: CARD_LABEL[card] ?? card, clear: () => setCard('') })
+        if (stage) chips.push({ k: 'stage', label: `Stage: ${stageConfig[stage as LeadStage]?.label ?? stage}`, clear: () => setStage('') })
+        if (categoryFilter) chips.push({ k: 'cat', label: `Category: ${categoryFilter}`, clear: () => setCategoryFilter('') })
+        if (sourceFilter) chips.push({ k: 'src', label: `Source: ${sources[sourceFilter]?.label ?? sourceFilter}`, clear: () => setSourceFilter('') })
+        if (assignedFilter && assignedFilter !== mineId) chips.push({ k: 'staff', label: `Staff: ${counsellors.find((c) => String(c.id) === assignedFilter)?.name ?? '#' + assignedFilter}`, clear: () => setAssignedFilter(mineId) })
+        if (createdFrom || createdTo) chips.push({ k: 'created', label: `Created ${dr(createdFrom, createdTo)}`, clear: () => { setCreatedFrom(''); setCreatedTo('') } })
+        if (closedFrom || closedTo) chips.push({ k: 'closed', label: `Closed ${dr(closedFrom, closedTo)}`, clear: () => { setClosedFrom(''); setClosedTo('') } })
+        if (onlyStarred) chips.push({ k: 'star', label: '★ Starred', clear: () => setOnlyStarred(false) })
+        if (search.trim()) chips.push({ k: 'q', label: `Search: “${search.trim()}”`, clear: () => setSearch('') })
+        if (!chips.length) return null
+        return (
+          <div className="flex flex-wrap items-center gap-2" data-testid="active-filters">
+            <span className="text-xs text-gray-400">Showing:</span>
+            {chips.map((c) => (
+              <span key={c.k} className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 pl-2.5 pr-1 py-0.5 text-xs font-medium text-brand-700">
+                {c.label}
+                <button type="button" aria-label={`Remove filter ${c.label}`} onClick={() => { c.clear(); setPage(1) }} className="flex h-4 w-4 items-center justify-center rounded-full text-brand-500 hover:bg-brand-100">✕</button>
+              </span>
+            ))}
+            {chips.length > 1 && <button type="button" className="text-xs text-gray-500 hover:underline" onClick={() => { setCard(''); setStage(''); setCategoryFilter(''); setSourceFilter(''); setAssignedFilter(mineId); setCreatedFrom(''); setCreatedTo(''); setClosedFrom(''); setClosedTo(''); setOnlyStarred(false); setSearch(''); setPage(1) }}>Clear all</button>}
+          </div>
+        )
+      })()}
 
       <Modal open={showAutoAssign} onClose={() => setShowAutoAssign(false)} title="Auto assign leads">
         <div className="space-y-3">

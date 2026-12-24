@@ -242,7 +242,7 @@ class LeadController extends Controller
         if ($blocked = $this->unpaidWarning($companyId, [$lead], $request->boolean('confirm_unpaid'))) { return $blocked; }
         $row = \App\Models\Lead::where('company_id', $companyId)->find($lead);
         if ($row) {
-            $row->update(['delete_reason' => $reason, 'deleted_by' => auth()->id()]);
+            $row->update(['delete_reason' => $reason, 'deleted_by' => auth()->id(), 'deleted_verified_at' => null, 'deleted_verified_by' => null]);
             \App\Models\LeadEvent::create(['lead_id' => $row->id, 'company_id' => $companyId, 'user_id' => auth()->id(), 'event' => 'lead_deleted', 'payload' => array_filter(['reason' => $reason])]);
         }
         $this->leadService->delete($lead, $companyId);
@@ -456,9 +456,10 @@ class LeadController extends Controller
             'id' => $l->id, 'name' => $l->contact?->name, 'phone' => $l->contact?->phone, 'category' => $l->category, 'stage' => $l->stage, 'source' => $l->source,
             'staff' => $l->assignedTo?->name, 'created_at' => $l->created_at, 'deleted_at' => $l->deleted_at,
             'delete_reason' => $l->delete_reason, 'deleted_by' => $l->deleted_by ? ($by[$l->deleted_by] ?? null) : null,
+            'verified_at' => $l->deleted_verified_at?->toIso8601String(),
         ]);
 
-        return response()->json($page);
+        return response()->json(array_merge($page->toArray(), ['verify_needed' => \App\Modules\Lead\Services\LeadRules::get((int) auth()->user()->company_id)['verify_deleted']]));
     }
 
     /** GET /leads/deleted/{id} — one deleted lead in full (for the View drawer): contact, owner, why it was deleted, and its history. */
@@ -484,7 +485,7 @@ class LeadController extends Controller
         $n = 0;
         foreach (\App\Models\Lead::onlyTrashed()->where('company_id', auth()->user()->company_id)->whereIn('id', $ids)->get() as $lead) {
             $lead->restore();
-            $lead->update(['delete_reason' => null, 'deleted_by' => null]);
+            $lead->update(['delete_reason' => null, 'deleted_by' => null, 'deleted_verified_at' => null, 'deleted_verified_by' => null]);
             \App\Models\LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => auth()->id(), 'event' => 'lead_restored', 'payload' => []]);
             $n++;
         }
@@ -496,13 +497,24 @@ class LeadController extends Controller
     public function purgeDeleted(\Illuminate\Http\Request $request): JsonResponse
     {
         $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['integer']])['ids'];
-        $n = 0;
+        $n = 0; $skipped = 0;
+        $needs = \App\Modules\Lead\Services\LeadRules::get((int) auth()->user()->company_id)['verify_deleted'];
         foreach (\App\Models\Lead::onlyTrashed()->where('company_id', auth()->user()->company_id)->whereIn('id', $ids)->get() as $lead) {
+            if ($needs && !$lead->deleted_verified_at) { $skipped++; continue; }   // verification is on: only a verified delete can be made permanent
             $lead->forceDelete();
             $n++;
         }
 
-        return response()->json(['message' => "{$n} lead(s) permanently deleted.", 'count' => $n]);
+        return response()->json(['message' => "{$n} lead(s) permanently deleted." . ($skipped ? " {$skipped} skipped — verify the delete first." : ''), 'count' => $n]);
+    }
+
+    /** POST /leads/deleted/verify {ids:[…]} — leads.verify: confirms the delete was right. */
+    public function verifyDeleted(\Illuminate\Http\Request $request): JsonResponse
+    {
+        $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['integer']])['ids'];
+        $n = \App\Models\Lead::onlyTrashed()->where('company_id', auth()->user()->company_id)->whereIn('id', $ids)->whereNull('deleted_verified_at')
+            ->update(['deleted_verified_at' => now(), 'deleted_verified_by' => auth()->id()]);
+        return response()->json(['message' => "{$n} deleted lead(s) verified.", 'count' => $n]);
     }
 
     public function export(LeadFilterRequest $request): StreamedResponse

@@ -112,4 +112,31 @@ class LeadContactActionsController extends Controller
 
         return response()->json(['data' => \App\Modules\Lead\Services\LeadReplyTracker::settings($cid), 'message' => 'Saved']);
     }
+
+    /** GET /leads/rules — verification / follow-up cover switches (see LeadRules) */
+    public function rulesShow(): JsonResponse
+    {
+        return response()->json(['data' => \App\Modules\Lead\Services\LeadRules::get((int) auth()->user()->company_id)]);
+    }
+
+    /** PUT /leads/rules — leads.manage. Turning verification OFF for an outcome also approves the leads of that outcome already waiting. */
+    public function rulesUpdate(Request $request): JsonResponse
+    {
+        $d = $request->validate(['verify_converted' => 'sometimes|boolean', 'verify_closed' => 'sometimes|boolean', 'verify_deleted' => 'sometimes|boolean', 'cover_mode' => 'sometimes|in:date,datetime']);
+        $company = auth()->user()->company;
+        $cid = (int) $company->id;
+        $settings = (array) $company->settings;
+        $settings['lead_rules'] = array_merge(\App\Modules\Lead\Services\LeadRules::get($cid), $d);
+        $company->update(['settings' => $settings]);
+
+        foreach (['verify_converted' => 'enrolled', 'verify_closed' => 'lost'] as $key => $stage) {
+            if (array_key_exists($key, $d) && !$d[$key]) {
+                \App\Models\Lead::where('company_id', $cid)->where('stage', $stage)->whereNull('verified_at')->whereNull('verification_rejected_at')->update(['verified_at' => now(), 'verified_by' => null]);
+            }
+        }
+        if (array_key_exists('verify_deleted', $d) && !$d['verify_deleted']) {
+            \App\Models\Lead::onlyTrashed()->where('company_id', $cid)->whereNull('deleted_verified_at')->update(['deleted_verified_at' => now(), 'deleted_verified_by' => null]);
+        }
+        return response()->json(['data' => \App\Modules\Lead\Services\LeadRules::get($cid), 'message' => 'Saved']);
+    }
 }

@@ -30,12 +30,22 @@ class FollowUpCoverController extends Controller
         return rescue(fn () => Carbon::parse((string) $request->query('date', $request->input('date')))->startOfDay(), Carbon::today(), false);
     }
 
-    /** GET /leads/follow-up-cover?date= */
+    /** The window to cover: the whole day (date mode) or from a chosen time of day to the end of it (date + time mode). */
+    private function window(Request $request, Carbon $day): array
+    {
+        $mode = \App\Modules\Lead\Services\LeadRules::get($this->cid())['cover_mode'];
+        $from = $day->copy();
+        $t = (string) $request->input('from_time', $request->query('from_time', ''));
+        if ($mode === 'datetime' && preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $t, $m)) { $from->setTime((int) $m[1], (int) $m[2]); }
+        return [$mode, $from->toDateTimeString(), $day->copy()->endOfDay()->toDateTimeString()];
+    }
+
+    /** GET /leads/follow-up-cover?date=&from_time= */
     public function index(Request $request): JsonResponse
     {
         $cid = $this->cid();
         $day = $this->day($request);
-        $from = $day->toDateTimeString(); $to = $day->copy()->endOfDay()->toDateTimeString();
+        [$mode, $from, $to] = $this->window($request, $day);
         $closed = array_merge(LeadStageService::keysOfType($cid, 'won'), LeadStageService::keysOfType($cid, 'lost'));
 
         $present = DB::table('hr_attendance')->where('company_id', $cid)->whereDate('work_date', $day->toDateString())->whereNotNull('clock_in_at')->pluck('user_id')->map(fn ($v) => (int) $v)->all();
@@ -79,7 +89,7 @@ class FollowUpCoverController extends Controller
         usort($absent, fn ($a, $b) => count($b['items']) <=> count($a['items']));
 
         return response()->json([
-            'date' => $day->toDateString(),
+            'date' => $day->toDateString(), 'mode' => $mode, 'from_time' => $mode === 'datetime' ? substr($from, 11, 5) : null,
             'absent' => $absent,
             // who can take over: present on that day (clocked in) and not on leave
             'present' => collect($present)->diff($onLeave)->map(fn ($id) => isset($users[$id]) ? ['id' => (int) $id, 'name' => $users[$id]->name] : null)->filter()->values(),
@@ -92,12 +102,12 @@ class FollowUpCoverController extends Controller
         $cid = $this->cid();
         $d = $request->validate([
             'date' => ['required', 'date'], 'from_user_id' => ['required', 'integer'], 'to_user_id' => ['required', 'integer', 'different:from_user_id'],
-            'lead_ids' => ['nullable', 'array'], 'lead_ids.*' => ['integer'], 'move_lead' => ['nullable', 'boolean'],
+            'lead_ids' => ['nullable', 'array'], 'lead_ids.*' => ['integer'], 'move_lead' => ['nullable', 'boolean'], 'from_time' => ['nullable', 'string'],
         ]);
         abort_unless(DB::table('users')->where('company_id', $cid)->where('id', $d['to_user_id'])->where('is_active', true)->exists(), 422, 'Pick an active staff member.');
         abort_unless(\App\Models\User::with('role')->find($d['to_user_id'])?->hasAnyPermission(['leads.view', 'leads.manage']), 422, 'That person\'s role cannot open leads.');
         $day = Carbon::parse($d['date'])->startOfDay();
-        $from = $day->toDateTimeString(); $to = $day->copy()->endOfDay()->toDateTimeString();
+        [$mode, $from, $to] = $this->window($request, $day);
 
         $tasks = CrmTask::where('company_id', $cid)->where('type', 'followup')->where('status', 'open')->whereBetween('due_at', [$from, $to])
             ->where(fn ($q) => $q->where('assigned_to', $d['from_user_id'])->orWhereIn('lead_id', Lead::where('company_id', $cid)->where('assigned_to', $d['from_user_id'])->select('id')))

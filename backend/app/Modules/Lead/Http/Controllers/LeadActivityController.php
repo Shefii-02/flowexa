@@ -107,6 +107,7 @@ class LeadActivityController extends Controller
             catch (\App\Modules\Lead\Exceptions\LeadException $e) { throw \Illuminate\Validation\ValidationException::withMessages(['notes' => $e->getMessage()]); }
         }
 
+        \App\Modules\Lead\Services\LeadService::assertNotAlreadyEnrolled($l, $d['stage'] ?? null);   // a customer is enrolled once per product
         $cancelled = [];
         $activity = DB::transaction(function () use ($l, $user, $d, $kind, &$cancelled) {
             \App\Models\Lead::whereKey($l->id)->lockForUpdate()->first();   // two calls logged at once must not both count as the first

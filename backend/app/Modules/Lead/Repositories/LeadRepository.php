@@ -230,6 +230,12 @@ class LeadRepository implements LeadRepositoryInterface
             $data['verified_by'] = null;
         }
 
+        // verification switched off for this outcome (Leads Settings): a converted / closed lead is approved the moment it closes
+        if (isset($data['stage']) && $data['stage'] !== $oldStage && in_array($data['stage'], ['enrolled', 'lost'], true)
+            && !\App\Modules\Lead\Services\LeadRules::needsVerification((int) $lead->company_id, $data['stage'])) {
+            $data['verified_at'] = now(); $data['verified_by'] = null;
+        }
+
         $lead->update($data);
 
         if ($dto->stage && $dto->stage !== $oldStage) {

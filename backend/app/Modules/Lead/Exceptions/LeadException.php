@@ -15,6 +15,7 @@ class LeadException extends Exception
     public static function forbidden(): self          { return new self('You can only access your own leads.', 403, 'forbidden'); }
     public static function reasonRequired(string $what): self { return new self("A note is required to {$what}. Say why, then try again.", 422, 'reason_required'); }
     public static function duplicateLead(): self      { return new self('An active lead already exists for this contact.', 422, 'duplicate_lead'); }
+    public static function alreadyEnrolled(string $detail): self { return new self($detail, 422, 'already_enrolled'); }
     public static function counsellorNotFound(): self { return new self('That employee was not found, or is deactivated and cannot be given leads.', 422, 'staff_not_found'); }
     public static function counsellorAtCapacity(string $name, int $max): self {
         return new self("{$name} has reached max lead capacity ({$max}).", 422, 'staff_at_capacity');

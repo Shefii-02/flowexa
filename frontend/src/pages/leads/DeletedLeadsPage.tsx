@@ -4,7 +4,7 @@ import { leadDeletedApi } from '@/api'
 import { Button, ConfirmModal, Drawer, EmptyState, Pagination, Spinner, TableSkeleton } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 
-interface Row { id: number; name: string | null; phone: string | null; category: string | null; stage: string; source: string | null; staff: string | null; created_at: string; deleted_at: string; delete_reason?: string | null; deleted_by?: string | null }
+interface Row { id: number; name: string | null; phone: string | null; category: string | null; stage: string; source: string | null; staff: string | null; created_at: string; deleted_at: string; verified_at?: string | null; delete_reason?: string | null; deleted_by?: string | null }
 
 /** Deleted leads: everything removed from the lead list, with restore and (after a confirmation) permanent delete. */
 export default function DeletedLeadsPage() {
@@ -21,12 +21,13 @@ export default function DeletedLeadsPage() {
   const [busy, setBusy] = useState(false)
   const [confirmPurge, setConfirmPurge] = useState(false)
   const [viewing, setViewing] = useState<{ id: number; detail: any | null } | null>(null)   // the View drawer
+  const [verifyNeeded, setVerifyNeeded] = useState(false)   // Leads Settings → verify deleted leads
   const [rollback, setRollback] = useState<Row | null>(null)   // one lead being rolled back (restored)
 
   const load = useCallback(() => {
     setLoading(true)
     leadDeletedApi.list({ page, search: search || undefined, from: from || undefined, to: to || undefined, per_page: 20 })
-      .then(r => { setRows(r.data.data ?? []); setLastPage(r.data.last_page ?? 1); setTotal(r.data.total ?? 0); setPicked(new Set()) })
+      .then(r => { setRows(r.data.data ?? []); setLastPage(r.data.last_page ?? 1); setTotal(r.data.total ?? 0); setVerifyNeeded(!!r.data.verify_needed); setPicked(new Set()) })
       .catch(e => toast.error(getError(e)))
       .finally(() => setLoading(false))
   }, [page, search, from, to])
@@ -38,6 +39,10 @@ export default function DeletedLeadsPage() {
     setBusy(true)
     try { const x = await leadDeletedApi.restore([r.id]); toast.success(x.data.message); setRollback(null); setViewing(null); load() }
     catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
+  }
+  const verify = async () => {
+    setBusy(true)
+    try { const r = await leadDeletedApi.verify(ids); toast.success(r.data.message); load() } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
   const act = async (kind: 'restore' | 'purge') => {
     setBusy(true)
@@ -61,6 +66,7 @@ export default function DeletedLeadsPage() {
         <label className="text-xs text-gray-600">Deleted from<input type="date" className="input mt-1" value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} /></label>
         <label className="text-xs text-gray-600">to<input type="date" className="input mt-1" value={to} onChange={e => { setTo(e.target.value); setPage(1) }} /></label>
         <div className="flex-1" />
+        {verifyNeeded && <Button variant="secondary" disabled={ids.length === 0} loading={busy} onClick={verify}>✓ Verify{ids.length ? ` (${ids.length})` : ''}</Button>}
         <Button variant="secondary" disabled={ids.length === 0} loading={busy} onClick={() => act('restore')}>Restore{ids.length ? ` (${ids.length})` : ''}</Button>
         <Button variant="danger" disabled={ids.length === 0} onClick={() => setConfirmPurge(true)}>Delete permanently</Button>
       </div>
@@ -72,7 +78,7 @@ export default function DeletedLeadsPage() {
           <table className="table">
             <thead><tr>
               <th><input type="checkbox" checked={all} onChange={e => setPicked(e.target.checked ? new Set(rows.map(r => r.id)) : new Set())} /></th>
-              <th>Name</th><th>Phone</th><th>Category</th><th>Stage</th><th>Staff</th><th>Source</th><th>Created</th><th>Deleted</th><th>Reason</th><th className="text-right">Actions</th>
+              <th>Name</th><th>Phone</th><th>Category</th><th>Stage</th><th>Staff</th><th>Source</th><th>Created</th><th>Deleted</th><th>Reason</th>{verifyNeeded && <th>Verified</th>}<th className="text-right">Actions</th>
             </tr></thead>
             <tbody>
               {rows.map(r => (
@@ -87,6 +93,7 @@ export default function DeletedLeadsPage() {
                   <td className="text-xs text-gray-500">{fmt.date(r.created_at)}</td>
                   <td className="text-xs text-gray-500">{fmt.date(r.deleted_at)}{r.deleted_by && <span className="block text-gray-400">by {r.deleted_by}</span>}</td>
                   <td className="max-w-[220px] truncate text-xs text-gray-600" title={r.delete_reason ?? ''}>{r.delete_reason || <span className="text-gray-300">—</span>}</td>
+                  {verifyNeeded && <td>{r.verified_at ? <span className="badge badge-green">Verified</span> : <span className="badge badge-yellow">Waiting</span>}</td>}
                   <td className="whitespace-nowrap text-right space-x-2">
                     <button className="text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50" onClick={() => openView(r)}>View</button>
                     <button className="text-xs px-2.5 py-1 border border-green-200 rounded-lg text-green-700 hover:bg-green-50" onClick={() => setRollback(r)}>↩ Roll back</button>

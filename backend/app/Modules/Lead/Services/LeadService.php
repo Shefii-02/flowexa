@@ -103,7 +103,29 @@ class LeadService
             && $this->leadRepository->findOpenForItem((int) $lead->contact_id, $companyId, (int) $item, $lead->id)) {
             throw LeadException::duplicateLead();
         }
+        self::assertNotAlreadyEnrolled($lead, $dto->stage, $dto->listingId);
         return $this->leadRepository->update($lead, $dto);
+    }
+
+    /**
+     * One customer is enrolled once per product / service: when another lead of the SAME customer is already Enrolled for the same item (typically
+     * a second staff member converting the same person again), this lead may not be enrolled too. Applies when a lead becomes Enrolled, or an
+     * enrolled lead is switched to an item the customer already holds. Leads without an item are not compared.
+     */
+    public static function assertNotAlreadyEnrolled(\App\Models\Lead $lead, ?string $toStage, ?int $newListingId = null): void
+    {
+        $becomesEnrolled = $toStage === 'enrolled' && $lead->stage !== 'enrolled';
+        $itemChanged = $newListingId !== null && (int) $newListingId !== (int) $lead->listing_id;
+        if (!$becomesEnrolled && !($lead->stage === 'enrolled' && $itemChanged && ($toStage === null || $toStage === 'enrolled'))) { return; }
+        $item = (int) ($newListingId ?? $lead->listing_id);
+        if ($item <= 0) { return; }
+        $other = \App\Models\Lead::where('company_id', $lead->company_id)->where('contact_id', $lead->contact_id)->where('listing_id', $item)
+            ->where('stage', 'enrolled')->where('id', '!=', $lead->id)->with('assignedTo:id,name')->orderBy('id')->first();
+        if (!$other) { return; }
+        $name = \Illuminate\Support\Facades\DB::table('listings')->where('id', $item)->value('title') ?? 'this product';
+        $by = $other->assignedTo?->name ?? 'another staff member';
+        $when = $other->enrolled_at ? ' on ' . \Illuminate\Support\Carbon::parse($other->enrolled_at)->format('j M Y') : '';
+        throw LeadException::alreadyEnrolled("This customer is already enrolled for {$name} (lead #{$other->id}, {$by}{$when}). The same customer can't be enrolled twice for the same product.");
     }
 
     private const CLOSED_STAGES = ['enrolled', 'lost'];
@@ -404,6 +426,8 @@ class LeadService
             };
             $changesCategories = $wantsCategories && array_map('mb_strtolower', $before) !== array_map('mb_strtolower', $after);
             if (!$changesRest && !$changesCategories) { continue; }   // nothing would change
+            // a customer already enrolled for this lead's product is skipped, not enrolled a second time (see assertNotAlreadyEnrolled)
+            if ($stage === 'enrolled' && $lead->stage !== 'enrolled') { try { self::assertNotAlreadyEnrolled($lead, $stage); } catch (LeadException $e) { continue; } }
 
             if ($changesRest) {
                 // normal update path: stage events, enrolled / lost dates, auto-sale

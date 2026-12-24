@@ -6,13 +6,15 @@ import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
 
 type Item = { lead_id: number; task_id: number | null; kind: string; due_at: string | null; priority: string | null; note: string | null; name: string; phone: string | null; stage: string }
 type Absent = { user_id: number; name: string; on_leave: boolean; items: Item[] }
-type Payload = { date: string; absent: Absent[]; present: { id: number; name: string }[] }
+type Payload = { date: string; mode?: 'date' | 'datetime'; from_time?: string | null; absent: Absent[]; present: { id: number; name: string }[] }
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 /** Staff who are not present on a day, and the follow-ups / call-backs they were due to make — switch them to someone who is in. */
 export default function FollowUpCoverPage() {
   const [date, setDate] = useState(today())
+  const [fromTime, setFromTime] = useState('')   // date + time mode: only follow-ups from this time of day on
+  const [mode, setMode] = useState<'date' | 'datetime'>('datetime')
   const [data, setData] = useState<Payload | null>(null)
   const [loading, setLoading] = useState(true)
   const [pick, setPick] = useState<Record<number, Set<number>>>({})   // absent user → selected lead ids
@@ -22,8 +24,8 @@ export default function FollowUpCoverPage() {
 
   const load = useCallback(() => {
     setLoading(true)
-    api.get('/leads/follow-up-cover', { params: { date } }).then((r) => { setData(r.data); setPick({}) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
-  }, [date])
+    api.get('/leads/follow-up-cover', { params: { date, from_time: fromTime || undefined } }).then((r) => { setData(r.data); setMode(r.data.mode ?? 'datetime'); setPick({}) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
+  }, [date, fromTime])
   useEffect(() => { load() }, [load])
 
   const toggle = (u: number, id: number) => setPick((p) => { const s = new Set(p[u] ?? []); s.has(id) ? s.delete(id) : s.add(id); return { ...p, [u]: s } })
@@ -34,7 +36,7 @@ export default function FollowUpCoverPage() {
     if (!to[a.user_id]) return toast.error('Choose who takes over.')
     setBusy(a.user_id)
     try {
-      const r = await api.post('/leads/follow-up-cover/switch', { date, from_user_id: a.user_id, to_user_id: Number(to[a.user_id]), lead_ids: chosen.length ? chosen : undefined, move_lead: !!moveLead[a.user_id] })
+      const r = await api.post('/leads/follow-up-cover/switch', { date, from_time: mode === 'datetime' ? fromTime || undefined : undefined, from_user_id: a.user_id, to_user_id: Number(to[a.user_id]), lead_ids: chosen.length ? chosen : undefined, move_lead: !!moveLead[a.user_id] })
       toast.success(r.data.message); load()
     } catch (e) { toast.error(getError(e)) } finally { setBusy(null) }
   }
@@ -46,11 +48,14 @@ export default function FollowUpCoverPage() {
           <h1 className="page-title">🔄 Follow-up cover</h1>
           <p className="page-sub">Staff who are not in on this day, and the leads they had to follow up or contact. Switch them to someone who is present.</p>
         </div>
-        <input type="date" className="input !w-auto" value={date} onChange={(e) => setDate(e.target.value)} />
+        <div className="flex items-end gap-2">
+          <input type="date" className="input !w-auto" value={date} onChange={(e) => setDate(e.target.value)} />
+          {mode === 'datetime' && <label className="text-xs text-gray-500">From time<input type="time" className="input !w-auto block mt-0.5" value={fromTime} onChange={(e) => setFromTime(e.target.value)} /></label>}
+        </div>
       </div>
 
       {loading ? <div className="flex justify-center py-16"><Spinner size="lg" /></div> : !data || data.absent.length === 0 ? (
-        <div className="card p-8 text-center text-sm text-gray-500">✅ Nobody absent has follow-ups due on {fmt.date(date)}.</div>
+        <div className="card p-8 text-center text-sm text-gray-500">✅ Nobody absent has follow-ups due on {fmt.date(date)}{mode === 'datetime' && fromTime ? ` from ${fromTime}` : ''}.</div>
       ) : data.absent.map((a) => {
         const chosen = pick[a.user_id]?.size ?? 0
         return (
@@ -65,7 +70,7 @@ export default function FollowUpCoverPage() {
                   <input type="checkbox" className="mt-1" checked={pick[a.user_id]?.has(i.lead_id) ?? false} onChange={() => toggle(a.user_id, i.lead_id)} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-900">{i.name} <span className="text-xs text-gray-400 font-normal">{i.phone}</span></p>
-                    <p className="text-xs text-gray-500">{i.kind}{i.due_at ? ` · ${new Date(i.due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''} · {stageConfig[i.stage].label}
+                    <p className="text-xs text-gray-500">{i.kind}{i.due_at && mode === 'datetime' ? ` · ${new Date(i.due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''} · {stageConfig[i.stage].label}
                       {i.priority && <> · <span className={`badge ${priorityConfig[i.priority].badge}`}>{priorityConfig[i.priority].label}</span></>}</p>
                     {i.note && <p className="text-xs text-gray-600 mt-0.5">“{i.note}”</p>}
                   </div>
