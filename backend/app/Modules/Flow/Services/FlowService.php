@@ -138,18 +138,20 @@ class FlowService
             ]);
 
             $idMap = [];
+            $suffix = '_c' . $newBuilder->id;
+            $replyIds = $nodes->pluck('reply_id')->all();
             foreach ($nodes as $node) {
+                // every setting of the node (rich header / buttons, options prompt, survey / template / AI, capture …) — only the identity, the tree links and the counter are new
+                $copy = collect($node->only($node->getFillable()))->except(['company_id', 'flow_builder_id', 'parent_id', 'reply_id', 'redirect_to_reply_id', 'trigger_count'])->all();   // cast values (arrays), not raw JSON text
                 $new = FlowNode::create([
-                    ...$node->only([
-                        'title', 'message', 'multi_messages', 'type', 'lead_category',
-                        'sort_order', 'is_active', 'media_type', 'media_url', 'media_id',
-                        'media_caption', 'media_filename', 'location_lat', 'location_lng',
-                        'location_name', 'location_address',
-                    ]),
+                    ...$copy,
                     'company_id'      => $original->company_id,
                     'flow_builder_id' => $newBuilder->id,
                     'parent_id'       => null,
-                    'reply_id'        => $node->reply_id . '_c' . $newBuilder->id,
+                    'reply_id'        => $node->reply_id . $suffix,
+                    // a jump to another node of this flow must jump inside the COPY (the reply ids were renamed); WELCOME and other fixed targets stay as they are
+                    'redirect_to_reply_id' => $node->redirect_to_reply_id && in_array($node->redirect_to_reply_id, $replyIds, true) ? $node->redirect_to_reply_id . $suffix : $node->redirect_to_reply_id,
+                    'trigger_count'   => 0,
                 ]);
                 $idMap[$node->id] = $new->id;
             }

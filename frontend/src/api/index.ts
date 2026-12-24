@@ -298,6 +298,7 @@ export const heldLeadApi = {
   list: (p?: Record<string, unknown>) => api.get('/leads/held', { params: p }),
   move: (d: Record<string, unknown>) => api.post('/leads/held/move', d),
   discard: (d: Record<string, unknown>) => api.post('/leads/held/discard', d),
+  related: (id: number) => api.get(`/leads/held/${id}/related`),
   rejectDiscard: (ids: number[]) => api.post('/leads/held/reject-discard', { ids }),
   assign: (ids: number[], staff_id: number | null) => api.post('/leads/held/assign', { ids, staff_id }),
   // the contacts handed to me to check

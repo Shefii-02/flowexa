@@ -3,6 +3,7 @@
 // terminal flag, live preview) and saves through the same API, so a flow edited here opens unchanged in the
 // classic editor. The classic page itself is not touched: its small helper components are imported from
 // ../components, the rest is ported here.
+import FlowCaptureFields, { SendWithParentToggle, captureFromNode, capturePayload } from '../components/FlowCaptureFields'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flowNodeApi, surveyFormApi } from '@/api'
 import { Button } from '@/components/ui'
@@ -15,7 +16,7 @@ import {
 } from '../components/FlowOptionsEditor'
 
 export interface CanvasFlowNode {
-  id: number; parent_id: number | null
+  id: number; parent_id: number | null; send_with_parent?: boolean
   title: string; message: string | null; type: string
   reply_id: string; redirect_to_reply_id?: string | null
   is_active: boolean; sort_order: number
@@ -121,7 +122,7 @@ const formFromNode = (n: CanvasFlowNode) => {
     ai_agent_id: (n.ai_agent_id || null) as number | null, ai_kb_ids: (n.ai_kb_ids || []).map(Number) as number[],
     option_description: n.option_description || '', options_prompt: n.options_prompt || '', show_shortcuts: !!n.show_shortcuts,
     title: n.title, message: n.message || '', type: n.type, reply_id: n.reply_id, redirect_to_reply_id: n.redirect_to_reply_id || '',
-    lead_category: n.lead_category || '', parent_id: n.parent_id, sort_order: n.sort_order ?? 0, is_active: n.is_active, is_dead_end: !!n.is_dead_end,
+    lead_category: n.lead_category || '', send_with_parent: !!n.send_with_parent, ...captureFromNode(n), parent_id: n.parent_id, sort_order: n.sort_order ?? 0, is_active: n.is_active, is_dead_end: !!n.is_dead_end,
     multi_messages: (n.multi_messages || []).map((m: any) => ({ _key: uid(), size: null, mime_type: '', ...m, original_url: m.url || '', upload: null })) as any[],
     survey_form_id: (n.survey_form_id || null) as number | null,
   }
@@ -137,7 +138,7 @@ interface Props {
 }
 
 export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSaved, onDelete }: Props) {
-  const children = useMemo(() => allNodes.filter(x => x.parent_id === node.id), [allNodes, node.id])
+  const children = useMemo(() => allNodes.filter(x => x.parent_id === node.id && !x.send_with_parent), [allNodes, node.id])   // the extra cards are not options
   const [form, setForm] = useState<Form>(() => formFromNode(node))
   const [options, setOptions] = useState<OptionDraft[]>(() => optionsFromNode(node, children))
   const [multiMode, setMultiMode] = useState(!!node.multi_messages?.length)
@@ -149,7 +150,7 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
   // A different node was selected, or this one was just saved: start from its stored values
   // (this also refreshes the option rows' "original" snapshots so the next save only sends real changes).
   useEffect(() => {
-    setForm(formFromNode(node)); setOptions(optionsFromNode(node, allNodes.filter(x => x.parent_id === node.id)))
+    setForm(formFromNode(node)); setOptions(optionsFromNode(node, allNodes.filter(x => x.parent_id === node.id && !x.send_with_parent)))
     setMultiMode(!!node.multi_messages?.length); setReplyStatus('ok')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id, savedTick])
@@ -181,7 +182,7 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
   const buildPayload = (f: Form, mm: any[]) => {
     const p: any = {
       title: f.title.slice(0, 24), message: f.message, type: f.type, reply_id: f.reply_id,
-      redirect_to_reply_id: f.redirect_to_reply_id || null, lead_category: f.lead_category || null,
+      redirect_to_reply_id: f.redirect_to_reply_id || null, ...capturePayload(f), send_with_parent: !!f.send_with_parent && f.parent_id != null,
       sort_order: f.sort_order ?? 0, is_active: f.is_active, is_dead_end: f.is_dead_end,
       survey_form_id: f.type === 'survey' ? f.survey_form_id : null,
       option_description: f.option_description?.trim() ? f.option_description.trim() : null,
@@ -223,7 +224,7 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
     if (!richList) return errors
     const taken = new Set(allNodes.map(n => n.reply_id)); taken.add(parent.reply_id)
     const kept = new Set(options.filter(o => o.id).map(o => o.id as number))
-    const saved = allNodes.filter(n => n.parent_id === parent.id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    const saved = allNodes.filter(n => n.parent_id === parent.id && !n.send_with_parent).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
     for (const c of saved) {
       if (kept.has(c.id)) continue
       try { await flowNodeApi.delete(builderId, c.id) } catch (e) { errors.push(`Could not remove "${c.title}": ${getError(e)}`) }
@@ -325,7 +326,8 @@ export default function FlowCanvasNodeEditor({ builderId, node, allNodes, onSave
 
         {richList && <HeaderEditor nodeType={form.type} form={form} set={set} builderId={builderId} MediaInput={MediaInput} />}
 
-        <LeadCategoryInput value={form.lead_category} onChange={v => set('lead_category', v)} />
+        {form.parent_id != null && <SendWithParentToggle value={!!form.send_with_parent} onChange={v => set('send_with_parent', v)} />}
+        <FlowCaptureFields value={{ capture_mode: form.capture_mode, lead_categories: form.lead_categories, capture_topic: form.capture_topic }} onChange={v => setForm((f: any) => ({ ...f, ...v }))} />
 
         {isSurvey && (
           <div className="space-y-2">

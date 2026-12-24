@@ -157,6 +157,19 @@ class LeadSourceGate
         };
     }
 
+    /** Every stored spelling of one source (older leads say website_widget / instagram_dm): filtering by one finds them all. */
+    public static function aliases(string $source): array
+    {
+        return match (self::canonical($source)) {
+            'instagram' => ['instagram', 'instagram_dm'],
+            'website'   => ['website', 'website_widget', 'widget'],
+            default     => [$source],
+        };
+    }
+
+    /** The alias spellings that are NOT the main key — they never get their own entry in a source list. */
+    public const ALIAS_KEYS = ['website_widget', 'widget', 'instagram_dm'];
+
     public static function available(Company $company, string $source): bool
     {
         $module = self::SOURCES[$source][2] ?? null;
@@ -337,5 +350,26 @@ class LeadSourceGate
         }
         if ($review) { app(\App\Modules\Lead\Services\HeldLeadService::class)->autoAssign($row); }   // a contact waiting for review goes to a staff member to check
         return true;
+    }
+
+    /**
+     * A tap that is NOT an enquiry (a technical issue, a complaint …): keep the contact in Lead Review (Held) under its topic instead of making a lead.
+     * A staff member can still "move to leads" from there. Same contact + source stays ONE waiting row (its hits count up). Ignored numbers are skipped.
+     */
+    public static function holdOther(int $companyId, int $contactId, string $source, string $topic, array $attrs = []): void
+    {
+        try {
+            if (!Schema::hasTable('held_leads') || self::isIgnoredNumber($companyId, $contactId, self::canonical($source))) { return; }
+            $now = now();
+            $fill = array_filter(array_intersect_key($attrs, array_flip(['origin_type', 'origin_id', 'origin_label', 'flow_node_id', 'sample_text'])), fn ($v) => $v !== null && $v !== '');
+            if (Schema::hasColumn('held_leads', 'held_reason')) { $fill['held_reason'] = 'flow_other'; }
+            if (Schema::hasColumn('held_leads', 'topic')) { $fill['topic'] = $topic; $fill['topic_confidence'] = 1.0; }
+            $row = HeldLead::where('company_id', $companyId)->where('contact_id', $contactId)->where('source', $source)->where('status', 'held')->where('held_reason', 'flow_other')->first();
+            if ($row) { $row->fill($fill)->forceFill(['hits' => $row->hits + 1, 'last_captured_at' => $now])->save(); return; }
+            $row = HeldLead::create($fill + ['company_id' => $companyId, 'contact_id' => $contactId, 'source' => $source, 'status' => 'held', 'hits' => 1, 'first_captured_at' => $now, 'last_captured_at' => $now]);
+            app(\App\Modules\Lead\Services\HeldLeadService::class)->autoAssign($row);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Flow "other" capture failed: ' . $e->getMessage());   // never breaks the chat
+        }
     }
 }

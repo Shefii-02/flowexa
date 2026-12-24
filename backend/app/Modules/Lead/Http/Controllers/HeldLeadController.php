@@ -15,7 +15,7 @@ class HeldLeadController extends Controller
 
     private function filters(Request $r): array
     {
-        return $r->validate(['status' => ['nullable', 'in:held,moved,discarded,all'], 'source' => ['nullable', 'string', 'max:30'], 'search' => ['nullable', 'string', 'max:100'], 'account' => ['nullable', 'regex:/^[a-z_]{3,30}:\d{1,12}$/'], 'reason' => ['nullable', 'in:needs_review,source_off,account_off,campaign_off'], 'topic' => ['nullable', 'in:lead_enquiry,technical,billing,complaint,existing_customer,other'], 'assigned' => ['nullable', 'regex:/^(none|me|\d{1,12})$/'], 'per_page' => ['nullable', 'integer', 'min:5', 'max:100']]);
+        return $r->validate(['status' => ['nullable', 'in:held,moved,discarded,all'], 'source' => ['nullable', 'string', 'max:30'], 'search' => ['nullable', 'string', 'max:100'], 'account' => ['nullable', 'regex:/^[a-z_]{3,30}:\d{1,12}$/'], 'reason' => ['nullable', 'in:needs_review,source_off,account_off,campaign_off,flow_other'], 'topic' => ['nullable', 'in:lead_enquiry,technical,billing,complaint,existing_customer,other'], 'assigned' => ['nullable', 'regex:/^(none|me|\d{1,12})$/'], 'per_page' => ['nullable', 'integer', 'min:5', 'max:100']]);
     }
 
     private function base(array $f)
@@ -77,6 +77,14 @@ class HeldLeadController extends Controller
         $rows = $this->selected($request);
         foreach ($rows as $h) { $this->held->discard($h, (int) auth()->id(), null, $reason); }
         return response()->json(['count' => count($rows), 'message' => count($rows) . ' held lead(s) discarded.']);
+    }
+
+    /** GET /leads/held/{id}/related — the same customer's other leads / held contacts (any number spelling, any source) */
+    public function related(int $id): JsonResponse
+    {
+        $h = HeldLead::where('company_id', auth()->user()->company_id)->findOrFail($id);
+        abort_unless(auth()->user()->hasAnyPermission(['leads.manage']) || (int) $h->assigned_to === (int) auth()->id(), 403, 'Not yours to check.');
+        return response()->json(['data' => $this->held->related($h)]);
     }
 
     /** POST /leads/held/reject-discard { ids: [] } — a manager says no to a staff member's "not a lead" request; the contact goes back to waiting normally. */

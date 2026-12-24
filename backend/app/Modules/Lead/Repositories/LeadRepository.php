@@ -105,7 +105,7 @@ class LeadRepository implements LeadRepositoryInterface
             ->when($filter->contacted === true, fn($q) => $q->where(fn ($w) => $w->where('stage', '!=', 'new')->orWhereExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id'))))
             ->when($filter->contacted === false, fn($q) => $q->where('stage', 'new')->whereNotExists(fn ($e) => $e->selectRaw('1')->from('lead_activities')->whereColumn('lead_activities.lead_id', 'leads.id')))
             ->when($filter->followup, fn($q) => $q->whereExists(fn ($e) => \App\Modules\Lead\Services\LeadFollowUpService::scopeTasks($e->selectRaw('1')->from('crm_tasks as t')->whereColumn('t.lead_id', 'leads.id'), $filter->followup, $filter->assignedTo)))
-            ->when($filter->source,     fn($q) => $q->where('source', $filter->source))
+            ->when($filter->source,     fn($q) => $q->whereIn('source', \App\Services\LeadSourceGate::aliases($filter->source)))   // website = website + website_widget …, instagram = instagram + instagram_dm
             ->when($filter->transferred, fn($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('lead_events')
                 ->whereColumn('lead_events.lead_id', 'leads.id')->where('lead_events.event', 'assigned')
                 ->whereNotNull('lead_events.payload->from')))

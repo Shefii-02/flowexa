@@ -1052,6 +1052,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/logs',       [LeadController::class, 'logs'])->middleware(['permission:leads.view', 'advanced:leads.manage'])->name('logs');   // Lead Logs is a team-head screen
             // verification of converted / closed leads — fixed paths, registered before any /{lead} route
             // the contacts handed to ME to check (any staff member who can see leads): confirm as a lead, or say why not
+            Route::get('/held/{id}/related',  [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'related'])->middleware('permission:leads.view')->whereNumber('id')->name('held.related');
             Route::get('/held/mine',          [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'mine'])->middleware('permission:leads.view')->name('held.mine');
             Route::post('/held/mine/move',    [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'mineMove'])->middleware('permission:leads.view')->name('held.mine.move');
             Route::post('/held/mine/discard', [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'mineDiscard'])->middleware('permission:leads.view')->name('held.mine.discard');

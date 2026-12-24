@@ -14,6 +14,7 @@
 // ✅ Tree starts fully expanded by default (collapsed state starts empty)
 // ✅ All previous features retained
 
+import FlowCaptureFields, { SendWithParentToggle, captureFromNode, capturePayload, type CaptureMode } from './components/FlowCaptureFields'
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
 import {
@@ -35,7 +36,7 @@ interface FlowNode {
   id: number; parent_id: number | null
   title: string; message: string; type: string
   reply_id: string; redirect_to_reply_id?: string | null
-  lead_category: string | null; sort_order: number
+  lead_category: string | null; lead_categories?: string[] | null; send_with_parent?: boolean; capture_mode?: string | null; capture_topic?: string | null; sort_order: number
   is_active: boolean; is_dead_end: boolean
   trigger_count: number; multi_messages: any[] | null
   is_dynamic: boolean;[key: string]: any
@@ -72,7 +73,7 @@ const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minut
 const emptyBlock = (type = 'text') => ({ _key: uid(), type, content: '', url: '', original_url: '', caption: '', filename: '', lat: '', lng: '', name: '', address: '', upload: null as File | null, size: null as number | null, mime_type: '', asset_id: null as number | null })
 const DEFAULT_FORM = {
   title: '', message: '', type: 'list', reply_id: '', reply_id_manual: false, redirect_to_reply_id: '',
-  lead_category: '', parent_id: null as number | null, sort_order: 0,
+  lead_category: '', send_with_parent: false, capture_mode: '' as CaptureMode, lead_categories: [] as string[], capture_topic: 'technical', parent_id: null as number | null, sort_order: 0,
   is_active: true, is_dead_end: false, multi_messages: [] as any[],
   is_dynamic: false, dynamic_api_url: '', dynamic_api_method: 'GET',
   dynamic_api_headers: '', dynamic_label_field: 'name', dynamic_value_field: 'id',
@@ -345,7 +346,7 @@ export default function FlowNodesPage() {
 
   const handleTitleChange = (val: string) => { set('title', val); if (!form.reply_id_manual) set('reply_id', slugify(val)) }
   const openCreate = (parentId: number | null = null) => { setEditN(null); setForm({ ...DEFAULT_FORM, parent_id: parentId }); setOptions([]); setMultiMode(false); setShowForm(true) }
-  const openEdit = (n: FlowNode, all: FlowNode[] = nodes) => { setEditN(n); setOptions(optionsFromNode(n, all.filter(x => x.parent_id === n.id))); const rich = n.type === 'list' || n.type === 'button', hm = rich && ['image', 'video', 'document'].includes(n.media_type); setForm({ header_type: n.header_type || (hm ? n.media_type : ''), header_text: n.header_text || '', header_media_url: hm ? (n.media_url || '') : '', header_media_asset_id: null, header_media_name: '', header_media_filename: n.media_filename || '', footer_text: n.footer_text || '', list_button_label: n.list_button_label || '', ai_agent_id: n.ai_agent_id || null, ai_kb_ids: (n.ai_kb_ids || []).map(Number), option_description: n.option_description || '', options_prompt: n.options_prompt || '', show_shortcuts: !!n.show_shortcuts, title: n.title, message: n.message || '', type: n.type, reply_id: n.reply_id, reply_id_manual: true, redirect_to_reply_id: n.redirect_to_reply_id || '', lead_category: n.lead_category || '', parent_id: n.parent_id, sort_order: n.sort_order ?? 0, is_active: n.is_active, is_dead_end: !!n.is_dead_end, multi_messages: (n.multi_messages || []).map((m: any) => ({ _key: uid(), size: null, mime_type: '', ...m, original_url: m.url || '', upload: null })), is_dynamic: !!n.is_dynamic, dynamic_api_url: n.dynamic_api_url || '', dynamic_api_method: n.dynamic_api_method || 'GET', dynamic_api_headers: n.dynamic_api_headers || '', dynamic_label_field: n.dynamic_label_field || 'name', dynamic_value_field: n.dynamic_value_field || 'id', dynamic_description_field: n.dynamic_description_field || '', survey_form_id: n.survey_form_id || null, wa_template_id: n.wa_template_id || null }); setMultiMode(!!(n.multi_messages?.length)); setShowForm(true) }
+  const openEdit = (n: FlowNode, all: FlowNode[] = nodes) => { setEditN(n); setOptions(optionsFromNode(n, all.filter(x => x.parent_id === n.id && !x.send_with_parent))); const rich = n.type === 'list' || n.type === 'button', hm = rich && ['image', 'video', 'document'].includes(n.media_type); setForm({ header_type: n.header_type || (hm ? n.media_type : ''), header_text: n.header_text || '', header_media_url: hm ? (n.media_url || '') : '', header_media_asset_id: null, header_media_name: '', header_media_filename: n.media_filename || '', footer_text: n.footer_text || '', list_button_label: n.list_button_label || '', ai_agent_id: n.ai_agent_id || null, ai_kb_ids: (n.ai_kb_ids || []).map(Number), option_description: n.option_description || '', options_prompt: n.options_prompt || '', show_shortcuts: !!n.show_shortcuts, title: n.title, message: n.message || '', type: n.type, reply_id: n.reply_id, reply_id_manual: true, redirect_to_reply_id: n.redirect_to_reply_id || '', lead_category: n.lead_category || '', send_with_parent: !!n.send_with_parent, ...captureFromNode(n), parent_id: n.parent_id, sort_order: n.sort_order ?? 0, is_active: n.is_active, is_dead_end: !!n.is_dead_end, multi_messages: (n.multi_messages || []).map((m: any) => ({ _key: uid(), size: null, mime_type: '', ...m, original_url: m.url || '', upload: null })), is_dynamic: !!n.is_dynamic, dynamic_api_url: n.dynamic_api_url || '', dynamic_api_method: n.dynamic_api_method || 'GET', dynamic_api_headers: n.dynamic_api_headers || '', dynamic_label_field: n.dynamic_label_field || 'name', dynamic_value_field: n.dynamic_value_field || 'id', dynamic_description_field: n.dynamic_description_field || '', survey_form_id: n.survey_form_id || null, wa_template_id: n.wa_template_id || null }); setMultiMode(!!(n.multi_messages?.length)); setShowForm(true) }
 
   const addBlock = (type = 'text') => set('multi_messages', [...form.multi_messages, emptyBlock(type)])
   const removeBlock = (key: string) => set('multi_messages', form.multi_messages.filter((b: any) => b._key !== key))
@@ -353,7 +354,7 @@ export default function FlowNodesPage() {
   const moveBlock = (key: string, dir: -1 | 1) => { const list = [...form.multi_messages], i = list.findIndex((b: any) => b._key === key), j = i + dir; if (i < 0 || j < 0 || j >= list.length) return;[list[i], list[j]] = [list[j], list[i]]; set('multi_messages', list) }
   const isSurvey = form.type === 'survey', isTpl = form.type === 'template'
 
-  const buildPayload = (f = form, mm = form.multi_messages) => { const p: any = { title: f.title.slice(0, 24), message: f.message, type: f.type, reply_id: f.reply_id, redirect_to_reply_id: f.redirect_to_reply_id || null, lead_category: f.lead_category || null, parent_id: f.parent_id, sort_order: f.sort_order ?? 0, is_active: f.is_active, is_dead_end: f.is_dead_end, is_dynamic: f.is_dynamic, dynamic_api_url: f.is_dynamic ? f.dynamic_api_url : null, dynamic_api_method: f.is_dynamic ? f.dynamic_api_method : null, dynamic_api_headers: f.is_dynamic ? f.dynamic_api_headers : null, dynamic_label_field: f.is_dynamic ? f.dynamic_label_field : null, dynamic_value_field: f.is_dynamic ? f.dynamic_value_field : null, dynamic_description_field: f.is_dynamic ? f.dynamic_description_field : null, survey_form_id: isSurvey ? f.survey_form_id : null, wa_template_id: isTpl ? f.wa_template_id : null };
+  const buildPayload = (f = form, mm = form.multi_messages) => { const p: any = { title: f.title.slice(0, 24), message: f.message, type: f.type, reply_id: f.reply_id, redirect_to_reply_id: f.redirect_to_reply_id || null, ...capturePayload(f), send_with_parent: !!f.send_with_parent && f.parent_id != null, parent_id: f.parent_id, sort_order: f.sort_order ?? 0, is_active: f.is_active, is_dead_end: f.is_dead_end, is_dynamic: f.is_dynamic, dynamic_api_url: f.is_dynamic ? f.dynamic_api_url : null, dynamic_api_method: f.is_dynamic ? f.dynamic_api_method : null, dynamic_api_headers: f.is_dynamic ? f.dynamic_api_headers : null, dynamic_label_field: f.is_dynamic ? f.dynamic_label_field : null, dynamic_value_field: f.is_dynamic ? f.dynamic_value_field : null, dynamic_description_field: f.is_dynamic ? f.dynamic_description_field : null, survey_form_id: isSurvey ? f.survey_form_id : null, wa_template_id: isTpl ? f.wa_template_id : null };
     p.option_description = f.option_description?.trim() ? f.option_description.trim() : null
     if (f.type === 'knowledge_base') { p.ai_agent_id = f.ai_agent_id || null; p.ai_kb_ids = f.ai_kb_ids || [] }
     // interactive header / footer / buttons — only list and button nodes carry them
@@ -379,7 +380,7 @@ export default function FlowNodesPage() {
     if (!(form.type === 'list' || form.type === 'button') || form.is_dynamic) return errors
     const taken = new Set(nodes.map(n => n.reply_id)); taken.add(parent.reply_id)
     const kept = new Set(options.filter(o => o.id).map(o => o.id as number))
-    const saved = (byParent[String(parent.id)] || [])
+    const saved = (byParent[String(parent.id)] || []).filter(c => !c.send_with_parent)   // the extra cards are not options — editing options must never delete them
     for (const c of saved) {
       if (kept.has(c.id)) continue
       try { await flowNodeApi.delete(builderId, c.id) } catch (e) { errors.push(`Could not remove "${c.title}": ${getError(e)}`) }
@@ -564,7 +565,7 @@ export default function FlowNodesPage() {
           const origPid = dn.original.parent_id
           const newPid = origPid !== null && includedIds.has(origPid) && oldToNew[origPid] !== undefined ? oldToNew[origPid] : target.parentId
           const finalId = (dn.newReplyId + tSfx).slice(0, 200)
-          const { data } = await flowNodeApi.create(builderId, { title: dn.newTitle.slice(0, 24), message: dn.newMessage, type: dn.original.type, reply_id: finalId, redirect_to_reply_id: dn.original.redirect_to_reply_id || null, lead_category: dn.original.lead_category, parent_id: newPid, is_active: dn.original.is_active, multi_messages: dn.original.multi_messages || null, is_dead_end: dn.original.is_dead_end, sort_order: dn.original.sort_order, header_type: dn.original.header_type || null, header_text: dn.original.header_text || null, footer_text: dn.original.footer_text || null, list_button_label: dn.original.list_button_label || null, action_buttons: dn.original.action_buttons || null, media_type: dn.original.media_type || null, media_url: dn.original.media_url || null, media_filename: dn.original.media_filename || null, survey_form_id: dn.original.type === 'survey' ? (dn.original.survey_form_id || null) : null } as any)
+          const { data } = await flowNodeApi.create(builderId, { title: dn.newTitle.slice(0, 24), message: dn.newMessage, type: dn.original.type, reply_id: finalId, redirect_to_reply_id: dn.original.redirect_to_reply_id || null, lead_category: dn.original.lead_category, lead_categories: dn.original.lead_categories ?? undefined, send_with_parent: dn.original.send_with_parent ?? undefined, capture_mode: dn.original.capture_mode ?? undefined, capture_topic: dn.original.capture_topic ?? undefined, parent_id: newPid, is_active: dn.original.is_active, multi_messages: dn.original.multi_messages || null, is_dead_end: dn.original.is_dead_end, sort_order: dn.original.sort_order, header_type: dn.original.header_type || null, header_text: dn.original.header_text || null, footer_text: dn.original.footer_text || null, list_button_label: dn.original.list_button_label || null, action_buttons: dn.original.action_buttons || null, media_type: dn.original.media_type || null, media_url: dn.original.media_url || null, media_filename: dn.original.media_filename || null, survey_form_id: dn.original.type === 'survey' ? (dn.original.survey_form_id || null) : null } as any)
           oldToNew[dn.original.id] = data.node.id; total++
         }
       }
@@ -623,7 +624,7 @@ export default function FlowNodesPage() {
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className={`text-xs font-semibold px-1.5 py-0.5 capitalize rounded-full ${n.type === 'list' ? 'bg-blue-50 text-blue-600' : n.type === 'button' ? 'bg-purple-50 text-purple-600' : n.type === 'survey' ? 'bg-amber-50 text-amber-600' : n.type === 'template' ? 'bg-pink-50 text-pink-600' : n.type === 'knowledge_base' ? 'bg-teal-50 text-teal-600' : 'bg-green-50 text-green-600'}`}>{n.type}</span>
               <span className="font-semibold text-sm text-gray-900 truncate">{n.title}</span>
-              {n.lead_category ? <span className="text-xs bg-orange-50 text-orange-600 border border-orange-200 px-1.5 py-0.5 rounded-full">🎯 {n.lead_category}</span> : ''}
+              {n.send_with_parent ? <span className="text-xs bg-sky-50 text-sky-700 border border-sky-200 px-1.5 py-0.5 rounded-full" title="Sent right after the parent's message, one by one">📨 extra card</span> : null}{n.capture_mode === 'other' ? <span className="text-xs bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded-full" title="Not a lead — kept in Lead Review (Held)">💬 {({ technical: 'Technical', complaint: 'Complaint', billing: 'Billing', existing_customer: 'Existing customer', other: 'Other' } as Record<string, string>)[n.capture_topic || 'other']}</span> : (n.lead_categories?.length ? n.lead_categories : n.lead_category ? [n.lead_category] : []).length > 0 ? <span className="text-xs bg-orange-50 text-orange-600 border border-orange-200 px-1.5 py-0.5 rounded-full">🎯 {(n.lead_categories?.length ? n.lead_categories : [n.lead_category]).join(', ')}</span> : ''}
               {n.redirect_to_reply_id ? <span className="text-xs bg-indigo-50 text-indigo-600 border border-indigo-200 px-1.5 py-0.5 rounded-full" title={`→ ${n.redirect_to_reply_id}`}>↩ {n.redirect_to_reply_id === 'WELCOME' ? 'Menu' : n.redirect_to_reply_id.slice(0, 10)}</span> : ''}
               {dead ? <span className="text-xs bg-red-50 text-red-500 border border-red-200 px-1.5 py-0.5 rounded-full">⚠️ Dead end</span> : ''}
               {n.is_dead_end ? <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">🔚</span> : ''}
@@ -773,7 +774,8 @@ export default function FlowNodesPage() {
             <HeaderEditor nodeType={form.type} form={form} set={set} builderId={builderId} MediaInput={MediaInput} />
           )}
 
-          <LeadCategorySelect value={form.lead_category} onChange={v => set('lead_category', v)} />
+          {form.parent_id != null && <SendWithParentToggle value={!!form.send_with_parent} onChange={v => set('send_with_parent', v)} />}
+          <FlowCaptureFields value={{ capture_mode: form.capture_mode, lead_categories: form.lead_categories, capture_topic: form.capture_topic }} onChange={v => setForm((f: any) => ({ ...f, ...v }))} />
           {/* Survey node — pick a survey form; no message/buttons needed, the bot asks questions itself */}
           {isSurvey && (
             <div className="space-y-2">

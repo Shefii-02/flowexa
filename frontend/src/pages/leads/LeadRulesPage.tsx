@@ -1,26 +1,29 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '@/api/client'
+import { leadSwitchApi } from '@/api'
 import { Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 import { usePermission } from '@/store'
 
-type Rules = { verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; held_discard_approval: boolean; cover_mode: 'date' | 'datetime' }
+type Rules = { verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; held_discard_approval: boolean; held_auto_assign: boolean; held_staff_ids: number[]; cover_mode: 'date' | 'datetime' }
 
 /** Verification (converted · closed · deleted) needed or not, and how Follow-up Cover works. Switching a verification OFF approves what is waiting. */
 function LeadRulesSetup() {
   const canManage = usePermission('leads.manage')
   const [r, setR] = useState<Rules | null>(null)
   const [busy, setBusy] = useState(false)
+  const [staff, setStaff] = useState<{ id: number; name: string }[]>([])   // who can be given held contacts
   const [err, setErr] = useState('')   // a failed load shows a message + Retry instead of a spinner that never ends
   const load = () => { setErr(''); api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => setErr(getError(e))) }
   useEffect(load, [])
+  useEffect(() => { leadSwitchApi.targets().then((x) => setStaff(x.data.data ?? [])).catch(() => setStaff([])) }, [])
   const save = async (patch: Partial<Rules>) => {
     if (!r) return
     const prev = r; setR({ ...r, ...patch }); setBusy(true)
     try { const x = await api.put('/leads/rules', patch); setR(x.data.data) } catch (e) { setR(prev); toast.error(getError(e)) } finally { setBusy(false) }
   }
-  const row = (key: 'verify_converted' | 'verify_closed' | 'verify_deleted' | 'held_discard_approval', icon: string, label: string, hint: string) => (
+  const row = (key: 'verify_converted' | 'verify_closed' | 'verify_deleted' | 'held_discard_approval' | 'held_auto_assign', icon: string, label: string, hint: string) => (
     <label key={key} className="flex items-center gap-3 px-4 py-3 cursor-pointer">
       <span className="text-lg w-6 text-center">{icon}</span>
       <span className="flex-1"><span className="block text-sm font-medium text-gray-800">{label}</span><span className="block text-xs text-gray-400">{hint}</span></span>
@@ -34,6 +37,17 @@ function LeadRulesSetup() {
         {row('verify_converted', '🏆', 'Verify converted / enrolled leads', 'On: a converted lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_closed', '❌', 'Verify closed / lost leads', 'On: a closed lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_deleted', '🗑️', 'Verify deleted leads', 'On: a deleted lead must be verified (Deleted Leads page) before it can be deleted permanently. Off: no verification.')}
+        {row('held_auto_assign', '🤝', 'Auto-assign held contacts to staff', 'On: a new held contact goes to the staff member who ALREADY has that customer (same number in any spelling — 91, +91 or without — and any source), otherwise round robin. They check it: Move to lead, or close it as Solved / not a lead (no lead is made, so lead and lost counts are untouched). Off: a team head hands them out.')}
+        {r.held_auto_assign && staff.length > 0 && (
+          <div className="px-4 py-3 space-y-2">
+            <p className="text-xs text-gray-500">Who can be given new held contacts <span className="text-gray-400">(none ticked = everyone who works leads)</span></p>
+            <div className="flex flex-wrap gap-1.5">
+              {staff.map((u) => { const on = r.held_staff_ids.includes(u.id); return (
+                <button key={u.id} type="button" disabled={!canManage || busy} onClick={() => void save({ held_staff_ids: on ? r.held_staff_ids.filter((i) => i !== u.id) : [...r.held_staff_ids, u.id] })}
+                  className={`rounded-full border px-2.5 py-1 text-xs ${on ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{u.name}</button>) })}
+            </div>
+          </div>
+        )}
         {row('held_discard_approval', '🛂', 'Approval for held-lead discards', 'On: when staff mark a held contact “not a lead” it is only a request until a manager approves it (Lead Review (Held)). Off: it is discarded straight away.')}
         <div className="flex items-center gap-3 px-4 py-3">
           <span className="text-lg w-6 text-center">🔄</span>

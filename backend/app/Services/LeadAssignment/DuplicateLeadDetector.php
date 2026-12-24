@@ -21,7 +21,10 @@ class DuplicateLeadDetector
         $windowDays = $rule?->duplicate_window_days ?? 90;
         $defaultAction = $rule?->duplicate_action ?? 'assign_same_staff';
 
-        $previous = LeadAssignment::where('contact_id', $contact->id)
+        // the SAME number under any spelling (91… / +91… / without 91) is one customer, even when older data holds it as two contact rows
+        $sameIds = array_values(array_unique(array_merge([(int) $contact->id], $contact->phone ? Contact::sameNumberIds((int) $company->id, (string) $contact->phone) : [])));
+
+        $previous = LeadAssignment::whereIn('contact_id', $sameIds)
             ->where('company_id', $company->id)
             ->latest()
             ->first();
@@ -45,7 +48,7 @@ class DuplicateLeadDetector
         // "Same number again → same staff": any earlier lead / assignment of this number that was given to someone, within the window.
         // Off (the default) = nothing here, the normal rules below decide.
         if ($rule?->same_number_same_staff && $daysSince <= $windowDays) {
-            $sharedId = ($lead ? Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->where('id', '!=', $lead->id)
+            $sharedId = ($lead ? Lead::where('company_id', $company->id)->whereIn('contact_id', $sameIds)->where('id', '!=', $lead->id)
                     ->whereNotNull('assigned_to')->latest('id')->value('assigned_to') : null)
                 ?? $previous->staff_id;
             $shared = $sharedId ? User::where('company_id', $company->id)->find($sharedId) : null;

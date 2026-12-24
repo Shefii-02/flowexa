@@ -49,6 +49,17 @@ class Contact extends Model
             ->first();
     }
 
+    /** Ids of every contact of this company that is the same number under any spelling (older data can hold one customer twice). */
+    public static function sameNumberIds(int $companyId, string $phone): array
+    {
+        $variants = (strlen(preg_replace('/\D+/', '', $phone)) <= 15 && !str_contains($phone, '@')) ? \App\Support\Phone::variants($phone) : [];
+        $variants = $variants ?: [$phone];
+        return static::where('company_id', $companyId)->where(function ($q) use ($variants, $phone) {
+            $q->whereIn('phone', $variants);
+            if (self::aliasesAvailable()) { $q->orWhereJsonContains('phone_aliases', $phone); }
+        })->pluck('id')->map(fn ($i) => (int) $i)->all();
+    }
+
     /** The stored form of a new contact's number: country code first (91…), but a WhatsApp privacy id / odd value is left as it came. */
     public static function canonicalPhone(string $phone): string
     {

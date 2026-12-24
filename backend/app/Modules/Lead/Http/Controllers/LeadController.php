@@ -366,6 +366,7 @@ class LeadController extends Controller
         $always = ['manual', 'import', 'referral', 'walk_in', 'api', 'organic'];
 
         $out = array_filter(config('lead_sources', []), function ($meta, $key) use ($company, $cid, $used, $always) {
+            if (in_array($key, \App\Services\LeadSourceGate::ALIAS_KEYS, true)) { return false; }   // one entry per source — the older spellings are found through it
             $gated = \App\Services\LeadSourceGate::canonical($key);
             if ($gated !== null) {
                 return \App\Services\LeadSourceGate::available($company, $gated) && \App\Services\LeadSourceGate::isOn($cid, $gated);

@@ -1,6 +1,7 @@
 // To Review — the contacts that came in on WhatsApp / Instagram / the website and were handed to ME to check before they become leads.
 // Confirm a real enquiry ("Make lead": it is created and assigned to me), or say why it is not one (a doubt, a support question, a wrong message,
 // something unrelated to admission) so the junk never enters Leads and the reasons can be counted.
+import HeldRelated from './components/HeldRelated'
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { heldLeadApi } from '@/api'
@@ -28,6 +29,7 @@ export default function MyHeldLeadsPage() {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<Row['contact'] | null>(null)
+  const [open, setOpen] = useState<Set<number>>(new Set())   // rows whose "same customer" details are showing
 
   const load = useCallback(() => {
     heldLeadApi.mine(tab).then(r => { setRows(r.data.data); setSummary(r.data.summary); setReasons(r.data.reasons ?? {}) }).catch(e => { toast.error(getError(e)); setRows([]) })
@@ -90,9 +92,11 @@ export default function MyHeldLeadsPage() {
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setView(r.contact)}>💬 Chat</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setOpen(o => { const n = new Set(o); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n })}>{open.has(r.id) ? 'Hide details' : '🔎 Same customer'}</Button>
                   {r.status === 'moved' && r.lead_id && <a className="text-sm text-brand-600 hover:underline self-center" href={`/crm/leads/${r.lead_id}`}>Open lead →</a>}
                   {tab === 'held' && <>
-                    <Button size="sm" loading={busy} onClick={() => run(() => heldLeadApi.mineMove([r.id]))}>✓ Make lead</Button>
+                    <Button size="sm" loading={busy} onClick={() => run(() => heldLeadApi.mineMove([r.id]))}>✓ Move to lead</Button>
+                    <Button size="sm" variant="secondary" loading={busy} title="The issue is dealt with — close it without making a lead (no lead is counted, none is lost)" onClick={() => run(() => heldLeadApi.mineDiscard([r.id], 'solved'))}>✔ Solved</Button>
                     <select className="select !w-auto !py-1 text-sm" value="" disabled={busy}
                       onChange={e => e.target.value && run(() => heldLeadApi.mineDiscard([r.id], e.target.value))}>
                       <option value="">✕ Not a lead…</option>
@@ -101,6 +105,7 @@ export default function MyHeldLeadsPage() {
                   </>}
                 </div>
               </div>
+              {open.has(r.id) && <div className="mt-2"><HeldRelated id={r.id} /></div>}
             </div>
           ))}
         </div>

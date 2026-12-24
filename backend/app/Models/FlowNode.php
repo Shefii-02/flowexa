@@ -24,7 +24,7 @@ class FlowNode extends Model
         'type',
         'reply_id',
         'redirect_to_reply_id',
-        'lead_category',
+        'lead_category', 'lead_categories', 'capture_mode', 'capture_topic', 'send_with_parent',
         'sort_order',
         'is_active',
         'media_type',
@@ -83,6 +83,8 @@ class FlowNode extends Model
         'location_lng'   => 'float',
         'is_dead_end' => 'boolean',
         'action_buttons' => 'array',
+        'lead_categories' => 'array',
+        'send_with_parent' => 'boolean',
         'show_shortcuts' => 'boolean',
         'ai_kb_ids'      => 'array',
         'canvas_x'       => 'float',
@@ -174,5 +176,30 @@ class FlowNode extends Model
     public function mediaAssets()
     {
         return $this->hasMany(MediaAsset::class);
+    }
+
+    /** Does tapping / reaching this node capture the customer — as a lead, or as an "other conversation" held for review? */
+    public function capturesContact(): bool
+    {
+        return $this->capture_mode === 'other' || filled($this->lead_category) || !empty($this->lead_categories);
+    }
+
+    /** Every category a captured lead gets: the chosen list, or the single older category. */
+    public function captureCategories(): array
+    {
+        $list = array_values(array_filter(array_map(fn ($c) => trim((string) $c), (array) ($this->lead_categories ?? []))));
+        return $list ?: array_values(array_filter([trim((string) $this->lead_category)]));
+    }
+
+    /** Children shown as buttons / list rows (the "extra cards" are not options). */
+    public function optionChildren()
+    {
+        return $this->children()->where('is_active', true)->where('send_with_parent', false)->orderBy('sort_order');
+    }
+
+    /** Extra cards sent right after this node's message, in order (at most 3). */
+    public function cardChildren()
+    {
+        return $this->children()->where('is_active', true)->where('send_with_parent', true)->orderBy('sort_order')->limit(3);
     }
 }

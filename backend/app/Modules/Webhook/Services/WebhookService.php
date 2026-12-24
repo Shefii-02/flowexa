@@ -811,7 +811,7 @@ class WebhookService
         // the existing autoCreateLead() behavior for ordinary flow nodes.
         if ($response->flow_node_id) {
             $node = FlowNode::find($response->flow_node_id);
-            if ($node && $node->lead_category) {
+            if ($node && $node->capturesContact()) {
                 $r = $this->autoCreateLead($company, $contact, $node, false);
                 // The click was logged when the survey started; attach the lead to it (or log it now if there was none,
                 // e.g. the survey was started from a template button).
@@ -1084,7 +1084,7 @@ class WebhookService
                 $this->sendNodeResponse($company, $dto->phone, $target);
 
                 // Auto-lead if target has category
-                if ($target->lead_category) {
+                if ($target->capturesContact()) {
                     $this->autoCreateLead($company, $contact, $target);
                 }
                 return;
@@ -1120,7 +1120,7 @@ class WebhookService
         // ── Special node types short-circuit the normal response-building path ──
         if ($node->type === 'survey' && $node->survey_form_id) {
             Log::info("Survey Starting");
-            if ($node->lead_category) {
+            if ($node->capturesContact()) {
                 $this->recordNodeHit($company, $contact, $node, null, false); // the lead follows when the survey is completed
             }
             $this->startSurvey($company, $contact, $dto->phone, $node);
@@ -1129,7 +1129,7 @@ class WebhookService
 
         if ($node->type === 'template' && $node->wa_template_id) {
             $this->sendTemplateNode($company, $dto->phone, $node);
-            if ($node->lead_category) {
+            if ($node->capturesContact()) {
                 $this->autoCreateLead($company, $contact, $node);
             }
             return;
@@ -1137,7 +1137,7 @@ class WebhookService
 
         $this->sendNodeResponse($company, $dto->phone, $node);
 
-        if ($node->lead_category) {
+        if ($node->capturesContact()) {
             $this->autoCreateLead($company, $contact, $node);
         }
     }
@@ -1163,7 +1163,7 @@ class WebhookService
             return true;
         }
 
-        $children = $currentNode->children()->where('is_active', true)->get();
+        $children = $currentNode->children()->where('is_active', true)->where('send_with_parent', false)->get();   // typed text matches the OPTIONS, not the extra cards
         $msgText  = strtolower(trim($dto->text ?? ''));
 
         $matched = $children->first(function ($child) use ($msgText) {
@@ -1257,7 +1257,7 @@ class WebhookService
         $this->sendNodeResponse($company, $phone, $root);
 
         // A welcome (first) node can carry a lead category too — count the customer like any other node would.
-        if ($contact && $root->lead_category) {
+        if ($contact && $root->capturesContact()) {
             $this->autoCreateLead($company, $contact, $root);
         }
     }
@@ -1334,7 +1334,24 @@ class WebhookService
     //     }
     // }
 
+    /**
+     * Sends a node's message and then its extra cards one by one (children flagged "send with parent": each is its own message with its own
+     * header and buttons / list). Cards never carry cards of their own, so this cannot loop.
+     */
     private function sendNodeResponse(Company $company, string $phone, FlowNode $node): void
+    {
+        $cards = $node->cardChildren()->get();
+        if ($cards->isEmpty()) { $this->sendNodeResponseCore($company, $phone, $node); return; }
+
+        $this->sendNodeResponseCore($company, $phone, $node, true);
+        foreach ($cards as $i => $card) {
+            usleep(700000);   // a short pause so WhatsApp shows them in order
+            $this->sendNodeResponseCore($company, $phone, $card, $i < $cards->count() - 1);
+        }
+    }
+
+    /** $moreFollow = another card is still to come, so a node with no options of its own is not a dead end yet. */
+    private function sendNodeResponseCore(Company $company, string $phone, FlowNode $node, bool $moreFollow = false): void
     {
         // ── Knowledge Base node ────────────────────────────────────────────
         // Just landed here — send the node's own prompt (or a sensible default) and wait for
@@ -1357,7 +1374,7 @@ class WebhookService
             return;
         }
 
-        $children = $node->children()->where('is_active', true)->orderBy('sort_order')->get();
+        $children = $node->children()->where('is_active', true)->where('send_with_parent', false)->orderBy('sort_order')->get();
 
         // ── Multi-message ─────────────────────────────────────────────────
         if ($node->hasMultipleMessages()) {
@@ -1399,6 +1416,8 @@ class WebhookService
                 } else {
                     $this->sendList($company, $phone, '👇 Please select an option:', $children);
                 }
+            } elseif ($moreFollow) {
+                // more cards follow — nothing to recover from yet
             } elseif (!$node->is_dead_end) {
                 // Has multi-messages but no children and NOT marked as terminal
                 // → treat as accidental dead end, send welcome menu again
@@ -1449,7 +1468,9 @@ class WebhookService
             // ── Dead end recovery ─────────────────────────────────────────
             // If node type expects children (list/button) but has none AND is not
             // explicitly marked as a terminal node → customer is stuck → recover.
-            if (!$node->is_dead_end && in_array($node->type, ['list', 'button'])) {
+            if ($moreFollow) {
+                // another card follows this one — it is not the end of the conversation
+            } elseif (!$node->is_dead_end && in_array($node->type, ['list', 'button'])) {
                 usleep(600000);
                 $this->sendDeadEndRecovery($company, $phone);
             } else {
@@ -1709,6 +1730,14 @@ class WebhookService
      */
     private function autoCreateLead(Company $company, Contact $contact, FlowNode $node, bool $record = true): array
     {
+        // "Capture as: other (not a lead)" — a technical issue, a complaint …: kept in Lead Review (Held) under its topic, never made a lead here
+        if ($node->capture_mode === 'other') {
+            \App\Services\LeadSourceGate::holdOther($company->id, $contact->id, 'flow', (string) ($node->capture_topic ?: 'other'), [
+                'flow_node_id' => $node->id, 'origin_type' => 'flow_node', 'origin_id' => $node->id, 'origin_label' => $node->title, 'sample_text' => $node->title,
+            ]);
+            if ($record) $this->recordNodeHit($company, $contact, $node, null, false);
+            return ['lead_id' => null, 'created' => false, 'held' => true];
+        }
         $category = $node->lead_category;
         // ONE open lead per customer, whatever its category / source (a WA Chat first-message lead has no category — a flow click
         // must not add a second one). A repeat click is logged on the existing lead and keeps its staff member.
@@ -1719,6 +1748,7 @@ class WebhookService
                 $existing->forceFill(['category' => $category, 'flow_node_id' => $existing->flow_node_id ?: $node->id])->save();
             }
             \App\Services\OpenLeadResolver::noteRepeat($existing, 'flow', ['category' => $category, 'node' => $node->title]);
+            $this->addCaptureCategories($existing, $node);   // every category this button carries joins the lead's own
             if ($record) $this->recordNodeHit($company, $contact, $node, $existing->id, false);
             return ['lead_id' => $existing->id, 'created' => false];
         }
@@ -1739,16 +1769,29 @@ class WebhookService
         try {
             [$lead, $created] = \App\Services\OpenLeadResolver::createOnce($company->id, $contact->id, fn () => $this->leadRepository->create($company->id, $dto));
             if (!$created) {
+                $this->addCaptureCategories($lead, $node);
                 if ($record) $this->recordNodeHit($company, $contact, $node, $lead->id, false);
                 return ['lead_id' => $lead->id, 'created' => false];
             }
             Log::info("Auto-created lead {$lead->id} for contact {$contact->id} from flow node {$node->id}");
+            $this->addCaptureCategories($lead, $node);
             if ($record) $this->recordNodeHit($company, $contact, $node, $lead->id, true);
             return ['lead_id' => $lead->id, 'created' => true];
         } catch (\Exception $e) {
             Log::error("Auto-create lead failed: " . $e->getMessage());
             if ($record) $this->recordNodeHit($company, $contact, $node, null, false);
             return ['lead_id' => null, 'created' => false];
+        }
+    }
+
+    /** A node can carry several lead categories: the first is the lead's main one (set on creation), the rest are linked here. Never breaks the chat. */
+    private function addCaptureCategories(\App\Models\Lead $lead, FlowNode $node): void
+    {
+        try {
+            $cats = $node->captureCategories();
+            if (count($cats) > 0) { app(\App\Services\LeadCategorizer::class)->add($lead, $cats); }
+        } catch (\Throwable $e) {
+            Log::warning('Flow node categories not linked: ' . $e->getMessage());
         }
     }
 

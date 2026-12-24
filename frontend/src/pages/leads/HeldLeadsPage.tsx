@@ -5,7 +5,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { heldLeadApi, leadChannelApi, staffApi } from '@/api'
 import { usePermission } from '@/store'
-import { Badge, Button, EmptyState, Pagination, Spinner, StatCard } from '@/components/ui'
+import { Badge, Button, EmptyState, Modal, Pagination, Spinner, StatCard } from '@/components/ui'
+import HeldRelated from './components/HeldRelated'
 import { fmt, getError, phoneLabel } from '@/utils'
 import type { SourceRow } from './components/LeadSourcesPanel'
 import { pid } from '@/lib/publicId'
@@ -15,7 +16,7 @@ import '../inbox/inbox.css'
 type Row = {
   id: number; source: string; status: 'held' | 'moved' | 'discarded'; hits: number
   contact: { id: number; name: string | null; phone: string; phone_is_real: boolean }
-  origin_label: string | null; category: string | null; notes: string | null; held_reason?: 'source_off' | 'account_off' | 'campaign_off' | 'needs_review'; topic?: string | null; topic_confidence?: number | null; sample_text?: string | null; account_type?: string | null; account_id?: number | null
+  origin_label: string | null; category: string | null; notes: string | null; held_reason?: 'source_off' | 'account_off' | 'campaign_off' | 'needs_review' | 'flow_other'; topic?: string | null; topic_confidence?: number | null; sample_text?: string | null; account_type?: string | null; account_id?: number | null
   discard_requested?: boolean; discard_reason?: string | null
   first_captured_at: string | null; last_captured_at: string | null; lead_id: number | null; result_note: string | null; handled_by: string | null; handled_at: string | null
 }
@@ -36,6 +37,7 @@ export default function HeldLeadsPage() {
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [summary, setSummary] = useState({ held: 0, moved: 0, discarded: 0 })
+  const [relFor, setRelFor] = useState<Row | null>(null)   // "Same customer" details of one held contact
   const [viewContact, setViewContact] = useState<{ id: number; name: string | null; phone: string | null } | null>(null)   // the "View" drawer for a contact that has no lead yet
   const [sources, setSources] = useState<SourceRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -102,6 +104,7 @@ export default function HeldLeadsPage() {
           <option value="">Everything waiting</option>
           <option value="needs_review">🛂 Needs a check</option>
           <option value="source_off">⏸ Source switched off</option>
+          <option value="flow_other">💬 Other conversations (flow buttons)</option>
         </select>
         <input className="input !w-56" placeholder="Search name / number" value={search} onChange={e => setSearch(e.target.value)} />
         <Link to="/crm/leads/assignment-rules?section=sources" className="ml-auto text-xs text-brand-600 hover:underline">⚙ Switch sources on / off</Link>
@@ -147,7 +150,7 @@ held ? (
                 <tr key={r.id} className={picked.has(r.id) ? 'bg-brand-50/40' : ''}>
                   {held && <td><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} /></td>}
                   <td><p className="font-medium text-gray-900">{r.contact.name && r.contact.name !== r.contact.phone ? r.contact.name : '—'}</p><p className="text-xs text-gray-400 font-mono">{phoneLabel(r.contact)}</p></td>
-                  <td className="text-sm whitespace-nowrap">{icon(r.source)} {label(r.source)}{r.origin_label && <span className="block text-xs text-gray-400">{r.origin_label}</span>}{r.held_reason === 'needs_review' && <span className="block text-[10px] text-indigo-600">waiting for a check</span>}{r.held_reason === 'account_off' && <span className="block text-[10px] text-amber-600">held: this account is off</span>}{r.held_reason === 'campaign_off' && <span className="block text-[10px] text-amber-600">held: this campaign is off</span>}</td>
+                  <td className="text-sm whitespace-nowrap">{icon(r.source)} {label(r.source)}{r.origin_label && <span className="block text-xs text-gray-400">{r.origin_label}</span>}{r.held_reason === 'needs_review' && <span className="block text-[10px] text-indigo-600">waiting for a check</span>}{r.held_reason === 'flow_other' && <span className="block text-[10px] text-purple-600">flow button — not an enquiry</span>}{r.held_reason === 'account_off' && <span className="block text-[10px] text-amber-600">held: this account is off</span>}{r.held_reason === 'campaign_off' && <span className="block text-[10px] text-amber-600">held: this campaign is off</span>}</td>
                   <td className="text-xs text-gray-500 whitespace-nowrap">{r.first_captured_at ? fmt.datetime(r.first_captured_at) : '—'}</td>
                   <td className="text-xs text-gray-500 whitespace-nowrap">{r.last_captured_at ? fmt.relative(r.last_captured_at) : '—'}</td>
                   <td className="text-right text-sm">{r.hits}</td>
@@ -164,8 +167,10 @@ held ? (
                       ? <Link className="mr-3 text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50" to={`/crm/leads/${pid(r.lead_id)}`}>View lead</Link>
                       : r.contact?.id ? <button className="mr-3 text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50" onClick={() => setViewContact(r.contact)}>View</button> : null}
                     {held && r.discard_requested && <span className="mr-3 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] text-amber-700" title={r.discard_reason ?? ''}>Discard requested</span>}
+                    <button className="mr-3 text-xs text-gray-500 hover:underline" onClick={() => setRelFor(r)}>Same customer</button>
                     {held && <>
                       <button className="text-xs text-brand-700 hover:underline mr-3" onClick={() => run('move', { ids: [r.id] })}>Move to Leads</button>
+                      {!r.discard_requested && <button className="text-xs text-green-700 hover:underline mr-3" title="The issue is dealt with — close without making a lead" onClick={() => run('discard', { ids: [r.id], reason: 'solved' })}>Solved</button>}
                       <button className="text-xs text-gray-400 hover:underline" onClick={() => run('discard', { ids: [r.id] })}>{r.discard_requested ? 'Approve discard' : 'Discard'}</button>
                       {r.discard_requested && <button className="ml-3 text-xs text-red-500 hover:underline" onClick={async () => { try { const x = await heldLeadApi.rejectDiscard([r.id]); toast.success(x.data.message); void load() } catch (e) { toast.error(getError(e)) } }}>Reject</button>}</>}
                   </td>
@@ -177,6 +182,9 @@ held ? (
         )}
       </div>
 
+      <Modal open={relFor !== null} onClose={() => setRelFor(null)} title={`Same customer — ${relFor?.contact?.name || relFor?.contact?.phone || ''}`} size="md">
+        {relFor && <HeldRelated id={relFor.id} />}
+      </Modal>
       {viewContact && (
         <div className="wa-inbox" style={{ position: 'fixed', right: 0, top: 0, bottom: 0, width: 340, height: 'auto', minHeight: 0, display: 'block', borderRadius: 0, zIndex: 80, boxShadow: '-8px 0 24px rgba(11,20,26,.18)' }}>
           <ContactInfoDrawer open contactId={viewContact.id} fallbackName={viewContact.name || ''} fallbackPhone={viewContact.phone || ''} showChat onClose={() => setViewContact(null)} />

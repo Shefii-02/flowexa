@@ -54,6 +54,11 @@ class FlowNodeController extends Controller
             'is_dead_end'                => ['nullable', 'boolean'],
 
             'lead_category'    => ['nullable', 'string', 'max:100'],
+            'lead_categories'  => ['nullable', 'array', 'max:10'],
+            'lead_categories.*' => ['string', 'max:100'],
+            'send_with_parent' => ['nullable', 'boolean'],
+            'capture_mode'     => ['nullable', 'in:lead,other'],
+            'capture_topic'    => ['nullable', 'in:technical,billing,complaint,existing_customer,other'],
             'sort_order'       => ['nullable', 'integer'],
             'is_active'        => ['nullable', 'boolean'],
 
@@ -108,6 +113,26 @@ class FlowNodeController extends Controller
     // that doesn't exist anywhere else in the system (lead lists, reporting filters, etc).
     // Mirrors LeadCategoryController::store()'s defaults, but never blocks the node save —
     // "skip if it already exists, create it if not", not an error on duplicates.
+    /**
+     * One consistent capture setting: "other" keeps no lead categories (it is not a lead) and needs a topic; "lead" keeps the category list, with the
+     * first one also in lead_category (the older single field every report / analytics already reads); no mode = a plain node (older lead_category still works).
+     */
+    private function normalizeCapture(array $d): array
+    {
+        $mode = $d['capture_mode'] ?? null;
+        $cats = array_values(array_unique(array_filter(array_map(fn ($c) => trim((string) $c), (array) ($d['lead_categories'] ?? [])))));
+        if ($mode === 'other') {
+            $d['lead_categories'] = null; $d['lead_category'] = null; $d['capture_topic'] = $d['capture_topic'] ?? 'other';
+        } else {
+            $d['capture_topic'] = null;
+            if ($cats) { $d['lead_categories'] = $cats; $d['lead_category'] = $cats[0]; }
+            elseif (!empty($d['lead_category'])) { $d['lead_categories'] = [trim((string) $d['lead_category'])]; }
+            else { $d['lead_categories'] = null; }
+            if ($mode === 'lead' && !$cats && empty($d['lead_category'])) { $d['capture_mode'] = null; }   // "capture as lead" with no category picked = nothing to capture
+        }
+        return $d;
+    }
+
     private function ensureLeadCategoryExists(int $companyId, ?string $name): void
     {
         $name = trim((string) $name);
@@ -224,7 +249,7 @@ class FlowNodeController extends Controller
         }
         if (!empty($d['action_buttons'])) {
             if ($type !== 'button') { return response()->json(['message' => 'Link, call and copy-code buttons are only for button nodes.'], 422); }
-            $replies = $node ? $node->children()->count() : 0;
+            $replies = $node ? $node->children()->where('send_with_parent', false)->count() : 0;   // the extra cards are not buttons
             if ($replies + count($d['action_buttons']) > 3) {
                 return response()->json(['message' => 'A button node can have at most 3 buttons in total (reply buttons + link / call / copy-code).'], 422);
             }
@@ -232,10 +257,17 @@ class FlowNodeController extends Controller
         return null;
     }
 
-    /** Is there room under $parent for one more child option? */
-    private function assertParentHasRoom(FlowNode $parent, ?int $ignoreChildId = null): ?JsonResponse
+    /** Is there room under $parent for one more child — an option (button / list row), or, with $asCard, one of its (at most 3) extra cards? */
+    private function assertParentHasRoom(FlowNode $parent, ?int $ignoreChildId = null, bool $asCard = false): ?JsonResponse
     {
-        $count = $parent->children()->when($ignoreChildId, fn ($q) => $q->where('id', '!=', $ignoreChildId))->count();
+        $others = fn () => $parent->children()->when($ignoreChildId, fn ($q) => $q->where('id', '!=', $ignoreChildId));
+        if ($asCard) {
+            if ($others()->where('send_with_parent', true)->count() >= 3) {
+                return response()->json(['message' => "\"{$parent->title}\" already sends 3 extra cards after its message — that is the most."], 422);
+            }
+            return null;
+        }
+        $count = $others()->where('send_with_parent', false)->count();
         if ($parent->type === 'list' && $count >= 10) {
             return response()->json(['message' => "\"{$parent->title}\" is a list and already has 10 options — WhatsApp lists allow at most 10."], 422);
         }
@@ -274,11 +306,13 @@ class FlowNodeController extends Controller
         if (!empty($d['parent_id'])) {
             $ok = FlowNode::where('id', $d['parent_id'])->where('flow_builder_id', $bid)->exists();
             if (!$ok) return response()->json(['message' => 'Parent node not found in this builder.'], 422);
-            if ($err = $this->assertParentHasRoom(FlowNode::find($d['parent_id']))) return $err;
+            if ($err = $this->assertParentHasRoom(FlowNode::find($d['parent_id']), null, !empty($d['send_with_parent']))) return $err;
         }
 
         // Auto-create the LeadCategory if the typed name doesn't exist yet for this
         // company — never blocks node creation, just keeps the category list in sync.
+        $d = $this->normalizeCapture($d);
+        foreach ((array) ($d['lead_categories'] ?? []) as $cat) { $this->ensureLeadCategoryExists($cid, $cat); }
         $this->ensureLeadCategoryExists($cid, $d['lead_category'] ?? null);
 
         $node = FlowNode::create([
@@ -294,6 +328,10 @@ class FlowNodeController extends Controller
             'type'             => $d['type'],
             'reply_id'         => $d['reply_id'],
             'lead_category'    => $d['lead_category']   ?? null,
+            'lead_categories'  => $d['lead_categories'] ?? null,
+            'send_with_parent' => (bool) ($d['send_with_parent'] ?? false),
+            'capture_mode'     => $d['capture_mode']    ?? null,
+            'capture_topic'    => $d['capture_topic']   ?? null,
             'sort_order'       => $d['sort_order']       ?? 0,
             'is_active'        => $d['is_active']        ?? true, // was hardcoded true before, ignoring the form's toggle
             'media_type'       => $d['media_type']       ?? null,
@@ -356,8 +394,10 @@ class FlowNodeController extends Controller
             return $err;
         }
 
-        if (array_key_exists('lead_category', $d)) {
-            $this->ensureLeadCategoryExists($node->company_id, $d['lead_category']);
+        if (array_key_exists('lead_category', $d) || array_key_exists('lead_categories', $d) || array_key_exists('capture_mode', $d)) {
+            $d = $this->normalizeCapture($d);
+            foreach ((array) ($d['lead_categories'] ?? []) as $cat) { $this->ensureLeadCategoryExists($node->company_id, $cat); }
+            $this->ensureLeadCategoryExists($node->company_id, $d['lead_category'] ?? null);
         }
 
         // Header / button rules use the values this save will leave on the node.
@@ -382,8 +422,10 @@ class FlowNodeController extends Controller
             if (!$parentOk) {
                 return response()->json(['message' => 'Parent node not in this builder.'], 422);
             }
-            if ((int) $d['parent_id'] !== (int) $node->parent_id) {
-                if ($err = $this->assertParentHasRoom(FlowNode::find($d['parent_id']), $node->id)) return $err;
+            $asCard = array_key_exists('send_with_parent', $d) ? (bool) $d['send_with_parent'] : (bool) $node->send_with_parent;
+            $flipped = array_key_exists('send_with_parent', $d) && (bool) $d['send_with_parent'] !== (bool) $node->send_with_parent;
+            if ((int) $d['parent_id'] !== (int) $node->parent_id || $flipped) {
+                if ($err = $this->assertParentHasRoom(FlowNode::find($d['parent_id']), $node->id, $asCard)) return $err;
             }
         }
 
@@ -716,7 +758,7 @@ class FlowNodeController extends Controller
                 return response()->json(['message' => 'Target parent not found in this builder.'], 422);
             }
             if ((int) $newParentId !== (int) $node->parent_id) {
-                if ($err = $this->assertParentHasRoom(FlowNode::find($newParentId), $node->id)) return $err;
+                if ($err = $this->assertParentHasRoom(FlowNode::find($newParentId), $node->id, (bool) $node->send_with_parent)) return $err;
             }
         }
 
