@@ -117,15 +117,35 @@ class LeadActivityController extends Controller
                 'happened_at' => isset($d['happened_at']) ? Carbon::parse($d['happened_at']) : now(),
             ]);
 
-            // keep the pipeline in step: an explicit stage wins; otherwise reaching a new lead → Contacted, a booked callback → Follow-up
+            // keep the pipeline in step: an explicit stage wins; otherwise reaching a new lead → Contacted. A booked next follow-up then carries a
+            // New / Contacted lead on to Follow-up — as a SECOND step, so the history shows both moves (New → Contacted → Follow up). No follow-up date: it stays Contacted.
             $stage = $d['stage'] ?? null;
             if (!$stage && $l->stage === 'new' && in_array($d['outcome'] ?? null, LeadActivity::REACHED, true)) { $stage = 'contacted'; }
-            if (!$stage && !empty($d['next_follow_up_at']) && in_array($l->stage, ['new', 'contacted'], true)) { $stage = 'follow_up'; }
-            $this->repo->update($l, new UpdateLeadDTO(stage: $stage && $stage !== $l->stage ? $stage : null, followedUpAt: $kind === 'note' ? null : $a->happened_at, reason: $d['notes'] ?? null));
+            $hasFollowUp = !empty($d['next_follow_up_at']);
+            $fromStage = $l->stage;
+            $afterFirst = $stage ?: $l->stage;
+            $toFollowUp = $hasFollowUp && in_array($afterFirst, ['new', 'contacted'], true);
+            if ($stage && $stage !== $l->stage && !($toFollowUp && $stage === 'new')) {
+                $this->repo->update($l, new UpdateLeadDTO(stage: $stage, followedUpAt: $kind === 'note' ? null : $a->happened_at, reason: $d['notes'] ?? null));
+            } else {
+                $this->repo->update($l, new UpdateLeadDTO(followedUpAt: $kind === 'note' ? null : $a->happened_at));
+            }
+            if ($toFollowUp && $l->stage !== 'follow_up') {
+                $this->repo->update($l, new UpdateLeadDTO(stage: 'follow_up', reason: 'Next follow-up booked for ' . Carbon::parse($d['next_follow_up_at'])->format('j M Y, g:i A')));
+            }
             $this->repo->logEvent($l, $kind . '_logged', ['activity_id' => $a->id, 'outcome' => $a->outcome, 'first' => $first, 'notes' => $a->notes]);
             // a booked "next follow-up" is the lead's one live follow-up task: it replaces (cancels) the earlier open one
             if (!empty($d['next_follow_up_at'])) {
                 $cancelled = \App\Modules\Lead\Services\LeadFollowUpService::replace($l, Carbon::parse($d['next_follow_up_at']), $d['priority'] ?? null, $d['notes'] ?? null, (int) $user->id)['cancelled'];
+                // moving on to Follow up leaves TWO lines in the activity log (notes — never counted as a contact): the Contacted step, then the follow-up
+                if ($toFollowUp) {
+                    $when = Carbon::parse($d['next_follow_up_at'])->format('j M Y, g:i A');
+                    $lbl = \App\Modules\Lead\Services\LeadStageService::all((int) $l->company_id)->pluck('label', 'key');
+                    $log = fn (string $text) => LeadActivity::create(['company_id' => $l->company_id, 'lead_id' => $l->id, 'user_id' => $user->id, 'kind' => 'note', 'direction' => 'outgoing',
+                        'is_first_contact' => false, 'notes' => $text . ' (logged automatically)', 'happened_at' => now()]);
+                    if ($afterFirst === 'contacted' && $fromStage !== 'contacted') { $log('Status changed ' . ($lbl[$fromStage] ?? $fromStage) . ' → ' . ($lbl['contacted'] ?? 'Contacted') . '.'); }
+                    $log('Next follow-up set for ' . $when . ' — status changed ' . ($lbl[$afterFirst] ?? $afterFirst) . ' → ' . ($lbl['follow_up'] ?? 'Follow up') . '.');
+                }
             }
             return $a;
         });

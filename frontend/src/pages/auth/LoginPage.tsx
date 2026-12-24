@@ -2,9 +2,10 @@
 import { useState, useEffect, useCallback, FormEvent } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAppDispatch, useAppSelector } from '@/store'
-import { loginThunk, clearAuthError, DEVICE_LIMIT_ERROR } from '@/store/slices'
+import { loginThunk, clearAuthError, clearSessionExpired, DEVICE_LIMIT_ERROR } from '@/store/slices'
+import { resetRefreshState } from '@/api/client'
 import { authApi } from '@/api'
-import { Button, Input } from '@/components/ui'
+import { Button, Input, PasswordInput } from '@/components/ui'
 
 interface LimitDevice { id: number; device_name: string; ip?: string | null; last_active_at?: string | null }
 interface LimitInfo { max: number; limit_token: string; devices: LimitDevice[]; message?: string }
@@ -16,6 +17,9 @@ export default function LoginPage() {
   const { loading, error } = useAppSelector((s) => s.auth)
   // Set when redirected here after an unrecoverable 401 (see DashboardLayout).
   const sessionMessage = (location.state as { message?: string } | null)?.message
+
+  // arriving here means the old session is over: forget the "expired" verdict so the new sign-in starts clean (no page reload needed)
+  useEffect(() => { resetRefreshState(); dispatch(clearSessionExpired()) }, [dispatch])
 
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
@@ -161,9 +165,8 @@ export default function LoginPage() {
               autoFocus
             />
 
-            <Input
+            <PasswordInput
               label="Password"
-              type="password"
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

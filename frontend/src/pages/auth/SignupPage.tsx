@@ -2,7 +2,7 @@
 import { useState, FormEvent } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { authApi } from '@/api'
-import { Button, Input, Select } from '@/components/ui'
+import { Button, Input, PasswordInput, Select } from '@/components/ui'
 import { getError } from '@/utils'
 
 // Matches config/industry_templates.php keys — set once here, drives the catalog,
@@ -64,8 +64,8 @@ export default function SignupPage() {
               options={BUSINESS_TYPES} />
             <Input label="Your name" placeholder="Arjun Menon" value={form.name} onChange={(e) => set('name', e.target.value)} required />
             <Input label="Email" type="email" placeholder="arjun@company.com" value={form.email} onChange={(e) => set('email', e.target.value)} required />
-            <Input label="Password" type="password" placeholder="Min 8 characters" value={form.password} onChange={(e) => set('password', e.target.value)} required />
-            <Input label="Confirm password" type="password" placeholder="••••••••" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required />
+            <PasswordInput label="Password" placeholder="Min 8 characters" value={form.password} onChange={(e) => set('password', e.target.value)} required />
+            <PasswordInput label="Confirm password" placeholder="••••••••" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required />
             <Input label="Phone (optional)" placeholder="918086544828" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
 
             <Button type="submit" className="w-full justify-center" loading={loading}>

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { authApi } from '@/api'
-import { Input, Button } from '@/components/ui'
+import { PasswordInput, Button } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 
@@ -66,10 +66,9 @@ export default function ResetPassword() {
                 Resetting password for <strong>{email}</strong>
               </p>
               <div className="space-y-4">
-                <Input
+                <PasswordInput
                   label="New password *"
-                  type="password"
-                  autoFocus
+                                    autoFocus
                   autoComplete="new-password"
                   placeholder="Min 8 characters"
                   value={form.password}
@@ -97,10 +96,9 @@ export default function ResetPassword() {
                   </div>
                 )}
 
-                <Input
+                <PasswordInput
                   label="Confirm new password *"
-                  type="password"
-                  autoComplete="new-password"
+                                    autoComplete="new-password"
                   placeholder="Repeat password"
                   value={form.password_confirmation}
                   onChange={e => set('password_confirmation', e.target.value)}

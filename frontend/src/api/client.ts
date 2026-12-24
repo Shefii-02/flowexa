@@ -18,6 +18,8 @@ export const api: AxiosInstance = axios.create({
 // to expire in the next 30s — ONE shared refresh runs first and the request waits for it, then goes out
 // with the fresh token. If the refresh fails the request is cancelled and the user is sent to /login
 // (markSessionExpired -> DashboardLayout logs out + redirects). No request ever fires with a dead token.
+// sign-in style calls: never carry a (possibly dead) token, and a 401 on them is a wrong answer — not an expired session
+const AUTH_OPEN = /\/auth\/(login|register|forgot|reset|otp|verify)/i
 const NO_PRECHECK = /\/auth\/(login|register|refresh|forgot|reset|otp|verify)|\/public\//i
 const tokenExpiresInMs = (token: string): number | null => {
   try {
@@ -60,7 +62,8 @@ api.interceptors.request.use(async (config) => {
     config.headers.delete?.('Content-Type')
     delete (config.headers as any)['Content-Type']
   }
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  if (token && !AUTH_OPEN.test(config.url || '')) config.headers.Authorization = `Bearer ${token}`
+  else if (AUTH_OPEN.test(config.url || '')) delete (config.headers as any).Authorization
   config.headers['X-Device-Id'] = getDeviceId()
   config.headers['X-Device-Name'] = getDeviceName()
   return config
@@ -133,6 +136,8 @@ const markSessionExpired = (message: string) => {
 
 api.interceptors.response.use(
   (res) => {
+    // a fresh sign-in: forget the earlier "refresh is dead" verdict — otherwise the new session was treated as expired until a page reload
+    if (/\/auth\/(login|register|otp|verify)/i.test(res.config?.url || '')) { refreshFailed = false; isRefreshing = false }
     // Any successful create / update / delete may change what the plan has used — tell the usage badges to refresh.
     // a task / follow-up saved on someone's leave day: the server says so, we pass it on (the task is still saved)
     if ((res.data as any)?.leave_warning) toast((res.data as any).leave_warning, { icon: '🌴', duration: 8000 })
@@ -154,7 +159,7 @@ api.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    if (error.response?.status === 401 && !original?._retry) {
+    if (error.response?.status === 401 && !original?._retry && !AUTH_OPEN.test(original?.url || '')) {
       const errCode = error.response.data?.error_code
 
       if (errCode === 'token_expired' && !refreshFailed) {
