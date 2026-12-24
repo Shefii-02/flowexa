@@ -59,7 +59,6 @@ export default function SalesMenu() {
           <QLink to="/crm/leads?card=unassigned" icon="🙋" label="Unassigned" badge={lead.unassigned} badgeTone="amber" />
           <QLink to="/crm/leads?card=new_assigned" icon="🆕" label="New Assigned" badge={lead.new_assigned} />
           <QLink to="/crm/leads?card=fu_today_pending" icon="🔁" label="Today's Follow-ups" badge={lead.followups_today} badgeTone="red" />
-          <SubLink to="/crm/leads/categories" icon="📂" label="Lead Categories" />
 
           <SubLink to="/crm/leads/by-staff" icon="👤" label="Leads by Staff" />
           <SubLink to="/crm/installments" icon="💸" label="Installments" />
@@ -67,14 +66,10 @@ export default function SalesMenu() {
           {canVerifyLeads && <SubLink to="/crm/leads/verification" icon="✅" label="Verify Leads" />}
           {canManageLeads && <SubLink to="/crm/leads/held" icon="🛂" label="Lead Review (Held)" />}
           {canManageLeads && <SubLink to="/crm/leads/deleted" icon="🗑️" label="Deleted Leads" />}
-          {canManageLeads && <SubLink to="/crm/leads/stages" icon="🧩" label="Lead Stages" />}
-          {canManageLeads && <SubLink to="/crm/leads/api" icon="🔌" label="API Integration" />}
-          {canManageLeads && <SubLink to="/crm/leads/priorities" icon="🚩" label="Lead Priorities" />}
           {canManageLeads && <SubLink to="/crm/leads/follow-up-cover" icon="🔄" label="Follow-up Cover" />}
-          {canManageLeads && <SubLink to="/crm/leads/settings" icon="⚙️" label="Leads Settings" />}
+          <SubLink to="/crm/leads/settings" icon="⚙️" label="Leads Settings" />   {/* Stages · Priorities · Categories · Sources · Assignment rules · API live inside it as tabs */}
           <SubLink to="/crm/leads/switch-requests" icon="🔁" label="Switch Requests" />
           <SubLink to="/crm/leads/reports" icon="🧮" label="Lead Reports" />
-          <SubLink to="/crm/leads/sources" icon="🧭" label="Lead Sources" />
 
           {/* Basic — at-a-glance metrics */}
           {/* <NestedAccordion icon="🟢" label="Basic" basePaths={['/leads/summary']}>
@@ -83,7 +78,6 @@ export default function SalesMenu() {
 
           <SubLink to="/crm/leads/summary" icon="📈" label="Leads Summary" />
           <SubLink to="/crm/leads/assignments" icon="🧭" label="Assignment Queues" />
-          <SubLink to="/crm/leads/assignment-rules" icon="📋" label="Assignment Rules" />
 
           {/* Advanced — filtered reporting + assignment engine */}
           {/* <NestedAccordion

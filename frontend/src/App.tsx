@@ -163,6 +163,7 @@ import LeadApiIntegrationPage from '@/pages/leads/LeadApiIntegrationPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
 import LeadSettingsPage from '@/pages/leads/LeadSettingsPage'
+import LeadSettingsShell from '@/pages/leads/components/LeadSettingsShell'
 import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
 import InstallmentRulesPage from '@/pages/hr/InstallmentRulesPage'
@@ -403,14 +404,14 @@ export default function App() {
               <Route path="staff/account-access" element={<Navigate to="/staff/access" replace />} />
               <Route path="crm/dashboard" element={<CrmDashboardPage />} />
               <Route path="crm/leads/dashboard" element={<LeadsDashboardPage />} />
-              <Route path="crm/leads/stages" element={<LeadStagesPage />} />
+              <Route path="crm/leads/stages" element={<LeadSettingsShell><LeadStagesPage /></LeadSettingsShell>} />
               <Route path="go" element={<GoPage />} />
-              <Route path="crm/leads/api" element={<LeadApiIntegrationPage />} />
-              <Route path="crm/leads/api/docs" element={<LeadApiIntegrationPage />} />
-              <Route path="crm/leads/api/leads" element={<LeadApiIntegrationPage />} />
-              <Route path="crm/leads/priorities" element={<LeadPrioritiesPage />} />
+              <Route path="crm/leads/api" element={<LeadSettingsShell><LeadApiIntegrationPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/api/docs" element={<LeadSettingsShell><LeadApiIntegrationPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/api/leads" element={<LeadSettingsShell><LeadApiIntegrationPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/priorities" element={<LeadSettingsShell><LeadPrioritiesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/follow-up-cover" element={<FollowUpCoverPage />} />
-              <Route path="crm/leads/settings" element={<LeadSettingsPage />} />
+              <Route path="crm/leads/settings" element={<LeadSettingsShell><LeadSettingsPage /></LeadSettingsShell>} />
               <Route path="crm/leads/switch-requests" element={<SwitchRequestsPage />} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />
@@ -438,7 +439,7 @@ export default function App() {
               <Route path="crm/leads/review" element={<MyHeldLeadsPage />} />
               <Route path="crm/leads/deleted" element={<DeletedLeadsPage />} />
               <Route path="crm/leads/reports" element={<LeadReportsPage />} />
-              <Route path="crm/leads/sources" element={<LeadSourcesPage />} />
+              <Route path="crm/leads/sources" element={<LeadSettingsShell><LeadSourcesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/staff/:staffId" element={<StaffLeadsPage />} />
               <Route path="crm/leads/staff/:staffId/work" element={<StaffWorkPage />} />
               <Route path="crm/leads/:id" element={<LeadDetailPage />} />
@@ -446,7 +447,7 @@ export default function App() {
               <Route path="crm/leads/report" element={<Navigate to="/crm/leads/reports?tab=custom" replace />} />
               <Route path="crm/leads/assignments" element={<AssignmentPage />} />
               <Route path="crm/leads/staff-availability" element={<Navigate to="/hr/admin/staff-availability" replace />} />
-              <Route path="crm/leads/assignment-rules" element={<AssignmentRulesPage />} />
+              <Route path="crm/leads/assignment-rules" element={<LeadSettingsShell><AssignmentRulesPage /></LeadSettingsShell>} />
               <Route path="wallet" element={<Navigate to="/plan-purchase?section=wallet" replace />} />
               <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="settings/index" element={<SettingsPage />} />
@@ -525,7 +526,7 @@ export default function App() {
                 <Route path="payroll" element={<Navigate to="/accounts/payroll/runs" replace />} />
                 <Route path="*" element={<Navigate to="/accounts" replace />} />
               </Route>
-              <Route path="crm/leads/categories" element={<LeadCategoriesPage />} />
+              <Route path="crm/leads/categories" element={<LeadSettingsShell><LeadCategoriesPage /></LeadSettingsShell>} />
 
               {/* Old CRM / lead URLs (before everything lived under /crm) keep working: /leads/12 → /crm/leads/12 */}
               {['contacts', 'labels', 'blacklist', 'leads'].map(seg => (

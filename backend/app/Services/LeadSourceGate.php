@@ -51,6 +51,26 @@ class LeadSourceGate
 
     public static function forgetMemo(): void { self::$reviewMemo = []; self::$memo = []; self::$acctMemo = []; self::$heldHasAccount = null; }
 
+    /** Is this contact's number on the company's ignore list (Leads Settings → Ignored numbers)? 9876543210, 919876543210, +91 98765 43210 and
+     *  09876543210 are one number: compared on the last 10 digits, over the contact's number AND its saved aliases. A WhatsApp privacy id is not
+     *  a number and never matches. Each entry can be limited to chosen sources (e.g. only WA Chat); no sources ticked = all of them. */
+    public static function isIgnoredNumber(int $companyId, int $contactId, ?string $sourceKey = null): bool
+    {
+        if (!Schema::hasTable('lead_ignored_numbers')) { return false; }
+        $row = DB::table('contacts')->where('id', $contactId)->first(['phone', 'phone_aliases', 'wa_id']);
+        if (!$row) { return false; }
+        $raw = [(string) $row->phone];
+        foreach ((array) json_decode((string) ($row->phone_aliases ?? ''), true) as $al) { $raw[] = (string) $al; }
+        $tails = [];
+        foreach ($raw as $r) {
+            if ($r !== '' && \App\Models\Contact::isRealPhone($r, $row->wa_id)) { $tails[] = \App\Models\LeadIgnoredNumber::tailOf($r); }
+        }
+        if ($tails === []) { return false; }
+        // an entry with no sources ticked = every source; otherwise only the ticked ones (a source we cannot name only matches "every source")
+        return \App\Models\LeadIgnoredNumber::where('company_id', $companyId)->whereIn('tail', array_unique($tails))->get(['sources'])
+            ->contains(fn ($r) => empty($r->sources) || ($sourceKey !== null && in_array($sourceKey, (array) $r->sources, true)));
+    }
+
     /** What happens to a NEW contact on this source: off = lead at once | smart = check the conversation first | all = a team head reviews every one. */
     public static function reviewMode(int $companyId, string $source): string
     {
@@ -245,6 +265,7 @@ class LeadSourceGate
     public static function intercept(int $companyId, int $contactId, ?string $source, array $attrs = []): bool
     {
         $key = self::canonical($source);
+        if (self::isIgnoredNumber($companyId, $contactId, $key)) { return true; }   // Leads Settings → Ignored numbers: a staff member's own chat is never a lead
         if ($key === null || !Schema::hasTable('held_leads')) {
             return false;
         }

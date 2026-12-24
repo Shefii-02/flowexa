@@ -14,7 +14,7 @@ type Task = { id: number; title: string; description: string | null; priority: s
 const toLocal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 const tomorrow9 = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return toLocal(d) }
 
-export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { leadId: number; assignedTo?: number | null; reloadKey?: number }) {
+export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0, onChanged }: { leadId: number; assignedTo?: number | null; reloadKey?: number; onChanged?: () => void }) {
   const { keys: PRIORITIES } = useLeadPriorities()
   const [rows, setRows] = useState<Task[] | null>(null)
   const [f, setF] = useState({ due: tomorrow9(), priority: 'medium', note: '' })
@@ -50,7 +50,7 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0 }: { l
       toast.success('Follow-up added.')
       if (gone.length) toast(`⚠️ The earlier follow-up${gone.length > 1 ? 's were' : ' was'} cancelled: ${gone.map((g) => `${g.due_at ? fmt.date(g.due_at) : 'no date'}${g.note ? ` — “${g.note}”` : ''}`).join('; ')}`, { duration: 7000 })
       setF({ due: tomorrow9(), priority: f.priority, note: '' })
-      load()
+      load(); onChanged?.()   // booking a follow-up can move the lead to Follow-up — reload the lead so the pipeline shows it
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
   const act = async (t: Task, status: 'done' | 'cancelled') => {

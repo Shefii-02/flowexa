@@ -1012,6 +1012,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/hand-over',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'handOver'])->middleware('permission:leads.manage');
             Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
             Route::get('/contact-actions',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'show'])->middleware('permission:leads.view');
+            Route::get('/ignored-numbers',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'ignoredIndex'])->middleware('permission:leads.view');
+            Route::post('/ignored-numbers',         [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'ignoredStore'])->middleware('permission:leads.manage');
+            Route::put('/ignored-numbers/{id}',     [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'ignoredUpdate'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::delete('/ignored-numbers/{id}',  [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'ignoredDestroy'])->middleware('permission:leads.manage')->whereNumber('id');
             Route::put('/contact-actions',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'update'])->middleware('permission:leads.manage');
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');
             // company-managed lead stages — fixed paths, registered before any /{lead} route

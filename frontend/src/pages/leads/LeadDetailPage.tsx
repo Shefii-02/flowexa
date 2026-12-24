@@ -509,7 +509,7 @@ export default function LeadDetailPage() {
       </div>
           </div>
           {/* the lead's follow-up beneath */}
-          <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} reloadKey={fuTick} />
+          <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} reloadKey={fuTick} onChanged={() => void load()} />
           </>)}
           {sub === 'activity' && (
           <div className="max-w-3xl">

@@ -26,6 +26,49 @@ class LeadContactActionsController extends Controller
         return response()->json(['data' => $this->current()]);
     }
 
+    /** GET /leads/ignored-numbers — numbers that never become a lead (staff one-to-one chats, personal contacts …) */
+    public function ignoredIndex(): JsonResponse
+    {
+        $rows = \App\Models\LeadIgnoredNumber::where('company_id', auth()->user()->company_id)->with('creator:id,name')->orderByDesc('id')->get()
+            ->map(fn ($r) => ['id' => $r->id, 'number' => $r->number, 'label' => $r->label, 'sources' => $r->sources ?: [], 'added_by' => $r->creator?->name, 'added_at' => $r->created_at?->toIso8601String()]);
+        return response()->json(['data' => $rows]);
+    }
+
+    /** POST /leads/ignored-numbers — leads.manage. Body: numbers: [{number, label?}] (one or many). Existing leads of those numbers are left alone. */
+    public function ignoredStore(Request $request): JsonResponse
+    {
+        $d = $request->validate(['numbers' => ['required', 'array', 'min:1', 'max:500'], 'numbers.*.number' => ['required', 'string', 'max:30'], 'numbers.*.label' => ['nullable', 'string', 'max:80'],
+            'sources' => ['nullable', 'array'], 'sources.*' => ['string', \Illuminate\Validation\Rule::in(array_keys(\App\Services\LeadSourceGate::SOURCES))]]);
+        $sources = array_values(array_unique($d['sources'] ?? [])) ?: null;   // none ticked = every source
+        $cid = (int) auth()->user()->company_id; $added = 0; $skipped = 0;
+        foreach ($d['numbers'] as $r) {
+            $n = \App\Support\Phone::normalize($r['number']);
+            if (strlen($n) < 8 || strlen($n) > 15) { $skipped++; continue; }
+            $row = \App\Models\LeadIgnoredNumber::firstOrCreate(
+                ['company_id' => $cid, 'tail' => \App\Models\LeadIgnoredNumber::tailOf($n)],
+                ['number' => $n, 'label' => trim((string) ($r['label'] ?? '')) ?: null, 'sources' => $sources, 'created_by' => auth()->id()],
+            );
+            $row->wasRecentlyCreated ? $added++ : $skipped++;   // already on the list (any spelling) = skipped
+        }
+        return response()->json(['message' => "Added {$added}" . ($skipped ? ", skipped {$skipped} (already listed or not a number)" : ''), 'added' => $added, 'skipped' => $skipped]);
+    }
+
+    /** PUT /leads/ignored-numbers/{id} — leads.manage. Change which sources a listed number is ignored on (empty = all sources) and its label. */
+    public function ignoredUpdate(Request $request, int $id): JsonResponse
+    {
+        $d = $request->validate(['label' => ['nullable', 'string', 'max:80'], 'sources' => ['present', 'array'], 'sources.*' => ['string', \Illuminate\Validation\Rule::in(array_keys(\App\Services\LeadSourceGate::SOURCES))]]);
+        $row = \App\Models\LeadIgnoredNumber::where('company_id', auth()->user()->company_id)->findOrFail($id);
+        $row->update(['sources' => array_values(array_unique($d['sources'])) ?: null] + (array_key_exists('label', $d) ? ['label' => trim((string) $d['label']) ?: null] : []));
+        return response()->json(['message' => 'Saved']);
+    }
+
+    /** DELETE /leads/ignored-numbers/{id} — leads.manage */
+    public function ignoredDestroy(int $id): JsonResponse
+    {
+        \App\Models\LeadIgnoredNumber::where('company_id', auth()->user()->company_id)->whereKey($id)->delete();
+        return response()->json(['message' => 'Removed']);
+    }
+
     /** PUT /leads/contact-actions — leads.manage */
     public function update(Request $request): JsonResponse
     {

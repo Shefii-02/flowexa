@@ -58,6 +58,13 @@ class TaskService
         $task = DB::transaction(function () use ($data, $sync, $isLeadFollowup, $actor, &$cancelled) {
             $task = CrmTask::create($data);
             if ($isLeadFollowup) { $cancelled = LeadFollowUpService::cancelOthers($task); }
+            // booking a follow-up on a New / Contacted lead moves it to Follow-up on the pipeline (same rule as "Next follow-up" on a logged call)
+            if ($isLeadFollowup) {
+                $lead = Lead::where('company_id', $task->company_id)->whereKey($task->lead_id)->first();
+                if ($lead && in_array($lead->stage, ['new', 'contacted'], true)) {
+                    app(\App\Modules\Lead\Repositories\Interfaces\LeadRepositoryInterface::class)->update($lead, new \App\Modules\Lead\DTOs\UpdateLeadDTO(stage: 'follow_up'));
+                }
+            }
             // "Also add to my to-do list": a linked to-do copy for whoever owns the follow-up; completing either completes both
             if ($sync && ($data['type'] ?? null) === 'followup') {
                 $todo = CrmTask::create(array_merge($data, [
