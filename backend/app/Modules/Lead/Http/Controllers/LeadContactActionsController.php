@@ -122,7 +122,7 @@ class LeadContactActionsController extends Controller
     /** PUT /leads/rules — leads.manage. Turning verification OFF for an outcome also approves the leads of that outcome already waiting. */
     public function rulesUpdate(Request $request): JsonResponse
     {
-        $d = $request->validate(['verify_converted' => 'sometimes|boolean', 'verify_closed' => 'sometimes|boolean', 'verify_deleted' => 'sometimes|boolean', 'cover_mode' => 'sometimes|in:date,datetime']);
+        $d = $request->validate(['verify_converted' => 'sometimes|boolean', 'verify_closed' => 'sometimes|boolean', 'verify_deleted' => 'sometimes|boolean', 'held_discard_approval' => 'sometimes|boolean', 'cover_mode' => 'sometimes|in:date,datetime']);
         $company = auth()->user()->company;
         $cid = (int) $company->id;
         $settings = (array) $company->settings;
@@ -136,6 +136,11 @@ class LeadContactActionsController extends Controller
         }
         if (array_key_exists('verify_deleted', $d) && !$d['verify_deleted']) {
             \App\Models\Lead::onlyTrashed()->where('company_id', $cid)->whereNull('deleted_verified_at')->update(['deleted_verified_at' => now(), 'deleted_verified_by' => null]);
+        }
+        // approval switched off: discard requests already waiting go through now
+        if (array_key_exists('held_discard_approval', $d) && !$d['held_discard_approval'] && \Illuminate\Support\Facades\Schema::hasColumn('held_leads', 'discard_requested_at')) {
+            $svc = app(\App\Modules\Lead\Services\HeldLeadService::class);
+            foreach (\App\Models\HeldLead::where('company_id', $cid)->where('status', 'held')->whereNotNull('discard_requested_at')->get() as $h) { $svc->discard($h, (int) ($h->discard_requested_by ?: auth()->id()), null, $h->discard_reason); }
         }
         return response()->json(['data' => \App\Modules\Lead\Services\LeadRules::get($cid), 'message' => 'Saved']);
     }

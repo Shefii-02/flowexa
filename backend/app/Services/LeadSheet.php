@@ -45,11 +45,19 @@ class LeadSheet
             if ($lead->source === 'import') { return; }
             $row = DB::table('lead_sheet_settings')->where('company_id', $lead->company_id)->where('is_enabled', true)->exists();
             if (!$row) { return; }
+            if (!GoogleIntegration::where('company_id', $lead->company_id)->where('is_active', true)->exists()) { $this->switchOff((int) $lead->company_id); return; }   // Google not connected (any more): nothing to sync to
             // a short delay lets auto-assignment and categorisation (which run right after a lead is created) land first, so the row is complete
             AppendLeadToSheet::dispatch((int) $lead->company_id, (int) $lead->id)->delay(now()->addSeconds(20));
         } catch (\Throwable $e) {
             Log::warning('Lead sheet: could not queue a row — ' . $e->getMessage());   // never fail lead creation over the sheet
         }
+    }
+
+    /** Google is not connected: the lead sheet cannot work, so its switch goes off (the admin turns it on again after reconnecting). */
+    private function switchOff(int $companyId): void
+    {
+        DB::table('lead_sheet_settings')->where('company_id', $companyId)->where('is_enabled', true)->update(['is_enabled' => false, 'updated_at' => now()]);
+        Log::info("Lead sheet: company {$companyId} has no active Google connection — sync switched off");
     }
 
     public function ensureSheet(int $companyId, GoogleIntegration $integration): string
@@ -73,7 +81,7 @@ class LeadSheet
         $lead = Lead::with(['contact:id,name,phone,email', 'assignedTo:id,name'])->where('company_id', $companyId)->find($leadId);
         if (!$lead) { return; }
         $integration = GoogleIntegration::where('company_id', $companyId)->where('is_active', true)->first();
-        if (!$integration) { throw new \RuntimeException("company {$companyId} has no active Google connection"); }
+        if (!$integration) { $this->switchOff($companyId); return; }   // not connected: switch the sheet sync off instead of failing and retrying
 
         $row = [
             $lead->id, optional($lead->created_at)->toDateTimeString(), $lead->contact?->name, $lead->contact?->phone, $lead->contact?->email,

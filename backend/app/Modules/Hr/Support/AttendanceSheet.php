@@ -45,6 +45,7 @@ class AttendanceSheet
         try {
             $settings = HrSetting::forCompany((int) $user->company_id);
             if (!$settings->attendance_sheet_enabled) { return; }
+            if (!GoogleIntegration::where('company_id', $user->company_id)->where('is_active', true)->exists()) { $this->switchOff($settings); return; }   // Google not connected (any more)
 
             $at = isset($d['at']) ? Carbon::parse($d['at']) : now();
             AppendAttendanceToSheet::dispatch((int) $user->company_id, [
@@ -82,13 +83,20 @@ class AttendanceSheet
         return $sheet['id'];
     }
 
+    /** Google is not connected: the attendance sheet cannot work, so its switch goes off (turn it on again after reconnecting). */
+    private function switchOff(HrSetting $settings): void
+    {
+        $settings->forceFill(['attendance_sheet_enabled' => false])->save();
+        \Illuminate\Support\Facades\Log::info("Attendance sheet: company {$settings->company_id} has no active Google connection — sync switched off");
+    }
+
     /** Append a row (called by the queued job). If the sheet was deleted on Google's side, make a new one once and carry on. */
     public function append(int $companyId, array $row): void
     {
         $settings = HrSetting::forCompany($companyId);
         if (!$settings->attendance_sheet_enabled) { return; }
         $integration = GoogleIntegration::where('company_id', $companyId)->where('is_active', true)->first();
-        if (!$integration) { throw new \RuntimeException("company {$companyId} has no active Google connection"); }
+        if (!$integration) { $this->switchOff($settings); return; }   // not connected: switch the sheet off instead of failing and retrying
 
         $id = $this->ensureSheet($settings, $integration);
         try {

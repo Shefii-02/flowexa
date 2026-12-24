@@ -19,16 +19,17 @@ const TABS: { to: string; label: string; icon: string; manage?: boolean }[] = [
 export default function LeadSettingsShell({ children }: { children: ReactNode }) {
   const canManage = usePermission('leads.manage')
   return (
-    <div className="space-y-5">
-      <nav className="flex flex-wrap gap-2 border-b border-gray-200 pb-3" aria-label="Leads settings">
+    <div className="flex flex-col lg:flex-row gap-5 items-start">
+      {/* settings list — a vertical sidebar on desktop, a scrollable row on small screens */}
+      <nav className="w-full lg:w-56 lg:shrink-0 lg:sticky lg:top-4 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible card p-2" aria-label="Leads settings">
         {TABS.filter((t) => !t.manage || canManage).map((t) => (
           <NavLink key={t.to} to={t.to} end={t.to === '/crm/leads/settings'}
-            className={({ isActive }) => `rounded-full border px-3.5 py-1.5 text-sm transition-colors ${isActive ? 'border-brand-600 font-semibold text-gray-900' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>
-            <span className="mr-1">{t.icon}</span>{t.label}
+            className={({ isActive }) => `whitespace-nowrap lg:whitespace-normal rounded-lg px-3 py-2 text-sm transition-colors ${isActive ? 'bg-brand-50 text-brand-700 font-medium' : 'text-gray-600 hover:bg-gray-50'}`}>
+            <span className="mr-2">{t.icon}</span>{t.label}
           </NavLink>
         ))}
       </nav>
-      {children}
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
 }

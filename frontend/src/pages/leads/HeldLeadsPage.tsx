@@ -16,6 +16,7 @@ type Row = {
   id: number; source: string; status: 'held' | 'moved' | 'discarded'; hits: number
   contact: { id: number; name: string | null; phone: string; phone_is_real: boolean }
   origin_label: string | null; category: string | null; notes: string | null; held_reason?: 'source_off' | 'account_off' | 'campaign_off' | 'needs_review'; topic?: string | null; topic_confidence?: number | null; sample_text?: string | null; account_type?: string | null; account_id?: number | null
+  discard_requested?: boolean; discard_reason?: string | null
   first_captured_at: string | null; last_captured_at: string | null; lead_id: number | null; result_note: string | null; handled_by: string | null; handled_at: string | null
 }
 const PER = 25
@@ -162,9 +163,11 @@ held ? (
                     {r.lead_id
                       ? <Link className="mr-3 text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50" to={`/crm/leads/${pid(r.lead_id)}`}>View lead</Link>
                       : r.contact?.id ? <button className="mr-3 text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50" onClick={() => setViewContact(r.contact)}>View</button> : null}
+                    {held && r.discard_requested && <span className="mr-3 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] text-amber-700" title={r.discard_reason ?? ''}>Discard requested</span>}
                     {held && <>
                       <button className="text-xs text-brand-700 hover:underline mr-3" onClick={() => run('move', { ids: [r.id] })}>Move to Leads</button>
-                      <button className="text-xs text-gray-400 hover:underline" onClick={() => run('discard', { ids: [r.id] })}>Discard</button></>}
+                      <button className="text-xs text-gray-400 hover:underline" onClick={() => run('discard', { ids: [r.id] })}>{r.discard_requested ? 'Approve discard' : 'Discard'}</button>
+                      {r.discard_requested && <button className="ml-3 text-xs text-red-500 hover:underline" onClick={async () => { try { const x = await heldLeadApi.rejectDiscard([r.id]); toast.success(x.data.message); void load() } catch (e) { toast.error(getError(e)) } }}>Reject</button>}</>}
                   </td>
                 </tr>))}
               </tbody>

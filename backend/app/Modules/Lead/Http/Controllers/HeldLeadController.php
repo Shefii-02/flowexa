@@ -51,6 +51,7 @@ class HeldLeadController extends Controller
             'first_captured_at' => $h->first_captured_at?->toIso8601String(), 'last_captured_at' => $h->last_captured_at?->toIso8601String(),
             'lead_id' => $h->lead_id, 'result_note' => $h->result_note, 'handled_by' => $h->handler?->name, 'handled_at' => $h->handled_at?->toIso8601String(),
             'assigned_to' => $h->assigned_to ? ['id' => (int) $h->assigned_to, 'name' => $h->assignee?->name] : null, 'discard_reason' => $h->discard_reason,
+            'discard_requested' => (bool) ($h->discard_requested_at ?? null),
         ]);
 
         return response()->json($page->toArray() + ['summary' => ['held' => (int) ($summary['held'] ?? 0), 'moved' => (int) ($summary['moved'] ?? 0), 'discarded' => (int) ($summary['discarded'] ?? 0)]]);
@@ -76,6 +77,14 @@ class HeldLeadController extends Controller
         $rows = $this->selected($request);
         foreach ($rows as $h) { $this->held->discard($h, (int) auth()->id(), null, $reason); }
         return response()->json(['count' => count($rows), 'message' => count($rows) . ' held lead(s) discarded.']);
+    }
+
+    /** POST /leads/held/reject-discard { ids: [] } — a manager says no to a staff member's "not a lead" request; the contact goes back to waiting normally. */
+    public function rejectDiscard(Request $request): JsonResponse
+    {
+        $rows = $this->selected($request);
+        foreach ($rows as $h) { $h->forceFill(['discard_requested_at' => null, 'discard_requested_by' => null, 'discard_reason' => null])->save(); }
+        return response()->json(['count' => count($rows), 'message' => count($rows) . ' discard request(s) rejected.']);
     }
 
     /** POST /leads/held/assign { ids: [], staff_id } — a team head hands waiting contacts to someone to check (staff_id null = back to nobody). */
@@ -126,6 +135,11 @@ class HeldLeadController extends Controller
     {
         $reason = $request->validate(['reason' => ['required', 'in:' . implode(',', array_keys(HeldLeadService::REASONS))]])['reason'];
         $rows = $this->mineSelected($request);
+        // approval needed (Leads Settings): the staff member only ASKS — the contact stays held until a manager discards (approves) or rejects it
+        if (\App\Modules\Lead\Services\LeadRules::get((int) auth()->user()->company_id)['held_discard_approval'] && \Illuminate\Support\Facades\Schema::hasColumn('held_leads', 'discard_requested_at')) {
+            foreach ($rows as $h) { $h->forceFill(['discard_reason' => $reason, 'discard_requested_at' => now(), 'discard_requested_by' => auth()->id()])->save(); }
+            return response()->json(['count' => count($rows), 'requested' => true, 'message' => count($rows) . ' sent to a manager for approval.']);
+        }
         foreach ($rows as $h) { $this->held->discard($h, (int) auth()->id(), null, $reason); }
         return response()->json(['count' => count($rows), 'message' => count($rows) . ' marked "not a lead".']);
     }

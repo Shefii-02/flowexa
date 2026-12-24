@@ -5,7 +5,7 @@ import { Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 import { usePermission } from '@/store'
 
-type Rules = { verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; cover_mode: 'date' | 'datetime' }
+type Rules = { verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; held_discard_approval: boolean; cover_mode: 'date' | 'datetime' }
 
 /** Verification (converted · closed · deleted) needed or not, and how Follow-up Cover works. Switching a verification OFF approves what is waiting. */
 function LeadRulesSetup() {
@@ -20,7 +20,7 @@ function LeadRulesSetup() {
     const prev = r; setR({ ...r, ...patch }); setBusy(true)
     try { const x = await api.put('/leads/rules', patch); setR(x.data.data) } catch (e) { setR(prev); toast.error(getError(e)) } finally { setBusy(false) }
   }
-  const row = (key: 'verify_converted' | 'verify_closed' | 'verify_deleted', icon: string, label: string, hint: string) => (
+  const row = (key: 'verify_converted' | 'verify_closed' | 'verify_deleted' | 'held_discard_approval', icon: string, label: string, hint: string) => (
     <label key={key} className="flex items-center gap-3 px-4 py-3 cursor-pointer">
       <span className="text-lg w-6 text-center">{icon}</span>
       <span className="flex-1"><span className="block text-sm font-medium text-gray-800">{label}</span><span className="block text-xs text-gray-400">{hint}</span></span>
@@ -34,6 +34,7 @@ function LeadRulesSetup() {
         {row('verify_converted', '🏆', 'Verify converted / enrolled leads', 'On: a converted lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_closed', '❌', 'Verify closed / lost leads', 'On: a closed lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_deleted', '🗑️', 'Verify deleted leads', 'On: a deleted lead must be verified (Deleted Leads page) before it can be deleted permanently. Off: no verification.')}
+        {row('held_discard_approval', '🛂', 'Approval for held-lead discards', 'On: when staff mark a held contact “not a lead” it is only a request until a manager approves it (Lead Review (Held)). Off: it is discarded straight away.')}
         <div className="flex items-center gap-3 px-4 py-3">
           <span className="text-lg w-6 text-center">🔄</span>
           <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Follow-up cover works on</span><span className="block text-xs text-gray-400">Date only: the whole day. Date &amp; time: also pick a time of day, and each follow-up shows its time.</span></span>

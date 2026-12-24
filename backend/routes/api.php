@@ -1055,6 +1055,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/held/assign',  [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'assign'])->middleware('permission:leads.manage')->name('held.assign');
             Route::get('/held',          [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'index'])->middleware('permission:leads.manage')->name('held.index');
             Route::post('/held/move',    [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'move'])->middleware('permission:leads.manage')->name('held.move');
+            Route::post('/held/reject-discard', [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'rejectDiscard'])->middleware('permission:leads.manage')->name('held.reject-discard');
             Route::post('/held/discard', [\App\Modules\Lead\Http\Controllers\HeldLeadController::class, 'discard'])->middleware('permission:leads.manage')->name('held.discard');
             Route::get('/verification',          [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'index'])->middleware('permission:leads.verify')->name('verification.index');
             Route::post('/verification/approve', [\App\Modules\Lead\Http\Controllers\LeadVerificationController::class, 'approve'])->middleware('permission:leads.verify')->name('verification.approve');
