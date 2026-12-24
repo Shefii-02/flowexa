@@ -22,7 +22,7 @@ export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone 
   const extra = usePermissionAny(needs ? [needs] : undefined)
   if (!useEntitled(base) || !allowed || !extra) return null
   const want = new URLSearchParams(query), have = new URLSearchParams(loc.search)
-  const keys = ['stage', 'mine', 'transferred', 'tab', 'card']
+  const keys = ['stage', 'mine', 'transferred', 'tab', 'card', 'source']
   const active = loc.pathname === base && keys.every(k => (want.get(k) ?? '') === (have.get(k) ?? ''))
   return (
     <NavLink to={to} className={cn(

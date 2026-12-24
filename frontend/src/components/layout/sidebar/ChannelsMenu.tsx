@@ -6,6 +6,7 @@ import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { useChannelUnread } from '@/lib/useChannelUnread'
 import { FlatLink, FlatGroup, SectionHeader, GroupHeader, SubLink, NestedAccordion, Accordion, WaSessionSelector } from './primitives'
 import { useAccordion } from './accordionContext'
+import { QLink } from './SalesShortMenu'
 import { SidebarPrefsContext } from '../sidebarPrefs'
 import { useContext } from 'react'
 import { WhatsAppIcon } from '@/components/ui/BrandIcons'
@@ -50,6 +51,7 @@ export default function ChannelsMenu() {
           <SubLink to="/wa-chat/sessions" icon="📱" label="Sessions" />
           {/* {canViewChats &&  */}
           <SubLink to="/wa-chat/chats" icon={<WhatsAppIcon size={16} />} label="Chats" />
+          <QLink to="/crm/leads?source=wa_chat" icon="🎯" label="Leads" />   {/* the leads that came in through WA Chat — the same list the other channels' "Leads" show */}
           {/* }
           {canViewMsgSend &&  */}
           <SubLink to="/wa-chat/message-sender" icon="📨" label="Create Campaign" end />
@@ -112,6 +114,7 @@ export default function ChannelsMenu() {
           <SubLink to="/wa-cloud/phone-numbers" icon="📱" label="Phone Numbers" />
           <SubLink to="/wa-cloud/automations" icon="⚙️" label="Agent Automations" />
           <SubLink to="/wa-cloud/inbox" icon="📥" label="Inbox" badge={unread.wa_cloud} />
+          <QLink to="/crm/leads?source=whatsapp_cloud" icon="🎯" label="Leads" />   {/* the leads that came in through WhatsApp Cloud */}
           <SubLink to="/wa-cloud/settings" icon="⚙️" label="Settings" />
 
           {/* ── ANALYTICS ── */}

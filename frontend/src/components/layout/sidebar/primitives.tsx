@@ -166,6 +166,16 @@ export function SubLink({ to, icon, label, end, badge, badgeTone }: { to: string
   )
 }
 
+/**
+ * Does the current page belong to a menu group? Matches whole path segments: '/flow' covers '/flow' and '/flow/x' but NOT '/flow-builders'
+ * (a plain startsWith highlighted WA Cloud on the Flow Builders page). A base starting with '=' must match exactly ('=/crm/leads' is the
+ * lead list itself, not every page under /crm/leads).
+ */
+export function pathInGroup(pathname: string, base: string): boolean {
+  if (base.startsWith('=')) return pathname === base.slice(1)
+  return pathname === base || pathname.startsWith(base.endsWith('/') ? base : base + '/')
+}
+
 // ── Nested accordion (depth 1 inside top-level accordion) ─────────────────────
 export function NestedAccordion({
   id, icon, label, basePaths, children, defaultOpen, badge,
@@ -179,7 +189,7 @@ export function NestedAccordion({
   defaultOpen?: boolean
 }) {
   const location = useLocation()
-  const isActive = basePaths.some(p => location.pathname.startsWith(p))
+  const isActive = basePaths.some(p => pathInGroup(location.pathname, p))
   const [open, setOpen] = useState(isActive || (defaultOpen ?? false))
 
   useEffect(() => {
@@ -237,7 +247,7 @@ export function Accordion({
   children: React.ReactNode
 }) {
   const location = useLocation()
-  const isActive = basePaths.some(p => location.pathname.startsWith(p))
+  const isActive = basePaths.some(p => pathInGroup(location.pathname, p))
   const prefs = useContext(SidebarPrefsContext)
   const entitled = useEntitled(basePaths[0])
   if (!entitled) return null

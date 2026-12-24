@@ -46,7 +46,7 @@
       .launcher { position: fixed; ${pos}: ${GAP_SIDE}px; ${launcherV} z-index: 2147483000;
         background: ${color}; color: ${textColor}; border: none; border-radius: 999px; cursor: pointer;
         padding: 14px 18px; font-size: 15px; font-weight: 600; box-shadow: 0 8px 30px rgba(0,0,0,.22); display: flex; align-items: center; gap: 8px; }
-      .launcher { position: fixed; }
+      .launcher { position: fixed; transition: opacity .2s, transform .2s; }
       .badge { position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 12px; font-weight: 700; display: none; align-items: center; justify-content: center; border: 2px solid #fff; }
       .badge.on { display: flex; }
       .launcher.ping { animation: wping 1.2s ease-in-out 3; }
@@ -61,6 +61,24 @@
         box-shadow: 0 20px 60px rgba(0,0,0,.28); display: flex; flex-direction: column; opacity: 0; transform: translateY(12px);
         transition: opacity .18s, transform .18s; pointer-events: none; }
       .panel.show { opacity: 1; transform: none; pointer-events: auto; }
+      .scrim { display: none; }
+      .grab { display: none; }
+      /* Phones / small screens: the chat is a BOTTOM SHEET — slides up from the bottom edge, rounded top corners, a grab handle, a dimmed backdrop; its height follows
+         the visible area so the on-screen keyboard never covers the message box (see fitSheet). Tablets / laptops keep the floating card above. */
+      @media (max-width: 640px) {
+        .scrim { display: block; position: fixed; inset: 0; z-index: 2147482999; background: rgba(15, 23, 42, .45); opacity: 0; pointer-events: none; transition: opacity .28s ease; -webkit-tap-highlight-color: transparent; }
+        .scrim.show { opacity: 1; pointer-events: auto; }
+        .panel { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; margin: 0 !important; width: 100% !important; max-width: 100% !important;
+          height: 86dvh; height: 86vh; max-height: 92vh; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.28); opacity: 1; transform: translateY(105%);
+          transition: transform .32s cubic-bezier(.32,.72,0,1), height .2s ease, bottom .2s ease; padding-bottom: env(safe-area-inset-bottom); will-change: transform; }
+        .panel.show { transform: translateY(0); }
+        .panel.drag { transition: none; }
+        .grab { display: block; flex: none; width: 100%; padding: 8px 0 2px; background: ${color}; cursor: grab; touch-action: none; }
+        .grab::after { content: ""; display: block; width: 40px; height: 4px; margin: 0 auto; border-radius: 999px; background: ${textColor}; opacity: .55; }
+        .launcher.hide { opacity: 0; pointer-events: none; transform: scale(.8); }
+        .ft input { font-size: 16px; }   /* 16px stops iOS zooming the page when the box is focused */
+      }
+      @media (prefers-reduced-motion: reduce) { .panel, .scrim { transition: none !important; } }
       .hd { background: ${color}; color: ${textColor}; padding: 14px 16px; font-weight: 700; font-size: 15px; display:flex; align-items:center; justify-content:space-between; }
       .hd button { background: transparent; border: none; color: ${textColor}; font-size: 20px; cursor: pointer; line-height: 1; }
       .body { flex: 1; overflow-y: auto; padding: 14px; background: ${chatBg}; display: flex; flex-direction: column; gap: 8px; }
@@ -110,7 +128,7 @@
     `;
   }
 
-  var badgeEl, launcher, panel, bodyEl, inputEl, sendBtn, rbarEl, emoEl, toolsEl, fileEl;
+  var scrim, grabEl, badgeEl, launcher, panel, bodyEl, inputEl, sendBtn, rbarEl, emoEl, toolsEl, fileEl;
 
   function build() {
     var st = h("style"); st.textContent = styleBlock(); shadow.appendChild(st);
@@ -129,7 +147,14 @@
     launcher.addEventListener("click", toggle);
     shadow.appendChild(launcher);
 
+    scrim = h("div", { class: "scrim" });
+    scrim.addEventListener("click", function () { if (open) toggle(); });
+    scrim.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });   // the page behind the sheet does not scroll
+    shadow.appendChild(scrim);
+
     panel = h("div", { class: "panel" }); panel.style.position = "fixed";
+    grabEl = h("div", { class: "grab", "aria-hidden": "true" });
+    panel.appendChild(grabEl);
     panel.appendChild(h("div", { class: "hd" }, "<span>" + esc(cfg.agent_name) + "</span>"));
     var acts = h("div", { class: "acts" });
     var rb = h("button", { title: "Reset conversation", "aria-label": "Reset conversation" }, "&#8635;");
@@ -168,6 +193,7 @@
     panel.appendChild(ft);
     panel.appendChild(h("div", { class: "pw" }, 'Powered by <a href="https://teamzo.io" target="_blank" rel="noopener">TeamZo</a>'));
     shadow.appendChild(panel);
+    wireSheet();
   }
 
   function addMsg(role, text, cls) {
@@ -502,9 +528,50 @@
     if (!on && t) t.remove();
   }
 
+  // ── bottom sheet (phones) ────────────────────────────────────────────────────
+  function isSheet() { return !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches); }
+  // Keep the sheet inside the VISIBLE area: when the keyboard opens the visual viewport shrinks (and on iOS the layout viewport does not), so the sheet is lifted
+  // by the keyboard's height and made no taller than what is left — the message box and the last messages stay in view.
+  function fitSheet() {
+    if (!panel) return;
+    var vv = window.visualViewport;
+    if (!isSheet() || !open || !vv) {
+      ["bottom", "height", "max-height"].forEach(function (k) { panel.style.removeProperty(k); });
+      return;
+    }
+    var kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    var h = Math.round(kb > 0 ? vv.height - 8 : Math.min(vv.height * 0.86, vv.height - 24));
+    panel.style.setProperty("bottom", kb + "px", "important");
+    panel.style.setProperty("height", h + "px", "important");
+    panel.style.setProperty("max-height", h + "px", "important");
+    if (kb > 0) setTimeout(function () { bodyEl.scrollTop = bodyEl.scrollHeight; }, 60);
+  }
+  function wireSheet() {
+    if (window.visualViewport) { window.visualViewport.addEventListener("resize", fitSheet); window.visualViewport.addEventListener("scroll", fitSheet); }
+    window.addEventListener("resize", function () { if (launcher) launcher.classList.toggle("hide", open && isSheet()); fitSheet(); });
+    // swipe down on the handle / header to close
+    var y0 = null, dy = 0;
+    var start = function (e) { if (!isSheet()) return; y0 = (e.touches ? e.touches[0] : e).clientY; dy = 0; panel.classList.add("drag"); };
+    var move = function (e) { if (y0 == null) return; dy = Math.max(0, (e.touches ? e.touches[0] : e).clientY - y0); panel.style.transform = "translateY(" + dy + "px)"; };
+    var end = function () {
+      if (y0 == null) return; y0 = null; panel.classList.remove("drag"); panel.style.transform = "";
+      if (dy > 90 && open) toggle();
+    };
+    [grabEl, panel.querySelector(".hd")].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener("touchstart", start, { passive: true });
+      el.addEventListener("touchmove", move, { passive: true });
+      el.addEventListener("touchend", end);
+      el.addEventListener("touchcancel", end);
+    });
+  }
+
   function toggle() {
     open = !open;
     panel.classList.toggle("show", open);
+    scrim.classList.toggle("show", open);
+    launcher.classList.toggle("hide", open && isSheet());
+    fitSheet();
     if (open && bodyEl.childElementCount === 0) greet();
     if (open) { live.unread = 0; markSeen(); if (live.timer) schedulePoll(); }
     setBadge();

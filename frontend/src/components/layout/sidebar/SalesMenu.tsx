@@ -8,7 +8,7 @@ import { useAccordion } from './accordionContext'
 import { useLeadSidebarCounts } from '@/lib/useLeadSidebarCounts'
 import { QLink } from './SalesShortMenu'
 import { NavLink, useLocation } from 'react-router-dom'
-import { CountBadge } from './primitives'
+import { CountBadge, pathInGroup } from './primitives'
 import { cn } from '@/utils'
 import { REVIEW_PATHS } from '@/pages/leads/components/LeadReviewShell'
 
@@ -16,7 +16,7 @@ import { REVIEW_PATHS } from '@/pages/leads/components/LeadReviewShell'
 function ReviewLink({ canVerify, canManage, badge }: { canVerify: boolean; canManage: boolean; badge: number }) {
   const { pathname } = useLocation()
   const to = canVerify ? '/crm/leads/verification' : canManage ? '/crm/leads/held' : '/crm/leads/switch-requests'
-  const active = REVIEW_PATHS.some((p) => pathname.startsWith(p))
+  const active = REVIEW_PATHS.some((p) => pathInGroup(pathname, p))
   return (
     <NavLink to={to} className={cn('flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] transition-colors', active ? 'bg-brand-100 text-brand-700 font-medium' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-800')}>
       <span className="text-sm leading-none w-4 text-center">✅</span><span className="flex-1">Review &amp; Approvals</span><CountBadge n={badge} />
@@ -71,7 +71,7 @@ export default function SalesMenu() {
       >
         <SubLink to="/crm/leads/dashboard" icon="📊" label="Dashboard" />
         {/* The lead list and its quick views — one group, badges per view */}
-        <NestedAccordion id="lead-queues" icon="🎯" label="Leads List" basePaths={['/crm/leads']}
+        <NestedAccordion id="lead-queues" icon="🎯" label="Leads List" basePaths={['=/crm/leads']}
           badge={(lead.unassigned ?? 0) + (lead.new_assigned ?? 0) + (lead.new_pending ?? 0) + (lead.followups_today ?? 0) + (lead.followups_missed ?? 0)}>
           <SubLink to="/crm/leads" icon="🎯" label="All Leads" end />
           <QLink to="/crm/leads?card=unassigned" icon="🙋" label="Unassigned" badge={lead.unassigned} badgeTone="amber" />

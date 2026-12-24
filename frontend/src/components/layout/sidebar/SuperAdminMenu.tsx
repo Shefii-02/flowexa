@@ -11,7 +11,7 @@ import { api } from '@/api/client'
 import { ACCOUNTS_NAV } from '@/pages/accounts/accountsNav'
 import { useWorkspace } from '@/lib/workspace'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
-import { FlatLink, Accordion, SubLink } from './primitives'
+import { FlatLink, Accordion, SubLink, pathInGroup } from './primitives'
 import { useAccordion } from './accordionContext'
 import { SettingsLinks } from './SalesShortMenu'
 
@@ -69,7 +69,7 @@ export const SUPERADMIN_NAV: { id: string; section: string; icon: string; label:
 
 export function SuperAdminGroup({ group }: { group: (typeof SUPERADMIN_NAV)[number] }) {
   const { pathname } = useLocation()
-  const active = group.items.some(i => pathname.startsWith(i.to))
+  const active = group.items.some(i => pathInGroup(pathname, i.to))
   const [open, setOpen] = useState(() => {
     try { const v = localStorage.getItem(`sa_nav_${group.id}`); if (v !== null) return v === '1' } catch { /* private mode */ }
     return active

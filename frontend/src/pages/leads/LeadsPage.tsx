@@ -175,6 +175,8 @@ export default function LeadsPage() {
   const [reasonFor, setReasonFor] = useState<Lead | null>(null)   // the ⓘ on an Enrolled / Lost row: opens the reason it was closed with
   const [card, setCard] = useState(() => new URLSearchParams(window.location.search).get('card') ?? '')   // sidebar links: ?card=unassigned · new_assigned · fu_today_pending
   const urlCard = urlParams.get('card')
+  const urlSource = urlParams.get('source')
+  useEffect(() => { setSourceFilter(urlSource ?? ''); setPage(1) }, [urlSource])   // the sidebar's channel "Leads" links change ?source= while this page stays open
   useEffect(() => { if (urlCard !== null) { setCard(urlCard); setStage(''); setPage(1) } }, [urlCard])
   const day = new Date(); const todayStr = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
   const viewFilters: Record<string, unknown> = (() => {
