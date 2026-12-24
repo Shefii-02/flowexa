@@ -129,8 +129,10 @@ export default function WaDataExportPage() {
       api.get('/contact-labels').catch(() => ({ data: [] })),
       api.get('/lead-categories').catch(() => ({ data: [] })),
     ]).then(([lr, cr]) => {
-      const lbs = (lr.data?.data ?? lr.data ?? []).map((l: any) => ({ id: `label-${l.id}`, name: l.name }));
-      const cats = (cr.data?.data ?? cr.data ?? []).map((c: any) => ({ id: `cat-${c.id}`, name: c.name }));
+      // the list can come back as {data:[…]}, {labels:[…]}, {categories:[…]} or a bare array — take whichever IS an array (an object here crashed the page with ".map is not a function")
+      const arr = (d: any, key: string): any[] => [d?.data, d?.[key], d].find(Array.isArray) ?? []
+      const lbs = arr(lr.data, 'labels').map((l: any) => ({ id: `label-${l.id}`, name: l.name }));
+      const cats = arr(cr.data, 'categories').map((c: any) => ({ id: `cat-${c.id}`, name: c.name }));
       setLabels([...lbs, ...cats]);
     }).finally(() => setLabelsLoading(false));
     setSelectedLabelIds(new Set());

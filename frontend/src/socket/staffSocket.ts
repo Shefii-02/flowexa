@@ -38,15 +38,7 @@ export function connectStaffSocket(staffId: number, companyId: number): void {
     playTone('lead_popup')
     store.dispatch(addNotification(data))
 
-    // Play notification sound
-    try {
-      if (toneMode('lead_popup') !== 'sound') throw new Error('silent')
-      const audio = new Audio('/sounds/lead-notification.mp3')
-      audio.volume = 0.6
-      void audio.play()
-    } catch {
-      // Audio might be blocked — ignore
-    }
+    // (the sound already played above through playTone — a second hand-made Audio('/sounds/lead-notification.mp3') played a file that does not exist)
 
     // Desktop notification — only worth showing if the dashboard tab isn't the one in focus.
     try {
