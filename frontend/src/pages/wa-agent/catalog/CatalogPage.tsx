@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, Textarea, Badge, EmptyState, Modal, ConfirmModal } from '@/components/ui'
 import { fmt, getError, downloadBlob } from '@/utils'
 import toast from 'react-hot-toast'
+import { usePermission } from '@/store'
 import { catalogApi, type IndustryTemplate, type Listing, type AttributeField, type DriveFile } from './api'
 
 type Draft = {
@@ -102,9 +103,11 @@ export default function CatalogPage() {
     finally { setLoading(false) }
   }
   useEffect(() => { void load() }, [])
+  const canSeeGoogle = usePermission('integrations.view')   // the Drive picker needs it — without it the request is refused, so it is not made
   useEffect(() => {
+    if (!canSeeGoogle) return
     catalogApi.googleStatus().then(r => setDriveOn(!!r.data.integration)).catch(() => setDriveOn(false))
-  }, [])
+  }, [canSeeGoogle])
 
   const addMedia = (url: string) => {
     if (url.trim() && editor) setEditor({ ...editor, media: [...editor.media, { url: url.trim() }] })
