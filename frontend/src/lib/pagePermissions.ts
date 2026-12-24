@@ -86,7 +86,7 @@ export const PAGE_SECTIONS: PageSection[] = [
   { section: 'My workspace', pages: [p('/ask', 'Ask in portal', 'pages.ask'), p('/team-chat', 'Team chat', 'team_chat.view'), p('/sticky-notes', 'Sticky notes', 'pages.sticky_notes'), p('/todo', 'To-do list', 'pages.todo')] },
   { section: 'Staff', pages: [p('/staff/index', 'Staff', 'staff.view'), p('/staff/roles', 'Roles', 'roles.view'), p('/staff/access', 'Staff Access', 'staff.manage')] },
   { section: 'System', pages: [
-    p('/settings/index', 'Settings', 'settings.view'), p('/settings/integrations/google-sheets', 'Google Sheets', 'integrations.view'), p('/settings/integrations/drive', 'Drive', 'integrations.view'),
+    p('/settings/index', 'Settings', 'settings.view'), p('/settings/integrations', 'Integrations', 'integrations.view'), p('/settings/integrations/google-sheets', 'Google Sheets', 'integrations.view'), p('/settings/integrations/drive', 'Drive', 'integrations.view'),
     p('/settings/integrations/calendar', 'Calendar', 'integrations.view'), p('/settings/integrations/email', 'Email', 'integrations.view'), p('/plan-purchase', 'Plans & Billing', 'plans.view'),
     p('/support', 'Support', 'pages.support'), p('/setup-guide', 'Setup Guide', 'pages.setup_guide'),
   ] },

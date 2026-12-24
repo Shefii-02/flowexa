@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
+import { usePermission } from '@/store'
 import { Spinner } from '@/components/ui'
 
 type Tile = { key: string; label: string; to: string; status: 'connected' | 'error' | 'not_connected'; detail: string | null; last_sync: string | null }
@@ -11,7 +12,8 @@ const when = (i: string | null) => i ? new Date(i).toLocaleString(undefined, { d
 export default function IntegrationsOverviewPage() {
   const nav = useNavigate()
   const [tiles, setTiles] = useState<Tile[] | null>(null)
-  useEffect(() => { api.get('/integrations/status').then(r => setTiles(r.data.data)).catch(() => setTiles([])) }, [])
+  const can = usePermission('integrations.view')
+  useEffect(() => { if (!can) { setTiles([]); return } api.get('/integrations/status').then(r => setTiles(r.data.data)).catch(() => setTiles([])) }, [can])
   if (!tiles) return <div className="flex justify-center py-20"><Spinner /></div>
   return (
     <div className="space-y-4">
