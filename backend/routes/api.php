@@ -879,6 +879,9 @@ Route::prefix('v1')->group(function () {
             Route::middleware('permission:hr.manage,leads.view_all')->group(function () {
                 Route::get('sales',          [\App\Modules\Hr\Http\Controllers\SalesController::class, 'index']);
                 Route::get('sales/summary',  [\App\Modules\Hr\Http\Controllers\SalesController::class, 'summary']);
+                Route::get('sales/targets',  [\App\Modules\Hr\Http\Controllers\SalesController::class, 'targetsIndex']);
+                Route::put('sales/targets',  [\App\Modules\Hr\Http\Controllers\SalesController::class, 'targetsSave']);
+                Route::delete('sales/targets', [\App\Modules\Hr\Http\Controllers\SalesController::class, 'targetsClear']);
                 Route::post('sales',         [\App\Modules\Hr\Http\Controllers\SalesController::class, 'store']);
                 Route::delete('sales/{id}',  [\App\Modules\Hr\Http\Controllers\SalesController::class, 'destroy']);
             });

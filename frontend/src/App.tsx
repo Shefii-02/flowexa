@@ -568,6 +568,7 @@ export default function App() {
               <Route path="hr/admin/attendance-approvals" element={<HrAttendanceApprovalsPage />} />
               <Route path="hr/admin/payroll" element={<HrPayrollPage />} />
               <Route path="hr/admin/sales" element={<HrSalesIncentivesPage />} />
+              <Route path="hr/admin/targets" element={<HrSalesIncentivesPage />} />
               <Route path="hr/sales-activity" element={<HrSalesActivityPage />} />
               <Route path="hr/admin/incentives" element={<HrSalesIncentivesPage />} />
               <Route path="hr/admin/leave" element={<HrLeaveRequestsPage />} />
