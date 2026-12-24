@@ -27,6 +27,9 @@ class CreateLeadRequest extends FormRequest
             // a chosen number / account / campaign (from GET /leads/origins) — its source and label are filled in from it
             'origin_type'  => ['nullable', 'string', 'max:30', 'required_with:origin_id'],
             'origin_id'    => ['nullable', 'integer', 'min:1', 'required_with:origin_type'],
+            // CRM labels to put on the customer (added to what they already have — nothing is removed)
+            'label_ids'    => ['nullable', 'array', 'max:30'],
+            'label_ids.*'  => ['integer', \Illuminate\Validation\Rule::exists('contact_labels', 'id')->where('company_id', auth()->user()->company_id)],
             // several categories at once (the first is the primary); each must already exist
             'categories'   => ['nullable', 'array', 'max:30'],
             'categories.*' => ['string', 'max:120', \Illuminate\Validation\Rule::exists('lead_categories', 'name')->where('company_id', auth()->user()->company_id)],

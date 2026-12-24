@@ -9,7 +9,7 @@ import { DndContext, useDraggable, useDroppable, PointerSensor, useSensor, useSe
 import { useAppDispatch, useAppSelector, usePermission, usePermissionAny } from '@/store'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { fetchLeadsThunk, fetchLeadAnalyticsThunk, updateLeadInList } from '@/store/slices'
-import { leadApi, leadSwitchApi, staffApi, leadImportExportApi, contactApi, leadCategoryApi } from '@/api'
+import { leadApi, leadSwitchApi, staffApi, leadImportExportApi, contactApi, leadCategoryApi, labelApi } from '@/api'
 import { catalogApi } from '@/pages/wa-agent/catalog/api'
 import StaffPicker from './components/StaffPicker'
 import { useWorkspace } from '@/lib/workspace'
@@ -95,6 +95,8 @@ export default function LeadsPage() {
 
   // Manual create
   const [showCreate, setShowCreate] = useState(false)
+  const [crmLabels, setCrmLabels] = useState<{ id: number; name: string; color?: string }[]>([])   // the form's "Labels" — added to the customer, new or existing
+  const [labelIds, setLabelIds] = useState<number[]>([])
   const [creating, setCreating] = useState(false)
   const [contactQuery, setContactQuery] = useState('')
   const [contactResults, setContactResults] = useState<any[]>([])
@@ -117,6 +119,7 @@ export default function LeadsPage() {
   const [origin, setOrigin] = useState<any | null>(null)
   const [originOther, setOriginOther] = useState(false)
   useEffect(() => { if (showCreate && items.length === 0) catalogApi.list({ status: 'active', per_page: 100 }).then((r) => setItems(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (showCreate && crmLabels.length === 0) labelApi.list().then((r) => setCrmLabels(r.data?.labels ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (showCreate && origins.length === 0) leadApi.origins().then((r) => setOrigins(r.data?.data ?? r.data?.origins ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
   const [categories, setCategories] = useState<string[]>([])
   const [categoryFilter, setCategoryFilter] = useState(new URLSearchParams(window.location.search).get('category') ?? '')   // arrives from the Lead Categories page
@@ -333,6 +336,7 @@ export default function LeadsPage() {
     setShowCreate(false); setContactQuery(''); setContactResults([]); setSelectedContact(null)
     setNewContact(false); setNewContactPhone(''); setNewContactName(''); setNewContactEmail(''); setPhoneCheck('idle')
     setCreateForm({ category: '', language: '', priority: 'medium', notes: '', assigned_to: '', source: 'manual', origin_label: '' })
+    setLabelIds([])
     setAddToMine(true)
     setAddToMine(true); setOrigin(null); setOriginOther(false); setItemId(''); setItemType(''); setItemQ('')
   }
@@ -349,8 +353,20 @@ export default function LeadsPage() {
         }
       } else {
         if (contactQuery.replace(/\D/g, '').length < 7) { toast.error('Enter the customer\'s phone number.'); setCreating(false); return }
-        const { data } = await contactApi.create({ phone: contactQuery.trim(), name: newContactName.trim() || undefined, email: newContactEmail.trim() || undefined })
-        contactId = data.contact?.id ?? data.id
+        try {
+          const { data } = await contactApi.create({ phone: contactQuery.trim(), name: newContactName.trim() || undefined, email: newContactEmail.trim() || undefined })
+          contactId = data.contact?.id ?? data.id
+        } catch (ce) {
+          // the number already belongs to a contact (the live check had not answered yet, or listed several): reuse that contact — only the lead is added
+          const digits = contactQuery.replace(/\D/g, '')
+          const rows: any[] = (await contactApi.list({ search: digits, per_page: 20 }).catch(() => null))?.data?.data ?? []
+          const num = (c: any) => String(c.phone ?? '').replace(/\D/g, '')
+          const hit = rows.find((c) => { const n = num(c); return !!n && (n === digits || (Math.min(n.length, digits.length) >= 8 && (n.length < digits.length ? digits.endsWith(n) : n.endsWith(digits)))) })
+          if (!hit) throw ce
+          contactId = hit.id
+          const name = newContactName.trim(), email = newContactEmail.trim()
+          if ((name && !hit.name) || (email && !hit.email)) await contactApi.update(hit.id, { name: hit.name ? undefined : name || undefined, email: hit.email ? undefined : email || undefined }).catch(() => undefined)   // fill only what was empty
+        }
       }
       if (!contactId) { toast.error('Could not save the contact.'); setCreating(false); return }
 
@@ -360,6 +376,7 @@ export default function LeadsPage() {
         language: createForm.language.trim() || undefined,
         priority: createForm.priority,
         notes: createForm.notes || undefined,
+        label_ids: labelIds.length ? labelIds : undefined,
         listing_id: itemId ? +itemId : undefined,
         assigned_to: addToMine ? (me?.id || undefined) : (createForm.assigned_to || undefined),   // ticked = mine; unticked = the person picked, or nobody (the assignment rules decide)
         ...(origin ? { origin_type: origin.type, origin_id: origin.id } : { source: createForm.source || undefined, origin_label: createForm.origin_label || undefined }),
@@ -1223,6 +1240,16 @@ export default function LeadsPage() {
             <span className="label">Notes</span>
             <textarea className="textarea w-full mt-1" rows={2} value={createForm.notes} onChange={(e) => setCreateForm(f => ({ ...f, notes: e.target.value }))} />
           </div>
+          {crmLabels.length > 0 && (
+            <div>
+              <span className="label">Labels <span className="text-gray-400 font-normal">(added to this customer’s contact{selectedContact ? ' — they keep their current labels' : ''})</span></span>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {crmLabels.map((l) => { const on = labelIds.includes(l.id); const col = l.color || '#6b7280'
+                  return <button key={l.id} type="button" onClick={() => setLabelIds((x) => (on ? x.filter((i) => i !== l.id) : [...x, l.id]))}
+                    className="text-xs px-2.5 py-1 rounded-full border" style={{ borderColor: col, background: on ? col : 'transparent', color: on ? '#fff' : col, fontWeight: on ? 700 : 500 }}>{l.name}</button> })}
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
 

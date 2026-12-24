@@ -82,6 +82,10 @@ class LeadController extends Controller
         // several categories: the first is the primary one (leads.category); the rest are linked after the lead exists
         $cats = array_values(array_filter($data['categories'] ?? [], 'strlen'));
         if ($cats) { $data['category'] = $cats[0]; }
+        // labels picked on the form join the customer's own — even when the number already existed, and even when it then turns out they already have this lead
+        if (!empty($data['label_ids'])) {
+            \App\Models\Contact::where('company_id', $company->id)->whereKey($data['contact_id'])->first()?->labels()->syncWithoutDetaching($data['label_ids']);
+        }
         try {
             $lead = $this->leadService->create($company->id, CreateLeadDTO::fromRequest($data));
         } catch (\App\Modules\Lead\Exceptions\LeadException $e) {
