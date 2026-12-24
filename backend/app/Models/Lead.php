@@ -123,6 +123,22 @@ class Lead extends Model
             }
         });
 
+        // a closed lead (enrolled / lost) has nothing left to follow up — its open follow-ups AND to-dos (before or after today) and its scheduled
+        // follow-up / call-back calendar entries are closed with it (cancelled, so they never show as pending or missed). Appointments and
+        // meetings are kept — they may still happen. Reopening the lead does not bring any of it back.
+        static::updated(function (Lead $lead) {
+            if (! $lead->wasChanged('stage') || ! in_array($lead->stage, ['enrolled', 'lost'], true)) { return; }
+            try {
+                $reason = $lead->stage === 'enrolled' ? 'Lead enrolled' : 'Lead marked lost';
+                CrmTask::where('lead_id', $lead->id)->where('status', 'open')
+                    ->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => $reason]);
+                CalendarEvent::where('lead_id', $lead->id)->where('status', 'scheduled')->whereIn('type', ['followup', 'callback'])
+                    ->update(['status' => 'cancelled']);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Closing follow-ups of a closed lead failed: ' . $e->getMessage(), ['lead' => $lead->id]);
+            }
+        });
+
         static::saved(function (Lead $lead) {
             $created = $lead->wasRecentlyCreated;
             if (!self::linksAvailable() || (!$created && !$lead->wasChanged('category'))) {
