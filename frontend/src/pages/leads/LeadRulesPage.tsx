@@ -43,7 +43,6 @@ function LeadRulesSetup() {
           </select>
         </div>
       </>}
-      <LeadRulesSetup />
     </div>
   )
 }
