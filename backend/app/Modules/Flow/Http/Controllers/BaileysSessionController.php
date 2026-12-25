@@ -18,9 +18,9 @@ class BaileysSessionController extends Controller
     public function show(Request $r)
     {
         $c = $this->company($r);
-        if (!$c->baileys_session_id) { return response()->json(['channel' => $c->wa_channel, 'state' => 'none', 'qr' => null]); }
+        if (!$c->baileys_session_id) { return response()->json(['channel' => $c->wa_channel, 'state' => 'none', 'qr' => null, 'phone' => null, 'name' => null]); }
         $s = $this->gw->session($c->baileys_session_id);
-        return response()->json(['channel' => $c->wa_channel, 'session' => $c->baileys_session_id, 'state' => $s['state'] ?? 'none', 'qr' => $s['qr'] ?? null]);
+        return response()->json(['channel' => $c->wa_channel, 'session' => $c->baileys_session_id, 'state' => $s['state'] ?? 'none', 'qr' => $s['qr'] ?? null, 'phone' => $s['phone'] ?? null, 'name' => $s['name'] ?? null]);
     }
 
     public function connect(Request $r)

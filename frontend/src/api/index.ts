@@ -558,7 +558,7 @@ export const prebuiltTemplateApi = {
 // ── Phone Numbers ─────────────────────────────────────────────────────────
 // ── Baileys button gateway: the company's normal-WhatsApp number that sends flow buttons / lists ──
 export const baileysApi = {
-  session:    () => api.get<{ channel: 'cloud' | 'baileys'; session?: string; state: string; qr: string | null }>('/baileys/session'),
+  session:    () => api.get<{ channel: 'cloud' | 'baileys'; session?: string; state: string; qr: string | null; phone?: string | null; name?: string | null }>('/baileys/session'),
   connect:    () => api.post('/baileys/session'),
   setChannel: (channel: 'cloud' | 'baileys') => api.put('/baileys/channel', { channel }),
   disconnect: () => api.delete('/baileys/session'),

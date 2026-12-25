@@ -27,4 +27,16 @@ class SessionActivityTest extends BaileysTestCase
         $this->assertSame(['session.connected', 'channel.switched', 'session.disconnected'], $rows->pluck('type')->all());
         $this->assertSame([$c->id, 7], [$rows[0]->company_id, $rows[0]->user_id]);
     }
+
+    public function test_status_includes_the_linked_phone_number_and_name(): void
+    {
+        config(['services.baileys_gateway.url' => 'http://gw.test', 'services.baileys_gateway.key' => 'k']);
+        Http::fake(['gw.test/sessions/c1' => Http::response(['ok' => true, 'state' => 'open', 'qr' => null, 'phone' => '919876543210', 'name' => 'Asha Shop'])]);
+        $c = $this->makeCompany();
+        $this->withoutMiddleware();
+        $u = new User(); $u->forceFill(['id' => 7, 'company_id' => $c->id]);
+        $this->actingAs($u);
+
+        $this->getJson('/api/v1/baileys/session')->assertOk()->assertJsonPath('phone', '919876543210')->assertJsonPath('name', 'Asha Shop')->assertJsonPath('state', 'open');
+    }
 }
