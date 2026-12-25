@@ -94,3 +94,6 @@ firebase-service-account*.json
 
 # chat-server has its own repo (github.com/Shefii-02/teamzo-chatserver)
 /chat-server/
+
+# button-gateway is its own git repo
+/button-gateway/
