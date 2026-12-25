@@ -26,7 +26,7 @@ export const PAGE_SECTIONS: PageSection[] = [
   ] },
   { section: 'WA Cloud', pages: [
     p('/wa-cloud/dashboard', 'Dashboard', 'wa_cloud.view'), p('/wa-cloud/templates', 'WA Templates', 'templates.view'), p('/wa-cloud/campaigns', 'Campaign', 'campaigns.view'),
-    p('/wa-cloud/survey-forms', 'Survey Forms', 'surveys.view'), p('/wa-cloud/api-service', 'API Service', 'otp.view'), p('/wa-cloud/phone-numbers', 'Phone Numbers', 'phone_numbers.view'),
+    p('/wa-cloud/survey-forms', 'Survey Forms', 'surveys.view'), p('/wa-cloud/api-service', 'API Service', 'otp.view'), p('/wa-cloud/phone-numbers', 'Phone Numbers', 'phone_numbers.view'), p('/wa-cloud/baileys-buttons', 'Button Number', 'phone_numbers.view'),
     p('/wa-cloud/automations', 'Agent Automations', 'wa_agent.automations.view'), p('/wa-cloud/inbox', 'Inbox', 'inbox.view'),
     p('/wa-cloud/settings', 'Settings', 'wa_cloud.manage'), p('/wa-cloud/analytics', 'Inbox Analytics', 'wa_cloud.view'), p('/wa-cloud/message-logs', 'Message Logs', 'message_logs.view'),
     p('/wa-cloud/audit-log', 'Audit Log', 'wa_cloud.view'),

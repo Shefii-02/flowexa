@@ -184,6 +184,7 @@ import ReportsPage from '@/pages/reports/ReportsPage'
 
 // V2 pages
 import PhoneNumbersPage from '@/pages/phone-numbers/PhoneNumbersPage'
+import BaileysButtonsPage from '@/pages/wa-cloud/BaileysButtonsPage'
 import TemplatesPage from '@/pages/template/TemplatesPage'
 import PlanPurchasePage from '@/pages/plan-purchase/PlanPurchasePage'
 import BlacklistPage from '@/pages/blacklist/BlacklistPage'
@@ -469,6 +470,7 @@ export default function App() {
 
               {/* V2 routes */}
               <Route path="wa-cloud/phone-numbers" element={<PhoneNumbersPage />} />
+              <Route path="wa-cloud/baileys-buttons" element={<BaileysButtonsPage />} />
               <Route path="templates" element={<TemplatesPage />} />
               {/* Template detail now lives under /wa-cloud — keep old /templates/:id links working */}
               <Route path="templates/:id" element={<LegacyTemplateRedirect />} />

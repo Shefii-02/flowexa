@@ -112,6 +112,7 @@ export default function ChannelsMenu() {
           <SubLink to="/wa-cloud/api-service" icon="🔑" label="API Service" />
           {/* } */}
           <SubLink to="/wa-cloud/phone-numbers" icon="📱" label="Phone Numbers" />
+          <SubLink to="/wa-cloud/baileys-buttons" icon="🔘" label="Button Number" />
           <SubLink to="/wa-cloud/automations" icon="⚙️" label="Agent Automations" />
           <SubLink to="/wa-cloud/inbox" icon="📥" label="Inbox" badge={unread.wa_cloud} />
           <QLink to="/crm/leads?source=whatsapp_cloud" icon="🎯" label="Leads" />   {/* the leads that came in through WhatsApp Cloud */}
