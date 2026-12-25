@@ -564,6 +564,45 @@ export const baileysApi = {
   disconnect: () => api.delete('/baileys/session'),
 }
 
+// Flow Chat Button: Baileys-based flows, surveys and their activity log
+export interface BbFlow { id: number; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; nodes_count?: number }
+export type BbNodeType = 'text' | 'button' | 'list' | 'media' | 'delay' | 'capture'
+export interface BbNode {
+  id: number; flow_id: number; parent_id: number | null; type: BbNodeType; title: string | null; message: string | null; reply_id: string | null
+  media_type: 'image' | 'video' | 'document' | null; media_url: string | null; delay_seconds: number | null; capture_key: string | null; sort_order: number
+}
+export interface BbQuestion { key: string; text: string; type: 'text' | 'number' | 'choice'; options?: string[] | null; required?: boolean }
+export interface BbSurvey { id: number; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; thank_you: string | null; questions?: BbQuestion[]; questions_count?: number; responses_count?: number }
+export interface BbActivity { id: number; type: string; summary: string; user_id: number | null; created_at: string }
+
+export const baileysButtonsApi = {
+  flows: {
+    list:       () => api.get<{ flows: BbFlow[]; node_limit: number }>('/baileys/flows'),
+    create:     (d: { name: string; trigger_keywords?: string[] }) => api.post<{ flow: BbFlow }>('/baileys/flows', d),
+    get:        (id: number) => api.get<{ flow: BbFlow; nodes: BbNode[]; node_limit: number }>(`/baileys/flows/${id}`),
+    update:     (id: number, d: Partial<{ name: string; trigger_keywords: string[] }>) => api.put(`/baileys/flows/${id}`, d),
+    remove:     (id: number) => api.delete(`/baileys/flows/${id}`),
+    activate:   (id: number) => api.post(`/baileys/flows/${id}/activate`),
+    deactivate: (id: number) => api.post(`/baileys/flows/${id}/deactivate`),
+  },
+  nodes: {
+    create: (flowId: number, d: Partial<BbNode> & { type: BbNodeType }) => api.post<{ node: BbNode }>(`/baileys/flows/${flowId}/nodes`, d),
+    update: (flowId: number, id: number, d: Partial<BbNode>) => api.put(`/baileys/flows/${flowId}/nodes/${id}`, d),
+    remove: (flowId: number, id: number) => api.delete(`/baileys/flows/${flowId}/nodes/${id}`),
+  },
+  surveys: {
+    list:       () => api.get<{ surveys: BbSurvey[] }>('/baileys/surveys'),
+    create:     (d: Partial<BbSurvey> & { name: string; questions: BbQuestion[] }) => api.post<{ survey: BbSurvey }>('/baileys/surveys', d),
+    get:        (id: number) => api.get<{ survey: BbSurvey }>(`/baileys/surveys/${id}`),
+    update:     (id: number, d: Partial<BbSurvey>) => api.put(`/baileys/surveys/${id}`, d),
+    remove:     (id: number) => api.delete(`/baileys/surveys/${id}`),
+    activate:   (id: number) => api.post(`/baileys/surveys/${id}/activate`),
+    deactivate: (id: number) => api.post(`/baileys/surveys/${id}/deactivate`),
+    responses:  (id: number, page = 1) => api.get<{ data: Array<{ id: number; phone: string; state: string; created_at: string; answers: Record<string, string> }>; last_page: number }>(`/baileys/surveys/${id}/responses`, { params: { page } }),
+  },
+  activity: (params: { type?: string; from?: string; to?: string; page?: number }) => api.get<{ data: BbActivity[]; current_page: number; last_page: number }>('/baileys/activity', { params }),
+}
+
 export const phoneApi = {
   list: () => api.get('/phone-numbers'),
   create: (d: Record<string, unknown>) => api.post('/phone-numbers', d),

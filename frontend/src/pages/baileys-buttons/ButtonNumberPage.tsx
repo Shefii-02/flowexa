@@ -1,4 +1,4 @@
-// src/pages/wa-cloud/BaileysButtonsPage.tsx — connect the normal WhatsApp number that sends flow buttons / lists (Baileys button gateway)
+// src/pages/baileys-buttons/ButtonNumberPage.tsx — connect the normal WhatsApp number that sends flow buttons / lists (Baileys button gateway)
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { baileysApi } from '@/api'
@@ -11,7 +11,7 @@ const STATE: Record<string, { label: string; variant: 'green' | 'yellow' | 'gray
   logged_out: { label: 'Logged out', variant: 'red' }, none: { label: 'Not connected', variant: 'gray' },
 }
 
-export default function BaileysButtonsPage() {
+export default function ButtonNumberPage() {
   const [info, setInfo] = useState<Info | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)

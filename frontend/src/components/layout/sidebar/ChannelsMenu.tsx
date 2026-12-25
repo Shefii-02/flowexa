@@ -57,6 +57,13 @@ export default function ChannelsMenu() {
           <SubLink to="/wa-chat/message-sender" icon="📨" label="Create Campaign" end />
           <SubLink to="/wa-chat/message-sender/history" icon="🕐" label="Campaign History" />
           {/* } */}
+          {/* Baileys button number + its own flow builder, survey forms and activity log */}
+          <NestedAccordion id="wa-flow-button" icon="🔘" label="Flow Chat Button" basePaths={['/wa-chat/flow-button']}>
+            <SubLink to="/wa-chat/flow-button/number" icon="📱" label="Button Number" />
+            <SubLink to="/wa-chat/flow-button/flows" icon="🧭" label="Flow Builder" />
+            <SubLink to="/wa-chat/flow-button/surveys" icon="📝" label="Survey Forms" />
+            <SubLink to="/wa-chat/flow-button/activity" icon="🧾" label="Activity Log" />
+          </NestedAccordion>
           {/* <SubLink to="/wa-chat/plugins" icon="🔌" label="Plugin" /> */}
           {/* <SubLink to="/wa-chat/webhooks" icon="🔗" label="Webhooks" /> */}
           <SubLink to="/wa-chat/webhook-logs" icon="🧾" label="Webhook Logs" />
@@ -112,7 +119,6 @@ export default function ChannelsMenu() {
           <SubLink to="/wa-cloud/api-service" icon="🔑" label="API Service" />
           {/* } */}
           <SubLink to="/wa-cloud/phone-numbers" icon="📱" label="Phone Numbers" />
-          <SubLink to="/wa-cloud/baileys-buttons" icon="🔘" label="Button Number" />
           <SubLink to="/wa-cloud/automations" icon="⚙️" label="Agent Automations" />
           <SubLink to="/wa-cloud/inbox" icon="📥" label="Inbox" badge={unread.wa_cloud} />
           <QLink to="/crm/leads?source=whatsapp_cloud" icon="🎯" label="Leads" />   {/* the leads that came in through WhatsApp Cloud */}

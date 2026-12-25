@@ -184,7 +184,11 @@ import ReportsPage from '@/pages/reports/ReportsPage'
 
 // V2 pages
 import PhoneNumbersPage from '@/pages/phone-numbers/PhoneNumbersPage'
-import BaileysButtonsPage from '@/pages/wa-cloud/BaileysButtonsPage'
+import ButtonNumberPage from '@/pages/baileys-buttons/ButtonNumberPage'
+import BbFlowsPage from '@/pages/baileys-buttons/FlowsPage'
+import BbFlowCanvasPage from '@/pages/baileys-buttons/FlowCanvasPage'
+import BbSurveysPage from '@/pages/baileys-buttons/SurveysPage'
+import BbActivityLogPage from '@/pages/baileys-buttons/ActivityLogPage'
 import TemplatesPage from '@/pages/template/TemplatesPage'
 import PlanPurchasePage from '@/pages/plan-purchase/PlanPurchasePage'
 import BlacklistPage from '@/pages/blacklist/BlacklistPage'
@@ -470,7 +474,13 @@ export default function App() {
 
               {/* V2 routes */}
               <Route path="wa-cloud/phone-numbers" element={<PhoneNumbersPage />} />
-              <Route path="wa-cloud/baileys-buttons" element={<BaileysButtonsPage />} />
+              {/* Flow Chat Button (WA Chat): the Baileys button number, its own flows / surveys, and an activity log */}
+              <Route path="wa-chat/flow-button/number" element={<ButtonNumberPage />} />
+              <Route path="wa-chat/flow-button/flows" element={<BbFlowsPage />} />
+              <Route path="wa-chat/flow-button/flows/:id" element={<BbFlowCanvasPage />} />
+              <Route path="wa-chat/flow-button/surveys" element={<BbSurveysPage />} />
+              <Route path="wa-chat/flow-button/activity" element={<BbActivityLogPage />} />
+              <Route path="wa-cloud/baileys-buttons" element={<Navigate to="/wa-chat/flow-button/number" replace />} />
               <Route path="templates" element={<TemplatesPage />} />
               {/* Template detail now lives under /wa-cloud — keep old /templates/:id links working */}
               <Route path="templates/:id" element={<LegacyTemplateRedirect />} />
