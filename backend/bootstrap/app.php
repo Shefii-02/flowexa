@@ -107,6 +107,7 @@ return Application::configure(basePath: dirname(__DIR__))
         \App\Modules\Staff\StaffServiceProvider::class,
         \App\Modules\Contact\ContactServiceProvider::class,
         \App\Modules\Flow\FlowServiceProvider::class,
+        \App\Modules\BaileysButtons\BaileysButtonsServiceProvider::class,
         \App\Modules\Wallet\WalletServiceProvider::class,
         \App\Modules\Campaign\CampaignServiceProvider::class,
         \App\Modules\Lead\LeadServiceProvider::class,
