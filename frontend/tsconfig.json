@@ -21,5 +21,6 @@
     }
   },
   "include": ["src"],
+  "exclude": ["src/**/*.check.ts"],   // node-run check scripts (see testFlow.check.ts)
   "references": [{ "path": "./tsconfig.node.json" }]
 }

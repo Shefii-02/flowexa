@@ -565,20 +565,32 @@ export const baileysApi = {
 }
 
 // Flow Chat Button: Baileys-based flows, surveys and their activity log
-export interface BbFlow { id: number; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; nodes_count?: number }
+export interface BbNumber { id: number; label: string; phone: string | null; session_id: string; state: string; qr: string | null; pairing_code: string | null; name: string | null; flows_count: number; surveys_count: number }
+export interface BbWebhookLog { id: number; number_id: number | null; session: string | null; type: string; chat_id: string | null; outcome: 'handled' | 'ignored' | 'failed'; detail: string | null; payload: Record<string, unknown> | null; created_at: string }
+export interface BbFlow { id: number; number_id?: number | null; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; nodes_count?: number }
 export type BbNodeType = 'text' | 'button' | 'list' | 'media' | 'delay' | 'capture'
 export interface BbNode {
   id: number; flow_id: number; parent_id: number | null; type: BbNodeType; title: string | null; message: string | null; reply_id: string | null
   media_type: 'image' | 'video' | 'document' | null; media_url: string | null; delay_seconds: number | null; capture_key: string | null; sort_order: number
 }
 export interface BbQuestion { key: string; text: string; type: 'text' | 'number' | 'choice'; options?: string[] | null; required?: boolean }
-export interface BbSurvey { id: number; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; thank_you: string | null; questions?: BbQuestion[]; questions_count?: number; responses_count?: number }
-export interface BbActivity { id: number; type: string; summary: string; user_id: number | null; created_at: string }
+export interface BbSurvey { id: number; number_id?: number | null; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; thank_you: string | null; questions?: BbQuestion[]; questions_count?: number; responses_count?: number }
+export interface BbActivity { id: number; number_id: number | null; type: string; summary: string; user_id: number | null; created_at: string }
 
 export const baileysButtonsApi = {
+  numbers: {
+    list:      () => api.get<{ numbers: BbNumber[]; limit: number }>('/baileys/numbers'),
+    create:    (d: { label: string; phone: string }) => api.post<{ number: BbNumber }>('/baileys/numbers', d),
+    get:       (id: number) => api.get<{ number: BbNumber }>(`/baileys/numbers/${id}`),
+    rename:    (id: number, label: string) => api.put(`/baileys/numbers/${id}`, { label }),
+    reconnect: (id: number) => api.post<{ number: BbNumber }>(`/baileys/numbers/${id}/reconnect`),
+    remove:    (id: number) => api.delete(`/baileys/numbers/${id}`),
+  },
+  webhookLog: (params: { number_id?: number; outcome?: string; page?: number }) => api.get<{ data: BbWebhookLog[]; current_page: number; last_page: number }>('/baileys/webhook-log', { params }),
   flows: {
-    list:       () => api.get<{ flows: BbFlow[]; node_limit: number }>('/baileys/flows'),
-    create:     (d: { name: string; trigger_keywords?: string[] }) => api.post<{ flow: BbFlow }>('/baileys/flows', d),
+    list:       (params?: { number_id?: number }) => api.get<{ flows: BbFlow[]; node_limit: number }>('/baileys/flows', { params }),
+    create:     (d: { number_id: number; name: string; trigger_keywords?: string[] }) => api.post<{ flow: BbFlow }>('/baileys/flows', d),
+    seedSamples: (number_id: number) => api.post<{ flows: BbFlow[] }>('/baileys/flows/seed-samples', { number_id }),
     get:        (id: number) => api.get<{ flow: BbFlow; nodes: BbNode[]; node_limit: number }>(`/baileys/flows/${id}`),
     update:     (id: number, d: Partial<{ name: string; trigger_keywords: string[] }>) => api.put(`/baileys/flows/${id}`, d),
     remove:     (id: number) => api.delete(`/baileys/flows/${id}`),
@@ -591,8 +603,8 @@ export const baileysButtonsApi = {
     remove: (flowId: number, id: number) => api.delete(`/baileys/flows/${flowId}/nodes/${id}`),
   },
   surveys: {
-    list:       () => api.get<{ surveys: BbSurvey[] }>('/baileys/surveys'),
-    create:     (d: Partial<BbSurvey> & { name: string; questions: BbQuestion[] }) => api.post<{ survey: BbSurvey }>('/baileys/surveys', d),
+    list:       (params?: { number_id?: number }) => api.get<{ surveys: BbSurvey[] }>('/baileys/surveys', { params }),
+    create:     (d: Partial<BbSurvey> & { number_id: number; name: string; questions: BbQuestion[] }) => api.post<{ survey: BbSurvey }>('/baileys/surveys', d),
     get:        (id: number) => api.get<{ survey: BbSurvey }>(`/baileys/surveys/${id}`),
     update:     (id: number, d: Partial<BbSurvey>) => api.put(`/baileys/surveys/${id}`, d),
     remove:     (id: number) => api.delete(`/baileys/surveys/${id}`),
@@ -600,7 +612,7 @@ export const baileysButtonsApi = {
     deactivate: (id: number) => api.post(`/baileys/surveys/${id}/deactivate`),
     responses:  (id: number, page = 1) => api.get<{ data: Array<{ id: number; phone: string; state: string; created_at: string; answers: Record<string, string> }>; last_page: number }>(`/baileys/surveys/${id}/responses`, { params: { page } }),
   },
-  activity: (params: { type?: string; from?: string; to?: string; page?: number }) => api.get<{ data: BbActivity[]; current_page: number; last_page: number }>('/baileys/activity', { params }),
+  activity: (params: { number_id?: number; type?: string; from?: string; to?: string; page?: number }) => api.get<{ data: BbActivity[]; current_page: number; last_page: number }>('/baileys/activity', { params }),
 }
 
 export const phoneApi = {

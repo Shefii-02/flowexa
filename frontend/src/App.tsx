@@ -189,6 +189,7 @@ import BbFlowsPage from '@/pages/baileys-buttons/FlowsPage'
 import BbFlowCanvasPage from '@/pages/baileys-buttons/FlowCanvasPage'
 import BbSurveysPage from '@/pages/baileys-buttons/SurveysPage'
 import BbActivityLogPage from '@/pages/baileys-buttons/ActivityLogPage'
+import BbWebhookLogPage from '@/pages/baileys-buttons/WebhookLogPage'
 import TemplatesPage from '@/pages/template/TemplatesPage'
 import PlanPurchasePage from '@/pages/plan-purchase/PlanPurchasePage'
 import BlacklistPage from '@/pages/blacklist/BlacklistPage'
@@ -480,6 +481,7 @@ export default function App() {
               <Route path="wa-chat/flow-button/flows/:id" element={<BbFlowCanvasPage />} />
               <Route path="wa-chat/flow-button/surveys" element={<BbSurveysPage />} />
               <Route path="wa-chat/flow-button/activity" element={<BbActivityLogPage />} />
+              <Route path="wa-chat/flow-button/webhook-log" element={<BbWebhookLogPage />} />
               <Route path="wa-cloud/baileys-buttons" element={<Navigate to="/wa-chat/flow-button/number" replace />} />
               <Route path="templates" element={<TemplatesPage />} />
               {/* Template detail now lives under /wa-cloud — keep old /templates/:id links working */}

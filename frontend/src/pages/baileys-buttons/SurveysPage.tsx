@@ -2,9 +2,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { baileysButtonsApi, type BbQuestion, type BbSurvey } from '@/api'
+import { Link } from 'react-router-dom'
 import { Badge, Button, ConfirmModal, EmptyState, Input, Modal, Select, TableSkeleton, Textarea } from '@/components/ui'
 import { getError } from '@/utils'
+import NumberSelector from './NumberSelector'
 import SurveyResponsesModal from './SurveyResponsesModal'
+import { useBbNumber } from './useBbNumber'
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)
 const blankQuestion = (): BbQuestion & { _opts: string } => ({ key: '', text: '', type: 'text', required: true, options: [], _opts: '' })
@@ -12,6 +15,8 @@ type EditQuestion = BbQuestion & { _opts: string }
 type Draft = { id?: number; name: string; kw: string; thank_you: string; questions: EditQuestion[] }
 
 export default function SurveysPage() {
+  const { numbers, current, setCurrentId, loading: loadingNumbers } = useBbNumber()
+  const numberId = current?.id
   const [rows, setRows] = useState<BbSurvey[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -20,9 +25,10 @@ export default function SurveysPage() {
   const [responses, setResponses] = useState<BbSurvey | null>(null)
 
   const load = useCallback(() => {
+    if (!numberId) { setRows([]); setLoading(false); return Promise.resolve() }
     setLoading(true)
-    return baileysButtonsApi.surveys.list().then(r => setRows(r.data.surveys)).catch(e => toast.error(getError(e))).finally(() => setLoading(false))
-  }, [])
+    return baileysButtonsApi.surveys.list({ number_id: numberId }).then(r => setRows(r.data.surveys)).catch(e => toast.error(getError(e))).finally(() => setLoading(false))
+  }, [numberId])
   useEffect(() => { void load() }, [load])
 
   const openNew = () => setDraft({ name: '', kw: '', thank_you: 'Thank you!', questions: [blankQuestion()] })
@@ -37,7 +43,7 @@ export default function SurveysPage() {
   const setQ = (i: number, patch: Partial<EditQuestion>) => setDraft(d => d && ({ ...d, questions: d.questions.map((q, n) => n === i ? { ...q, ...patch } : q) }))
 
   const save = async () => {
-    if (!draft || !draft.name.trim()) { toast.error('Give the survey a name'); return }
+    if (!draft || !numberId || !draft.name.trim()) { toast.error('Give the survey a name'); return }
     const used = new Set<string>()
     const questions: BbQuestion[] = draft.questions.map((q, i) => {
       let key = q.key || slug(q.text) || `q${i + 1}`
@@ -48,8 +54,8 @@ export default function SurveysPage() {
     if (questions.some(q => !q.text.trim())) { toast.error('Every question needs text'); return }
     setBusy(true)
     try {
-      const body = { name: draft.name.trim(), trigger_keywords: draft.kw.split(',').map(k => k.trim()).filter(Boolean), thank_you: draft.thank_you, questions }
-      if (draft.id) await baileysButtonsApi.surveys.update(draft.id, body); else await baileysButtonsApi.surveys.create(body)
+      const body = { number_id: numberId, name: draft.name.trim(), trigger_keywords: draft.kw.split(',').map(k => k.trim()).filter(Boolean), thank_you: draft.thank_you, questions }
+      if (draft.id) { const { number_id: _n, ...rest } = body; await baileysButtonsApi.surveys.update(draft.id, rest) } else await baileysButtonsApi.surveys.create(body)
       toast.success('Saved.'); setDraft(null); void load()
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
@@ -63,6 +69,10 @@ export default function SurveysPage() {
     try { await baileysButtonsApi.surveys.remove(del.id); toast.success('Deleted.'); setDel(null); void load() } catch (e) { toast.error(getError(e)) }
   }
 
+  if (!loadingNumbers && numbers.length === 0) {
+    return <div className="card"><EmptyState icon="📱" title="Link a number first" desc="Surveys are asked from a connected WhatsApp number." action={<Link to="/wa-chat/flow-button/number"><Button>Go to Button Number</Button></Link>} /></div>
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -70,7 +80,10 @@ export default function SurveysPage() {
           <h1 className="page-title">Survey Forms — Button Number</h1>
           <p className="page-sub">Asked in the chat one question at a time, from your connected WhatsApp number. Separate from the WA Cloud survey forms.</p>
         </div>
-        <Button onClick={openNew}>+ New survey</Button>
+        <div className="flex items-end gap-2">
+          <NumberSelector numbers={numbers} value={current?.id ?? null} onChange={setCurrentId} />
+          <Button disabled={!numberId} onClick={openNew}>+ New survey</Button>
+        </div>
       </div>
 
       <div className="card"><div className="table-wrapper">

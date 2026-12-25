@@ -5,6 +5,9 @@ import toast from 'react-hot-toast'
 import { baileysButtonsApi, type BbFlow, type BbNode, type BbNodeType } from '@/api'
 import { Badge, Button, ConfirmModal, Input, Modal, Select, Textarea } from '@/components/ui'
 import { getError } from '@/utils'
+import InstructionsDrawer from './InstructionsDrawer'
+import TestFlowModal from './TestFlowModal'
+import { useBbNumber } from './useBbNumber'
 
 const TYPES: Record<BbNodeType, { icon: string; label: string; hint: string }> = {
   text:    { icon: '💬', label: 'Message',  hint: 'Send a text message' },
@@ -30,6 +33,9 @@ export default function FlowCanvasPage() {
   const [picking, setPicking] = useState<number | null | undefined>(undefined)   // undefined = closed; null = root; n = child of node n
   const [del, setDel] = useState<BbNode | null>(null)
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [help, setHelp] = useState(false)
+  const { numbers } = useBbNumber()
 
   const load = useCallback(() => baileysButtonsApi.flows.get(flowId).then(r => { setFlow(r.data.flow); setNodes(r.data.nodes); setLimit(r.data.node_limit) }).catch(e => { toast.error(getError(e)); navigate('/wa-chat/flow-button/flows') }), [flowId, navigate])
   useEffect(() => { void load() }, [load])
@@ -100,9 +106,13 @@ export default function FlowCanvasPage() {
         <div>
           <button className="text-xs text-gray-400 hover:text-gray-600" onClick={() => navigate('/wa-chat/flow-button/flows')}>← All flows</button>
           <h1 className="page-title">{flow?.name ?? 'Flow'}</h1>
-          <p className="page-sub">{nodes.length} / {limit} steps · {flow?.status === 'active' ? 'Active' : 'Draft'} · starts when a customer types: {flow?.trigger_keywords?.join(', ') || '—'}</p>
+          <p className="page-sub">{numbers.find(n => n.id === flow?.number_id)?.label ?? 'Number'} · {nodes.length} / {limit} steps · {flow?.status === 'active' ? 'Active' : 'Draft'} · starts when a customer types: {flow?.trigger_keywords?.join(', ') || '—'}</p>
         </div>
-        {roots.length === 0 && <Button disabled={atLimit} onClick={() => setPicking(null)}>+ Add first step</Button>}
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="secondary" onClick={() => setHelp(true)}>📖 How it works</Button>
+          <Button variant="secondary" disabled={nodes.length === 0} onClick={() => setTesting(true)}>▶ Test flow</Button>
+          {roots.length === 0 && <Button disabled={atLimit} onClick={() => setPicking(null)}>+ Add first step</Button>}
+        </div>
       </div>
 
       {roots.length === 0 ? <div className="card p-8 text-center text-sm text-gray-500">No steps yet. Add a first step — usually a Buttons or List step.</div> : roots.map(r => renderNode(r, 0))}
@@ -141,6 +151,8 @@ export default function FlowCanvasPage() {
         )}
       </Modal>
 
+      {testing && flow && <TestFlowModal nodes={nodes} flowName={flow.name} onClose={() => setTesting(false)} />}
+      <InstructionsDrawer open={help} onClose={() => setHelp(false)} />
       <ConfirmModal open={!!del} title="Delete step" message="This step and everything after it will be deleted." confirmLabel="Delete" onConfirm={remove} onCancel={() => setDel(null)} />
     </div>
   )
