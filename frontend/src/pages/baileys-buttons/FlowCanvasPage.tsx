@@ -14,7 +14,7 @@ const TYPES: Record<BbNodeType, { icon: string; label: string; hint: string }> =
   delay:   { icon: '⏱️', label: 'Delay',    hint: 'Wait, then continue' },
   capture: { icon: '✍️', label: 'Ask',      hint: 'Ask a question, keep the typed answer' },
 }
-const MAX_CHILDREN: Partial<Record<BbNodeType, number>> = { button: 3, list: 10 }
+const MAX_CHILDREN: Partial<Record<BbNodeType, number>> = { button: 3, list: 10 }   // every other step continues to exactly one next step
 const isOptionParent = (t?: BbNodeType) => t === 'button' || t === 'list'
 
 type Draft = Partial<BbNode> & { type: BbNodeType; parent_id: number | null }
@@ -43,7 +43,7 @@ export default function FlowCanvasPage() {
   const parentOfDraft = draft?.parent_id != null ? nodeById.get(draft.parent_id) : undefined
   const needsLabel = isOptionParent(parentOfDraft?.type)
 
-  const startAdd = (parentId: number | null, type: BbNodeType) => { setPicking(undefined); setDraft({ type, parent_id: parentId, message: '', title: '' }) }
+  const startAdd = (parentId: number | null, type: BbNodeType) => { setPicking(undefined); setDraft({ type, parent_id: parentId, message: '', title: '', ...(type === 'media' ? { media_type: 'image' as const } : {}) }) }
 
   const save = async () => {
     if (!draft) return
@@ -66,8 +66,8 @@ export default function FlowCanvasPage() {
 
   const renderNode = (n: BbNode, depth: number): JSX.Element => {
     const kids = byParent.get(n.id) ?? []
-    const max = MAX_CHILDREN[n.type]
-    const full = max != null && kids.length >= max
+    const max = MAX_CHILDREN[n.type] ?? 1
+    const full = kids.length >= max
     return (
       <div key={n.id} className={depth ? 'ml-6 border-l-2 border-gray-100 pl-4' : ''}>
         <div className="card p-3 my-2 flex items-start gap-3">
@@ -85,7 +85,7 @@ export default function FlowCanvasPage() {
             <Button size="sm" variant="secondary" onClick={() => setDel(n)}>✕</Button>
           </div>
         </div>
-        {max != null && <p className="text-[11px] text-gray-400 ml-1">{kids.length} / {max} options</p>}
+        {isOptionParent(n.type) && <p className="text-[11px] text-gray-400 ml-1">{kids.length} / {max} options</p>}
         {kids.map(k => renderNode(k, depth + 1))}
       </div>
     )
@@ -132,7 +132,7 @@ export default function FlowCanvasPage() {
               <>
                 <Select label="Media type" value={draft.media_type ?? 'image'} onChange={e => setDraft({ ...draft, media_type: e.target.value as BbNode['media_type'] })}
                   options={[{ value: 'image', label: 'Image' }, { value: 'video', label: 'Video' }, { value: 'document', label: 'Document' }]} />
-                <Input label="Public file URL *" value={draft.media_url ?? ''} placeholder="https://…" onChange={e => setDraft({ ...draft, media_url: e.target.value })} />
+                <Input label="Public file URL *" value={draft.media_url ?? ''} placeholder="https://… (public https link)" onChange={e => setDraft({ ...draft, media_url: e.target.value })} />
               </>
             )}
             {draft.type === 'delay' && <Input label="Wait (seconds) *" type="number" min={1} value={draft.delay_seconds ?? ''} onChange={e => setDraft({ ...draft, delay_seconds: Number(e.target.value) || null })} />}
