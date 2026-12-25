@@ -57,6 +57,13 @@ return [
         'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
     ],
 
+    // The Baileys button gateway (button-gateway/ in this repo): sends real button / list messages from a normal WhatsApp number.
+    'baileys_gateway' => [
+        'url'            => env('BAILEYS_GATEWAY_URL', 'http://127.0.0.1:3100'),
+        'key'            => env('BAILEYS_GATEWAY_KEY'),
+        'webhook_secret' => env('BAILEYS_GATEWAY_WEBHOOK_SECRET'),
+    ],
+
     'firebase' => [
         'project_id'       => env('FIREBASE_PROJECT_ID'),
         'credentials_path' => env('FIREBASE_CREDENTIALS_PATH'),

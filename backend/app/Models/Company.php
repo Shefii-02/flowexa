@@ -40,6 +40,8 @@ class Company extends Model
         'waha_media_limit_mb',
         'hr_storage_limit_mb',
         'wa_phone_id',
+        'wa_channel',
+        'baileys_session_id',
         'wa_access_token',
         'wa_business_id',
         'wa_credentials_saved_at',

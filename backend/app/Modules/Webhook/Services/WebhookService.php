@@ -2319,6 +2319,12 @@ class WebhookService
             return;
         }
 
+        // Companies on the Baileys button gateway send from a normal WhatsApp number, not through Meta.
+        if (($company->wa_channel ?? 'cloud') === 'baileys' && $company->baileys_session_id) {
+            $this->dispatchViaBaileys($company, $payload);
+            return;
+        }
+
         if (!$company->wa_phone_id || !$company->decrypt_wa_access_token) {
             Log::error("Company {$company->id} has no WA credentials — cannot send message");
             return;
@@ -2381,6 +2387,31 @@ class WebhookService
         } catch (\Exception $e) {
             Log::error("WA dispatch exception: " . $e->getMessage(), ['company' => $company->id]);
         }
+    }
+
+    private function dispatchViaBaileys(Company $company, array $payload): void
+    {
+        $client = app(\App\Modules\Flow\Support\BaileysGatewayClient::class);
+        try {
+            $r = ($payload['type'] ?? '') === 'interactive'
+                ? $client->sendInteractive($company->baileys_session_id, $payload['to'], $payload)
+                : (($payload['type'] ?? '') === 'text'
+                    ? $client->sendText($company->baileys_session_id, $payload['to'], $payload['text']['body'] ?? '')
+                    : ['ok' => false, 'messageId' => null, 'mode' => null, 'error' => 'Baileys channel sends text and buttons / lists only (got ' . ($payload['type'] ?? '?') . ')']);
+        } catch (\Throwable $e) {
+            $r = ['ok' => false, 'messageId' => null, 'mode' => null, 'error' => $e->getMessage()];
+        }
+
+        try {
+        MessageLog::create([
+            'company_id' => $company->id, 'wa_message_id' => $r['messageId'], 'direction' => 'outbound', 'channel' => 'wa_baileys',
+            'source' => 'automation', 'type' => $payload['type'], 'phone' => $payload['to'],
+            'content' => $this->extractOutboundContent($payload) . ($r['ok'] ? '' : " [FAILED: {$r['error']}]"),
+            'status' => $r['ok'] ? 'sent' : 'failed', 'cost' => 0,
+        ]);
+        $this->logOutboundToInbox($company, $payload, $r['messageId'], $r['ok'] ? 'sent' : 'failed', $r['error']);
+        } catch (\Throwable $e) { Log::warning('Baileys send log failed: ' . $e->getMessage()); }   // the message is already out — a log failure must not break the flow
+        if (!$r['ok']) { Log::error("Baileys send failed company={$company->id}: {$r['error']}"); }
     }
 
     private function extractOutboundContent(array $payload): string

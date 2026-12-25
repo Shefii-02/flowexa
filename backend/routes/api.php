@@ -2017,6 +2017,8 @@ Route::prefix('v1')->group(function () {
         Route::get('whatsapp',  [WebhookController::class, 'verify'])->name('verify');
         // Inbound events from Meta
         Route::post('whatsapp', [WebhookController::class, 'handle'])->name('handle');
+        // Button / list replies from the Baileys button gateway (HMAC-signed)
+        Route::post('baileys', [\App\Modules\Webhook\Http\Controllers\BaileysWebhookController::class, 'handle'])->name('baileys');
 
 
 
@@ -2153,6 +2155,15 @@ Route::post('v1/frontend-errors', [\App\Http\Controllers\FrontendErrorController
     ->middleware('throttle:30,1');
 
 // ── Protected WA Chat routes ─────────────────────────────────────────────
+// Baileys button gateway: the company's own session (connect / status / channel switch / disconnect)
+Route::prefix('v1/baileys')->middleware(['jwt.auth', 'company.active'])->group(function () {
+    $c = \App\Modules\Flow\Http\Controllers\BaileysSessionController::class;
+    Route::get('session',    [$c, 'show']);
+    Route::post('session',   [$c, 'connect']);
+    Route::put('channel',    [$c, 'channel']);
+    Route::delete('session', [$c, 'destroy']);
+});
+
 Route::prefix('v1')->middleware(['jwt.auth', 'module.gate', 'screen.gate'])->group(function () {
 
     // Gateway API-key status / reconnect — must stay reachable even with an expired

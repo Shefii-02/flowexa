@@ -42,6 +42,11 @@ class Resources
                 'actions' => ['set_default' => ['POST', '/{id}/set-default', 'write'], 'verify' => ['POST', '/{id}/verify', 'write']],
                 'hint' => 'The WhatsApp Cloud API numbers connected to your company.',
             ],
+            'wa_cloud.baileys_session' => [
+                'label' => 'Baileys button session', 'module' => 'wa_cloud', 'base' => '/api/v1/baileys',
+                'ops' => ['list' => ['GET', '/session', 'read'], 'create' => ['POST', '/session', 'write']],
+                'hint' => 'The normal-WhatsApp (Baileys) number that sends flow buttons and lists: its connection state and QR.',
+            ],
             'wa_cloud.templates' => [
                 'label' => 'WA Cloud templates', 'module' => 'wa_cloud', 'base' => '/api/v1/templates',
                 'ops' => $crud('PUT'),
