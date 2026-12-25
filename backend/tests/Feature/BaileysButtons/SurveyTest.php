@@ -4,6 +4,7 @@ namespace Tests\Feature\BaileysButtons;
 
 use App\Models\User;
 use App\Modules\BaileysButtons\Models\BaileysActivityLog;
+use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Models\BaileysSurvey;
 use App\Modules\BaileysButtons\Models\BaileysSurveyAnswer;
 use App\Modules\BaileysButtons\Models\BaileysSurveyResponse;
@@ -14,12 +15,14 @@ class SurveyTest extends BaileysTestCase
 {
     private const CHAT = '919876543210@s.whatsapp.net';
     private $company;
+    private $number;
 
     protected function setUp(): void
     {
         parent::setUp();
         config(['services.baileys_gateway.url' => 'http://gw.test', 'services.baileys_gateway.key' => 'k']);
         $this->company = $this->makeCompany();
+        $this->number = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Main', 'phone' => '911', 'session_id' => 'c1']);
         $this->withoutMiddleware();
         $u = new User(); $u->forceFill(['id' => 7, 'company_id' => $this->company->id]);
         $this->actingAs($u);
@@ -29,7 +32,7 @@ class SurveyTest extends BaileysTestCase
     private function payload(array $over = []): array
     {
         return $over + [
-            'name' => 'Feedback', 'trigger_keywords' => ['survey'], 'thank_you' => 'Thanks a lot!',
+            'name' => 'Feedback', 'number_id' => $this->number->id, 'trigger_keywords' => ['survey'], 'thank_you' => 'Thanks a lot!',
             'questions' => [
                 ['key' => 'name', 'text' => 'Your name?', 'type' => 'text', 'required' => true],
                 ['key' => 'age', 'text' => 'Your age?', 'type' => 'number', 'required' => true],
@@ -195,5 +198,15 @@ class SurveyTest extends BaileysTestCase
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake(['gw.test/*' => fn () => throw new \Illuminate\Http\Client\ConnectionException('refused')]);
         $this->postJson("/api/v1/baileys/surveys/$id/activate")->assertStatus(422)->assertJsonPath('message', 'Connect a Baileys number first.');
+    }
+
+    public function test_create_needs_one_of_the_companys_own_numbers_and_list_can_filter(): void
+    {
+        $bad = $this->payload(); unset($bad['number_id']);
+        $this->postJson('/api/v1/baileys/surveys', $bad)->assertStatus(422);
+        $this->postJson('/api/v1/baileys/surveys', $this->payload())->assertCreated();
+        $second = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Second', 'phone' => '933', 'session_id' => 'c1n2']);
+        $this->assertCount(1, $this->getJson('/api/v1/baileys/surveys?number_id=' . $this->number->id)->json('surveys'));
+        $this->assertCount(0, $this->getJson('/api/v1/baileys/surveys?number_id=' . $second->id)->json('surveys'));
     }
 }

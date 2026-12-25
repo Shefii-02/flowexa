@@ -75,7 +75,7 @@ class NodeController extends Controller
         $siblings = BaileysNode::where('flow_id', $flow->id)->where('parent_id', $d['parent_id'] ?? null)->count();
         $node = BaileysNode::create($d + ['flow_id' => $flow->id, 'sort_order' => $d['sort_order'] ?? $siblings]);
         if (!$node->reply_id) { $node->update(['reply_id' => 'n' . $node->id]); }
-        $this->log->log($flow->company_id, 'node.created', "Added {$node->type} node to \"{$flow->name}\"", $node, [], $r->user()->id);
+        $this->log->log($flow->company_id, 'node.created', "Added {$node->type} node to \"{$flow->name}\"", $node, [], $r->user()->id, $flow->number_id);
         return response()->json(['node' => $node->fresh()], 201);
     }
 
@@ -86,7 +86,7 @@ class NodeController extends Controller
         $d = $r->validate(array_map(fn ($rule) => is_string($rule) ? 'sometimes|' . $rule : $rule, array_diff_key($this->rules(), ['parent_id' => 1])) + ['type' => ['sometimes', Rule::in(self::TYPES)]]);
         if ($problem = $this->typeProblem(array_merge($node->only(['type', 'message', 'media_type', 'media_url', 'delay_seconds', 'capture_key']), $d))) { return response()->json(['message' => $problem], 422); }
         $node->update($d);
-        $this->log->log($flow->company_id, 'node.updated', "Edited {$node->type} node in \"{$flow->name}\"", $node, [], $r->user()->id);
+        $this->log->log($flow->company_id, 'node.updated', "Edited {$node->type} node in \"{$flow->name}\"", $node, [], $r->user()->id, $flow->number_id);
         return response()->json(['node' => $node]);
     }
 
@@ -100,7 +100,7 @@ class NodeController extends Controller
             $ids = array_merge($ids, $frontier);
         }
         BaileysNode::whereIn('id', $ids)->delete();
-        $this->log->log($flow->company_id, 'node.deleted', "Deleted node from \"{$flow->name}\"", null, ['nodes' => count($ids)], $r->user()->id);
+        $this->log->log($flow->company_id, 'node.deleted', "Deleted node from \"{$flow->name}\"", null, ['nodes' => count($ids)], $r->user()->id, $flow->number_id);
         return response()->json(['message' => 'Deleted.']);
     }
 }

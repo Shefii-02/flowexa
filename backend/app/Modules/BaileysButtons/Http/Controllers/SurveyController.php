@@ -3,6 +3,7 @@
 namespace App\Modules\BaileysButtons\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Models\BaileysSurvey;
 use App\Modules\BaileysButtons\Models\BaileysSurveyResponse;
 use App\Modules\BaileysButtons\Services\ActivityLogger;
@@ -23,6 +24,7 @@ class SurveyController extends Controller
     {
         $req = $partial ? 'sometimes|' : '';
         return [
+            'number_id'               => $partial ? 'prohibited' : 'required|integer',
             'name'                    => $req . 'required|string|max:150',
             'trigger_keywords'        => 'nullable|array',
             'trigger_keywords.*'      => 'string|max:100',
@@ -65,16 +67,17 @@ class SurveyController extends Controller
 
     public function index(Request $r)
     {
-        return response()->json(['surveys' => BaileysSurvey::where('company_id', $r->user()->company_id)->withCount(['questions', 'responses'])->orderByDesc('id')->get()]);
+        return response()->json(['surveys' => BaileysSurvey::where('company_id', $r->user()->company_id)->when($r->filled('number_id'), fn ($q) => $q->where('number_id', (int) $r->input('number_id')))->withCount(['questions', 'responses'])->orderByDesc('id')->get()]);
     }
 
     public function store(Request $r)
     {
         $d = $r->validate($this->rules());
         if ($problem = $this->questionProblem($d['questions'])) { return response()->json(['message' => $problem], 422); }
-        $survey = BaileysSurvey::create(['company_id' => $r->user()->company_id, 'name' => $d['name'], 'thank_you' => $d['thank_you'] ?? null, 'trigger_keywords' => array_values($d['trigger_keywords'] ?? [])]);
+        if (!BaileysNumber::where('company_id', $r->user()->company_id)->whereKey($d['number_id'])->exists()) { return response()->json(['message' => 'Choose one of your connected numbers.'], 422); }
+        $survey = BaileysSurvey::create(['company_id' => $r->user()->company_id, 'number_id' => $d['number_id'], 'name' => $d['name'], 'thank_you' => $d['thank_you'] ?? null, 'trigger_keywords' => array_values($d['trigger_keywords'] ?? [])]);
         $this->saveQuestions($survey, $d['questions']);
-        $this->log->log($survey->company_id, 'survey.created', "Created survey \"{$survey->name}\"", $survey, [], $r->user()->id);
+        $this->log->log($survey->company_id, 'survey.created', "Created survey \"{$survey->name}\"", $survey, [], $r->user()->id, $survey->number_id);
         return response()->json(['survey' => $survey->load('questions')], 201);
     }
 
@@ -93,7 +96,7 @@ class SurveyController extends Controller
             'trigger_keywords' => isset($d['trigger_keywords']) ? array_values($d['trigger_keywords']) : null,
         ], fn ($v) => $v !== null));
         if (isset($d['questions'])) { $this->saveQuestions($survey, $d['questions']); }
-        $this->log->log($survey->company_id, 'survey.updated', "Updated survey \"{$survey->name}\"", $survey, [], $r->user()->id);
+        $this->log->log($survey->company_id, 'survey.updated', "Updated survey \"{$survey->name}\"", $survey, [], $r->user()->id, $survey->number_id);
         return response()->json(['survey' => $survey->load('questions')]);
     }
 
@@ -105,16 +108,16 @@ class SurveyController extends Controller
         $survey->responses()->delete();
         $survey->questions()->delete();
         $survey->delete();
-        $this->log->log($survey->company_id, 'survey.deleted', "Deleted survey \"{$survey->name}\"", null, ['survey_id' => $survey->id], $r->user()->id);
+        $this->log->log($survey->company_id, 'survey.deleted', "Deleted survey \"{$survey->name}\"", null, ['survey_id' => $survey->id], $r->user()->id, $survey->number_id);
         return response()->json(['message' => 'Deleted.']);
     }
 
     public function activate(Request $r, int $id)
     {
         $survey = $this->survey($r, $id);
-        if (!$this->session->isOpen($survey->company_id)) { return response()->json(['message' => 'Connect a Baileys number first.'], 422); }
+        if (!$this->session->isOpen($survey->company_id, $survey->number_id)) { return response()->json(['message' => 'Connect a Baileys number first.'], 422); }
         $survey->update(['status' => 'active']);
-        $this->log->log($survey->company_id, 'survey.activated', "Activated survey \"{$survey->name}\"", $survey, [], $r->user()->id);
+        $this->log->log($survey->company_id, 'survey.activated', "Activated survey \"{$survey->name}\"", $survey, [], $r->user()->id, $survey->number_id);
         return response()->json(['survey' => $survey]);
     }
 
@@ -122,7 +125,7 @@ class SurveyController extends Controller
     {
         $survey = $this->survey($r, $id);
         $survey->update(['status' => 'draft']);
-        $this->log->log($survey->company_id, 'survey.deactivated', "Deactivated survey \"{$survey->name}\"", $survey, [], $r->user()->id);
+        $this->log->log($survey->company_id, 'survey.deactivated', "Deactivated survey \"{$survey->name}\"", $survey, [], $r->user()->id, $survey->number_id);
         return response()->json(['survey' => $survey]);
     }
 

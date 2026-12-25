@@ -3,6 +3,7 @@
 namespace App\Modules\BaileysButtons\Services;
 
 use App\Models\Company;
+use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\Flow\Support\BaileysGatewayClient;
 use Illuminate\Http\Client\ConnectionException;
 
@@ -11,9 +12,10 @@ class SessionCheck
 {
     public function __construct(private BaileysGatewayClient $gw) {}
 
-    public function isOpen(int $companyId): bool
+    /** With a number: that number's session; without (legacy rows): the company's single session. */
+    public function isOpen(int $companyId, ?int $numberId = null): bool
     {
-        $sid = Company::whereKey($companyId)->value('baileys_session_id');
+        $sid = $numberId ? BaileysNumber::where('company_id', $companyId)->whereKey($numberId)->value('session_id') : Company::whereKey($companyId)->value('baileys_session_id');
         if (!$sid) { return false; }
         try { return ($this->gw->session($sid)['state'] ?? 'none') === 'open'; }
         catch (ConnectionException) { return false; }   // gateway down: same answer as "not connected"

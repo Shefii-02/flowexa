@@ -5,6 +5,7 @@ namespace App\Modules\BaileysButtons\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Modules\BaileysButtons\Models\BaileysFlow;
+use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Services\ActivityLogger;
 use App\Modules\BaileysButtons\Services\SessionCheck;
 use Illuminate\Http\Request;
@@ -29,16 +30,17 @@ class FlowController extends Controller
     {
         $cid = $r->user()->company_id;
         return response()->json([
-            'flows'      => BaileysFlow::where('company_id', $cid)->withCount('nodes')->orderByDesc('id')->get(),
+            'flows'      => BaileysFlow::where('company_id', $cid)->when($r->filled('number_id'), fn ($q) => $q->where('number_id', (int) $r->input('number_id')))->withCount('nodes')->orderByDesc('id')->get(),
             'node_limit' => self::nodeLimit($cid),
         ]);
     }
 
     public function store(Request $r)
     {
-        $d = $r->validate(['name' => 'required|string|max:150', 'trigger_keywords' => 'nullable|array', 'trigger_keywords.*' => 'string|max:100']);
-        $flow = BaileysFlow::create(['company_id' => $r->user()->company_id, 'name' => $d['name'], 'trigger_keywords' => array_values($d['trigger_keywords'] ?? [])]);
-        $this->log->log($flow->company_id, 'flow.created', "Created flow \"{$flow->name}\"", $flow, [], $r->user()->id);
+        $d = $r->validate(['number_id' => 'required|integer', 'name' => 'required|string|max:150', 'trigger_keywords' => 'nullable|array', 'trigger_keywords.*' => 'string|max:100']);
+        if (!BaileysNumber::where('company_id', $r->user()->company_id)->whereKey($d['number_id'])->exists()) { return response()->json(['message' => 'Choose one of your connected numbers.'], 422); }
+        $flow = BaileysFlow::create(['company_id' => $r->user()->company_id, 'number_id' => $d['number_id'], 'name' => $d['name'], 'trigger_keywords' => array_values($d['trigger_keywords'] ?? [])]);
+        $this->log->log($flow->company_id, 'flow.created', "Created flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);
         return response()->json(['flow' => $flow], 201);
     }
 
@@ -54,7 +56,7 @@ class FlowController extends Controller
         $d = $r->validate(['name' => 'sometimes|string|max:150', 'trigger_keywords' => 'nullable|array', 'trigger_keywords.*' => 'string|max:100']);
         if (array_key_exists('trigger_keywords', $d)) { $d['trigger_keywords'] = array_values($d['trigger_keywords'] ?? []); }
         $flow->update($d);
-        $this->log->log($flow->company_id, 'flow.updated', "Updated flow \"{$flow->name}\"", $flow, [], $r->user()->id);
+        $this->log->log($flow->company_id, 'flow.updated', "Updated flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);
         return response()->json(['flow' => $flow]);
     }
 
@@ -63,16 +65,16 @@ class FlowController extends Controller
         $flow = $this->flow($r, $id);
         $flow->nodes()->delete();
         $flow->delete();
-        $this->log->log($flow->company_id, 'flow.deleted', "Deleted flow \"{$flow->name}\"", null, ['flow_id' => $flow->id], $r->user()->id);
+        $this->log->log($flow->company_id, 'flow.deleted', "Deleted flow \"{$flow->name}\"", null, ['flow_id' => $flow->id], $r->user()->id, $flow->number_id);
         return response()->json(['message' => 'Deleted.']);
     }
 
     public function activate(Request $r, int $id)
     {
         $flow = $this->flow($r, $id);
-        if (!$this->session->isOpen($flow->company_id)) { return response()->json(['message' => 'Connect a Baileys number first.'], 422); }
+        if (!$this->session->isOpen($flow->company_id, $flow->number_id)) { return response()->json(['message' => 'Connect a Baileys number first.'], 422); }
         $flow->update(['status' => 'active']);
-        $this->log->log($flow->company_id, 'flow.activated', "Activated flow \"{$flow->name}\"", $flow, [], $r->user()->id);
+        $this->log->log($flow->company_id, 'flow.activated', "Activated flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);
         return response()->json(['flow' => $flow]);
     }
 
@@ -80,7 +82,7 @@ class FlowController extends Controller
     {
         $flow = $this->flow($r, $id);
         $flow->update(['status' => 'draft']);
-        $this->log->log($flow->company_id, 'flow.deactivated', "Deactivated flow \"{$flow->name}\"", $flow, [], $r->user()->id);
+        $this->log->log($flow->company_id, 'flow.deactivated', "Deactivated flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);
         return response()->json(['flow' => $flow]);
     }
 

@@ -53,4 +53,16 @@ class ActivityLogTest extends BaileysTestCase
         $byDate = $this->getJson('/api/v1/baileys/activity?from=2026-06-01')->json('data');
         $this->assertEqualsCanonicalizing(['new created', 'new survey'], array_column($byDate, 'summary'));
     }
+
+    public function test_number_filter_and_number_id_are_stored(): void
+    {
+        $a = $this->makeCompany();
+        $log = app(ActivityLogger::class);
+        $log->log($a->id, 'flow.created', 'on one', null, [], null, 1);
+        $log->log($a->id, 'flow.created', 'on two', null, [], null, 2);
+        $this->actAs($a->id);
+
+        $this->assertSame(['on two'], array_column($this->getJson('/api/v1/baileys/activity?number_id=2')->json('data'), 'summary'));
+        $this->assertSame(2, $this->getJson('/api/v1/baileys/activity')->json('data.0.number_id'));
+    }
 }

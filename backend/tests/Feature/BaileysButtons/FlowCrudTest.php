@@ -7,17 +7,20 @@ use App\Models\User;
 use App\Modules\BaileysButtons\Models\BaileysActivityLog;
 use App\Modules\BaileysButtons\Models\BaileysFlow;
 use App\Modules\BaileysButtons\Models\BaileysNode;
+use App\Modules\BaileysButtons\Models\BaileysNumber;
 use Illuminate\Support\Facades\Http;
 
 class FlowCrudTest extends BaileysTestCase
 {
     private $company;
+    private $number;
 
     protected function setUp(): void
     {
         parent::setUp();
         config(['services.baileys_gateway.url' => 'http://gw.test', 'services.baileys_gateway.key' => 'k']);
         $this->company = $this->makeCompany();
+        $this->number = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Main', 'phone' => '911', 'session_id' => 'c1']);
         $this->actAs($this->company->id);
     }
 
@@ -30,14 +33,14 @@ class FlowCrudTest extends BaileysTestCase
 
     private function flow(?int $companyId = null): BaileysFlow
     {
-        return BaileysFlow::create(['company_id' => $companyId ?? $this->company->id, 'name' => 'F']);
+        return BaileysFlow::create(['company_id' => $companyId ?? $this->company->id, 'number_id' => $companyId ? null : $this->number->id, 'name' => 'F']);
     }
 
     public function test_creates_and_lists_only_own_flows(): void
     {
         $other = $this->makeCompany(['baileys_session_id' => 'c2']);
         $this->flow($other->id);
-        $this->postJson('/api/v1/baileys/flows', ['name' => 'Menu', 'trigger_keywords' => ['hi', 'menu']])->assertCreated()->assertJsonPath('flow.name', 'Menu');
+        $this->postJson('/api/v1/baileys/flows', ['name' => 'Menu', 'number_id' => $this->number->id, 'trigger_keywords' => ['hi', 'menu']])->assertCreated()->assertJsonPath('flow.name', 'Menu');
 
         $list = $this->getJson('/api/v1/baileys/flows')->assertOk()->json('flows');
         $this->assertSame(['Menu'], array_column($list, 'name'));
@@ -103,7 +106,7 @@ class FlowCrudTest extends BaileysTestCase
 
     public function test_writes_are_logged(): void
     {
-        $id = $this->postJson('/api/v1/baileys/flows', ['name' => 'Menu'])->json('flow.id');
+        $id = $this->postJson('/api/v1/baileys/flows', ['name' => 'Menu', 'number_id' => $this->number->id])->json('flow.id');
         $this->postJson("/api/v1/baileys/flows/$id/nodes", ['type' => 'text', 'message' => 'x'])->assertCreated();
         $this->putJson("/api/v1/baileys/flows/$id", ['name' => 'Menu 2'])->assertOk();
         $this->deleteJson("/api/v1/baileys/flows/$id")->assertOk();
@@ -145,5 +148,31 @@ class FlowCrudTest extends BaileysTestCase
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake(['gw.test/*' => fn () => throw new \Illuminate\Http\Client\ConnectionException('refused')]);
         $this->postJson("/api/v1/baileys/flows/{$f->id}/activate")->assertStatus(422)->assertJsonPath('message', 'Connect a Baileys number first.');
+    }
+
+    public function test_create_needs_one_of_the_companys_own_numbers(): void
+    {
+        $this->postJson('/api/v1/baileys/flows', ['name' => 'X'])->assertStatus(422);
+        $other = $this->makeCompany(['baileys_session_id' => null]);
+        $foreign = BaileysNumber::create(['company_id' => $other->id, 'label' => 'Theirs', 'phone' => '922', 'session_id' => 'c9n9']);
+        $this->postJson('/api/v1/baileys/flows', ['name' => 'X', 'number_id' => $foreign->id])->assertStatus(422);
+    }
+
+    public function test_list_can_be_filtered_by_number(): void
+    {
+        $second = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Second', 'phone' => '933', 'session_id' => 'c1n2']);
+        $this->flow();
+        BaileysFlow::create(['company_id' => $this->company->id, 'number_id' => $second->id, 'name' => 'On second']);
+        $names = fn ($q) => array_column($this->getJson('/api/v1/baileys/flows' . $q)->json('flows'), 'name');
+        $this->assertEqualsCanonicalizing(['F', 'On second'], $names(''));
+        $this->assertSame(['On second'], $names('?number_id=' . $second->id));
+    }
+
+    public function test_activation_checks_the_flows_own_number(): void
+    {
+        $second = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Second', 'phone' => '933', 'session_id' => 'c1n2']);
+        $f = BaileysFlow::create(['company_id' => $this->company->id, 'number_id' => $second->id, 'name' => 'On second']);
+        Http::fake(['gw.test/sessions/c1n2' => Http::response(['state' => 'open']), 'gw.test/sessions/c1' => Http::response(['state' => 'none'])]);
+        $this->postJson("/api/v1/baileys/flows/{$f->id}/activate")->assertOk();
     }
 }
