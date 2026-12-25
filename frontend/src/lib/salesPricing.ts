@@ -42,56 +42,52 @@ export const SERVICES: SalesService[] = [
     "addon": "Extra user ₹199/month",
     "features": [
       {
-        "name": "Segments",
-        "desc": "Smart lists that update themselves, such as warm leads not messaged in 30 days."
-      },
-      {
         "name": "Leads – table and Kanban",
         "desc": "Every lead with stage, source and owner; drag between stages."
       },
       {
-        "name": "Lead stages",
-        "desc": "New, contacted, follow-up, demo, proposal, negotiation, payment pending, enrolled, lost."
+        "name": "Lead queues",
+        "desc": "Unassigned, new, pending, today’s and missed follow-ups, each with a live count."
       },
       {
-        "name": "Lead sources",
-        "desc": "Leads come in from WhatsApp, Instagram, website, Meta ads, CSV import or the API."
+        "name": "To Review",
+        "desc": "Unclear contacts are checked before they become leads; the reasons are counted."
       },
       {
-        "name": "Assignment rules & queue",
-        "desc": "New leads shared out automatically, with response time limits."
+        "name": "Review & Approvals",
+        "desc": "Verify converted, closed and deleted leads; held contacts, follow-up cover and switch requests."
       },
       {
-        "name": "Follow-ups, tasks & calendar",
-        "desc": "My Day list, reminders, bookings and a calendar for each person."
+        "name": "Leads Settings",
+        "desc": "Stages, priorities, categories, sources, action buttons, WhatsApp replies and ignored numbers."
       },
       {
-        "name": "Verify leads",
-        "desc": "Team heads approve converted and lost leads before they count."
+        "name": "Lead sources & API",
+        "desc": "WhatsApp, Instagram, website, Meta ads, CSV import or the API; export any list."
       },
       {
-        "name": "Switch requests",
-        "desc": "Staff ask to hand leads to a colleague; heads approve."
+        "name": "Assignment rules",
+        "desc": "New leads shared out automatically, with a live list of who can take the next one."
       },
       {
-        "name": "Team Day overview",
-        "desc": "Who is in, calls, follow-ups and sales today, for the whole team."
+        "name": "Lead chat",
+        "desc": "Chat inside the lead: files, voice notes, replies, reactions and WhatsApp labels."
       },
       {
-        "name": "Day reports",
-        "desc": "Each person's end-of-day numbers and note."
+        "name": "Enrolment & payment",
+        "desc": "Product, value and lead cost; paid in full or in instalments."
       },
       {
-        "name": "Lead reports & dashboard",
-        "desc": "Sources, stages and conversion, by date and by person."
+        "name": "Follow-ups & Team Day",
+        "desc": "My Day, reminders, team overview and end-of-day reports."
       },
       {
-        "name": "Deals pipeline",
-        "desc": "Track bigger deals stage by stage."
+        "name": "Reports, segments & deals",
+        "desc": "Lead reports and dashboard, smart segments and a deals pipeline."
       },
       {
-        "name": "Import, export & lead API",
-        "desc": "Bring leads in by CSV or from your website and other software."
+        "name": "Catalog",
+        "desc": "Products, courses or listings for staff and the AI agent."
       }
     ]
   },
@@ -376,8 +372,8 @@ export const SERVICES: SalesService[] = [
         "desc": "Teach the AI your answers, documents and FAQs."
       },
       {
-        "name": "Catalogue",
-        "desc": "Products, courses or listings the AI can suggest."
+        "name": "Catalog",
+        "desc": "Suggests products, courses or listings from the Sales catalog."
       },
       {
         "name": "Agents & playbook",
@@ -441,7 +437,7 @@ export const SERVICES: SalesService[] = [
     "features": [
       {
         "name": "Instalment plans",
-        "desc": "Split a sale into instalments with due dates."
+        "desc": "Made when a lead is enrolled on instalments, with due dates."
       },
       {
         "name": "Overdue & promises",

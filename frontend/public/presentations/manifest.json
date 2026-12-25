@@ -12,7 +12,7 @@
     "name": "Company Admin",
     "description": "Owner and directors: every module, report and setting",
     "title": "Teamzo – Company Admin access",
-    "slides": 21,
+    "slides": 23,
     "pptx": "Teamzo - Company Admin.pptx"
   },
   {
@@ -28,7 +28,7 @@
     "name": "Sales Team",
     "description": "Leads, follow-ups, targets and team-head work",
     "title": "Teamzo – Sales Team access",
-    "slides": 19,
+    "slides": 23,
     "pptx": "Teamzo - Sales Team.pptx"
   },
   {
@@ -36,7 +36,7 @@
     "name": "Marketing Team",
     "description": "Campaigns, automations, audiences, ads and reports",
     "title": "Teamzo – Marketing Team access",
-    "slides": 19,
+    "slides": 20,
     "pptx": "Teamzo - Marketing Team.pptx"
   },
   {

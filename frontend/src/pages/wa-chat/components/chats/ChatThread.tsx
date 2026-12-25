@@ -111,7 +111,12 @@ function ChatThread({
         let url: string | null = null;
         try {
           // 1) the copy the gateway stored when the message arrived
-          url = URL.createObjectURL(await sessionApi.getMessageMediaBlob(sessionId, activeChat.id, messageId));
+          let blob = await sessionApi.getMessageMediaBlob(sessionId, activeChat.id, messageId);
+          // The gateway serves this as a generic download (application/octet-stream); <audio> needs the real type, and WhatsApp voice notes are Ogg/Opus.
+          if ((message.type === 'voice' || message.type === 'audio') && !blob.type.startsWith('audio/')) {
+            blob = new Blob([blob], { type: 'audio/ogg; codecs=opus' });
+          }
+          url = URL.createObjectURL(blob);
         } catch {
           // 2) the gateway never kept it (arrived while it was not capturing, or over its size limit) — ask WhatsApp itself
           const history = await sessionApi.getChatHistory(sessionId, activeChat.id, 100, true);

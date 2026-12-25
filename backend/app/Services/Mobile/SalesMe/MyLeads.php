@@ -21,7 +21,7 @@ use Illuminate\Http\Request;
 class MyLeads extends MeList
 {
     public const LEADS = [
-        'all', 'new', 'contacted', 'follow_ups', 'missed', 'called', 'won', 'lost', 'transferred',
+        'all', 'new', 'contacted', 'follow_ups', 'missed', 'called', 'won', 'lost', 'transferred', 'starred', 'assigned_today',
     ];
     public const INSTALLMENTS = ['installments_missed', 'installments_upcoming'];
     public const TASKS = ['tasks', 'tasks_missed', 'tasks_pending', 'tasks_upcoming'];
@@ -98,11 +98,15 @@ class MyLeads extends MeList
             'won'         => ['stage' => 'enrolled'],
             'lost'        => ['stage' => 'lost'],
             'transferred' => ['transferred' => 1],
+            'starred'     => ['starred' => 1],
             default       => [],
         });
 
         return $this->safe(function () use ($u, $dto, $offset, $limit) {
             $q = app(LeadRepository::class)->mine((int) $u->company_id, (int) $u->id, $dto);
+            if ($filter === 'assigned_today') {
+                $q->whereDate('leads.assigned_at', now()->toDateString());
+            }
             $rows = (clone $q)->with('contact:id,name,phone,email')->latest('leads.updated_at')->orderByDesc('leads.id')->offset($offset)->limit($limit + 1)->get();
 
             return [
