@@ -1,5 +1,5 @@
 // src/pages/baileys-buttons/ButtonNumberPage.tsx — the company's linked WhatsApp numbers (WA Chat → Flow Chat Button → Button Number)
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { baileysButtonsApi, type BbNumber } from '@/api'
 import { Badge, Button, ConfirmModal, EmptyState, Input, Modal } from '@/components/ui'
@@ -64,12 +64,14 @@ export default function ButtonNumberPage() {
   const [del, setDel] = useState<BbNumber | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // keep the cards fresh while something is still connecting
+  const onLinked = useCallback(() => { void reload() }, [reload])   // stable, so the link panel's own poll isn't reset on every render
+
+  // keep the cards fresh while something is still connecting (the link panel polls its own number while it is open)
   useEffect(() => {
-    if (!numbers.some(n => ['qr', 'connecting'].includes(n.state))) return
+    if (linking || !numbers.some(n => ['qr', 'connecting'].includes(n.state))) return
     const t = setInterval(() => { void reload() }, 4000)
     return () => clearInterval(t)
-  }, [numbers, reload])
+  }, [numbers, reload, linking])
 
   const create = async () => {
     if (!add?.label.trim() || !add.phone.trim()) { toast.error('Enter a label and the WhatsApp number'); return }
@@ -149,7 +151,7 @@ export default function ButtonNumberPage() {
       </Modal>
 
       <Modal open={!!linking} onClose={() => { setLinking(null); void reload() }} title={linking ? `Link ${linking.label}` : ''} size="md">
-        {linking && <LinkPanel number={linking} onLinked={() => { void reload() }} />}
+        {linking && <LinkPanel number={linking} onLinked={onLinked} />}
       </Modal>
 
       <Modal open={!!rename} onClose={() => setRename(null)} title="Rename number" size="sm"

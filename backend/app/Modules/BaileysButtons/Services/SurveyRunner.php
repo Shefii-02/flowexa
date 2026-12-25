@@ -18,7 +18,7 @@ class SurveyRunner
     {
         $t = mb_strtolower(trim($text));
         if ($t === '') { return null; }
-        return BaileysSurvey::where('company_id', $companyId)->where('status', 'active')->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->orderBy('id')->get()
+        return BaileysSurvey::where('company_id', $companyId)->where('status', 'active')->where('number_id', $numberId)->orderBy('id')->get()
             ->first(fn (BaileysSurvey $s) => collect($s->trigger_keywords)->contains(fn ($k) => mb_strtolower(trim((string) $k)) === $t));
     }
 

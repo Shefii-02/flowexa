@@ -225,4 +225,11 @@ class InboundRouterTest extends BaileysTestCase
         $this->assertSame(['http://gw.test/sessions/c1nb/send/text'], $this->urls());
         $this->assertSame($b->id, BaileysSurveyResponse::first()->number_id);
     }
+
+    public function test_a_message_with_no_number_never_matches_a_flow_bound_to_a_number(): void
+    {
+        $this->twoNumbers();   // both flows belong to a number
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, null, 'hi', 'M1'));   // e.g. the legacy company-level session
+        $this->assertSame(0, BaileysFlowSession::count());
+    }
 }

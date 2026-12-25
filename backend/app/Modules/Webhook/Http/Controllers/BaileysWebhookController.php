@@ -54,7 +54,9 @@ class BaileysWebhookController extends Controller
                 $log('handled');
                 return response()->json(['ok' => true]);
             }
-            if ($type === 'text' || $company->wa_channel !== 'baileys') {
+            // The Cloud flow answers from the company's main session, so only that session's replies may reach it
+            $fromMain = $number === null || $number->session_id === $company->baileys_session_id;
+            if ($type === 'text' || $company->wa_channel !== 'baileys' || !$fromMain) {
                 $log('ignored', 'no active flow or survey');
                 return response()->json(['ok' => true, 'ignored' => 'no active flow or survey']);   // typed text never reaches the Cloud flow
             }
@@ -77,10 +79,14 @@ class BaileysWebhookController extends Controller
     private function record(Request $r, ?int $companyId, ?int $numberId, string $session, string $type, string $outcome, ?string $detail): void
     {
         try {
+            $payload = $r->all();
+            foreach (['text', 'title'] as $long) {   // keep the log short: a customer can paste a whole page into a message
+                if (isset($payload[$long]) && is_string($payload[$long])) { $payload[$long] = mb_substr($payload[$long], 0, 500); }
+            }
             BaileysWebhookLog::create([
-                'company_id' => $companyId, 'number_id' => $numberId, 'session' => $session ?: null, 'type' => $type ?: 'unknown',
+                'company_id' => $companyId, 'number_id' => $numberId, 'session' => $session !== '' ? mb_substr($session, 0, 64) : null, 'type' => mb_substr($type ?: 'unknown', 0, 20),
                 'chat_id' => $r->input('chatId') ? mb_substr((string) $r->input('chatId'), 0, 100) : null,
-                'outcome' => $outcome, 'detail' => $detail, 'payload' => $r->except(['signature']),
+                'outcome' => $outcome, 'detail' => $detail !== null ? mb_substr($detail, 0, 500) : null, 'payload' => $payload,
             ]);
         } catch (\Throwable) { /* logging must never break message handling */ }
     }

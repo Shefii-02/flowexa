@@ -9,6 +9,7 @@ use App\Modules\BaileysButtons\Models\BaileysFlow;
 use App\Modules\BaileysButtons\Models\BaileysNode;
 use App\Modules\BaileysButtons\Models\BaileysNumber;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 class NumbersApiTest extends BaileysTestCase
@@ -117,5 +118,55 @@ class NumbersApiTest extends BaileysTestCase
     {
         $this->putJson("/api/v1/baileys/admin/companies/{$this->company->id}/number-limit", ['limit' => 5])->assertOk();
         $this->assertSame(5, (int) Company::whereKey($this->company->id)->value('baileys_number_limit'));
+    }
+
+    public function test_deleting_the_main_number_also_clears_the_companys_legacy_session_and_channel(): void
+    {
+        Company::whereKey($this->company->id)->update(['baileys_session_id' => 'c1', 'wa_channel' => 'baileys']);
+        $main = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Main number', 'session_id' => 'c1']);
+        $this->deleteJson("/api/v1/baileys/numbers/{$main->id}")->assertOk();
+
+        $c = Company::find($this->company->id);
+        $this->assertSame([null, 'cloud'], [$c->baileys_session_id, $c->wa_channel]);
+    }
+
+    public function test_delete_is_refused_when_the_gateway_cannot_remove_the_session(): void
+    {
+        $id = $this->add()->json('number.id');
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['gw.test/*' => fn () => throw new \Illuminate\Http\Client\ConnectionException('refused')]);
+        $this->deleteJson("/api/v1/baileys/numbers/$id")->assertStatus(502);
+        $this->assertSame(1, BaileysNumber::count());
+    }
+
+    public function test_the_database_refuses_the_same_phone_twice_in_one_company(): void
+    {
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 's1']);
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Main', 'phone' => null, 'session_id' => 's2']);   // several unknown phones are fine
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Main 2', 'phone' => null, 'session_id' => 's3']);
+        $other = $this->makeCompany(['baileys_session_id' => null]);
+        BaileysNumber::create(['company_id' => $other->id, 'label' => 'Other co', 'phone' => '911', 'session_id' => 's4']);   // another company may use it
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Dup', 'phone' => '911', 'session_id' => 's5']);
+    }
+
+    public function test_a_phone_reported_by_the_gateway_never_duplicates_another_number(): void
+    {
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '919876543210', 'session_id' => 's1']);
+        $b = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Main', 'phone' => null, 'session_id' => 's2']);
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['gw.test/sessions/*' => Http::response(['ok' => true, 'state' => 'open', 'phone' => '919876543210', 'name' => 'X'])]);
+        $this->getJson('/api/v1/baileys/numbers')->assertOk();
+        $this->assertNull($b->fresh()->phone);
+    }
+
+    public function test_listing_runs_the_same_number_of_queries_however_many_numbers_there_are(): void
+    {
+        $count = function () { DB::flushQueryLog(); DB::enableQueryLog(); $this->getJson('/api/v1/baileys/numbers')->assertOk(); return count(DB::getQueryLog()); };
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 's1']);
+        $one = $count();
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'B', 'phone' => '922', 'session_id' => 's2']);
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'C', 'phone' => '933', 'session_id' => 's3']);
+        $this->assertSame($one, $count());
     }
 }

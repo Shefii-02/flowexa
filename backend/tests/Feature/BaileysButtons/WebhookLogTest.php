@@ -8,6 +8,8 @@ use App\Modules\BaileysButtons\Models\BaileysNode;
 use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Models\BaileysWebhookLog;
 use App\Modules\BaileysButtons\Services\BaileysInboundRouter;
+use App\Modules\Webhook\DTOs\InboundMessageDTO;
+use App\Modules\Webhook\Services\WebhookService;
 use Illuminate\Support\Facades\Http;
 
 class WebhookLogTest extends BaileysTestCase
@@ -108,5 +110,40 @@ class WebhookLogTest extends BaileysTestCase
         $this->assertSame(['ignored', 'handled'], array_column($all, 'outcome'));   // newest first
         $this->assertCount(1, $this->getJson('/api/v1/baileys/webhook-log?number_id=' . $b->id)->json('data'));
         $this->assertCount(1, $this->getJson('/api/v1/baileys/webhook-log?outcome=handled')->json('data'));
+    }
+
+    /** @return array{0: \Closure, 1: \ArrayObject} a hook helper plus the list of Cloud-flow calls the webhook made */
+    private function cloudFlowSpy(): \ArrayObject
+    {
+        $calls = new \ArrayObject();
+        $this->app->instance(WebhookService::class, new class($calls) extends WebhookService {
+            public function __construct(public \ArrayObject $calls) {}
+            public function handleInbound(\App\Models\Company $company, InboundMessageDTO $dto, ?string $receivedOnPhoneNumberId = null): void { $this->calls[] = $dto->replyId; }
+        });
+        return $calls;
+    }
+
+    public function test_an_unclaimed_button_reply_reaches_the_cloud_flow_only_from_the_main_session(): void
+    {
+        \App\Models\Company::whereKey($this->company->id)->update(['wa_channel' => 'baileys', 'baileys_session_id' => 'c1main']);
+        BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Main number', 'phone' => null, 'session_id' => 'c1main']);
+        $calls = $this->cloudFlowSpy();
+        $reply = fn (string $session, string $id) => ['type' => 'reply', 'session' => $session, 'chatId' => self::CHAT, 'messageId' => $id, 'buttonId' => 'cloud_btn', 'title' => 'T'];
+
+        $this->hook($reply('c1na', 'R1'))->assertOk();      // a secondary number: the Cloud flow answers from the main session, so it must not run
+        $this->assertCount(0, $calls);
+        $this->assertSame('ignored', BaileysWebhookLog::first()->outcome);
+
+        $this->hook($reply('c1main', 'R2'))->assertOk();    // the main (legacy) session: unchanged behaviour
+        $this->assertSame(['cloud_btn'], $calls->getArrayCopy());
+    }
+
+    public function test_the_stored_payload_is_short_and_an_overlong_session_does_not_lose_the_row(): void
+    {
+        $this->hook($this->text(str_repeat('x', 5000), str_repeat('s', 200)))->assertOk();
+        $log = BaileysWebhookLog::first();
+        $this->assertNotNull($log);
+        $this->assertLessThanOrEqual(500, mb_strlen($log->payload['text']));
+        $this->assertLessThanOrEqual(64, mb_strlen($log->session));
     }
 }

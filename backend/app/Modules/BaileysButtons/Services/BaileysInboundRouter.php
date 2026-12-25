@@ -43,7 +43,7 @@ class BaileysInboundRouter
         $fresh = now()->subHours(self::SESSION_TTL_HOURS);
 
         // 1. a survey in progress takes every message
-        $resp = BaileysSurveyResponse::where('company_id', $c->id)->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
+        $resp = BaileysSurveyResponse::where('company_id', $c->id)->where('number_id', $numberId)->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
         if ($resp) {
             if ($buttonId !== null && !str_starts_with($buttonId, "q{$resp->current_question_id}o")) { return false; }   // a button from some other message: not ours
             $this->surveys->answer($c, $resp, $buttonId, $text, $messageId);
@@ -63,7 +63,7 @@ class BaileysInboundRouter
         }
 
         // 3. a flow in progress
-        $session = BaileysFlowSession::where('company_id', $c->id)->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
+        $session = BaileysFlowSession::where('company_id', $c->id)->where('number_id', $numberId)->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
         if ($session) {
             if ($buttonId !== null && !BaileysNode::find($session->node_id)?->children->contains('reply_id', $buttonId)) { return false; }   // e.g. a Cloud-flow button sent on the same number
             $this->flows->continue($c, $session, $buttonId, $text, $messageId);

@@ -141,9 +141,10 @@ class SurveyTest extends BaileysTestCase
     public function test_trigger_matches_active_survey_only(): void
     {
         $id = $this->postJson('/api/v1/baileys/surveys', $this->payload())->json('survey.id');
-        $this->assertNull($this->runner()->matchTrigger($this->company->id, 'survey'));
+        $this->assertNull($this->runner()->matchTrigger($this->company->id, 'survey', $this->number->id));
         BaileysSurvey::whereKey($id)->update(['status' => 'active']);
-        $this->assertSame($id, $this->runner()->matchTrigger($this->company->id, ' Survey ')->id);
+        $this->assertSame($id, $this->runner()->matchTrigger($this->company->id, ' Survey ', $this->number->id)->id);
+        $this->assertNull($this->runner()->matchTrigger($this->company->id, 'survey'));   // no number = only number-less (legacy) surveys
     }
 
     public function test_activate_needs_open_session_and_responses_endpoint_is_company_scoped(): void

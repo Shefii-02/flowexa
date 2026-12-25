@@ -14,7 +14,10 @@ use App\Modules\BaileysButtons\Models\BaileysSurveyResponse;
 use App\Modules\BaileysButtons\Services\ActivityLogger;
 use App\Modules\Flow\Support\BaileysGatewayClient;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** The company's linked WhatsApp numbers: add (asks for the number → pairing code), list as cards, rename, reconnect, delete. */
 class NumberController extends Controller
@@ -36,13 +39,16 @@ class NumberController extends Controller
     /** The number plus what the gateway says right now (state, QR, pairing code, linked phone / name). */
     private function present(BaileysNumber $n): array
     {
-        try { $live = $this->gw->session($n->session_id); } catch (ConnectionException) { $live = ['state' => 'none']; }
+        try { $live = $this->gw->sessionQuick($n->session_id); } catch (ConnectionException) { $live = ['state' => 'none']; }
         $state = $live['state'] ?? 'none';
-        if ($state === 'open' && !empty($live['phone']) && $live['phone'] !== $n->phone) { $n->update(['phone' => $live['phone']]); }
+        if ($state === 'open' && !empty($live['phone']) && $live['phone'] !== $n->phone
+            && !BaileysNumber::where('company_id', $n->company_id)->where('phone', $live['phone'])->whereKeyNot($n->id)->exists()) {   // never create a duplicate
+            $n->update(['phone' => $live['phone']]);
+        }
         return [
             'id' => $n->id, 'label' => $n->label, 'phone' => $n->phone, 'session_id' => $n->session_id,
             'state' => $state, 'qr' => $live['qr'] ?? null, 'pairing_code' => $live['pairingCode'] ?? null, 'name' => $live['name'] ?? null,
-            'flows_count' => $n->flows()->count(), 'surveys_count' => $n->surveys()->count(),
+            'flows_count' => $n->flows_count ?? $n->flows()->count(), 'surveys_count' => $n->surveys_count ?? $n->surveys()->count(),
         ];
     }
 
@@ -50,7 +56,7 @@ class NumberController extends Controller
     {
         $cid = $r->user()->company_id;
         return response()->json([
-            'numbers' => BaileysNumber::where('company_id', $cid)->orderBy('id')->get()->map(fn ($n) => $this->present($n))->all(),
+            'numbers' => BaileysNumber::where('company_id', $cid)->withCount(['flows', 'surveys'])->orderBy('id')->get()->map(fn ($n) => $this->present($n))->all(),
             'limit'   => self::limitFor($cid),
         ]);
     }
@@ -61,12 +67,22 @@ class NumberController extends Controller
         $d = $r->validate(['label' => 'required|string|max:100', 'phone' => 'required|string|max:30']);
         $phone = preg_replace('/\D/', '', $d['phone']);
         if (strlen($phone) < 8 || strlen($phone) > 15) { return response()->json(['message' => 'Enter the WhatsApp number with country code, digits only (8–15 digits).'], 422); }
-        if (BaileysNumber::where('company_id', $cid)->where('phone', $phone)->exists()) { return response()->json(['message' => 'This number is already added.'], 422); }
         $limit = self::limitFor($cid);
-        if (BaileysNumber::where('company_id', $cid)->count() >= $limit) { return response()->json(['message' => "You can connect up to {$limit} numbers."], 422); }
 
-        $n = BaileysNumber::create(['company_id' => $cid, 'label' => $d['label'], 'phone' => $phone, 'session_id' => 'pending-' . uniqid()]);
-        $n->update(['session_id' => "c{$cid}n{$n->id}"]);
+        // The checks and the insert run under a lock on the company row, so two simultaneous adds cannot both pass (the unique index is the backstop).
+        try {
+            $n = DB::transaction(function () use ($cid, $d, $phone, $limit) {
+                Company::whereKey($cid)->lockForUpdate()->first();
+                if (BaileysNumber::where('company_id', $cid)->where('phone', $phone)->exists()) { return 'This number is already added.'; }
+                if (BaileysNumber::where('company_id', $cid)->count() >= $limit) { return "You can connect up to {$limit} numbers."; }
+                $n = BaileysNumber::create(['company_id' => $cid, 'label' => $d['label'], 'phone' => $phone, 'session_id' => 'pending-' . Str::uuid()]);
+                $n->update(['session_id' => "c{$cid}n{$n->id}"]);
+                return $n;
+            });
+        } catch (QueryException) {
+            return response()->json(['message' => 'This number is already added.'], 422);
+        }
+        if (is_string($n)) { return response()->json(['message' => $n], 422); }
         try { $started = $this->gw->startSession($n->session_id, $phone); } catch (ConnectionException) { $started = false; }
         if (!$started) {
             $n->delete();
@@ -105,17 +121,23 @@ class NumberController extends Controller
         $live = $n->flows()->where('status', 'active')->count() + $n->surveys()->where('status', 'active')->count();
         if ($live > 0) { return response()->json(['message' => 'Deactivate this number\'s flows and surveys first.'], 422); }
 
-        $flowIds = $n->flows()->pluck('id');
-        BaileysNode::whereIn('flow_id', $flowIds)->delete();
-        $n->flows()->delete();
-        BaileysFlowSession::where('number_id', $n->id)->delete();
-        $surveyIds = $n->surveys()->pluck('id');
-        BaileysSurveyAnswer::whereIn('response_id', BaileysSurveyResponse::whereIn('survey_id', $surveyIds)->pluck('id'))->delete();
-        BaileysSurveyResponse::whereIn('survey_id', $surveyIds)->delete();
-        \App\Modules\BaileysButtons\Models\BaileysSurveyQuestion::whereIn('survey_id', $surveyIds)->delete();
-        $n->surveys()->delete();
+        // Take the session off the gateway first: if that fails nothing is deleted, so the number can't live on there with no owner.
+        try { $removed = $this->gw->removeSession($n->session_id); } catch (ConnectionException) { $removed = false; }
+        if (!$removed) { return response()->json(['message' => 'The button gateway could not remove this number. Try again in a moment.'], 502); }
 
-        try { $this->gw->removeSession($n->session_id); } catch (ConnectionException) { /* the number is gone from our side either way */ }
+        DB::transaction(function () use ($n) {
+            $flowIds = $n->flows()->pluck('id');
+            BaileysNode::whereIn('flow_id', $flowIds)->delete();
+            $n->flows()->delete();
+            BaileysFlowSession::where('number_id', $n->id)->delete();
+            $surveyIds = $n->surveys()->pluck('id');
+            BaileysSurveyAnswer::whereIn('response_id', BaileysSurveyResponse::whereIn('survey_id', $surveyIds)->pluck('id'))->delete();
+            BaileysSurveyResponse::whereIn('survey_id', $surveyIds)->delete();
+            \App\Modules\BaileysButtons\Models\BaileysSurveyQuestion::whereIn('survey_id', $surveyIds)->delete();
+            $n->surveys()->delete();
+            // the old single-session channel (Cloud flows sent through this number) dies with its session
+            Company::whereKey($n->company_id)->where('baileys_session_id', $n->session_id)->update(['baileys_session_id' => null, 'wa_channel' => 'cloud']);
+        });
         $this->log->log($n->company_id, 'number.deleted', "Deleted number \"{$n->label}\"", null, ['phone' => $n->phone], $r->user()->id);
         $n->delete();
         return response()->json(['message' => 'Deleted.']);

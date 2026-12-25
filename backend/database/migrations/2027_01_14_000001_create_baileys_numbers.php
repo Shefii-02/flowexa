@@ -18,6 +18,7 @@ return new class extends Migration {
             $t->string('phone', 20)->nullable();
             $t->string('session_id', 64)->unique();             // the button-gateway session, e.g. c3n12
             $t->timestamps();
+            $t->unique(['company_id', 'phone']);                 // one WhatsApp account once per company (several unknown phones are fine)
         });
 
         foreach (self::NUMBERED as $table) {

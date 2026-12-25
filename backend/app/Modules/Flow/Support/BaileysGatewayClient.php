@@ -38,6 +38,8 @@ class BaileysGatewayClient
 
     public function startSession(string $sessionId, ?string $phone = null): bool { return $this->http()->post('/sessions', array_filter(['id' => $sessionId, 'phone' => $phone], fn ($v) => $v !== null))->successful(); }
     public function session(string $sessionId): array { $r = $this->http()->get("/sessions/{$sessionId}"); return $r->successful() ? $r->json() : ['ok' => false, 'state' => 'none', 'qr' => null]; }
+    /** Same as session() but gives up after 3 s — for pages that list several numbers and must not hang on a stuck gateway. */
+    public function sessionQuick(string $sessionId): array { $r = $this->http()->timeout(3)->get("/sessions/{$sessionId}"); return $r->successful() ? $r->json() : ['ok' => false, 'state' => 'none', 'qr' => null]; }
     public function removeSession(string $sessionId): bool { return $this->http()->delete("/sessions/{$sessionId}")->successful(); }
 
     private function result($res): array

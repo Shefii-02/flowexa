@@ -24,7 +24,7 @@ class ButtonFlowEngine
     {
         $t = mb_strtolower(trim($text));
         if ($t === '') { return null; }
-        return BaileysFlow::where('company_id', $companyId)->where('status', 'active')->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->orderBy('id')->get()
+        return BaileysFlow::where('company_id', $companyId)->where('status', 'active')->where('number_id', $numberId)->orderBy('id')->get()
             ->first(fn (BaileysFlow $f) => collect($f->trigger_keywords)->contains(fn ($k) => mb_strtolower(trim((string) $k)) === $t));
     }
 
