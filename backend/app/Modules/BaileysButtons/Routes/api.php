@@ -3,6 +3,7 @@
 use App\Modules\BaileysButtons\Http\Controllers\ActivityController;
 use App\Modules\BaileysButtons\Http\Controllers\FlowController;
 use App\Modules\BaileysButtons\Http\Controllers\NodeController;
+use App\Modules\BaileysButtons\Http\Controllers\SurveyController;
 use Illuminate\Support\Facades\Route;
 
 // Flow Chat Button: Baileys-based flows, surveys and their activity log (the session routes stay in routes/api.php).
@@ -13,6 +14,9 @@ Route::prefix('v1/baileys')->middleware(['jwt.auth', 'company.active'])->group(f
         Route::get('flows', [FlowController::class, 'index']);
         Route::get('flows/{id}', [FlowController::class, 'show'])->whereNumber('id');
         Route::get('flows/{flowId}/nodes', [NodeController::class, 'index'])->whereNumber('flowId');
+        Route::get('surveys', [SurveyController::class, 'index']);
+        Route::get('surveys/{id}', [SurveyController::class, 'show'])->whereNumber('id');
+        Route::get('surveys/{id}/responses', [SurveyController::class, 'responses'])->whereNumber('id');
     });
     Route::middleware('permission:flow_builder.manage')->group(function () {
         Route::post('flows', [FlowController::class, 'store']);
@@ -23,6 +27,11 @@ Route::prefix('v1/baileys')->middleware(['jwt.auth', 'company.active'])->group(f
         Route::post('flows/{flowId}/nodes', [NodeController::class, 'store'])->whereNumber('flowId');
         Route::put('flows/{flowId}/nodes/{id}', [NodeController::class, 'update'])->whereNumber(['flowId', 'id']);
         Route::delete('flows/{flowId}/nodes/{id}', [NodeController::class, 'destroy'])->whereNumber(['flowId', 'id']);
+        Route::post('surveys', [SurveyController::class, 'store']);
+        Route::put('surveys/{id}', [SurveyController::class, 'update'])->whereNumber('id');
+        Route::delete('surveys/{id}', [SurveyController::class, 'destroy'])->whereNumber('id');
+        Route::post('surveys/{id}/activate', [SurveyController::class, 'activate'])->whereNumber('id');
+        Route::post('surveys/{id}/deactivate', [SurveyController::class, 'deactivate'])->whereNumber('id');
     });
     Route::put('admin/companies/{company}/node-limit', [FlowController::class, 'setNodeLimit'])->middleware('superadmin')->whereNumber('company');
 });

@@ -6,14 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Modules\BaileysButtons\Models\BaileysFlow;
 use App\Modules\BaileysButtons\Services\ActivityLogger;
-use App\Modules\Flow\Support\BaileysGatewayClient;
+use App\Modules\BaileysButtons\Services\SessionCheck;
 use Illuminate\Http\Request;
 
 class FlowController extends Controller
 {
     public const DEFAULT_NODE_LIMIT = 30;
 
-    public function __construct(private ActivityLogger $log, private BaileysGatewayClient $gw) {}
+    public function __construct(private ActivityLogger $log, private SessionCheck $session) {}
 
     public static function nodeLimit(int $companyId): int
     {
@@ -70,7 +70,7 @@ class FlowController extends Controller
     public function activate(Request $r, int $id)
     {
         $flow = $this->flow($r, $id);
-        if (!$this->hasOpenSession($flow->company_id)) { return response()->json(['message' => 'Connect a Baileys number first.'], 422); }
+        if (!$this->session->isOpen($flow->company_id)) { return response()->json(['message' => 'Connect a Baileys number first.'], 422); }
         $flow->update(['status' => 'active']);
         $this->log->log($flow->company_id, 'flow.activated', "Activated flow \"{$flow->name}\"", $flow, [], $r->user()->id);
         return response()->json(['flow' => $flow]);
@@ -91,11 +91,5 @@ class FlowController extends Controller
         Company::whereKey($c->id)->update(['baileys_node_limit' => $d['limit'] ?? null]);   // query update: no model events (CompanyObserver)
         $this->log->log($c->id, 'flow.limit_changed', 'Node limit set to ' . ($d['limit'] ?? 'default'), null, [], $r->user()->id);
         return response()->json(['limit' => $d['limit'] ?? null]);
-    }
-
-    private function hasOpenSession(int $companyId): bool
-    {
-        $sid = Company::whereKey($companyId)->value('baileys_session_id');
-        return $sid && ($this->gw->session($sid)['state'] ?? 'none') === 'open';
     }
 }
