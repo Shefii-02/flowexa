@@ -30,6 +30,12 @@ class BaileysGatewayClient
         return $this->result($this->http()->post("/sessions/{$sessionId}/send/text", ['to' => $to, 'text' => $text]));
     }
 
+    /** @return array{ok: bool, messageId: ?string, mode: ?string, error: ?string} */
+    public function sendMedia(string $sessionId, string $to, string $type, string $url, ?string $caption = null): array
+    {
+        return $this->result($this->http()->post("/sessions/{$sessionId}/send/media", array_filter(['to' => $to, 'type' => $type, 'url' => $url, 'caption' => $caption], fn ($v) => $v !== null)));
+    }
+
     public function startSession(string $sessionId): bool { return $this->http()->post('/sessions', ['id' => $sessionId])->successful(); }
     public function session(string $sessionId): array { $r = $this->http()->get("/sessions/{$sessionId}"); return $r->successful() ? $r->json() : ['ok' => false, 'state' => 'none', 'qr' => null]; }
     public function removeSession(string $sessionId): bool { return $this->http()->delete("/sessions/{$sessionId}")->successful(); }
