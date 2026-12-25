@@ -20,6 +20,7 @@ abstract class BaileysTestCase extends TestCase
             $t->id(); $t->unsignedBigInteger('company_id')->nullable(); $t->string('name')->default('U'); $t->string('email')->nullable(); $t->string('password')->nullable(); $t->timestamps();
         });
         (require base_path('database/migrations/2027_01_13_000001_create_baileys_buttons_tables.php'))->up();
+        (require base_path('database/migrations/2027_01_14_000001_create_baileys_numbers.php'))->up();
     }
 
     protected function makeCompany(array $attrs = []): Company
