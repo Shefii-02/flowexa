@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Modules\BaileysButtons\Models\BaileysFlow;
 use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Services\ActivityLogger;
+use App\Modules\BaileysButtons\Services\SampleFlows;
 use App\Modules\BaileysButtons\Services\SessionCheck;
 use Illuminate\Http\Request;
 
@@ -42,6 +43,15 @@ class FlowController extends Controller
         $flow = BaileysFlow::create(['company_id' => $r->user()->company_id, 'number_id' => $d['number_id'], 'name' => $d['name'], 'trigger_keywords' => array_values($d['trigger_keywords'] ?? [])]);
         $this->log->log($flow->company_id, 'flow.created', "Created flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);
         return response()->json(['flow' => $flow], 201);
+    }
+
+    public function seedSamples(Request $r, SampleFlows $samples)
+    {
+        $d = $r->validate(['number_id' => 'required|integer']);
+        $cid = $r->user()->company_id;
+        if (!BaileysNumber::where('company_id', $cid)->whereKey($d['number_id'])->exists()) { return response()->json(['message' => 'Choose one of your connected numbers.'], 422); }
+        $made = $samples->create($cid, $d['number_id'], $r->user()->id);
+        return response()->json(['flows' => $made], $made ? 201 : 200);
     }
 
     public function show(Request $r, int $id)

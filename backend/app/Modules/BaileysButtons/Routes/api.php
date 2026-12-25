@@ -28,6 +28,7 @@ Route::prefix('v1/baileys')->middleware(['jwt.auth', 'company.active'])->group(f
         Route::put('numbers/{id}', [NumberController::class, 'update'])->whereNumber('id');
         Route::post('numbers/{id}/reconnect', [NumberController::class, 'reconnect'])->whereNumber('id');
         Route::delete('numbers/{id}', [NumberController::class, 'destroy'])->whereNumber('id');
+        Route::post('flows/seed-samples', [FlowController::class, 'seedSamples']);
         Route::post('flows', [FlowController::class, 'store']);
         Route::put('flows/{id}', [FlowController::class, 'update'])->whereNumber('id');
         Route::delete('flows/{id}', [FlowController::class, 'destroy'])->whereNumber('id');
