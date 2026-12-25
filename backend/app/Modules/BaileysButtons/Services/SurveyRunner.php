@@ -12,23 +12,23 @@ use App\Modules\Flow\Support\BaileysGatewayClient;
 /** Asks a survey one question per message (buttons / list / typed) and stores the answers. Progress lives in the response row. */
 class SurveyRunner
 {
-    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log) {}
+    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log, private NumberSession $sessions) {}
 
-    public function matchTrigger(int $companyId, string $text): ?BaileysSurvey
+    public function matchTrigger(int $companyId, string $text, ?int $numberId = null): ?BaileysSurvey
     {
         $t = mb_strtolower(trim($text));
         if ($t === '') { return null; }
-        return BaileysSurvey::where('company_id', $companyId)->where('status', 'active')->orderBy('id')->get()
+        return BaileysSurvey::where('company_id', $companyId)->where('status', 'active')->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->orderBy('id')->get()
             ->first(fn (BaileysSurvey $s) => collect($s->trigger_keywords)->contains(fn ($k) => mb_strtolower(trim((string) $k)) === $t));
     }
 
     public function start(Company $c, BaileysSurvey $survey, string $chatId): void
     {
-        BaileysSurveyResponse::where('company_id', $c->id)->where('chat_id', $chatId)->where('state', 'waiting')->update(['state' => 'done']);
+        BaileysSurveyResponse::where('company_id', $c->id)->where('number_id', $survey->number_id)->where('chat_id', $chatId)->where('state', 'waiting')->update(['state' => 'done']);
         $first = $survey->questions()->first();
         if (!$first) { return; }
         $resp = BaileysSurveyResponse::create([
-            'company_id' => $c->id, 'survey_id' => $survey->id, 'chat_id' => $chatId, 'phone' => $this->phone($chatId),
+            'company_id' => $c->id, 'number_id' => $survey->number_id, 'survey_id' => $survey->id, 'chat_id' => $chatId, 'phone' => $this->phone($chatId),
             'state' => 'waiting', 'current_question_id' => $first->id,
         ]);
         $this->ask($c, $resp, $first);
@@ -56,7 +56,7 @@ class SurveyRunner
         $survey = BaileysSurvey::find($q->survey_id);
         $resp->update(['state' => 'done', 'current_question_id' => null]);
         $this->send($c, $resp, ['messaging_product' => 'whatsapp', 'to' => $this->phone($resp->chat_id), 'type' => 'text', 'text' => ['body' => $survey?->thank_you ?: 'Thank you!']]);
-        $this->log->log($c->id, 'survey.completed', "Survey \"{$survey?->name}\" completed by {$resp->phone}", $resp);
+        $this->log->log($c->id, 'survey.completed', "Survey \"{$survey?->name}\" completed by {$resp->phone}", $resp, [], null, $resp->number_id);
     }
 
     /** The answer to store, or null when it doesn't fit the question. */
@@ -96,10 +96,11 @@ class SurveyRunner
 
     private function send(Company $c, BaileysSurveyResponse $resp, array $payload): void
     {
+        $session = $this->sessions->idFor($c, $resp->number_id);
         $r = ($payload['type'] ?? null) === 'interactive'
-            ? $this->gw->sendInteractive($c->baileys_session_id, $payload['to'], $payload)
-            : $this->gw->sendText($c->baileys_session_id, $payload['to'], (string) $payload['text']['body']);
-        if (!$r['ok']) { $this->log->log($c->id, 'send.failed', 'Could not send a survey question: ' . ($r['error'] ?? 'unknown error'), $resp); }
+            ? $this->gw->sendInteractive($session, $payload['to'], $payload)
+            : $this->gw->sendText($session, $payload['to'], (string) $payload['text']['body']);
+        if (!$r['ok']) { $this->log->log($c->id, 'send.failed', 'Could not send a survey question: ' . ($r['error'] ?? 'unknown error'), $resp, [], null, $resp->number_id); }
     }
 
     private function phone(string $chatId): string { return preg_replace('/\D/', '', explode('@', $chatId)[0]); }

@@ -6,6 +6,7 @@ use App\Modules\BaileysButtons\Models\BaileysActivityLog;
 use App\Modules\BaileysButtons\Models\BaileysFlow;
 use App\Modules\BaileysButtons\Models\BaileysFlowSession;
 use App\Modules\BaileysButtons\Models\BaileysNode;
+use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Models\BaileysSurvey;
 use App\Modules\BaileysButtons\Models\BaileysSurveyResponse;
 use App\Modules\BaileysButtons\Services\BaileysInboundRouter;
@@ -161,5 +162,67 @@ class InboundRouterTest extends BaileysTestCase
         $this->survey(['survey']);
         $this->router()->route($this->company, self::CHAT, null, 'survey', 'M1');
         $this->assertFalse($this->router()->route($this->company, self::CHAT, 'cloud_btn_7', 'Something', 'M2'));
+    }
+
+    /** @return array{0: BaileysNumber, 1: BaileysNumber} two numbers of the same company, each with its own flow on keyword "hi" */
+    private function twoNumbers(): array
+    {
+        $a = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 'c1na']);
+        $b = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'B', 'phone' => '922', 'session_id' => 'c1nb']);
+        foreach ([$a, $b] as $n) { $this->flow(['hi'])->update(['number_id' => $n->id]); }
+        return [$a, $b];
+    }
+
+    private function urls(): array
+    {
+        return Http::recorded()->map(fn ($p) => $p[0]->url())->values()->all();
+    }
+
+    public function test_each_number_runs_its_own_flow_through_its_own_session(): void
+    {
+        [$a, $b] = $this->twoNumbers();
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'M1', $a->id);
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'M2', $b->id);
+
+        $this->assertSame(['http://gw.test/sessions/c1na/send/interactive', 'http://gw.test/sessions/c1nb/send/interactive'], $this->urls());
+        $this->assertEqualsCanonicalizing([$a->id, $b->id], BaileysFlowSession::pluck('number_id')->all());
+        $this->assertSame(2, BaileysFlowSession::where('state', 'waiting')->count());   // starting on B did not close A's conversation
+    }
+
+    public function test_a_reply_on_one_number_does_not_advance_the_other_numbers_session(): void
+    {
+        [$a, $b] = $this->twoNumbers();
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'M1', $a->id);
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'M2', $b->id);
+
+        $this->assertTrue($this->router()->route($this->company, self::CHAT, 'today', 'Today', 'M3', $b->id));
+        $this->assertSame(['waiting', 'done'], BaileysFlowSession::orderBy('number_id')->pluck('state')->all());   // A still waiting, B finished
+    }
+
+    public function test_another_numbers_keyword_is_not_matched(): void
+    {
+        $a = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 'c1na']);
+        $b = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'B', 'phone' => '922', 'session_id' => 'c1nb']);
+        $this->flow(['only-a'])->update(['number_id' => $a->id]);
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, null, 'only-a', 'M1', $b->id));
+        $this->assertTrue($this->router()->route($this->company, self::CHAT, null, 'only-a', 'M2', $a->id));
+    }
+
+    public function test_the_same_message_id_on_two_numbers_is_handled_on_both(): void
+    {
+        [$a, $b] = $this->twoNumbers();
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'SAME', $a->id);
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'SAME', $b->id);
+        $this->assertSame(2, BaileysFlowSession::count());
+    }
+
+    public function test_survey_runs_through_its_numbers_session(): void
+    {
+        [$a, $b] = $this->twoNumbers();
+        $s = $this->survey(['survey']); $s->update(['number_id' => $b->id]);
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, null, 'survey', 'M1', $a->id));
+        $this->router()->route($this->company, self::CHAT, null, 'survey', 'M2', $b->id);
+        $this->assertSame(['http://gw.test/sessions/c1nb/send/text'], $this->urls());
+        $this->assertSame($b->id, BaileysSurveyResponse::first()->number_id);
     }
 }

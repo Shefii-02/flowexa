@@ -18,22 +18,22 @@ class ButtonFlowEngine
 {
     private const MAX_STEPS = 50;
 
-    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log) {}
+    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log, private NumberSession $sessions) {}
 
-    public function matchTrigger(int $companyId, string $text): ?BaileysFlow
+    public function matchTrigger(int $companyId, string $text, ?int $numberId = null): ?BaileysFlow
     {
         $t = mb_strtolower(trim($text));
         if ($t === '') { return null; }
-        return BaileysFlow::where('company_id', $companyId)->where('status', 'active')->orderBy('id')->get()
+        return BaileysFlow::where('company_id', $companyId)->where('status', 'active')->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->orderBy('id')->get()
             ->first(fn (BaileysFlow $f) => collect($f->trigger_keywords)->contains(fn ($k) => mb_strtolower(trim((string) $k)) === $t));
     }
 
     public function start(Company $c, BaileysFlow $flow, string $chatId): void
     {
-        BaileysFlowSession::where('company_id', $c->id)->where('chat_id', $chatId)->where('state', 'waiting')->update(['state' => 'done']);
+        BaileysFlowSession::where('company_id', $c->id)->where('number_id', $flow->number_id)->where('chat_id', $chatId)->where('state', 'waiting')->update(['state' => 'done']);   // only this number's conversation
         $root = BaileysNode::where('flow_id', $flow->id)->whereNull('parent_id')->orderBy('sort_order')->orderBy('id')->first();
         if (!$root) { return; }
-        $s = BaileysFlowSession::create(['company_id' => $c->id, 'flow_id' => $flow->id, 'chat_id' => $chatId, 'node_id' => $root->id, 'vars' => [], 'state' => 'waiting']);
+        $s = BaileysFlowSession::create(['company_id' => $c->id, 'number_id' => $flow->number_id, 'flow_id' => $flow->id, 'chat_id' => $chatId, 'node_id' => $root->id, 'vars' => [], 'state' => 'waiting']);
         $this->run($c, $s, $root);
     }
 
@@ -99,14 +99,15 @@ class ButtonFlowEngine
     private function send(Company $c, BaileysFlowSession $s, BaileysNode $node): bool
     {
         $to = preg_replace('/\D/', '', explode('@', $s->chat_id)[0]);
+        $session = $this->sessions->idFor($c, $s->number_id);
         foreach ($this->builder->build($node, $node->children, $to) as $payload) {
             $r = match (true) {
-                ($payload['kind'] ?? null) === 'media'     => $this->gw->sendMedia($c->baileys_session_id, $to, (string) $payload['type'], (string) $payload['url'], $payload['caption']),
-                ($payload['type'] ?? null) === 'interactive' => $this->gw->sendInteractive($c->baileys_session_id, $to, $payload),
-                default                                    => $this->gw->sendText($c->baileys_session_id, $to, (string) $payload['text']['body']),
+                ($payload['kind'] ?? null) === 'media'     => $this->gw->sendMedia($session, $to, (string) $payload['type'], (string) $payload['url'], $payload['caption']),
+                ($payload['type'] ?? null) === 'interactive' => $this->gw->sendInteractive($session, $to, $payload),
+                default                                    => $this->gw->sendText($session, $to, (string) $payload['text']['body']),
             };
             if (!$r['ok']) {
-                $this->log->log($c->id, 'send.failed', 'Could not send a flow message: ' . ($r['error'] ?? 'unknown error'), $s, ['node_id' => $node->id]);
+                $this->log->log($c->id, 'send.failed', 'Could not send a flow message: ' . ($r['error'] ?? 'unknown error'), $s, ['node_id' => $node->id], null, $s->number_id);
                 $s->update(['state' => 'done']);
                 return false;
             }

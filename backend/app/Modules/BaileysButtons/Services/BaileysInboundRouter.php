@@ -20,61 +20,61 @@ class BaileysInboundRouter
 
     public function __construct(private ButtonFlowEngine $flows, private SurveyRunner $surveys, private ActivityLogger $log) {}
 
-    public function route(Company $c, string $chatId, ?string $buttonId, string $text, string $messageId): bool
+    public function route(Company $c, string $chatId, ?string $buttonId, string $text, string $messageId, ?int $numberId = null): bool
     {
         if ($chatId === '' || str_ends_with($chatId, '@g.us')) { return false; }
 
         // The gateway retries a webhook it thinks failed, so the same WhatsApp message can arrive twice: handle it once.
-        $seen = "bb:msg:{$c->id}:{$messageId}";
+        $seen = "bb:msg:{$c->id}:{$numberId}:{$messageId}";
         if ($messageId !== '' && !Cache::add($seen, 1, 600)) { return true; }
 
         try {
             // One message at a time per chat, so two quick messages cannot both advance the same session.
-            try { return Cache::lock("bb:chat:{$c->id}:{$chatId}", 30)->block(5, fn () => $this->dispatch($c, $chatId, $buttonId, $text, $messageId)); }
-            catch (LockTimeoutException) { return $this->dispatch($c, $chatId, $buttonId, $text, $messageId); }
+            try { return Cache::lock("bb:chat:{$c->id}:{$numberId}:{$chatId}", 30)->block(5, fn () => $this->dispatch($c, $chatId, $buttonId, $text, $messageId, $numberId)); }
+            catch (LockTimeoutException) { return $this->dispatch($c, $chatId, $buttonId, $text, $messageId, $numberId); }
         } catch (\Throwable $e) {
             if ($messageId !== '') { Cache::forget($seen); }   // the retry must get another go
             throw $e;
         }
     }
 
-    private function dispatch(Company $c, string $chatId, ?string $buttonId, string $text, string $messageId): bool
+    private function dispatch(Company $c, string $chatId, ?string $buttonId, string $text, string $messageId, ?int $numberId): bool
     {
         $fresh = now()->subHours(self::SESSION_TTL_HOURS);
 
         // 1. a survey in progress takes every message
-        $resp = BaileysSurveyResponse::where('company_id', $c->id)->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
+        $resp = BaileysSurveyResponse::where('company_id', $c->id)->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
         if ($resp) {
             if ($buttonId !== null && !str_starts_with($buttonId, "q{$resp->current_question_id}o")) { return false; }   // a button from some other message: not ours
             $this->surveys->answer($c, $resp, $buttonId, $text, $messageId);
-            return $this->handled($c, $chatId, $text, $buttonId);
+            return $this->handled($c, $chatId, $text, $buttonId, $numberId);
         }
 
         // 2. typed trigger keyword: (re)start the flow / survey — also the way out of a flow that is waiting for a choice
         if ($buttonId === null) {
-            if ($flow = $this->flows->matchTrigger($c->id, $text)) {
+            if ($flow = $this->flows->matchTrigger($c->id, $text, $numberId)) {
                 $this->flows->start($c, $flow, $chatId);
-                return $this->handled($c, $chatId, $text, $buttonId);
+                return $this->handled($c, $chatId, $text, $buttonId, $numberId);
             }
-            if ($survey = $this->surveys->matchTrigger($c->id, $text)) {
+            if ($survey = $this->surveys->matchTrigger($c->id, $text, $numberId)) {
                 $this->surveys->start($c, $survey, $chatId);
-                return $this->handled($c, $chatId, $text, $buttonId);
+                return $this->handled($c, $chatId, $text, $buttonId, $numberId);
             }
         }
 
         // 3. a flow in progress
-        $session = BaileysFlowSession::where('company_id', $c->id)->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
+        $session = BaileysFlowSession::where('company_id', $c->id)->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
         if ($session) {
             if ($buttonId !== null && !BaileysNode::find($session->node_id)?->children->contains('reply_id', $buttonId)) { return false; }   // e.g. a Cloud-flow button sent on the same number
             $this->flows->continue($c, $session, $buttonId, $text, $messageId);
-            return $this->handled($c, $chatId, $text, $buttonId);
+            return $this->handled($c, $chatId, $text, $buttonId, $numberId);
         }
         return false;
     }
 
-    private function handled(Company $c, string $chatId, string $text, ?string $buttonId): bool
+    private function handled(Company $c, string $chatId, string $text, ?string $buttonId, ?int $numberId): bool
     {
-        $this->log->log($c->id, 'reply.received', 'Message from ' . preg_replace('/\D/', '', explode('@', $chatId)[0]) . ': ' . mb_substr($text !== '' ? $text : (string) $buttonId, 0, 80));
+        $this->log->log($c->id, 'reply.received', 'Message from ' . preg_replace('/\D/', '', explode('@', $chatId)[0]) . ': ' . mb_substr($text !== '' ? $text : (string) $buttonId, 0, 80), null, [], null, $numberId);
         return true;
     }
 }
