@@ -4,12 +4,18 @@ namespace App\Modules\Webhook\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Modules\BaileysButtons\Models\BaileysNumber;
+use App\Modules\BaileysButtons\Models\BaileysWebhookLog;
 use App\Modules\BaileysButtons\Services\BaileysInboundRouter;
 use App\Modules\Webhook\DTOs\InboundMessageDTO;
 use App\Modules\Webhook\Services\WebhookService;
 use Illuminate\Http\Request;
 
-/** Receives button / list replies (and status changes) from the Baileys button gateway and feeds them to the flow like a Cloud button_reply. */
+/**
+ * Receives button / list replies, typed text and status changes from the Baileys button gateway.
+ * Flow Chat Button flows / surveys get them first (per number); a button reply nobody there claims still reaches the
+ * Cloud-flow path for a company whose flow channel is "baileys". Every event is written to baileys_webhook_logs.
+ */
 class BaileysWebhookController extends Controller
 {
     public function handle(Request $r, WebhookService $svc, BaileysInboundRouter $router)
@@ -20,38 +26,62 @@ class BaileysWebhookController extends Controller
             return response()->json(['message' => 'Invalid signature'], 401);
         }
 
-        $type = (string) $r->input('type');
+        $type    = (string) $r->input('type');
+        $session = (string) $r->input('session');
+        $number  = $session !== '' ? BaileysNumber::where('session_id', $session)->first() : null;
+        $company = $number ? Company::find($number->company_id) : ($session !== '' ? Company::where('baileys_session_id', $session)->first() : null);
+        $log = fn (string $outcome, ?string $detail = null) => $this->record($r, $company?->id, $number?->id, $session, $type, $outcome, $detail);
+
         if (!in_array($type, ['reply', 'text'], true)) {
+            $log('handled', $type === 'status' ? 'status: ' . $r->input('state') : null);
             return response()->json(['ok' => true]);   // status events: nothing to do yet
         }
-
-        $company = Company::where('baileys_session_id', $r->input('session'))->first();
         if (!$company) {
+            $log('ignored', 'unknown session');
             return response()->json(['ok' => true, 'ignored' => 'unknown session']);
         }
 
-        // Flow Chat Button flows / surveys run whatever the company's flow channel is set to
-        $handled = $router->route(
-            $company, (string) $r->input('chatId'),
-            $type === 'reply' ? (string) $r->input('buttonId') : null,
-            (string) ($type === 'reply' ? $r->input('title') : $r->input('text')),
-            (string) $r->input('messageId'),
-        );
-        if ($handled) {
+        try {
+            // Flow Chat Button flows / surveys run whatever the company's flow channel is set to
+            $handled = $router->route(
+                $company, (string) $r->input('chatId'),
+                $type === 'reply' ? (string) $r->input('buttonId') : null,
+                (string) ($type === 'reply' ? $r->input('title') : $r->input('text')),
+                (string) $r->input('messageId'),
+                $number?->id,
+            );
+            if ($handled) {
+                $log('handled');
+                return response()->json(['ok' => true]);
+            }
+            if ($type === 'text' || $company->wa_channel !== 'baileys') {
+                $log('ignored', 'no active flow or survey');
+                return response()->json(['ok' => true, 'ignored' => 'no active flow or survey']);   // typed text never reaches the Cloud flow
+            }
+
+            $phone = preg_replace('/\D/', '', explode('@', (string) $r->input('chatId'))[0]);
+            $svc->handleInbound($company, new InboundMessageDTO(
+                phone: $phone, waId: $phone, messageId: (string) $r->input('messageId'), type: 'interactive',
+                text: (string) $r->input('title'), interactiveType: 'button_reply',
+                replyId: (string) $r->input('buttonId'), replyTitle: (string) $r->input('title'),
+                rawPayload: ['via' => 'baileys', 'mode' => $r->input('via')],
+            ));
+            $log('handled', 'passed to the Cloud flow');
             return response()->json(['ok' => true]);
+        } catch (\Throwable $e) {
+            $log('failed', mb_substr($e->getMessage(), 0, 500));
+            throw $e;   // the gateway retries a non-2xx
         }
-        if ($type === 'text' || $company->wa_channel !== 'baileys') {
-            return response()->json(['ok' => true, 'ignored' => 'no active flow or survey']);   // typed text never reaches the Cloud flow
-        }
+    }
 
-        $phone = preg_replace('/\D/', '', explode('@', (string) $r->input('chatId'))[0]);
-        $svc->handleInbound($company, new InboundMessageDTO(
-            phone: $phone, waId: $phone, messageId: (string) $r->input('messageId'), type: 'interactive',
-            text: (string) $r->input('title'), interactiveType: 'button_reply',
-            replyId: (string) $r->input('buttonId'), replyTitle: (string) $r->input('title'),
-            rawPayload: ['via' => 'baileys', 'mode' => $r->input('via')],
-        ));
-
-        return response()->json(['ok' => true]);
+    private function record(Request $r, ?int $companyId, ?int $numberId, string $session, string $type, string $outcome, ?string $detail): void
+    {
+        try {
+            BaileysWebhookLog::create([
+                'company_id' => $companyId, 'number_id' => $numberId, 'session' => $session ?: null, 'type' => $type ?: 'unknown',
+                'chat_id' => $r->input('chatId') ? mb_substr((string) $r->input('chatId'), 0, 100) : null,
+                'outcome' => $outcome, 'detail' => $detail, 'payload' => $r->except(['signature']),
+            ]);
+        } catch (\Throwable) { /* logging must never break message handling */ }
     }
 }

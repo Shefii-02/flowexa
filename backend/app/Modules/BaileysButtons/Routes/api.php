@@ -5,11 +5,13 @@ use App\Modules\BaileysButtons\Http\Controllers\FlowController;
 use App\Modules\BaileysButtons\Http\Controllers\NodeController;
 use App\Modules\BaileysButtons\Http\Controllers\NumberController;
 use App\Modules\BaileysButtons\Http\Controllers\SurveyController;
+use App\Modules\BaileysButtons\Http\Controllers\WebhookLogController;
 use Illuminate\Support\Facades\Route;
 
 // Flow Chat Button: Baileys-based flows, surveys and their activity log (the session routes stay in routes/api.php).
 Route::prefix('v1/baileys')->middleware(['jwt.auth', 'company.active'])->group(function () {
     Route::get('activity', [ActivityController::class, 'index'])->middleware('permission:flow_builder.view');
+    Route::get('webhook-log', [WebhookLogController::class, 'index'])->middleware('permission:flow_builder.view');
 
     Route::middleware('permission:flow_builder.view')->group(function () {
         Route::get('numbers', [NumberController::class, 'index']);

@@ -28,7 +28,8 @@ class BaileysWebhookTest extends TestCase
         Schema::create('companies', function (Blueprint $t) {
             $t->id(); $t->string('name')->default('Co'); $t->string('wa_channel')->default('cloud'); $t->string('baileys_session_id')->nullable(); $t->softDeletes(); $t->timestamps();
         });
-        (require base_path('database/migrations/2027_01_13_000001_create_baileys_buttons_tables.php'))->up();   // the webhook now asks the Flow Chat Button router first
+        (require base_path('database/migrations/2027_01_13_000001_create_baileys_buttons_tables.php'))->up();
+        (require base_path('database/migrations/2027_01_14_000001_create_baileys_numbers.php'))->up();   // the webhook now asks the Flow Chat Button router first
     }
 
     public function test_bad_signature_is_rejected(): void
