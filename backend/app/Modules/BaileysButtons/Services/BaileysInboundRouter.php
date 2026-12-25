@@ -4,7 +4,10 @@ namespace App\Modules\BaileysButtons\Services;
 
 use App\Models\Company;
 use App\Modules\BaileysButtons\Models\BaileysFlowSession;
+use App\Modules\BaileysButtons\Models\BaileysNode;
 use App\Modules\BaileysButtons\Models\BaileysSurveyResponse;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Decides whether an inbound Baileys message belongs to a Flow Chat Button flow or survey.
@@ -20,11 +23,29 @@ class BaileysInboundRouter
     public function route(Company $c, string $chatId, ?string $buttonId, string $text, string $messageId): bool
     {
         if ($chatId === '' || str_ends_with($chatId, '@g.us')) { return false; }
+
+        // The gateway retries a webhook it thinks failed, so the same WhatsApp message can arrive twice: handle it once.
+        $seen = "bb:msg:{$c->id}:{$messageId}";
+        if ($messageId !== '' && !Cache::add($seen, 1, 600)) { return true; }
+
+        try {
+            // One message at a time per chat, so two quick messages cannot both advance the same session.
+            try { return Cache::lock("bb:chat:{$c->id}:{$chatId}", 30)->block(5, fn () => $this->dispatch($c, $chatId, $buttonId, $text, $messageId)); }
+            catch (LockTimeoutException) { return $this->dispatch($c, $chatId, $buttonId, $text, $messageId); }
+        } catch (\Throwable $e) {
+            if ($messageId !== '') { Cache::forget($seen); }   // the retry must get another go
+            throw $e;
+        }
+    }
+
+    private function dispatch(Company $c, string $chatId, ?string $buttonId, string $text, string $messageId): bool
+    {
         $fresh = now()->subHours(self::SESSION_TTL_HOURS);
 
         // 1. a survey in progress takes every message
         $resp = BaileysSurveyResponse::where('company_id', $c->id)->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
         if ($resp) {
+            if ($buttonId !== null && !str_starts_with($buttonId, "q{$resp->current_question_id}o")) { return false; }   // a button from some other message: not ours
             $this->surveys->answer($c, $resp, $buttonId, $text, $messageId);
             return $this->handled($c, $chatId, $text, $buttonId);
         }
@@ -44,6 +65,7 @@ class BaileysInboundRouter
         // 3. a flow in progress
         $session = BaileysFlowSession::where('company_id', $c->id)->where('chat_id', $chatId)->where('state', 'waiting')->where('updated_at', '>=', $fresh)->latest('id')->first();
         if ($session) {
+            if ($buttonId !== null && !BaileysNode::find($session->node_id)?->children->contains('reply_id', $buttonId)) { return false; }   // e.g. a Cloud-flow button sent on the same number
             $this->flows->continue($c, $session, $buttonId, $text, $messageId);
             return $this->handled($c, $chatId, $text, $buttonId);
         }

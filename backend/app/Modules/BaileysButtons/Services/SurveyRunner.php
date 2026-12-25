@@ -65,7 +65,9 @@ class SurveyRunner
         $text = trim($text);
         if ($q->type === 'choice') {
             $options = array_values($q->options ?? []);
-            if ($replyId !== null && preg_match('/^o(\d+)$/', $replyId, $m) && isset($options[(int) $m[1]])) { return (string) $options[(int) $m[1]]; }
+            if ($replyId !== null) {   // a tapped button must belong to THIS question, not an earlier one further up the chat
+                return preg_match('/^q(\d+)o(\d+)$/', $replyId, $m) && (int) $m[1] === $q->id && isset($options[(int) $m[2]]) ? (string) $options[(int) $m[2]] : null;
+            }
             foreach ($options as $o) { if (mb_strtolower(trim((string) $o)) === mb_strtolower($text)) { return (string) $o; } }
             return null;
         }
@@ -88,7 +90,7 @@ class SurveyRunner
         }
         $options = array_values($q->options ?? []);
         $node = (new BaileysNode())->forceFill(['type' => count($options) <= 3 ? 'button' : 'list', 'message' => $body]);
-        $kids = collect($options)->map(fn ($o, $i) => (new BaileysNode())->forceFill(['title' => (string) $o, 'reply_id' => 'o' . $i]));
+        $kids = collect($options)->map(fn ($o, $i) => (new BaileysNode())->forceFill(['title' => (string) $o, 'reply_id' => 'q' . $q->id . 'o' . $i]));
         foreach ($this->builder->build($node, $kids, $to) as $payload) { $this->send($c, $resp, $payload); }
     }
 

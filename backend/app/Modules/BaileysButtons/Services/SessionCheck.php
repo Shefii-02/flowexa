@@ -4,6 +4,7 @@ namespace App\Modules\BaileysButtons\Services;
 
 use App\Models\Company;
 use App\Modules\Flow\Support\BaileysGatewayClient;
+use Illuminate\Http\Client\ConnectionException;
 
 /** Is this company's Baileys number connected right now? Flows and surveys can only go live when it is. */
 class SessionCheck
@@ -13,6 +14,8 @@ class SessionCheck
     public function isOpen(int $companyId): bool
     {
         $sid = Company::whereKey($companyId)->value('baileys_session_id');
-        return $sid && ($this->gw->session($sid)['state'] ?? 'none') === 'open';
+        if (!$sid) { return false; }
+        try { return ($this->gw->session($sid)['state'] ?? 'none') === 'open'; }
+        catch (ConnectionException) { return false; }   // gateway down: same answer as "not connected"
     }
 }

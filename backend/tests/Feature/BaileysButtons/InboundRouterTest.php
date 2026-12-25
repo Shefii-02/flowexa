@@ -128,4 +128,38 @@ class InboundRouterTest extends BaileysTestCase
     {
         $this->hook(['type' => 'text', 'session' => 'c1', 'chatId' => self::CHAT, 'messageId' => 'W1', 'text' => 'hello'])->assertOk()->assertJsonPath('ignored', 'no active flow or survey');
     }
+
+    public function test_duplicate_trigger_delivery_starts_the_flow_only_once(): void
+    {
+        $this->flow(['hi']);
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'M1');
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'M1');   // the gateway retried the same webhook
+
+        $this->assertSame(1, BaileysFlowSession::count());
+        $sent = Http::recorded()->filter(fn ($p) => str_ends_with($p[0]->url(), '/send/interactive'))->count();
+        $this->assertSame(1, $sent);
+    }
+
+    public function test_duplicate_survey_trigger_is_not_stored_as_the_first_answer(): void
+    {
+        $this->survey(['survey']);
+        $this->router()->route($this->company, self::CHAT, null, 'survey', 'M1');
+        $this->router()->route($this->company, self::CHAT, null, 'survey', 'M1');
+        $this->assertSame(0, \App\Modules\BaileysButtons\Models\BaileysSurveyAnswer::count());
+    }
+
+    public function test_a_button_reply_that_is_not_an_option_of_the_waiting_flow_is_left_to_the_cloud_path(): void
+    {
+        $this->flow(['hi']);
+        $this->router()->route($this->company, self::CHAT, null, 'hi', 'M1');
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, 'cloud_btn_7', 'Something', 'M2'));
+        $this->assertSame('waiting', BaileysFlowSession::first()->state);
+    }
+
+    public function test_a_button_reply_from_another_message_is_left_to_the_cloud_path_during_a_survey(): void
+    {
+        $this->survey(['survey']);
+        $this->router()->route($this->company, self::CHAT, null, 'survey', 'M1');
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, 'cloud_btn_7', 'Something', 'M2'));
+    }
 }

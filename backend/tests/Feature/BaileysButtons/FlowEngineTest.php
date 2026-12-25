@@ -149,4 +149,17 @@ class FlowEngineTest extends BaileysTestCase
         $this->engine()->start($this->company, $f, self::CHAT);
         $this->assertSame(['done', 'waiting'], BaileysFlowSession::orderBy('id')->pluck('state')->all());
     }
+
+    public function test_an_option_without_a_message_just_carries_on_to_its_next_step(): void
+    {
+        $f = $this->menuFlow();
+        $today = BaileysNode::where('reply_id', 'today')->first();
+        $today->update(['message' => null]);
+        BaileysNode::create(['flow_id' => $f->id, 'parent_id' => $today->id, 'type' => 'text', 'message' => 'Call us on 100']);
+        $this->engine()->start($this->company, $f, self::CHAT);
+        $this->engine()->continue($this->company, BaileysFlowSession::first(), 'today', 'Today', 'IN1');
+
+        $this->assertSame(['Call us on 100'], array_column($this->sentTo('/sessions/c1/send/text'), 'text'));
+        $this->assertSame(0, BaileysActivityLog::where('type', 'send.failed')->count());
+    }
 }

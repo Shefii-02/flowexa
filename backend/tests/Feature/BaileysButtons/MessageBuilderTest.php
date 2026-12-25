@@ -73,4 +73,9 @@ class MessageBuilderTest extends TestCase
         $this->assertSame([], $this->build($this->node(['type' => 'button', 'message' => 'x']), collect()));
         $this->assertSame([], $this->build($this->node(['type' => 'delay', 'delay_seconds' => 5]), collect()));
     }
+
+    public function test_text_node_without_a_message_sends_nothing(): void
+    {
+        $this->assertSame([], $this->build($this->node(['type' => 'text', 'message' => '  ']), collect()));
+    }
 }

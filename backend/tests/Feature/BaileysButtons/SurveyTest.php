@@ -80,8 +80,9 @@ class SurveyTest extends BaileysTestCase
         $this->runner()->answer($this->company, $r->fresh(), null, 'Asha', 'M1');
         $this->runner()->answer($this->company, $r->fresh(), null, '31', 'M2');
         $interactive = $this->sent('/sessions/c1/send/interactive');
-        $this->assertSame(['o0', 'o1'], array_column(array_column($interactive[0]['payload']['interactive']['action']['buttons'], 'reply'), 'id'));
-        $this->runner()->answer($this->company, $r->fresh(), 'o1', 'Pro', 'M3');
+        $planId = \App\Modules\BaileysButtons\Models\BaileysSurveyQuestion::where('key', 'plan')->value('id');
+        $this->assertSame(["q{$planId}o0", "q{$planId}o1"], array_column(array_column($interactive[0]['payload']['interactive']['action']['buttons'], 'reply'), 'id'));
+        $this->runner()->answer($this->company, $r->fresh(), "q{$planId}o1", 'Pro', 'M3');
 
         $this->assertSame('done', $r->fresh()->state);
         $this->assertSame(['Asha', '31', 'Pro'], BaileysSurveyAnswer::orderBy('id')->pluck('value')->all());
@@ -166,5 +167,33 @@ class SurveyTest extends BaileysTestCase
         $row = $this->getJson("/api/v1/baileys/surveys/{$s->id}/responses")->assertOk()->json('data.0');
         $this->assertSame(['name' => 'Asha'], $row['answers']);
         $this->assertSame('919876543210', $row['phone']);
+    }
+
+    public function test_a_tap_on_an_earlier_questions_button_is_not_stored_for_the_current_question(): void
+    {
+        $payload = $this->payload(['questions' => [
+            ['key' => 'happy', 'text' => 'Happy?', 'type' => 'choice', 'options' => ['Yes', 'No'], 'required' => true],
+            ['key' => 'size', 'text' => 'Size?', 'type' => 'choice', 'options' => ['Yes', 'No', 'Maybe'], 'required' => true],
+        ]]);
+        $id = $this->postJson('/api/v1/baileys/surveys', $payload)->json('survey.id');
+        $survey = BaileysSurvey::find($id);
+        $q1 = $survey->questions()->where('key', 'happy')->value('id');
+
+        $this->runner()->start($this->company, $survey, self::CHAT);
+        $r = BaileysSurveyResponse::first();
+        $this->runner()->answer($this->company, $r->fresh(), "q{$q1}o0", 'Yes', 'M1');
+        $this->assertSame(1, BaileysSurveyAnswer::count());
+
+        $this->runner()->answer($this->company, $r->fresh(), "q{$q1}o1", 'No', 'M2');   // scrolled up and tapped Q1's "No"
+        $this->assertSame(1, BaileysSurveyAnswer::count());
+        $this->assertSame('waiting', $r->fresh()->state);
+    }
+
+    public function test_activating_when_the_gateway_is_unreachable_is_a_clear_422(): void
+    {
+        $id = $this->postJson('/api/v1/baileys/surveys', $this->payload())->json('survey.id');
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['gw.test/*' => fn () => throw new \Illuminate\Http\Client\ConnectionException('refused')]);
+        $this->postJson("/api/v1/baileys/surveys/$id/activate")->assertStatus(422)->assertJsonPath('message', 'Connect a Baileys number first.');
     }
 }

@@ -19,7 +19,7 @@ class BaileysMessageBuilder
         $body = trim((string) $node->message);
 
         return match ($node->type) {
-            'text', 'capture' => [$this->text($to, $body)],
+            'text', 'capture' => $body === '' ? [] : [$this->text($to, $body)],   // a message-less step just carries on
             'media'           => [['kind' => 'media', 'to' => $to, 'type' => $node->media_type, 'url' => $node->media_url, 'caption' => $body !== '' ? $body : null]],
             'button'          => $children->isEmpty() ? [] : [$this->buttons($to, $body, $children->take(3))],
             'list'            => $children->isEmpty() ? [] : [$this->list($to, $body, $children->take(10))],

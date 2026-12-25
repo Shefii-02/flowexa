@@ -118,4 +118,32 @@ class FlowCrudTest extends BaileysTestCase
         $this->putJson("/api/v1/baileys/admin/companies/{$this->company->id}/node-limit", ['limit' => null])->assertOk();
         $this->assertNull($this->company->fresh()->baileys_node_limit);
     }
+
+    public function test_media_needs_https_url_and_type_capture_needs_key_delay_needs_seconds(): void
+    {
+        $f = $this->flow();
+        $url = "/api/v1/baileys/flows/{$f->id}/nodes";
+        $this->postJson($url, ['type' => 'media', 'media_type' => 'image', 'media_url' => 'http://169.254.169.254/latest/meta-data'])->assertStatus(422);
+        $this->postJson($url, ['type' => 'media', 'media_url' => 'https://x.test/a.png'])->assertStatus(422);
+        $this->postJson($url, ['type' => 'media', 'media_type' => 'image', 'media_url' => 'https://x.test/a.png'])->assertCreated();
+        $this->postJson($url, ['type' => 'capture', 'message' => 'Name?'])->assertStatus(422);
+        $this->postJson($url, ['type' => 'delay'])->assertStatus(422);
+    }
+
+    public function test_only_option_nodes_can_have_several_children(): void
+    {
+        $f = $this->flow();
+        $text = BaileysNode::create(['flow_id' => $f->id, 'type' => 'text', 'message' => 'a']);
+        $url = "/api/v1/baileys/flows/{$f->id}/nodes";
+        $this->postJson($url, ['type' => 'text', 'parent_id' => $text->id, 'message' => 'next'])->assertCreated();
+        $this->postJson($url, ['type' => 'text', 'parent_id' => $text->id, 'message' => 'another'])->assertStatus(422);
+    }
+
+    public function test_activating_when_the_gateway_is_unreachable_is_a_clear_422(): void
+    {
+        $f = $this->flow();
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['gw.test/*' => fn () => throw new \Illuminate\Http\Client\ConnectionException('refused')]);
+        $this->postJson("/api/v1/baileys/flows/{$f->id}/activate")->assertStatus(422)->assertJsonPath('message', 'Connect a Baileys number first.');
+    }
 }
