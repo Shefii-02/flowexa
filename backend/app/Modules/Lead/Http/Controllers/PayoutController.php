@@ -53,7 +53,8 @@ class PayoutController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json($this->numbers($request, (int) auth()->id()));
+        $policy = $this->policies->current($this->cid());
+        return response()->json($this->numbers($request, (int) auth()->id()) + ['engine_on' => !empty($policy) && ($policy['mode'] ?? 'off') !== 'off']);
     }
 
     private function numbers(Request $request, int $userId): array
