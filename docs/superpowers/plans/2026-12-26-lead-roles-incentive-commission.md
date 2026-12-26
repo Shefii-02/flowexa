@@ -16,6 +16,8 @@
 - `original_owner_id` is never changed except by an explicit "change owner" action with a reason.
 - Snapshot rows are immutable; override = new version + mandatory reason.
 - Commission under `collected` basis never on unpaid amounts; refunds/cancellations write negative reversal lines.
+- Excel export = SpreadsheetML `.xls` XML + CSV with BOM (no spreadsheet library is installed; ruling).
+- Ledger rows are never deleted; corrections are reversal / adjustment rows.
 - Migrations numbered after `2027_01_19_000001`; none run on a real DB (say so in the final report).
 - Permissions: `leads.view` to read, `leads.manage` + `company.wide` to change.
 
@@ -69,28 +71,42 @@
 - [ ] Failing tests: one person as owner+closer → two rows, sum 100; two follow-up staff split 20 by follow-ups done (3 and 1 → 15 / 5); no follow-ups → 20 folds into owner; override without reason throws; override ≠100 throws; override makes version 2 and version 1 rows unchanged; updating a snapshot row throws.
 - [ ] Implement (remainder cents to closer); hook `snapshot()` into `AdmissionApprovalService` approval (or enrolment when approval is off); PASS; commit.
 
-## Step 4 — Payout engine
+## Step 4 — Policy, ledger, lifecycle (revised 2026-12-26 for spec sections 5–9)
 
-### Task 7: Policy + ledgers
-**Files:** Migration `2027_01_22_000001_create_payout_tables.php`: `payout_policies(id, company_id, version, mode, config json, created_by, created_at)` (append-only), `points_ledger(id, company_id, user_id, lead_id, snapshot_id, policy_id, mode, points decimal, period_month, created_at)`, `commission_lines(id, company_id, user_id, lead_id, snapshot_id, policy_id, payment_id, mode, base_amount, amount, status[pending|earned|approved|paid|reversed], reverses_id nullable, timestamps)`; `Services/PayoutPolicy.php` with `current(int $companyId): ?PayoutPolicy` and `publish(int $companyId, array $config, int $by): PayoutPolicy`; Test `PayoutPolicyTest.php`
-- [ ] Failing tests: publishing creates version n+1 and never edits old; invalid mode rejected; config validation (basis collected|course_fee|fixed, percent 0–100). Implement; PASS; commit.
+### Task 7: Policy (versioned settings)
+**Files:** Migration `2027_01_22_000001_create_payout_tables.php` (see Task 8 for the ledger tables), `Services/PayoutPolicy.php`; Test `tests/Feature/Payout/PayoutPolicyTest.php`
+**Interfaces — Produces:** table `payout_policies(id, company_id, version, effective_from date, config json, created_by, created_at)` — append-only. `PayoutPolicy::current(int $companyId, ?string $onDate = null): ?array` (config + `id`, `version`), `PayoutPolicy::publish(int $companyId, array $config, int $by): array` (validates, version n+1). Config keys: `points_enabled`, `commission_enabled` (mode = A/B/C derived: points only / commission only / both; both off = engine off, legacy `HrIncentive` path stays), `effective_from`, `period` monthly|quarterly|yearly, `shares{owner,follow_up,closer,receiver}` (=100), `follow_up_rule`, `override_allowed` bool, `points{per_admission, per_course{listingId:points}}`, `commission{basis collected|course_fee|fixed, percent, fixed_amount, installment_wise bool, course_rules{listingId:{percent|fixed}}, staff_rules{userId:{percent|fixed}}, min_payment_amount, refund_rule reverse|none}`, `approval{commission_required, adjustment_requires_admin, payout_authorization, settlement_period weekly|monthly}`.
+- [ ] Failing tests: publish creates v1 then v2, old row untouched; shares ≠ 100 rejected; both systems off = engine off; `current($cid, $date)` before `effective_from` returns null; bad basis/percent (0–100) rejected.
+- [ ] Implement; PASS; commit.
 
-### Task 8: PayoutService
+### Task 8: Ledger + lifecycle + payouts
+**Files:** same migration: `staff_ledger(id, company_id, user_id, lead_id, student_id /*contact id*/, role, txn_type credit|debit|reversal|adjustment, points decimal(10,2), amount decimal(12,2), payment_ref nullable, policy_id, policy_version, mode, txn_date, status pending|earned|approved|paid|reversed, payout_id nullable, reverses_id nullable, snapshot_id, created_by, timestamps)`, `ledger_status_events(id, ledger_id, from_status, to_status, by, note, created_at)`, `payouts(id, company_id, reference unique, period_from, period_to, status draft|authorized|paid, total, authorized_by, paid_by, timestamps)`. `Services/LedgerService.php`; Test `tests/Feature/Payout/LedgerTest.php`
+**Interfaces — Produces:** `LedgerService::post(array $row): StaffLedger` (writes first status event), `transition(StaffLedger $e, string $to, int $by, ?string $note): StaffLedger` (only pending→earned→approved→paid, any→reversed via `reverse()`; each writes a status event), `reverse(StaffLedger $e, int $by, string $why, ?float $upTo = null): StaffLedger` (new negative row `txn_type=reversal`, `reverses_id`; original untouched; capped at remaining), `adjust(int $companyId, int $userId, float $points, float $amount, string $reason, int $by): StaffLedger` (needs admin when `adjustment_requires_admin`, starts `pending`), `createPayout(int $companyId, array $entryIds, int $by): Payout`, `authorizePayout(Payout $p, int $by)`, `markPayoutPaid(Payout $p, int $by)` (moves entries to `paid`).
+- [ ] Failing tests: no delete method exists / model deletes throw; invalid transition (paid→earned) throws; each transition adds a status event; reversal row is negative and linked, original status unchanged; reversal capped; payout needs authorization when `payout_authorization`; adjustment by non-admin refused when required.
+- [ ] Implement; PASS; commit.
+
+### Task 9: PayoutService (calculation)
 **Files:** Create `Services/PayoutService.php`; Test `tests/Feature/Payout/PayoutServiceTest.php`
-**Interfaces — Produces:** `onAdmission(Lead $lead): void` (points), `onPayment(Lead $lead, int $paymentId, float $received): void`, `onRefund(int $paymentId, float $refunded): void`, `approve(array $lineIds, int $by)`, `markPaid(array $lineIds, int $by)`.
-- [ ] Failing tests (spec example): fee 20,000, 10%, `collected`: payments 10,000/5,000/5,000 → pools 1,000/500/500, each split by snapshot (owner 60% = 600 first); mode `both` → points and commission both created; mode `points` → no commission lines; switching to `commission` after first payment leaves the first payment's lines unchanged and tags new ones with the new policy id; failed payment creates nothing; refund of 5,000 writes negative line, capped; staff-specific rate beats course beats default; points target per course overrides default.
-- [ ] Implement; wire `onPayment` into `InstallmentService`/`SalesService` payment recording and `onAdmission` into approval; the legacy `HrIncentive` path is skipped when `payout_enabled`. PASS; commit.
+**Interfaces — Produces:** `onAdmission(Lead $lead): void` (points, by snapshot shares), `onPayment(Lead $lead, int $paymentId, float $received): void`, `onPaymentVoided(int $paymentId): void` (reversal of its entries), `onRefund(int $paymentId, float $refunded): void`.
+- [ ] Failing tests (spec): fee 20,000, 10%, `collected`, payments 10,000 / 5,000 / 5,000 → pools 1,000 / 500 / 500, each split 60/20/20 by snapshot; `course_fee` basis: whole ₹2,000 at the admission (status pending until payment if policy says), `fixed` per admission; staff rule beats course rule beats default; mode points-only → no commission rows, commission-only → no points, both → both, independent; payment below `min_payment_amount` makes nothing; failed/cancelled payment (`onPaymentVoided`) writes reversal and no payable; refund of 5,000 writes a capped negative reversal; policy changed to a different mode after the first instalment → earlier rows keep their `mode`/`policy_version`, later rows get the new ones and nothing old is recalculated; transaction before `effective_from` is ignored; outstanding balance never creates a row; points target per course overrides default.
+- [ ] Implement; hook into `InstallmentService::pay` / `reverse`, `AdmissionApprovalService` approval, refund path; legacy `HrIncentive` path skipped for leads when engine on. PASS; commit.
 
-### Task 9: Targets + leaderboard API
-**Files:** Create `Http/Controllers/PayoutReportController.php`; routes `GET /leads/payout/leaderboard?period=month|quarter|year`, `GET /leads/payout/staff/{id}`, `GET /leads/payout/commission?status=`; Test `PayoutReportTest.php`
-- [ ] Failing tests: leaderboard ranks by points for the period; commission summary shows earned/approved/pending/paid separately from points. Implement; PASS; commit.
+### Task 10: Leaderboard, targets, staff performance
+**Files:** `Http/Controllers/PayoutPerformanceController.php`; routes `GET /leads/payout/leaderboard?period=`, `GET /leads/payout/staff/{id}` (points, commission by status, targets monthly/quarterly/yearly, ledger); Test `PayoutPerformanceTest.php`
+- [ ] Failing tests: leaderboard ranks by points in the period; commission totals for earned/approved/pending/paid are separate from points; a staff member sees only their own ledger without `leads.manage`. Implement; PASS; commit.
+
+### Task 11: Admin reports + exports
+**Files:** `Services/PayoutReports.php`, `Http/Controllers/PayoutReportController.php`, `Support/TabularExport.php`; route `GET /leads/payout/reports/{key}?format=json|csv|xls&from&to&staff&course&admission_status&payment_status&commission_status&role`; Test `tests/Feature/Payout/PayoutReportsTest.php`
+**Interfaces — Produces:** `PayoutReports::run(int $companyId, string $key, array $filters): array{columns:string[], rows:array[]}`; keys: `staff_incentive`, `staff_commission`, `admission_attribution`, `ownership_history`, `temporary_assignment`, `course_commission`, `installment_commission`, `monthly_performance`, `pending_commission`, `payout`, `refund_reversal`, `adjustment_audit`. `TabularExport::csv(array $cols, array $rows): string` (UTF-8 BOM), `TabularExport::xls(...)`: SpreadsheetML 2003 XML (no new dependency; opens in Excel).
+- [ ] Failing tests: each key returns its columns; staff filter narrows rows; date range, course, role and commission-status filters narrow rows; csv escapes commas/quotes and starts with BOM; xls is well-formed XML with one row per record; unknown key → 404; needs `leads.manage`.
+- [ ] Implement; PASS; commit.
 
 ## Step 5 — Admin page
 
-### Task 10: Rules card + page
-**Files:** Modify `AdmissionHandoverSettings.tsx` (payout mode, share percentages with live total, follow-up rule, link); Create `frontend/src/pages/leads/IncentiveContributionsPage.tsx` (tabs: Settings & policy history, Admissions snapshots with override-with-reason, Points leaderboard, Commission lines with approve/mark-paid); register route `crm/leads/incentives` in `App.tsx` and sidebar entry (permission `leads.manage`); endpoints `GET /leads/{lead}/contribution`, `POST /leads/{lead}/contribution/override`, `GET/PUT /leads/payout/policy` in `ContributionController`.
-- [ ] Failing feature test for override endpoint (reason required, total 100). Implement endpoints; PASS.
+### Task 12: "Incentive & Commission Settings" page
+**Files:** Create `frontend/src/pages/leads/IncentiveContributionsPage.tsx` with tabs: **Settings** (General: enable incentive / enable commission / mode shown as A/B/C / effective date / period; Contribution: shares with live 100% total, follow-up rule, override permission; Commission: basis, percent, fixed, course-wise and staff-wise rules, instalment-wise, refund/cancellation rule, minimum payment; Approval: commission approval, adjustment approval, payout authorization, settlement period; publishing creates a new policy version, history listed), **Admissions** (snapshot + override with reason), **Leaderboard**, **Ledger** (status moves, reversals, adjustments, payouts), **Reports** (12 reports, filters, CSV/Excel buttons). Register route `crm/leads/incentives` in `App.tsx` + sidebar (`leads.manage`); API wrappers in `src/api/index.ts`; endpoints `GET/POST /leads/payout/policy`, `GET /leads/{lead}/contribution`, `POST /leads/{lead}/contribution/override`, ledger actions under `/leads/payout/ledger`.
+- [ ] Failing feature test for override endpoint (reason required, total 100, `override_allowed` respected) and policy endpoint. Implement endpoints; PASS.
 - [ ] Build UI; `npx tsc --noEmit` clean; `npm run build` succeeds. Commit.
 
-### Task 11: Wrap-up
+### Task 13: Wrap-up
 - [ ] Run `php artisan test` (whole suite) and report failures honestly; note migrations 2027_01_20–22 are unrun on a real DB and mobile is not updated.
