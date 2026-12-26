@@ -96,9 +96,19 @@ class FollowUpCoverController extends Controller
         }
         usort($absent, fn ($a, $b) => count($b['items']) <=> count($a['items']));
 
+        // leads already switched away from people who are not in today (not clocked in, or on leave) — still shown under them, so they can be handed back
+        $notIn = $users->keys()->map(fn ($v) => (int) $v)->reject(fn ($id) => in_array($id, $present, true) && !in_array($id, $onLeave, true))->all();
+        $covers = \App\Modules\Lead\Models\LeadHandover::where('company_id', $cid)->where('type', 'temporary')->whereIn('status', ['active', 'to_decide'])->whereIn('original_owner_id', $notIn)->orderBy('id')->get();
+        $leadNames = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $covers->pluck('lead_id'))->pluck('c.name', 'l.id');
+        $switched = $covers->groupBy('original_owner_id')->map(fn ($g, $owner) => [
+            'user_id' => (int) $owner, 'name' => $users[$owner]->name ?? 'Unknown', 'on_leave' => in_array((int) $owner, $onLeave, true),
+            'covers' => $g->map(fn ($h) => ['id' => $h->id, 'lead_id' => $h->lead_id, 'lead_name' => $leadNames[$h->lead_id] ?? 'Lead #' . $h->lead_id, 'to' => isset($users[$h->to_user_id]) ? ['id' => (int) $h->to_user_id, 'name' => $users[$h->to_user_id]->name] : null,
+                'starts_at' => $h->starts_at?->toIso8601String(), 'ends_at' => $h->ends_at?->toIso8601String(), 'due' => (bool) ($h->ends_at && $h->ends_at->lte(now())), 'status' => $h->status, 'tasks' => count((array) $h->task_ids)])->values(),
+        ])->values()->all();
+
         return response()->json([
             'date' => $day->toDateString(), 'mode' => $mode, 'from_time' => $mode === 'datetime' ? substr($from, 11, 5) : null,
-            'absent' => $absent,
+            'absent' => $absent, 'switched' => $switched,
             // who can take over: present on that day (clocked in) and not on leave
             'present' => collect($present)->diff($onLeave)->map(fn ($id) => isset($users[$id]) ? ['id' => (int) $id, 'name' => $users[$id]->name] : null)->filter()->values(),
         ]);
