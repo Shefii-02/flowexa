@@ -8,8 +8,7 @@ export default function MyIncentiveCard() {
   const [d, setD] = useState<StaffNumbers | null>(null)
   const [on, setOn] = useState(false)
   useEffect(() => {
-    payoutApi.policy().then((r) => setOn(!!r.data.current && r.data.current.mode !== 'off')).catch(() => setOn(false))
-    payoutApi.me().then((r) => setD(r.data)).catch(() => setD(null))
+    payoutApi.me().then((r) => { setD(r.data); setOn(!!r.data.engine_on) }).catch(() => setD(null))
   }, [])
   if (!d) return null
   const a = d.admissions
