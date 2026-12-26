@@ -1049,6 +1049,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/payout/payouts', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'createPayout'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/payout/payouts/{id}/authorize', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'authorizePayout'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::post('/payout/payouts/{id}/paid', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'payPayout'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::get('/payout/reports/{key}', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'report'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::get('/payout/audit-history', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'auditHistory'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::get('/{lead}/contribution', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'contribution'])->middleware('permission:leads.view')->whereNumber('lead');
             Route::post('/{lead}/contribution/override', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'override'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');

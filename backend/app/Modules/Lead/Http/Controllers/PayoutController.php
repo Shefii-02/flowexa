@@ -170,4 +170,22 @@ class PayoutController extends Controller
             'allocation_versions' => ($snaps[$l->id] ?? collect())->count(), 'reversals' => (int) ($sales[$l->id] ?? 0),
         ])->values()]);
     }
+
+    /** One of the twelve reports as JSON, CSV or Excel. Exports can be switched off in the settings; viewing stays. */
+    public function report(Request $request, string $key)
+    {
+        if (!in_array($key, \App\Modules\Lead\Services\PayoutReports::KEYS, true)) { abort(404); }
+        $f = $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date', 'staff' => 'nullable|integer', 'course' => 'nullable|integer', 'role' => 'nullable|in:owner,follow_up,closer,receiver',
+            'admission_status' => 'nullable|in:approved,awaiting,rejected', 'payment_status' => 'nullable|in:collected,admission', 'commission_status' => 'nullable|string|max:12', 'format' => 'nullable|in:json,csv,xls']);
+        $format = $f['format'] ?? 'json';
+        if ($format !== 'json' && !($this->policies->current($this->cid())['advanced']['exports'] ?? true)) { return response()->json(['message' => 'Exports are switched off in the Incentive & Commission settings.'], 403); }
+        $r = (new \App\Modules\Lead\Services\PayoutReports())->run($this->cid(), $key, $f);
+        $title = \App\Modules\Lead\Services\PayoutReports::TITLES[$key];
+        $name = str_replace(' ', '-', strtolower($title)) . '-' . today()->toDateString();
+        return match ($format) {
+            'csv' => response(\App\Modules\Lead\Services\TabularExport::csv($r['columns'], $r['rows']), 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => "attachment; filename=\"{$name}.csv\""]),
+            'xls' => response(\App\Modules\Lead\Services\TabularExport::xls($title, $r['columns'], $r['rows']), 200, ['Content-Type' => 'application/vnd.ms-excel; charset=UTF-8', 'Content-Disposition' => "attachment; filename=\"{$name}.xls\""]),
+            default => response()->json($r + ['title' => $title]),
+        };
+    }
 }
