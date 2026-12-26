@@ -1,0 +1,64 @@
+<?php
+
+namespace Tests\Feature\LeadRoles;
+
+use App\Modules\Lead\Exceptions\LeadHandoverException;
+use App\Modules\Lead\Services\LeadRoleService;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\ApprovedAdmissions\ApprovalTestCase;
+
+class LeadRoleServiceTest extends ApprovalTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        DB::table('users')->insert(['id' => 12, 'company_id' => self::CO, 'name' => 'Cover', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        (require base_path('database/migrations/2027_01_20_000001_create_lead_roles.php'))->up();
+    }
+
+    public function test_two_follow_up_holders_can_exist_on_one_lead(): void
+    {
+        $lead = $this->lead(false, 'new');
+        $svc = app(LeadRoleService::class);
+        $svc->add($lead, 'follow_up', self::STAFF, self::LEAD_BOSS, null);
+        $svc->add($lead, 'follow_up', 12, self::LEAD_BOSS, null);
+        $this->assertCount(2, $svc->holders($lead, 'follow_up'));
+    }
+
+    public function test_reassigning_a_follow_up_never_touches_the_original_owner(): void
+    {
+        $lead = $this->lead(false, 'new');
+        $lead->forceFill(['original_owner_id' => self::STAFF])->save();
+        $svc = app(LeadRoleService::class);
+        $row = $svc->add($lead, 'follow_up', self::STAFF, self::LEAD_BOSS, null);
+        $svc->reassign($row, 12, self::LEAD_BOSS, 'leave');
+        $this->assertSame(self::STAFF, (int) $lead->fresh()->original_owner_id);
+        $this->assertSame([12], $svc->holders($lead, 'follow_up')->pluck('user_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertTrue(DB::table('lead_events')->where('lead_id', $lead->id)->where('event', 'role_reassigned')->exists());
+    }
+
+    public function test_removing_the_only_owner_is_refused_and_a_reason_is_required(): void
+    {
+        $lead = $this->lead(false, 'new');
+        $svc = app(LeadRoleService::class);
+        $owner = $svc->add($lead, 'owner', self::STAFF, self::LEAD_BOSS, null);
+        $this->expectException(LeadHandoverException::class);
+        $svc->remove($owner, self::LEAD_BOSS, 'oops');
+    }
+
+    public function test_a_reason_is_required_to_remove(): void
+    {
+        $lead = $this->lead(false, 'new');
+        $svc = app(LeadRoleService::class);
+        $row = $svc->add($lead, 'follow_up', self::STAFF, self::LEAD_BOSS, null);
+        $this->expectException(LeadHandoverException::class);
+        $svc->remove($row, self::LEAD_BOSS, '  ');
+    }
+
+    public function test_someone_from_another_company_cannot_be_added(): void
+    {
+        DB::table('users')->insert(['id' => 99, 'company_id' => 2, 'name' => 'Other', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->expectException(LeadHandoverException::class);
+        app(LeadRoleService::class)->add($this->lead(false, 'new'), 'closer', 99, self::LEAD_BOSS, null);
+    }
+}
