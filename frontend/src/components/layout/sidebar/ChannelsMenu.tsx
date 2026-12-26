@@ -11,6 +11,9 @@ import { SidebarPrefsContext } from '../sidebarPrefs'
 import { useContext } from 'react'
 import { WhatsAppIcon } from '@/components/ui/BrandIcons'
 
+/** WA Chat → Flow Chat Button (Baileys numbers, flows, surveys, chats, logs) is built but not in use yet. Set to true to show it in the menu again — the pages and API stay in place either way. */
+const SHOW_FLOW_CHAT_BUTTON = false
+
 export default function ChannelsMenu() {
   const sidebarPrefs = useContext(SidebarPrefsContext)
   const canViewWaChat = usePermission('wa_chat.sessions.view')
@@ -57,15 +60,19 @@ export default function ChannelsMenu() {
           <SubLink to="/wa-chat/message-sender" icon="📨" label="Create Campaign" end />
           <SubLink to="/wa-chat/message-sender/history" icon="🕐" label="Campaign History" />
           {/* } */}
-          {/* Baileys button number + its own flow builder, survey forms and activity log */}
-          <NestedAccordion id="wa-flow-button" icon="🔘" label="Flow Chat Button" basePaths={['/wa-chat/flow-button']}>
-            <SubLink to="/wa-chat/flow-button/number" icon="📱" label="Button Numbers" />
-            <SubLink to="/wa-chat/flow-button/chats" icon="💬" label="Chats" />
-            <SubLink to="/wa-chat/flow-button/flows" icon="🧭" label="Flow Builder" />
-            <SubLink to="/wa-chat/flow-button/surveys" icon="📝" label="Survey Forms" />
-            <SubLink to="/wa-chat/flow-button/webhook-log" icon="📡" label="Webhook Log" />
-            <SubLink to="/wa-chat/flow-button/activity" icon="🧾" label="Activity Log" />
-          </NestedAccordion>
+          {SHOW_FLOW_CHAT_BUTTON && (
+            <>
+            {/* Baileys button number + its own flow builder, survey forms and activity log */}
+            <NestedAccordion id="wa-flow-button" icon="🔘" label="Flow Chat Button" basePaths={['/wa-chat/flow-button']}>
+              <SubLink to="/wa-chat/flow-button/number" icon="📱" label="Button Numbers" />
+              <SubLink to="/wa-chat/flow-button/chats" icon="💬" label="Chats" />
+              <SubLink to="/wa-chat/flow-button/flows" icon="🧭" label="Flow Builder" />
+              <SubLink to="/wa-chat/flow-button/surveys" icon="📝" label="Survey Forms" />
+              <SubLink to="/wa-chat/flow-button/webhook-log" icon="📡" label="Webhook Log" />
+              <SubLink to="/wa-chat/flow-button/activity" icon="🧾" label="Activity Log" />
+            </NestedAccordion>
+            </>
+          )}
           {/* <SubLink to="/wa-chat/plugins" icon="🔌" label="Plugin" /> */}
           {/* <SubLink to="/wa-chat/webhooks" icon="🔗" label="Webhooks" /> */}
           <SubLink to="/wa-chat/webhook-logs" icon="🧾" label="Webhook Logs" />
