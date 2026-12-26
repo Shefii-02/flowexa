@@ -58,9 +58,11 @@ class ContributionService
         $roles = app(LeadRoleService::class);
         $holders = fn (string $r) => $roles->holders($lead, $r)->pluck('user_id')->map(fn ($v) => (int) $v)->unique()->values()->all();
         $owners = $holders('owner') ?: array_values(array_filter([(int) $lead->original_owner_id ?: (int) $lead->assigned_to]));
-        $closers = $holders('closer');
-        $receivers = $holders('receiver');
-        $followers = $this->followUpWeights($lead, $cfg['follow_up_rule']);
+        $policy = app(PayoutPolicy::class)->current((int) $lead->company_id);
+        $on = fn (string $r) => (bool) ($policy['roles_enabled'][$r] ?? true);
+        $closers = $on('closer') ? $holders('closer') : [];
+        $receivers = !$on('receiver') ? [] : (($policy['ownership']['receiver_mode'] ?? 'separate') === 'same' ? $closers : $holders('receiver'));
+        $followers = $on('follow_up') ? $this->followUpWeights($lead, $cfg['follow_up_rule']) : [];
         $s = $cfg['shares'];
         if (!$owners) { throw ValidationException::withMessages(['owner' => 'This lead has no owner to credit.']); }
 

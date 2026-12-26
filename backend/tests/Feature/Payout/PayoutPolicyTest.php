@@ -56,4 +56,22 @@ class PayoutPolicyTest extends ApprovalTestCase
             catch (ValidationException $e) { $this->assertNotEmpty($e->errors()); }
         }
     }
+
+    public function test_ownership_points_and_advanced_settings_have_the_agreed_defaults(): void
+    {
+        $c = (new PayoutPolicy())->publish(self::CO, $this->cfg(), 1);
+        $this->assertTrue($c['ownership']['owner_permanent']);
+        $this->assertSame(['auto', 'separate', true], [$c['ownership']['closer_mode'], $c['ownership']['receiver_mode'], $c['ownership']['follow_up_multiple']]);
+        $this->assertSame(['owner' => true, 'follow_up' => true, 'closer' => true, 'receiver' => true], $c['roles_enabled']);
+        $this->assertSame([true, true, true, false, true], [$c['advanced']['staff_sees_commission'], $c['advanced']['manual_adjustment'], $c['advanced']['auto_generate'], $c['advanced']['monthly_settlement'], $c['advanced']['exports']]);
+        $this->assertTrue($c['points']['reverse_on_refund']);
+    }
+
+    public function test_bad_ownership_values_are_refused(): void
+    {
+        foreach ([['ownership' => ['closer_mode' => 'random']], ['ownership' => ['receiver_mode' => 'both']], ['points' => ['targets' => ['monthly' => -1]]]] as $bad) {
+            try { (new PayoutPolicy())->publish(self::CO, $this->cfg($bad), 1); $this->fail('accepted ' . json_encode($bad)); }
+            catch (ValidationException $e) { $this->assertNotEmpty($e->errors()); }
+        }
+    }
 }

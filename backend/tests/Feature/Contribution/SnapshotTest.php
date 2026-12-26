@@ -113,4 +113,13 @@ class SnapshotTest extends ApprovalTestCase
         $svc = app(ContributionService::class);
         $this->assertSame($svc->snapshot($lead)->id, $svc->snapshot($lead)->id);
     }
+
+    public function test_a_disabled_role_folds_into_the_owner_and_same_as_closer_follows_the_closer(): void
+    {
+        (new PayoutPolicy())->publish(self::CO, ['points_enabled' => true, 'roles_enabled' => ['closer' => false]], 1);
+        $lead = $this->lead();
+        $this->roles($lead, ['owner' => self::STAFF, 'closer' => self::B]);
+        $rows = $this->pct(app(ContributionService::class)->snapshot($lead));
+        $this->assertSame([[self::STAFF, 'owner', 100.0]], $rows);
+    }
 }

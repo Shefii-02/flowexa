@@ -14,7 +14,11 @@ class PayoutPolicy
 {
     public const DEFAULTS = [
         'points_enabled' => false, 'commission_enabled' => false, 'period' => 'monthly', 'override_allowed' => true,
-        'points' => ['per_admission' => 10, 'per_course' => []],
+        'ownership' => ['owner_permanent' => true, 'closer_mode' => 'auto', 'receiver_mode' => 'separate', 'follow_up_multiple' => true],
+        'roles_enabled' => ['owner' => true, 'follow_up' => true, 'closer' => true, 'receiver' => true],
+        'contribution' => ['override_requires_approval' => false],
+        'advanced' => ['staff_sees_commission' => true, 'manual_adjustment' => true, 'auto_generate' => true, 'monthly_settlement' => false, 'exports' => true],
+        'points' => ['per_admission' => 10, 'per_follow_up' => 0, 'per_course' => [], 'targets' => ['monthly' => 0, 'quarterly' => 0, 'yearly' => 0], 'bonuses' => [], 'reverse_on_refund' => true],
         'commission' => ['basis' => 'collected', 'percent' => 10, 'fixed_amount' => 0, 'installment_wise' => true, 'course_rules' => [], 'staff_rules' => [], 'min_payment_amount' => 0, 'refund_rule' => 'reverse'],
         'approval' => ['commission_required' => true, 'adjustment_requires_admin' => true, 'payout_authorization' => true, 'settlement_period' => 'monthly'],
     ];
@@ -50,6 +54,10 @@ class PayoutPolicy
         }
         if (!in_array($c['commission']['refund_rule'], ['reverse', 'none'], true)) { $err['commission.refund_rule'] = 'Choose reverse or none.'; }
         if (!in_array($c['approval']['settlement_period'], ['weekly', 'monthly'], true)) { $err['approval.settlement_period'] = 'Choose weekly or monthly.'; }
+        if (!in_array($c['ownership']['closer_mode'], ['manual', 'auto'], true)) { $err['ownership.closer_mode'] = 'Choose manual or automatic.'; }
+        if (!in_array($c['ownership']['receiver_mode'], ['separate', 'same'], true)) { $err['ownership.receiver_mode'] = 'Choose separate or same as closer.'; }
+        foreach ((array) $c['points']['targets'] as $k => $v) { if ((float) $v < 0) { $err["points.targets.$k"] = 'A target cannot be negative.'; } }
+        if ((float) $c['points']['per_admission'] < 0 || (float) $c['points']['per_follow_up'] < 0) { $err['points'] = 'Points cannot be negative.'; }
         if ($err) { throw ValidationException::withMessages($err); }
 
         $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($c['effective_from'] ?? '')) ? $c['effective_from'] : today()->toDateString();
