@@ -30,13 +30,14 @@ return new class extends Migration {
             $t->string('direction', 3);                          // in | out
             $t->string('sender', 20);                            // customer | bot
             $t->string('type', 20)->default('text');             // text | reply | interactive | media
-            $t->text('content')->nullable();
+            $t->mediumText('content')->nullable();
             $t->string('wa_message_id', 100)->nullable();
+            $t->string('inbound_key', 100)->nullable();            // = wa_message_id for customer messages only, so the unique index below de-duplicates them
             $t->string('status', 20)->default('received');       // received | sent | failed
             $t->string('failure', 500)->nullable();
             $t->timestamp('created_at')->useCurrent();
             $t->index(['conversation_id', 'id']);
-            $t->index(['number_id', 'direction', 'wa_message_id']);   // inbound de-duplication is done in ChatLog (a unique index would also reject outbound rows that share an id)
+            $t->unique(['number_id', 'inbound_key']);             // the gateway may deliver a customer message twice (outbound rows have no key, so they never clash)
         });
     }
 

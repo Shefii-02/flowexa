@@ -16,41 +16,73 @@ const when = (iso: string | null) => {
 }
 const title = (c: BbChat) => c.contact_name || (c.phone ? `+${c.phone}` : 'Unknown')
 
+const byNewest = (a: BbChat, b: BbChat) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? '') || b.id - a.id
+const mergeById = <T extends { id: number }>(keep: T[], fresh: T[], order: (a: T, b: T) => number): T[] => {
+  const m = new Map(keep.map(x => [x.id, x])); fresh.forEach(x => m.set(x.id, x)); return [...m.values()].sort(order)
+}
+
 export default function ChatsPage() {
-  const { numbers } = useBbNumber()
+  const { numbers, loading: loadingNumbers } = useBbNumber()
   const [numberId, setNumberId] = useState<number | null>(null)   // null = all numbers
   const [search, setSearch] = useState('')
   const [chats, setChats] = useState<BbChat[]>([])
   const [unread, setUnread] = useState(0)
+  const [page, setPage] = useState(1)
+  const [lastPage, setLastPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [openId, setOpenId] = useState<number | null>(null)
   const [msgs, setMsgs] = useState<BbChatMessage[]>([])
   const [more, setMore] = useState(false)
-  const bottom = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const openRef = useRef<number | null>(null)
   const open = chats.find(c => c.id === openId) ?? null
 
-  const loadList = useCallback(() => baileysButtonsApi.chats.list({ number_id: numberId ?? undefined, search: search.trim() || undefined })
-    .then(r => { setChats(r.data.data); setUnread(r.data.unread_total) }).catch(e => toast.error(getError(e))).finally(() => setLoading(false)), [numberId, search])
+  // page 1 replaces the list when the filters change; a refresh keeps the extra pages the user already loaded
+  const loadList = useCallback((reset = true) => baileysButtonsApi.chats.list({ number_id: numberId ?? undefined, search: search.trim() || undefined })
+    .then(r => { setChats(prev => reset ? r.data.data : mergeById(prev, r.data.data, byNewest)); setUnread(r.data.unread_total); if (reset) { setPage(1); setLastPage(r.data.last_page) } })
+    .catch(e => toast.error(getError(e))).finally(() => setLoading(false)), [numberId, search])
+  const loadMore = async () => {
+    try { const r = await baileysButtonsApi.chats.list({ number_id: numberId ?? undefined, search: search.trim() || undefined, page: page + 1 }); setChats(prev => mergeById(prev, r.data.data, byNewest)); setPage(page + 1); setLastPage(r.data.last_page) }
+    catch (e) { toast.error(getError(e)) }
+  }
 
-  useEffect(() => { setLoading(true); const t = setTimeout(() => { void loadList() }, 250); return () => clearTimeout(t) }, [loadList])
-  useEffect(() => { const t = setInterval(() => { void loadList() }, REFRESH_MS); return () => clearInterval(t) }, [loadList])
+  const listRef = useRef(loadList); listRef.current = loadList   // lets the thread effect call the latest loader without re-running on every keystroke
+  useEffect(() => { setLoading(true); const t = setTimeout(() => { void loadList(true) }, 250); return () => clearTimeout(t) }, [loadList])
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) void listRef.current(false) }, REFRESH_MS); return () => clearInterval(t) }, [])
 
-  const loadThread = useCallback((id: number) => baileysButtonsApi.chats.messages(id).then(r => { setMsgs(r.data.messages); setMore(r.data.has_more) }).catch(() => undefined), [])
+  // opening a chat: start from an empty thread, ignore answers that belong to a chat we've since left
   useEffect(() => {
+    openRef.current = openId
+    setMsgs([]); setMore(false)
     if (!openId) return
-    void loadThread(openId).then(() => baileysButtonsApi.chats.read(openId)).then(() => loadList())
-    const t = setInterval(() => { void loadThread(openId) }, REFRESH_MS)
+    const load = (first: boolean) => baileysButtonsApi.chats.messages(openId).then(r => {
+      if (openRef.current !== openId) return
+      setMsgs(prev => mergeById(prev, r.data.messages, (a, b) => a.id - b.id))   // keep any older messages already loaded
+      if (first) setMore(r.data.has_more)
+    }).catch(() => undefined)
+    void load(true)
+    const t = setInterval(() => { if (!document.hidden) void load(false) }, REFRESH_MS)
     return () => clearInterval(t)
-  }, [openId, loadThread, loadList])
+  }, [openId])
+
+  // a chat that is open is being read: clear its unread badge now and whenever new messages arrive
+  const openUnread = open?.unread_count ?? 0
+  useEffect(() => { if (openId && openUnread > 0) void baileysButtonsApi.chats.read(openId).then(() => listRef.current(false)).catch(() => undefined) }, [openId, openUnread])
+
   const lastId = msgs[msgs.length - 1]?.id
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }) }, [lastId, openId])
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [lastId, openId])
 
   const older = async () => {
     if (!openId || !msgs.length) return
-    try { const r = await baileysButtonsApi.chats.messages(openId, msgs[0].id); setMsgs(m => [...r.data.messages, ...m]); setMore(r.data.has_more) } catch (e) { toast.error(getError(e)) }
+    const id = openId
+    try {
+      const r = await baileysButtonsApi.chats.messages(id, msgs[0].id)
+      if (openRef.current !== id) return
+      setMsgs(m => mergeById(m, r.data.messages, (a, b) => a.id - b.id)); setMore(r.data.has_more)
+    } catch (e) { toast.error(getError(e)) }
   }
 
-  if (numbers.length === 0 && !loading) {
+  if (!loadingNumbers && numbers.length === 0 && !loading && chats.length === 0 && !search) {
     return <div className="card"><EmptyState icon="📱" title="Link a number first" desc="Chats appear here once a Button Number receives messages." action={<Link to="/wa-chat/flow-button/number"><Button>Go to Button Numbers</Button></Link>} /></div>
   }
 
@@ -81,6 +113,7 @@ export default function ChatsPage() {
                 {numberId === null && c.number_label && <span className="text-[10px] text-gray-400">via {c.number_label}</span>}
               </button>
             ))}
+            {page < lastPage && <div className="p-3 text-center"><button className="text-xs text-brand-700 hover:underline" onClick={loadMore}>Load more chats</button></div>}
           </div>
         </div>
 
@@ -91,7 +124,7 @@ export default function ChatsPage() {
                 <div className="font-medium text-sm">{title(open)}</div>
                 <div className="text-xs text-gray-400">{open.phone ? `+${open.phone}` : ''}{open.number_label ? ` · via ${open.number_label}` : ''}</div>
               </div>
-              <div className="flex-1 bg-[#efeae2] p-3 space-y-2 overflow-y-auto max-h-[28rem]">
+              <div ref={box} className="flex-1 bg-[#efeae2] p-3 space-y-2 overflow-y-auto max-h-[28rem]">
                 {more && <div className="text-center"><button className="text-xs text-brand-700 hover:underline" onClick={older}>Load older messages</button></div>}
                 {msgs.map(m => (
                   <div key={m.id} className={m.direction === 'out' ? 'flex justify-end' : 'flex justify-start'}>
@@ -102,9 +135,8 @@ export default function ChatsPage() {
                     </div>
                   </div>
                 ))}
-                <div ref={bottom} />
               </div>
-              <div className="px-4 py-2 border-t text-xs text-gray-400">Replying from here is coming next. For now, reply from the phone or let a flow answer.</div>
+              <div className="px-4 py-2 border-t text-xs text-gray-400">Replying from here is coming next. Messages you type on the phone itself aren't shown here yet.</div>
             </>
           )}
         </div>

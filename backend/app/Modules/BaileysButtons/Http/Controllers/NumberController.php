@@ -135,6 +135,8 @@ class NumberController extends Controller
             BaileysSurveyResponse::whereIn('survey_id', $surveyIds)->delete();
             \App\Modules\BaileysButtons\Models\BaileysSurveyQuestion::whereIn('survey_id', $surveyIds)->delete();
             $n->surveys()->delete();
+            \App\Modules\BaileysButtons\Models\BaileysMessage::where('number_id', $n->id)->delete();
+            \App\Modules\BaileysButtons\Models\BaileysConversation::where('number_id', $n->id)->delete();
             // the old single-session channel (Cloud flows sent through this number) dies with its session
             Company::whereKey($n->company_id)->where('baileys_session_id', $n->session_id)->update(['baileys_session_id' => null, 'wa_channel' => 'cloud']);
         });

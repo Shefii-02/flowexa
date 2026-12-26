@@ -169,4 +169,17 @@ class NumbersApiTest extends BaileysTestCase
         BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'C', 'phone' => '933', 'session_id' => 's3']);
         $this->assertSame($one, $count());
     }
+
+    public function test_deleting_a_number_removes_its_chats_but_not_other_numbers_chats(): void
+    {
+        $id = $this->add()->json('number.id');
+        $keep = $this->add('9111111111', 'Other')->json('number.id');
+        $log = app(\App\Modules\BaileysButtons\Services\ChatLog::class);
+        $log->inbound($this->company->id, $id, '919000000001@s.whatsapp.net', 'hi', 'text', 'W1');
+        $log->inbound($this->company->id, $keep, '919000000002@s.whatsapp.net', 'hi', 'text', 'W2');
+
+        $this->deleteJson("/api/v1/baileys/numbers/$id")->assertOk();
+        $this->assertSame([$keep], \App\Modules\BaileysButtons\Models\BaileysConversation::pluck('number_id')->all());
+        $this->assertSame([$keep], \App\Modules\BaileysButtons\Models\BaileysMessage::pluck('number_id')->all());
+    }
 }

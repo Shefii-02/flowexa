@@ -4,6 +4,8 @@ namespace App\Modules\BaileysButtons\Services;
 
 use App\Modules\BaileysButtons\Models\BaileysConversation;
 use App\Modules\BaileysButtons\Models\BaileysMessage;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -12,22 +14,30 @@ use Illuminate\Support\Facades\Log;
  */
 class ChatLog
 {
+    private const MAX_CONTENT = 4000;
+
     /** A customer's message (typed text, or a tapped button / list row) on a Baileys number. Safe to call twice with the same message id. */
     public function inbound(int $companyId, ?int $numberId, string $chatId, string $content, string $type, string $messageId, ?string $name = null): void
     {
-        if ($chatId === '' || str_ends_with($chatId, '@g.us')) { return; }
+        if (!$this->isOneToOne($chatId)) { return; }
         try {
             $conv = $this->conversation($companyId, $numberId, $chatId);
-            if ($messageId !== '' && BaileysMessage::where('conversation_id', $conv->id)->where('direction', 'in')->where('wa_message_id', $messageId)->exists()) { return; }
+            $key = $messageId !== '' ? mb_substr($messageId, 0, 100) : null;
+            if ($key !== null && BaileysMessage::where('conversation_id', $conv->id)->where('direction', 'in')->where('wa_message_id', $key)->exists()) { return; }
 
-            BaileysMessage::create([
-                'conversation_id' => $conv->id, 'company_id' => $companyId, 'number_id' => $numberId, 'direction' => 'in', 'sender' => 'customer',
-                'type' => mb_substr($type, 0, 20), 'content' => $content, 'wa_message_id' => $messageId !== '' ? mb_substr($messageId, 0, 100) : null, 'status' => 'received',
-            ]);
-            $conv->forceFill([
-                'last_message_at' => now(), 'last_message_preview' => $this->preview($content), 'unread_count' => $conv->unread_count + 1,
-                'contact_name' => $name ? mb_substr($name, 0, 150) : $conv->contact_name,
-            ])->save();
+            try {
+                BaileysMessage::create([
+                    'conversation_id' => $conv->id, 'company_id' => $companyId, 'number_id' => $numberId, 'direction' => 'in', 'sender' => 'customer',
+                    'type' => mb_substr($type, 0, 20), 'content' => mb_substr($content, 0, self::MAX_CONTENT), 'wa_message_id' => $key, 'inbound_key' => $key, 'status' => 'received',
+                ]);
+            } catch (QueryException $e) {
+                if ($key !== null && BaileysMessage::where('number_id', $numberId)->where('inbound_key', $key)->exists()) { return; }   // a concurrent copy of the same message won the race
+                throw $e;
+            }
+            // one atomic statement: two simultaneous messages both count, and a "mark read" in between is not overwritten with a stale number
+            $update = ['last_message_at' => now(), 'last_message_preview' => $this->preview($content), 'unread_count' => DB::raw('unread_count + 1'), 'updated_at' => now()];
+            if ($name) { $update['contact_name'] = mb_substr($name, 0, 150); }
+            BaileysConversation::whereKey($conv->id)->update($update);
         } catch (\Throwable $e) {
             Log::warning('[baileys-chats] could not store an inbound message: ' . $e->getMessage());
         }
@@ -36,10 +46,10 @@ class ChatLog
     /** A message a flow or survey sent from the number (Cloud-style payload, or a media descriptor). */
     public function outbound(int $companyId, ?int $numberId, string $chatId, array $payload, bool $ok, ?string $error = null, ?string $waMessageId = null): void
     {
-        if ($chatId === '' || str_ends_with($chatId, '@g.us')) { return; }
+        if (!$this->isOneToOne($chatId)) { return; }
         try {
             $conv = $this->conversation($companyId, $numberId, $chatId);
-            $content = $this->describe($payload);
+            $content = mb_substr($this->describe($payload), 0, self::MAX_CONTENT);
             BaileysMessage::create([
                 'conversation_id' => $conv->id, 'company_id' => $companyId, 'number_id' => $numberId, 'direction' => 'out', 'sender' => 'bot',
                 'type' => ($payload['kind'] ?? null) === 'media' ? 'media' : (($payload['type'] ?? 'text') === 'interactive' ? 'interactive' : 'text'),
@@ -52,12 +62,20 @@ class ChatLog
         }
     }
 
+    /** Chats with a person: not groups, status updates, broadcast lists or newsletters (their captions would pile up as fake conversations). */
+    private function isOneToOne(string $chatId): bool
+    {
+        return (bool) preg_match('/@(s\.whatsapp\.net|lid)$/', $chatId);
+    }
+
     private function conversation(int $companyId, ?int $numberId, string $chatId): BaileysConversation
     {
-        return BaileysConversation::firstOrCreate(
-            ['company_id' => $companyId, 'number_id' => $numberId, 'chat_id' => $chatId],
-            ['phone' => preg_replace('/\D/', '', explode('@', $chatId)[0])],
-        );
+        $keys = ['company_id' => $companyId, 'number_id' => $numberId, 'chat_id' => $chatId];
+        try {
+            return BaileysConversation::firstOrCreate($keys, ['phone' => mb_substr(preg_replace('/\D/', '', explode('@', $chatId)[0]), 0, 40)]);
+        } catch (QueryException $e) {   // two first messages from a new chat at once: the other request created it
+            return BaileysConversation::where($keys)->first() ?? throw $e;
+        }
     }
 
     private function preview(string $content): string
