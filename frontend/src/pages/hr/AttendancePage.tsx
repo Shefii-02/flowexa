@@ -35,7 +35,8 @@ const COLOR: Record<string, string> = {
   primary: 'bg-indigo-50 text-indigo-700 border-indigo-200',
 }
 const hm = (min: number) => `${Math.floor(min / 60)}h ${min % 60}m`
-const time = (s: string | null) => (s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')
+const time = (s: string | null) => (s ? new Date(s).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : '—')
+const hhmm12 = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
 export function getPosition(): Promise<{ lat: number; lng: number } | null> {
   return new Promise(resolve => {
@@ -171,7 +172,7 @@ export default function AttendancePage() {
       {camera && <SelfieCapture onDone={f => camera.resolve(f)} />}
       <div>
         <h1 className="page-title">🕒 My Attendance</h1>
-        <p className="page-sub">Office {me.settings.office_start.slice(0, 5)}–{me.settings.office_end.slice(0, 5)} · {me.profile.attendance_type === 'gps' ? `GPS check-in (${me.settings.geofence_radius_m}m)` : 'Manual check-in'} · {me.profile.work_mode.toUpperCase()}</p>
+        <p className="page-sub">Office {hhmm12(me.settings.office_start)}–{hhmm12(me.settings.office_end)} · {me.profile.attendance_type === 'gps' ? `GPS check-in (${me.settings.geofence_radius_m}m)` : 'Manual check-in'} · {me.profile.work_mode.toUpperCase()}</p>
       </div>
 
       <div className="flex gap-1 border-b border-gray-200">
