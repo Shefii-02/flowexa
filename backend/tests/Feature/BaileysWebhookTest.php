@@ -30,7 +30,8 @@ class BaileysWebhookTest extends TestCase
         });
         (require base_path('database/migrations/2027_01_13_000001_create_baileys_buttons_tables.php'))->up();
         (require base_path('database/migrations/2027_01_14_000001_create_baileys_numbers.php'))->up();
-        (require base_path('database/migrations/2027_01_15_000001_create_baileys_chats.php'))->up();   // the webhook now asks the Flow Chat Button router first
+        (require base_path('database/migrations/2027_01_15_000001_create_baileys_chats.php'))->up();
+        (require base_path('database/migrations/2027_01_16_000001_add_trigger_type_to_baileys_flows.php'))->up();   // the webhook now asks the Flow Chat Button router first
     }
 
     public function test_bad_signature_is_rejected(): void

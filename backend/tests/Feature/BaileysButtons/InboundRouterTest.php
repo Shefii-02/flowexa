@@ -232,4 +232,64 @@ class InboundRouterTest extends BaileysTestCase
         $this->assertFalse($this->router()->route($this->company, self::CHAT, null, 'hi', 'M1'));   // e.g. the legacy company-level session
         $this->assertSame(0, BaileysFlowSession::count());
     }
+
+    private function anyFlow(?int $numberId = null, string $status = 'active'): BaileysFlow
+    {
+        $f = $this->flow([]);
+        $f->update(['trigger_type' => 'any', 'status' => $status, 'number_id' => $numberId]);
+        return $f;
+    }
+
+    public function test_a_message_that_matches_no_keyword_starts_the_any_first_message_flow(): void
+    {
+        $a = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 'c1na']);
+        $this->anyFlow($a->id);
+        $this->assertTrue($this->router()->route($this->company, '155306185211963@lid', null, 'Hello', 'M1', $a->id));
+        $this->assertSame(1, BaileysFlowSession::count());
+        $this->assertSame(['http://gw.test/sessions/c1na/send/interactive'], $this->urls());
+    }
+
+    public function test_a_keyword_flow_wins_over_the_any_flow(): void
+    {
+        $a = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 'c1na']);
+        $this->anyFlow($a->id);
+        $keyword = $this->flow(['menu']); $keyword->update(['number_id' => $a->id]);
+        $this->router()->route($this->company, self::CHAT, null, 'menu', 'M1', $a->id);
+        $this->assertSame($keyword->id, BaileysFlowSession::first()->flow_id);
+    }
+
+    public function test_the_any_flow_answers_a_customer_once_a_day_not_after_every_message(): void
+    {
+        $a = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 'c1na']);
+        $this->anyFlow($a->id);
+        $this->router()->route($this->company, self::CHAT, null, 'Hello', 'M1', $a->id);
+        BaileysFlowSession::query()->update(['state' => 'done']);                                    // the flow finished
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, null, 'thanks', 'M2', $a->id));
+        $this->assertSame(1, BaileysFlowSession::count());
+
+        BaileysFlowSession::query()->update(['created_at' => now()->subHours(25)]);                  // a day later: a new first message
+        $this->assertTrue($this->router()->route($this->company, self::CHAT, null, 'Hello again', 'M3', $a->id));
+        $this->assertSame(2, BaileysFlowSession::count());
+    }
+
+    public function test_the_any_flow_is_per_number_draft_flows_are_ignored_and_button_taps_never_start_it(): void
+    {
+        [$a, $b] = $this->twoNumbers();
+        $this->flow(['x'])->delete();
+        BaileysFlow::query()->delete();
+        $this->anyFlow($a->id);
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, null, 'Hello', 'M1', $b->id));          // another number
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, 'some_btn', 'Tap', 'M2', $a->id));      // a button tap is not a first message
+        BaileysFlow::query()->update(['status' => 'draft']);
+        $this->assertFalse($this->router()->route($this->company, self::CHAT, null, 'Hello', 'M3', $a->id));         // not active
+    }
+
+    public function test_a_flow_in_progress_keeps_the_conversation_instead_of_restarting_the_any_flow(): void
+    {
+        $a = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'A', 'phone' => '911', 'session_id' => 'c1na']);
+        $this->anyFlow($a->id);
+        $this->router()->route($this->company, self::CHAT, null, 'Hello', 'M1', $a->id);
+        $this->router()->route($this->company, self::CHAT, null, 'what?', 'M2', $a->id);     // typed text while buttons are showing
+        $this->assertSame(1, BaileysFlowSession::count());
+    }
 }

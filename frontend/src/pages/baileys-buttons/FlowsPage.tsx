@@ -36,7 +36,9 @@ export default function FlowsPage() {
     if (!edit?.name?.trim() || !numberId) { toast.error('Give the flow a name'); return }
     setBusy(true)
     try {
-      const body = { name: edit.name.trim(), trigger_keywords: keywords() }
+      const any = edit.trigger_type === 'any'
+      if (!any && keywords().length === 0 && !window.confirm('This flow has no keywords, so it can only be tested until you add some (or set it to start on a first message). Save anyway?')) { setBusy(false); return }
+      const body = { name: edit.name.trim(), trigger_type: (any ? 'any' : 'keyword') as 'any' | 'keyword', trigger_keywords: any ? [] : keywords() }
       if (edit.id) { await baileysButtonsApi.flows.update(edit.id, body); toast.success('Saved.') }
       else { const r = await baileysButtonsApi.flows.create({ ...body, number_id: numberId }); toast.success('Flow created.'); navigate(`/wa-chat/flow-button/flows/${r.data.flow.id}`) }
       setEdit(null); void load()
@@ -92,12 +94,12 @@ export default function FlowsPage() {
               action={<div className="flex gap-2 justify-center"><Button disabled={busy} onClick={samples}>✨ Create sample flows</Button><Button variant="secondary" onClick={() => openEdit({ name: '', trigger_keywords: [] })}>+ New flow</Button></div>} />
           ) : (
             <table className="table">
-              <thead><tr><th>Flow</th><th>Keywords</th><th>Steps</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+              <thead><tr><th>Flow</th><th>Starts when</th><th>Steps</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
               <tbody>
                 {flows.map(f => (
                   <tr key={f.id}>
                     <td><button className="font-medium text-sm text-brand-700 hover:underline" onClick={() => navigate(`/wa-chat/flow-button/flows/${f.id}`)}>{f.name}</button></td>
-                    <td className="text-xs text-gray-500">{f.trigger_keywords?.length ? f.trigger_keywords.join(', ') : '—'}</td>
+                    <td className="text-xs text-gray-500">{f.trigger_type === 'any' ? <Badge variant="blue">Any first message</Badge> : f.trigger_keywords?.length ? f.trigger_keywords.join(', ') : <span className="text-amber-600">no keywords yet</span>}</td>
                     <td className="text-sm">{f.nodes_count ?? 0} / {limit}</td>
                     <td><Badge variant={f.status === 'active' ? 'green' : 'gray'}>{f.status === 'active' ? 'Active' : 'Draft'}</Badge></td>
                     <td className="text-right whitespace-nowrap space-x-2">
@@ -119,9 +121,22 @@ export default function FlowsPage() {
         <div className="space-y-4">
           <Input label="Flow name *" value={edit?.name ?? ''} onChange={e => setEdit(v => ({ ...v, name: e.target.value }))} />
           <div>
-            <Input label="Trigger keywords" value={kw} placeholder="hi, menu, offers" onChange={e => setKw(e.target.value)} />
-            <p className="text-xs text-gray-400 mt-1">Comma separated. A customer typing exactly one of these starts the flow (when it is active).</p>
+            <label className="label">Starts when</label>
+            <div className="grid gap-2">
+              {([['keyword', 'The customer types a keyword', 'Exact word(s) you choose, like "menu" or "offers".'], ['any', 'The customer sends their first message', 'Answers any message that matches no keyword, once a day per customer. One such flow per number.']] as const).map(([v, t, h]) => (
+                <label key={v} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-sm ${(edit?.trigger_type ?? 'keyword') === v ? 'border-brand-500 bg-brand-50' : 'border-gray-200 hover:bg-gray-50'}`}>
+                  <input type="radio" className="mt-0.5" checked={(edit?.trigger_type ?? 'keyword') === v} onChange={() => setEdit(e => ({ ...e, trigger_type: v }))} />
+                  <span><b className="text-gray-800">{t}</b><span className="block text-xs text-gray-500">{h}</span></span>
+                </label>
+              ))}
+            </div>
           </div>
+          {(edit?.trigger_type ?? 'keyword') === 'keyword' && (
+            <div>
+              <Input label="Trigger keywords" value={kw} placeholder="hi, menu, offers" onChange={e => setKw(e.target.value)} />
+              <p className="text-xs text-gray-400 mt-1">Comma separated. A customer typing exactly one of these starts the flow (when it is active).</p>
+            </div>
+          )}
         </div>
       </Modal>
 

@@ -33,7 +33,7 @@ class FlowCrudTest extends BaileysTestCase
 
     private function flow(?int $companyId = null): BaileysFlow
     {
-        return BaileysFlow::create(['company_id' => $companyId ?? $this->company->id, 'number_id' => $companyId ? null : $this->number->id, 'name' => 'F']);
+        return BaileysFlow::create(['company_id' => $companyId ?? $this->company->id, 'number_id' => $companyId ? null : $this->number->id, 'name' => 'F', 'trigger_keywords' => ['hi']]);
     }
 
     public function test_creates_and_lists_only_own_flows(): void
@@ -171,8 +171,30 @@ class FlowCrudTest extends BaileysTestCase
     public function test_activation_checks_the_flows_own_number(): void
     {
         $second = BaileysNumber::create(['company_id' => $this->company->id, 'label' => 'Second', 'phone' => '933', 'session_id' => 'c1n2']);
-        $f = BaileysFlow::create(['company_id' => $this->company->id, 'number_id' => $second->id, 'name' => 'On second']);
+        $f = BaileysFlow::create(['company_id' => $this->company->id, 'number_id' => $second->id, 'name' => 'On second', 'trigger_keywords' => ['hi']]);
         Http::fake(['gw.test/sessions/c1n2' => Http::response(['state' => 'open']), 'gw.test/sessions/c1' => Http::response(['state' => 'none'])]);
         $this->postJson("/api/v1/baileys/flows/{$f->id}/activate")->assertOk();
+    }
+
+    public function test_a_flow_with_no_keywords_cannot_be_activated_unless_it_answers_any_first_message(): void
+    {
+        Http::fake(['gw.test/sessions/c1' => Http::response(['state' => 'open'])]);
+        $f = $this->flow(); $f->update(['trigger_keywords' => []]);
+        $this->postJson("/api/v1/baileys/flows/{$f->id}/activate")->assertStatus(422)->assertJsonPath('message', 'Add at least one keyword, or set the flow to start on a customer\'s first message.');
+
+        $this->putJson("/api/v1/baileys/flows/{$f->id}", ['trigger_type' => 'any'])->assertOk();
+        $this->postJson("/api/v1/baileys/flows/{$f->id}/activate")->assertOk();
+    }
+
+    public function test_trigger_type_is_validated_and_only_one_active_flow_per_number_answers_first_messages(): void
+    {
+        Http::fake(['gw.test/sessions/c1' => Http::response(['state' => 'open'])]);
+        $this->postJson('/api/v1/baileys/flows', ['number_id' => $this->number->id, 'name' => 'X', 'trigger_type' => 'sometimes'])->assertStatus(422);
+        $a = $this->postJson('/api/v1/baileys/flows', ['number_id' => $this->number->id, 'name' => 'Welcome', 'trigger_type' => 'any'])->assertCreated()->json('flow.id');
+        $b = $this->postJson('/api/v1/baileys/flows', ['number_id' => $this->number->id, 'name' => 'Welcome 2', 'trigger_type' => 'any'])->json('flow.id');
+
+        $this->postJson("/api/v1/baileys/flows/$a/activate")->assertOk();
+        $this->postJson("/api/v1/baileys/flows/$b/activate")->assertStatus(422)->assertJsonPath('message', 'Another active flow already answers first messages on this number.');
+        $this->assertSame('any', BaileysFlow::find($a)->trigger_type);
     }
 }

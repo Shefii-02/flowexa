@@ -28,6 +28,12 @@ class ButtonFlowEngine
             ->first(fn (BaileysFlow $f) => collect($f->trigger_keywords)->contains(fn ($k) => mb_strtolower(trim((string) $k)) === $t));
     }
 
+    /** The one active "any first message" flow of this number, if any. */
+    public function matchAny(int $companyId, ?int $numberId): ?BaileysFlow
+    {
+        return BaileysFlow::where('company_id', $companyId)->where('status', 'active')->where('trigger_type', 'any')->where('number_id', $numberId)->orderBy('id')->first();
+    }
+
     public function start(Company $c, BaileysFlow $flow, string $chatId): void
     {
         BaileysFlowSession::where('company_id', $c->id)->where('number_id', $flow->number_id)->where('chat_id', $chatId)->where('state', 'waiting')->update(['state' => 'done']);   // only this number's conversation
@@ -98,7 +104,7 @@ class ButtonFlowEngine
     /** Sends the node's message(s). On a gateway failure: logs it, ends the session, returns false. */
     private function send(Company $c, BaileysFlowSession $s, BaileysNode $node): bool
     {
-        $to = preg_replace('/\D/', '', explode('@', $s->chat_id)[0]);
+        $to = $s->chat_id;   // the chat's own address: a privacy-id (@lid) chat has no phone number to rebuild it from
         $session = $this->sessions->idFor($c, $s->number_id);
         foreach ($this->builder->build($node, $node->children, $to) as $payload) {
             $r = match (true) {

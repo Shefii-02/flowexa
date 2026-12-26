@@ -569,7 +569,7 @@ export interface BbNumber { id: number; label: string; phone: string | null; ses
 export interface BbWebhookLog { id: number; number_id: number | null; session: string | null; type: string; chat_id: string | null; outcome: 'handled' | 'ignored' | 'failed'; detail: string | null; payload: Record<string, unknown> | null; created_at: string }
 export interface BbChat { id: number; number_id: number | null; number_label: string | null; phone: string | null; contact_name: string | null; last_message_at: string | null; last_message_preview: string | null; unread_count: number }
 export interface BbChatMessage { id: number; direction: 'in' | 'out'; sender: 'customer' | 'bot'; type: string; content: string | null; status: 'received' | 'sent' | 'failed'; failure: string | null; created_at: string }
-export interface BbFlow { id: number; number_id?: number | null; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; nodes_count?: number }
+export interface BbFlow { id: number; number_id?: number | null; name: string; trigger_type?: 'keyword' | 'any'; status: 'draft' | 'active'; trigger_keywords: string[]; nodes_count?: number }
 export type BbNodeType = 'text' | 'button' | 'list' | 'media' | 'delay' | 'capture'
 export interface BbNode {
   id: number; flow_id: number; parent_id: number | null; type: BbNodeType; title: string | null; message: string | null; reply_id: string | null
@@ -596,10 +596,10 @@ export const baileysButtonsApi = {
   webhookLog: (params: { number_id?: number; outcome?: string; page?: number }) => api.get<{ data: BbWebhookLog[]; current_page: number; last_page: number }>('/baileys/webhook-log', { params }),
   flows: {
     list:       (params?: { number_id?: number }) => api.get<{ flows: BbFlow[]; node_limit: number }>('/baileys/flows', { params }),
-    create:     (d: { number_id: number; name: string; trigger_keywords?: string[] }) => api.post<{ flow: BbFlow }>('/baileys/flows', d),
+    create:     (d: { number_id: number; name: string; trigger_type?: 'keyword' | 'any'; trigger_keywords?: string[] }) => api.post<{ flow: BbFlow }>('/baileys/flows', d),
     seedSamples: (number_id: number) => api.post<{ flows: BbFlow[] }>('/baileys/flows/seed-samples', { number_id }),
     get:        (id: number) => api.get<{ flow: BbFlow; nodes: BbNode[]; node_limit: number }>(`/baileys/flows/${id}`),
-    update:     (id: number, d: Partial<{ name: string; trigger_keywords: string[] }>) => api.put(`/baileys/flows/${id}`, d),
+    update:     (id: number, d: Partial<{ name: string; trigger_type: 'keyword' | 'any'; trigger_keywords: string[] }>) => api.put(`/baileys/flows/${id}`, d),
     remove:     (id: number) => api.delete(`/baileys/flows/${id}`),
     activate:   (id: number) => api.post(`/baileys/flows/${id}/activate`),
     deactivate: (id: number) => api.post(`/baileys/flows/${id}/deactivate`),

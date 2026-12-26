@@ -38,9 +38,9 @@ class FlowController extends Controller
 
     public function store(Request $r)
     {
-        $d = $r->validate(['number_id' => 'required|integer', 'name' => 'required|string|max:150', 'trigger_keywords' => 'nullable|array', 'trigger_keywords.*' => 'string|max:100']);
+        $d = $r->validate(['number_id' => 'required|integer', 'name' => 'required|string|max:150', 'trigger_type' => 'sometimes|in:keyword,any', 'trigger_keywords' => 'nullable|array', 'trigger_keywords.*' => 'string|max:100']);
         if (!BaileysNumber::where('company_id', $r->user()->company_id)->whereKey($d['number_id'])->exists()) { return response()->json(['message' => 'Choose one of your connected numbers.'], 422); }
-        $flow = BaileysFlow::create(['company_id' => $r->user()->company_id, 'number_id' => $d['number_id'], 'name' => $d['name'], 'trigger_keywords' => array_values($d['trigger_keywords'] ?? [])]);
+        $flow = BaileysFlow::create(['company_id' => $r->user()->company_id, 'number_id' => $d['number_id'], 'name' => $d['name'], 'trigger_type' => $d['trigger_type'] ?? 'keyword', 'trigger_keywords' => array_values($d['trigger_keywords'] ?? [])]);
         $this->log->log($flow->company_id, 'flow.created', "Created flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);
         return response()->json(['flow' => $flow], 201);
     }
@@ -63,7 +63,7 @@ class FlowController extends Controller
     public function update(Request $r, int $id)
     {
         $flow = $this->flow($r, $id);
-        $d = $r->validate(['name' => 'sometimes|string|max:150', 'trigger_keywords' => 'nullable|array', 'trigger_keywords.*' => 'string|max:100']);
+        $d = $r->validate(['name' => 'sometimes|string|max:150', 'trigger_type' => 'sometimes|in:keyword,any', 'trigger_keywords' => 'nullable|array', 'trigger_keywords.*' => 'string|max:100']);
         if (array_key_exists('trigger_keywords', $d)) { $d['trigger_keywords'] = array_values($d['trigger_keywords'] ?? []); }
         $flow->update($d);
         $this->log->log($flow->company_id, 'flow.updated', "Updated flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);
@@ -82,6 +82,13 @@ class FlowController extends Controller
     public function activate(Request $r, int $id)
     {
         $flow = $this->flow($r, $id);
+        if ($flow->trigger_type === 'any') {
+            if (BaileysFlow::where('company_id', $flow->company_id)->where('number_id', $flow->number_id)->where('trigger_type', 'any')->where('status', 'active')->whereKeyNot($flow->id)->exists()) {
+                return response()->json(['message' => 'Another active flow already answers first messages on this number.'], 422);
+            }
+        } elseif (count(array_filter((array) $flow->trigger_keywords, fn ($k) => trim((string) $k) !== '')) === 0) {
+            return response()->json(['message' => 'Add at least one keyword, or set the flow to start on a customer\'s first message.'], 422);
+        }
         if (!$this->session->isOpen($flow->company_id, $flow->number_id)) { return response()->json(['message' => 'Connect a Baileys number first.'], 422); }
         $flow->update(['status' => 'active']);
         $this->log->log($flow->company_id, 'flow.activated', "Activated flow \"{$flow->name}\"", $flow, [], $r->user()->id, $flow->number_id);

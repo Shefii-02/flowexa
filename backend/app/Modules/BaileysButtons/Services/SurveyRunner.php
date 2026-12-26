@@ -55,7 +55,7 @@ class SurveyRunner
         }
         $survey = BaileysSurvey::find($q->survey_id);
         $resp->update(['state' => 'done', 'current_question_id' => null]);
-        $this->send($c, $resp, ['messaging_product' => 'whatsapp', 'to' => $this->phone($resp->chat_id), 'type' => 'text', 'text' => ['body' => $survey?->thank_you ?: 'Thank you!']]);
+        $this->send($c, $resp, ['messaging_product' => 'whatsapp', 'to' => $resp->chat_id, 'type' => 'text', 'text' => ['body' => $survey?->thank_you ?: 'Thank you!']]);
         $this->log->log($c->id, 'survey.completed', "Survey \"{$survey?->name}\" completed by {$resp->phone}", $resp, [], null, $resp->number_id);
     }
 
@@ -82,7 +82,7 @@ class SurveyRunner
 
     private function ask(Company $c, BaileysSurveyResponse $resp, BaileysSurveyQuestion $q, ?string $prefix = null): void
     {
-        $to = $this->phone($resp->chat_id);
+        $to = $resp->chat_id;   // the chat's own address (works for privacy-id chats too)
         $body = ($prefix ? $prefix . "\n\n" : '') . $q->text;
         if ($q->type !== 'choice') {
             $this->send($c, $resp, ['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'text', 'text' => ['body' => $body]]);

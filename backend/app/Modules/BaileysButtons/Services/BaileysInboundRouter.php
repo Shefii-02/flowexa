@@ -69,6 +69,15 @@ class BaileysInboundRouter
             $this->flows->continue($c, $session, $buttonId, $text, $messageId);
             return $this->handled($c, $chatId, $text, $buttonId, $numberId);
         }
+
+        // 4. nothing matched and nothing is in progress: a customer's first message gets the number's "any first message" flow (once a day per customer)
+        if ($buttonId === null && ($any = $this->flows->matchAny($c->id, $numberId))) {
+            $recent = BaileysFlowSession::where('company_id', $c->id)->where('number_id', $numberId)->where('chat_id', $chatId)->where('created_at', '>=', $fresh)->exists();
+            if (!$recent) {
+                $this->flows->start($c, $any, $chatId);
+                return $this->handled($c, $chatId, $text, $buttonId, $numberId);
+            }
+        }
         return false;
     }
 

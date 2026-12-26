@@ -175,4 +175,17 @@ class WebhookLogTest extends BaileysTestCase
         $this->hook($this->text('hello', 'c1na', 'W11'), 'sha256=bad')->assertStatus(401);
         $this->assertSame(1, BaileysMessage::count());
     }
+
+    public function test_hello_from_a_privacy_id_chat_gets_the_any_first_message_flow_sent_to_that_exact_address(): void
+    {
+        $f = $this->activeFlow();
+        $f->update(['trigger_type' => 'any', 'trigger_keywords' => []]);
+        $lid = '155306185211963@lid';
+        $this->hook(['type' => 'text', 'session' => 'c1na', 'chatId' => $lid, 'messageId' => 'AC87', 'text' => 'Hello', 'name' => 'Asha'])->assertOk();
+
+        $this->assertSame('handled', BaileysWebhookLog::first()->outcome);
+        $sent = Http::recorded()->first(fn ($p) => str_ends_with($p[0]->url(), '/sessions/c1na/send/interactive'));
+        $this->assertSame($lid, $sent[0]->data()['to']);
+        $this->assertSame(['in', 'out'], BaileysMessage::orderBy('id')->pluck('direction')->all());   // both sides show in Chats
+    }
 }

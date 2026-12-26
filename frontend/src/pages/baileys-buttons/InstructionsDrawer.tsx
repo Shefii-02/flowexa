@@ -41,7 +41,8 @@ export default function InstructionsDrawer({ open, onClose }: { open: boolean; o
         <section>
           <h3 className="font-semibold text-gray-900 mb-2">4 · Good to know</h3>
           <ul className="list-disc ml-5 space-y-1 text-gray-600">
-            <li><b>Keywords</b> match the whole message, ignoring capital letters. Two active flows on the same number shouldn't share a keyword.</li>
+            <li><b>Keywords</b> match the whole message, ignoring capital letters, so "Hello" only starts a flow whose keyword is exactly "hello". Two active flows on the same number shouldn't share a keyword.</li>
+            <li><b>Any first message</b>: choose this on one flow per number and it answers every customer message that matches no keyword — a welcome or main menu — once a day per customer.</li>
             <li>If the customer's WhatsApp can't show buttons, they get a numbered list ("1. Today") and can reply with the number.</li>
             <li>A customer who types the keyword again starts the flow over. A conversation left alone for 24 hours is closed.</li>
             <li><b>Surveys</b> ask one question per message and save every answer; open <i>Responses</i> to read them.</li>

@@ -60,7 +60,7 @@ class FlowEngineTest extends BaileysTestCase
 
         $sent = $this->sentTo('/sessions/c1/send/interactive');
         $this->assertCount(1, $sent);
-        $this->assertSame('919876543210', $sent[0]['to']);
+        $this->assertSame('919876543210@s.whatsapp.net', $sent[0]['to']);   // the chat's own address
         $this->assertSame(['today', 'tomorrow'], array_column(array_column($sent[0]['payload']['interactive']['action']['buttons'], 'reply'), 'id'));
         $s = BaileysFlowSession::first();
         $this->assertSame(['waiting', self::CHAT], [$s->state, $s->chat_id]);
@@ -184,5 +184,16 @@ class FlowEngineTest extends BaileysTestCase
         $this->engine()->start($this->company, $this->menuFlow(), self::CHAT);
         $m = BaileysMessage::first();
         $this->assertSame(['failed', 'session not open'], [$m->status, $m->failure]);
+    }
+
+    public function test_replies_to_a_privacy_id_chat_go_to_that_exact_address_not_to_its_digits(): void
+    {
+        $lid = '155306185211963@lid';
+        $f = $this->menuFlow();
+        $this->engine()->start($this->company, $f, $lid);
+        $this->engine()->continue($this->company, BaileysFlowSession::first(), 'today', 'Today', 'IN1');
+
+        $this->assertSame($lid, $this->sentTo('/sessions/c1/send/interactive')[0]['to']);
+        $this->assertSame($lid, $this->sentTo('/sessions/c1/send/text')[0]['to']);
     }
 }
