@@ -942,7 +942,7 @@ export default function LeadsPage() {
                   <table className="table">
                     <thead><tr>
                       <th className="w-8"><input type="checkbox" checked={selectedIds.size === list.length} onChange={toggleSelectAll} /></th>
-                      <th>Contact</th><th>Product / service</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th>{showAssignee && <th>Assigned to</th>}<th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
+                      <th>Contact</th><th>Product / service</th><th>Stage</th><th>Priority</th><th>Category</th><th>Source</th>{showAssignee && <th>Original owner</th>}{showAssignee && <th>Follow-up</th>}{showAssignee && <th>Closer</th>}<th>Created</th><th>Last activity</th><th className="sticky right-0 z-10 bg-gray-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">Actions</th>
                     </tr></thead>
                     <tbody>
                       {list.map((l) => {
@@ -988,7 +988,9 @@ export default function LeadsPage() {
                               ) : <span className="text-gray-300">Unknown</span>}
                               {l.origin_label && <p className="mt-0.5 max-w-[140px] truncate text-[11px] text-gray-400">{l.origin_label}</p>}
                             </td>
-                            {showAssignee && <td className="text-xs text-gray-600">{l.assigned_to?.name || <span className="text-gray-300">Unassigned</span>}</td>}
+                            {showAssignee && <td className="text-xs text-gray-600">{(l as any).roles?.owner?.map((x: any) => x.name).join(', ') || <span className="text-gray-300">—</span>}</td>}
+                            {showAssignee && <td className="text-xs text-gray-600">{l.assigned_to?.name || <span className="text-gray-300">Unassigned</span>}{(l as any).roles?.follow_up?.length > 1 && <span className="ml-1 text-[10px] text-gray-400">+{(l as any).roles.follow_up.length - 1}</span>}</td>}
+                            {showAssignee && <td className="text-xs text-gray-600">{(l as any).roles?.closer?.map((x: any) => x.name).join(', ') || <span className="text-gray-300">—</span>}</td>}
                             <td className="text-xs text-gray-500 whitespace-nowrap">{fmt.datetime(l.created_at)}</td>
                             <td className="text-xs text-gray-500 whitespace-nowrap" title={l.last_activity_at ? new Date(l.last_activity_at).toLocaleString() : ''}>{l.last_activity_at ? fmt.relative(l.last_activity_at) : '—'}</td>
                             <td className="sticky right-0 z-10 bg-white shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">   {/* stays in view when the table scrolls sideways on narrower screens */}

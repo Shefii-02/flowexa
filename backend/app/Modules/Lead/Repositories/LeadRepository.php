@@ -31,6 +31,7 @@ class LeadRepository implements LeadRepositoryInterface
 
         return $this->applyFilters(
             Lead::with(['contact:id,name,phone,email,wa_id', 'assignedTo:id,name,email,department', 'categoryLinks'])
+                ->when(Lead::rolesAvailable(), fn ($q) => $q->with('activeRoles.user'))
                 ->withMax('events as last_event_at', 'created_at')   // last activity = the latest thing logged on the lead
                 ->addSelect([   // for the list's Stage cell: when it was last contacted, and its next follow-up date
                     'last_contact_at'   => DB::table('lead_activities')->select('happened_at')->whereColumn('lead_activities.lead_id', 'leads.id')->orderByDesc('happened_at')->limit(1),

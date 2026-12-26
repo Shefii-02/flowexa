@@ -1033,6 +1033,11 @@ Route::prefix('v1')->group(function () {
             Route::post('/handovers/cover-user',    [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'coverUser'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/{id}/recall',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'recall'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::post('/handovers/{id}/extend',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'extend'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            // who holds which role on a lead (owner / follow-up / closer / receiver)
+            Route::post('/roles/{id}/reassign',    [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'reassign'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::delete('/roles/{id}',           [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'destroy'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::get('/{lead}/roles',            [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'index'])->middleware('permission:leads.view')->whereNumber('lead');
+            Route::post('/{lead}/roles',           [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'store'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             Route::get('/{lead}/handovers',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'index'])->middleware('permission:leads.view')->whereNumber('lead');
             Route::post('/{lead}/handovers',        [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'store'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             // company-managed lead stages — fixed paths, registered before any /{lead} route

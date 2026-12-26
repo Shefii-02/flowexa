@@ -11,5 +11,7 @@ class LeadRole extends Model
     protected $guarded = [];
     protected $casts = ['is_primary' => 'boolean', 'ended_at' => 'datetime'];
 
+    public function user() { return $this->belongsTo(\App\Models\User::class)->select('id', 'name'); }
+
     public function scopeActive($q) { return $q->whereNull('ended_at'); }
 }

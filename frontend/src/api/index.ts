@@ -565,6 +565,14 @@ export interface HandoverItem {
 }
 export interface HandoverHistory { original_owner: HandoverPerson | null; current_handler: HandoverPerson | null; active: HandoverItem | null; history: HandoverItem[] }
 export interface ActiveHandover { id: number; lead_id: number; lead_name: string; original_owner: HandoverPerson | null; to: HandoverPerson | null; reason: string | null; moved_lead: boolean; ends_at: string | null; due: boolean; tasks: number }
+export type RoleHolder = { id: number; role: string; user_id: number; name: string | null; is_primary: boolean; since: string | null; reason: string | null; ended_at?: string }
+export type LeadRoleSet = { roles: Record<'owner' | 'follow_up' | 'closer' | 'receiver', RoleHolder[]>; past: RoleHolder[] }
+export const leadRolesApi = {
+  get:      (leadId: number) => api.get<LeadRoleSet>(`/leads/${leadId}/roles`),
+  add:      (leadId: number, d: { role: string; user_id: number; reason?: string }) => api.post(`/leads/${leadId}/roles`, d),
+  reassign: (id: number, d: { user_id: number; reason: string }) => api.post(`/leads/roles/${id}/reassign`, d),
+  remove:   (id: number, reason: string) => api.delete(`/leads/roles/${id}`, { data: { reason } }),
+}
 export const leadHandoverApi = {
   history: (leadId: number) => api.get<HandoverHistory>(`/leads/${leadId}/handovers`),
   create:  (leadId: number, d: { type: 'temporary' | 'permanent'; to_user_id: number; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post(`/leads/${leadId}/handovers`, d),

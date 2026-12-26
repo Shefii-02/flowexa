@@ -77,6 +77,8 @@ class LeadResource extends JsonResource
                 'email'      => $this->assignedTo->email,
                 'department' => $this->assignedTo->department,
             ] : null),
+            // who holds each role: lists show the original owner, follow-up staff and closer side by side
+            'roles' => $this->whenLoaded('activeRoles', fn () => collect(['owner', 'follow_up', 'closer', 'receiver'])->mapWithKeys(fn ($r) => [$r => $this->activeRoles->where('role', $r)->map(fn ($x) => ['id' => $x->user_id, 'name' => $x->user?->name])->values()])),
             'assigned_by' => $this->whenLoaded('assignedBy', fn() => $this->assignedBy?->name),
             'flow_node'   => $this->whenLoaded('flowNode', fn() => $this->flowNode ? ['id' => $this->flowNode->id, 'title' => $this->flowNode->title] : null),
             'campaign'    => $this->whenLoaded('campaign', fn() => $this->campaign ? ['id' => $this->campaign->id, 'name' => $this->campaign->name] : null),
