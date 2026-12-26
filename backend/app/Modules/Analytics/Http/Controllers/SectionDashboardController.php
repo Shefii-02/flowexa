@@ -305,7 +305,7 @@ class SectionDashboardController extends Controller
         $total = $leads()->count();
         $created = fn ($a, $b) => $leads()->whereBetween('created_at', [$a, $b])->count();
         $newN = $created($F, $T);
-        $conv = fn () => $leads()->whereIn('stage', $won)->whereBetween('enrolled_at', [$F, $T]);
+        $conv = fn () => \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($leads(), $cid)->whereIn('stage', $won)->whereBetween('enrolled_at', [$F, $T]);
         $convN = $conv()->count();
         $convCost = $costOf($conv());
         $deleted = DB::table('leads')->where('company_id', $cid)->whereBetween('deleted_at', [$F, $T])->when($owner, fn ($q) => $q->where('assigned_to', $owner))->count();
@@ -371,6 +371,7 @@ class SectionDashboardController extends Controller
                     ->groupBy('source')->orderByDesc('n')->limit(10)->get()->map(fn ($r) => [self::sourceLabel((string) $r->source), (int) $r->n, (int) $r->e])->all()],
         ];
         if ($team && !$staffId) {
+            $approvedSql = \App\Modules\Lead\Services\LeadRules::countedAdmissionsSql($cid, 'l');   // approved admissions only, when the company counts them that way
             $lists[] = [
                 'title' => "By staff · $label", 'columns' => ['Staff', 'Calls', 'Contacted', 'New leads', 'Enrolled', 'Missed follow-ups'],
                 'rows' => DB::table('users as us')->where('us.company_id', $cid)->where('us.is_active', true)
@@ -378,7 +379,7 @@ class SectionDashboardController extends Controller
                         (SELECT COUNT(*) FROM lead_activities a WHERE a.user_id = us.id AND a.happened_at BETWEEN ? AND ?) calls,
                         (SELECT COUNT(DISTINCT a.lead_id) FROM lead_activities a WHERE a.user_id = us.id AND a.happened_at BETWEEN ? AND ?) contacted,
                         (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.created_at BETWEEN ? AND ?) received,
-                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.enrolled_at BETWEEN ? AND ?) converted,
+                        (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = us.id AND l.deleted_at IS NULL AND l.enrolled_at BETWEEN ? AND ?{$approvedSql}) converted,
                         (SELECT COUNT(DISTINCT t.lead_id) FROM crm_tasks t WHERE t.assigned_to = us.id AND t.type = 'followup' AND t.status = 'open' AND t.due_at < ? AND NOT EXISTS (SELECT 1 FROM lead_activities la WHERE la.lead_id = t.lead_id AND la.happened_at >= DATE(t.due_at) AND la.happened_at < DATE_ADD(DATE(t.due_at), INTERVAL 3 DAY))) missed", [$F, $T, $F, $T, $F, $T, $F, $T, today()->toDateTimeString()])
                     ->havingRaw('calls > 0 OR received > 0 OR converted > 0 OR missed > 0')->orderByDesc('calls')->limit(30)->get()
                     ->map(fn ($r) => [$r->name, (int) $r->calls, (int) $r->contacted, (int) $r->received, (int) $r->converted, (int) $r->missed])->all(),

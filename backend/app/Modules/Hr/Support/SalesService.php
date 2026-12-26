@@ -45,7 +45,10 @@ class SalesService
 
             $amount = round((float) $data['amount'], 2);
 
+            $hold = empty($data['skip_incentive']) && $this->waitsForApproval($companyId, $data['lead_id'] ?? null);   // the incentive waits for the approval
+
             $sale = ListingSale::create([
+                'incentive_deferred' => $hold,
                 'company_id' => $companyId,
                 'listing_id' => $listing?->id,
                 'lead_id'    => $data['lead_id']    ?? null,
@@ -65,7 +68,7 @@ class SalesService
             }
 
             // An admission that still waits for approval earns nothing yet (when the company counts approved admissions only)
-            if ($this->waitsForApproval($companyId, $sale->lead_id)) { return $sale->fresh(['staff:id,name', 'listing:id,title']); }
+            if ($hold) { return $sale->fresh(['staff:id,name', 'listing:id,title']); }
 
             return $this->postIncentive($sale, $listing, $data['note'] ?? null) ?? $sale->fresh(['staff:id,name', 'listing:id,title']);
         });
@@ -98,34 +101,48 @@ class SalesService
             'status'            => 'pending',
             'note'              => $note,
         ]);
-        $sale->update(['incentive_id' => $incentive->id]);
+        $sale->update(['incentive_id' => $incentive->id, 'incentive_deferred' => false]);
 
         return $sale->fresh(['staff:id,name', 'listing:id,title', 'incentive']);
     }
 
-    /** The lead was approved: its sale(s) now earn their incentive. Safe to call twice. */
+    /** The lead was approved: the sales whose incentive was held back for this now earn it. Safe to call twice. Only a lead that is still an admission earns. */
     public function onLeadApproved(Lead $lead): void
     {
-        foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->whereNull('incentive_id')->get() as $sale) {
+        if ($lead->stage !== 'enrolled') { return; }   // a lost lead that gets "approved" is not an admission
+        foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('incentive_deferred', true)->whereNull('incentive_id')->get() as $sale) {
             $this->postIncentive($sale, $sale->listing_id ? Listing::where('company_id', $sale->company_id)->find($sale->listing_id) : null, $sale->note);
         }
     }
 
     /**
-     * The approval was taken back or the admission rejected: a pending incentive is withdrawn (when the company counts approved admissions only).
-     * @return bool true when an incentive was already paid out, so it stays and someone has to settle it
+     * The approval was taken back or the admission rejected: a pending incentive is withdrawn and goes back on hold (when the company counts approved
+     * admissions only). One already paid or already in a payroll run stays.
+     * @return bool true when such an incentive had to stay, so someone has to settle it
      */
     public function onLeadUnapproved(Lead $lead): bool
     {
         if (!LeadRules::countApprovedOnly((int) $lead->company_id)) { return false; }
-        $paid = false;
+        $stays = false;
         foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->whereNotNull('incentive_id')->get() as $sale) {
             $inc = HrIncentive::find($sale->incentive_id);
-            if ($inc && $inc->status === 'paid') { $paid = true; continue; }
+            if ($inc && (in_array($inc->status, ['paid', 'approved'], true) || $inc->payroll_item_id)) { $stays = true; continue; }
             $inc?->delete();
-            $sale->update(['incentive_id' => null]);
+            $sale->update(['incentive_id' => null, 'incentive_deferred' => true]);
         }
-        return $paid;
+        return $stays;
+    }
+
+    /** The company stopped waiting for approvals: every incentive that was on hold is issued now. @return int how many */
+    public function releaseHeldIncentives(int $companyId): int
+    {
+        $n = 0;
+        foreach (ListingSale::where('company_id', $companyId)->where('incentive_deferred', true)->whereNull('incentive_id')->get() as $sale) {
+            $lead = $sale->lead_id ? Lead::find($sale->lead_id) : null;
+            if ($lead && $lead->stage !== 'enrolled') { continue; }
+            if ($this->postIncentive($sale, $sale->listing_id ? Listing::where('company_id', $companyId)->find($sale->listing_id) : null, $sale->note)) { $n++; }
+        }
+        return $n;
     }
 
     /** What approving would earn, for the approval screen. */

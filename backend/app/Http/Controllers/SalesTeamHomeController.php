@@ -102,14 +102,14 @@ class SalesTeamHomeController extends Controller
         $missed = $this->safe(fn () => $acts()->where('kind', 'call')->where('direction', 'missed')->count(), 0);
         $called = $this->safe(fn () => $acts()->where('kind', 'call')->where('direction', '!=', 'missed')->count(), 0);
 
-        $wonToday = $this->safe(fn () => $this->leads($ids)->where('leads.stage', 'enrolled')->where('leads.enrolled_at', '>=', $todayS)->count(), 0);
-        $wonTotal = $this->safe(fn () => $this->leads($ids)->where('leads.stage', 'enrolled')->count(), 0);
+        $wonToday = $this->safe(fn () => \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($this->leads($ids), $cid)->where('leads.stage', 'enrolled')->where('leads.enrolled_at', '>=', $todayS)->count(), 0);
+        $wonTotal = $this->safe(fn () => \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($this->leads($ids), $cid)->where('leads.stage', 'enrolled')->count(), 0);
         $lostToday = $this->safe(fn () => $this->leads($ids)->where('leads.stage', 'lost')->where('leads.lost_at', '>=', $todayS)->count(), 0);
         $lostTotal = $this->safe(fn () => $this->leads($ids)->where('leads.stage', 'lost')->count(), 0);
         $newToday = $this->safe(fn () => $this->leads($ids)->where('leads.created_at', '>=', $todayS)->count(), 0);
         $newPrev = $this->safe(fn () => $this->leads($ids)->where('leads.created_at', '>=', $today->copy()->subDay()->toDateTimeString())->where('leads.created_at', '<', $todayS)->count(), 0);
 
-        $sales = fn () => ListingSale::where('company_id', $cid)->when($ids !== null, fn ($q) => $q->whereIn('staff_id', $staffIds));
+        $sales = fn () => ListingSale::counted($cid)->when($ids !== null, fn ($q) => $q->whereIn('staff_id', $staffIds));
         $wonValueToday = (float) $this->safe(fn () => $sales()->whereDate('sold_at', $today)->sum('amount'), 0);
         $wonValueMonth = (float) $this->safe(fn () => $sales()->whereYear('sold_at', now()->year)->whereMonth('sold_at', now()->month)->sum('amount'), 0);
         $target = 0.0;

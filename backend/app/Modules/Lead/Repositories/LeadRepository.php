@@ -237,6 +237,7 @@ class LeadRepository implements LeadRepositoryInterface
         }
 
         $lead->update($data);
+        $autoApproved = array_key_exists('verified_at', $data) && $data['verified_at'] !== null;
 
         if ($dto->stage && $dto->stage !== $oldStage) {
             $this->logEvent($lead, 'stage_changed', array_filter(['from' => $oldStage, 'to' => $dto->stage, 'reason' => $dto->reason], fn ($v) => $v !== null));
@@ -265,6 +266,12 @@ class LeadRepository implements LeadRepositoryInterface
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning("Lead {$lead->id} auto-sale failed: " . $e->getMessage());
             }
+        }
+
+        // approved by the company's own settings the moment it closed (verification off): what was held back for the approval is paid now
+        if ($autoApproved) {
+            try { app(\App\Modules\Hr\Support\SalesService::class)->onLeadApproved($lead->fresh()); }
+            catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("Lead {$lead->id} held-back incentive not issued: " . $e->getMessage()); }
         }
 
         return $lead->fresh(['contact', 'assignedTo']);

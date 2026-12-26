@@ -108,7 +108,7 @@ class DailyReportService
                     ->orderByDesc('a.happened_at')->limit(150)->get(['a.lead_id', 'a.kind', 'a.direction', 'a.outcome', 'a.duration_seconds', 'a.notes', 'a.happened_at', 'c.name', 'c.phone']),
                 'moves' => DB::table('lead_events as e')->join('leads as l', 'l.id', '=', 'e.lead_id')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->where('e.company_id', $cid)->where('e.user_id', $detailFor)->where('e.event', 'stage_changed')->whereDate('e.created_at', $day)
                     ->orderByDesc('e.created_at')->limit(100)->get(['e.lead_id', 'e.payload', 'e.created_at', 'c.name'])->map(fn ($m) => ['lead_id' => $m->lead_id, 'name' => $m->name, 'at' => $m->created_at, 'from' => json_decode($m->payload, true)['from'] ?? null, 'to' => json_decode($m->payload, true)['to'] ?? null]),
-                'sales' => ListingSale::where('company_id', $cid)->where('staff_id', $detailFor)->whereDate('sold_at', $day)->orderByDesc('sold_at')->limit(100)->get(['id', 'amount', 'sold_at'])];
+                'sales' => ListingSale::counted($cid)->where('staff_id', $detailFor)->whereDate('sold_at', $day)->orderByDesc('sold_at')->limit(100)->get(['id', 'amount', 'sold_at'])];
         }
         return $out;
     }

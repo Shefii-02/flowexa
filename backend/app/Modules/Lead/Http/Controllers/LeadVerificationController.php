@@ -146,14 +146,24 @@ class LeadVerificationController extends Controller
         return response()->json(['count' => $moved, 'message' => "{$moved} lead(s) sent back to their earlier stage." . ($paidStays ? " {$paidStays} incentive(s) were already paid, so they stay — settle them in HR." : '')]);
     }
 
-    /** The owner hears it counts now (and what it earns). Best effort. */
+    /** "₹1,50,000" — Indian digit grouping. */
+    private static function inr(float $v): string
+    {
+        $n = (string) (int) round($v);
+        $head = substr($n, 0, -3);
+        return '₹' . ($head === '' ? $n : preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $head) . ',' . substr($n, -3));
+    }
+
+    /** The owner hears the admission was approved (and, when approval is what makes it count, that it counts now and what it earns). Best effort. */
     private function tellOwnerApproved(Lead $lead): void
     {
         if (!$lead->assigned_to || (int) $lead->assigned_to === (int) auth()->id() || $lead->stage !== 'enrolled') { return; }
-        $earn = (float) \App\Modules\Hr\Models\HrIncentive::where('company_id', $lead->company_id)->where('source_type', 'listing_sale')
+        $counting = LeadRules::countApprovedOnly((int) $lead->company_id);
+        $earn = (float) \App\Modules\Hr\Models\HrIncentive::where('company_id', $lead->company_id)->where('source_type', 'listing_sale')->where('status', 'pending')
             ->whereIn('source_id', ListingSale::where('lead_id', $lead->id)->select('id'))->sum('amount');
+        $who = $lead->contact?->name ?: $lead->contact?->phone ?: 'An admission';
         UserNotifier::record([(int) $lead->assigned_to], (int) $lead->company_id, 'lead_verified', 'Admission approved',
-            ($lead->contact?->name ?: $lead->contact?->phone ?: 'An admission') . ' was approved and now counts toward your target.' . ($earn > 0 ? ' Incentive ₹' . number_format($earn) . ' is pending.' : ''), ['lead_id' => $lead->id, 'action' => 'lead']);
+            $who . ' was approved' . ($counting ? ' and now counts toward your target.' : '.') . ($counting && $earn > 0 ? ' Incentive ' . self::inr($earn) . ' is pending.' : ''), ['lead_id' => $lead->id, 'action' => 'lead']);
     }
 
     /** POST /leads/verification/approve  { lead_ids: [] }  or  { all_matching: true, ...the same filters } */
@@ -199,9 +209,15 @@ class LeadVerificationController extends Controller
         $sales = app(SalesService::class); $paid = 0;
         foreach (array_chunk($ids, 200) as $chunk) {
             foreach (Lead::with('contact:id,name,phone')->whereIn('id', $chunk)->get() as $lead) {
-                if ($approve) { $sales->onLeadApproved($lead); $this->tellOwnerApproved($lead); }
-                elseif ($sales->onLeadUnapproved($lead)) { $paid++; }
+                if ($approve) {
+                    $sales->onLeadApproved($lead);
+                    dispatch(fn () => $this->tellOwnerApproved($lead))->afterResponse();   // the 2-second chat ping per person must not hold up a bulk approve
+                } elseif ($sales->onLeadUnapproved($lead)) { $paid++; }
             }
+        }
+        // approving again repairs leads that were approved earlier but whose held-back incentive never came (e.g. an approve that stopped part-way)
+        if ($approve && !empty($d['lead_ids'])) {
+            foreach (Lead::where('company_id', auth()->user()->company_id)->whereIn('id', $d['lead_ids'])->whereNotIn('id', $ids)->whereNotNull('verified_at')->where('stage', 'enrolled')->get() as $lead) { $sales->onLeadApproved($lead); }
         }
 
         $n = count($ids);

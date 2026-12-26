@@ -1016,7 +1016,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/hand-over',               [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'handOver'])->middleware('permission:leads.manage');
             Route::get('/follow-up-cover',          [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'index'])->middleware('permission:leads.manage');
             Route::get('/rules',                    [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'rulesShow'])->middleware('permission:leads.view');
-            Route::put('/rules',                    [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'rulesUpdate'])->middleware('permission:leads.manage');
+            Route::put('/rules',                    [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'rulesUpdate'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/deleted/verify',          [LeadController::class, 'verifyDeleted'])->middleware('permission:leads.verify');
             Route::get('/wa-reply',                 [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'waReplyShow'])->middleware('permission:leads.view');
             Route::put('/wa-reply',                 [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'waReplyUpdate'])->middleware('permission:leads.manage');

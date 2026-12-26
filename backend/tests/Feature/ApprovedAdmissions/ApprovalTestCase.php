@@ -35,6 +35,7 @@ abstract class ApprovalTestCase extends TestCase
             $t->string('item_label')->nullable(); $t->decimal('amount', 12, 2); $t->string('currency', 8)->default('INR'); $t->date('sold_at'); $t->unsignedBigInteger('incentive_id')->nullable(); $t->text('note')->nullable();
             $t->unsignedBigInteger('created_by')->nullable(); $t->softDeletes(); $t->timestamps();
         });
+        (require base_path('database/migrations/2027_01_19_000001_add_incentive_deferred_to_listing_sales.php'))->up();
         Schema::create('hr_incentive_rules', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('company_id'); $t->string('name'); $t->string('category')->nullable(); $t->string('kind')->default('percent'); $t->decimal('percent', 8, 2)->nullable(); $t->decimal('fixed_amount', 12, 2)->nullable(); $t->unsignedInteger('sort_order')->default(0); $t->boolean('is_active')->default(true); $t->timestamps(); });
         Schema::create('hr_incentives', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('user_id'); $t->unsignedBigInteger('incentive_rule_id')->nullable(); $t->string('source_type')->nullable(); $t->unsignedBigInteger('source_id')->nullable();
@@ -53,9 +54,9 @@ abstract class ApprovalTestCase extends TestCase
     }
 
     /** Turn the "count only approved admissions" setting on or off for the company. */
-    protected function countApprovedOnly(bool $on): void
+    protected function countApprovedOnly(bool $on, ?string $since = null, array $more = []): void
     {
-        DB::table('companies')->where('id', self::CO)->update(['settings' => json_encode(['lead_rules' => ['count_approved_only' => $on]])]);
+        DB::table('companies')->where('id', self::CO)->update(['settings' => json_encode(['lead_rules' => ['count_approved_only' => $on, 'count_approved_since' => $since] + $more])]);
     }
 
     protected function lead(bool $verified = false, string $stage = 'enrolled', float $value = 20000): Lead

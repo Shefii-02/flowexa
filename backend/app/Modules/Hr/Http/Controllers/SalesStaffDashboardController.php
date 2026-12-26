@@ -142,7 +142,7 @@ class SalesStaffDashboardController extends Controller
         $closed = ['enrolled', 'lost'];
         $byStage = $mine()->selectRaw('stage, COUNT(*) c')->groupBy('stage')->pluck('c', 'stage');
         $received = $mine()->whereBetween('assigned_at', [$ms, $me])->count();
-        $won = $mine()->whereBetween('enrolled_at', [$ms, $me])->count();
+        $won = Lead::countedAdmissions($cid)->where('assigned_to', $uid)->whereBetween('enrolled_at', [$ms, $me])->count();
         $series = [];
         for ($i = 13; $i >= 0; $i--) {
             $d = today()->subDays($i);

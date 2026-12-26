@@ -17,7 +17,7 @@ use App\Models\Company;
  */
 class LeadRules
 {
-    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false];
+    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false, 'count_approved_since' => null];
 
     public static function get(int $companyId): array
     {
@@ -25,16 +25,48 @@ class LeadRules
         $r = array_merge(self::DEFAULTS, array_intersect_key($saved, self::DEFAULTS));
         $r['cover_mode'] = $r['cover_mode'] === 'date' ? 'date' : 'datetime';
         $r['count_approved_only'] = (bool) $r['count_approved_only'];
+        $r['count_approved_since'] = $r['count_approved_only'] && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r['count_approved_since']) ? (string) $r['count_approved_since'] : null;   // admissions before this day are not held to the new rule
         $r['handover_recall'] = $r['handover_recall'] === 'manual' ? 'manual' : 'auto';   // temporary cover ends by itself, or waits for a person to press Recall
         foreach (['verify_converted', 'verify_closed', 'verify_deleted', 'held_discard_approval', 'held_auto_assign'] as $k) { $r[$k] = (bool) $r[$k]; }
         $r['held_staff_ids'] = array_values(array_filter(array_map('intval', (array) ($r['held_staff_ids'] ?? []))));
         return $r;
     }
 
+    /** Narrows a leads query (Eloquent or DB::table) to the admissions that count: all of them, or — when approval is required — the approved ones plus those converted before the rule began. */
+    public static function onlyCountedAdmissions($q, int $companyId, string $table = 'leads')
+    {
+        if (!self::countApprovedOnly($companyId)) { return $q; }
+        $since = self::approvedSince($companyId);
+        return $q->where(fn ($w) => $w->whereNotNull("{$table}.verified_at")->when($since, fn ($x) => $x->orWhere("{$table}.enrolled_at", '<', $since)));
+    }
+
+    /** Same for a listing_sales query: sales with no lead, sales from before the rule began, and sales of approved admissions that are still admissions. */
+    public static function onlyCountedSales($q, int $companyId, string $table = 'listing_sales')
+    {
+        if (!self::countApprovedOnly($companyId)) { return $q; }
+        $since = self::approvedSince($companyId);
+        $approved = \Illuminate\Support\Facades\DB::table('leads')->where('company_id', $companyId)->where('stage', 'enrolled')->whereNotNull('verified_at')->select('id');
+        return $q->where(fn ($w) => $w->whereNull("{$table}.lead_id")->when($since, fn ($x) => $x->orWhere("{$table}.sold_at", '<', $since))->orWhereIn("{$table}.lead_id", $approved));
+    }
+
+    /** SQL fragment for a raw "converted" subquery on a leads row aliased `l` (no bindings; the date comes from a validated setting). */
+    public static function countedAdmissionsSql(int $companyId, string $alias = 'l'): string
+    {
+        if (!self::countApprovedOnly($companyId)) { return ''; }
+        $since = self::approvedSince($companyId);
+        return " AND ({$alias}.verified_at IS NOT NULL" . ($since ? " OR {$alias}.enrolled_at < '{$since}'" : '') . ')';
+    }
+
     /** Do targets and incentives wait for an admission to be approved? */
     public static function countApprovedOnly(int $companyId): bool
     {
         return self::get($companyId)['count_approved_only'];
+    }
+
+    /** The day the "approved only" rule began: sales and conversions before it keep counting as they did. Null = no cut-off. */
+    public static function approvedSince(int $companyId): ?string
+    {
+        return self::get($companyId)['count_approved_since'];
     }
 
     /** Does a lead that just reached this stage have to wait for verification? */

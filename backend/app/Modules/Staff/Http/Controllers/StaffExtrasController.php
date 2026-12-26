@@ -296,9 +296,9 @@ class StaffExtrasController extends Controller
             'by_stage' => $stages,
             'month_stats' => [
                 'assigned' => $leads()->whereBetween('assigned_at', [$from, $to])->count(),
-                'enrolled' => $leads()->whereBetween('enrolled_at', [$from, $to])->count(),
+                'enrolled' => \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($leads(), $cid)->whereBetween('enrolled_at', [$from, $to])->count(),
                 'lost' => $leads()->whereBetween('lost_at', [$from, $to])->count(),
-                'sale_value' => round((float) $leads()->whereBetween('enrolled_at', [$from, $to])->sum('sale_value'), 2),
+                'sale_value' => round((float) \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($leads(), $cid)->whereBetween('enrolled_at', [$from, $to])->sum('sale_value'), 2),
                 'calls' => (int) DB::table('lead_activities')->where('company_id', $cid)->where('user_id', $u->id)->whereBetween('happened_at', [$from, $to])->count(),
             ],
             'followups' => [
@@ -326,7 +326,7 @@ class StaffExtrasController extends Controller
             $m = now()->startOfMonth()->subMonths($i);
             $from = $m->copy(); $to = $m->copy()->endOfMonth(); $ym = $m->format('Y-m');
             $att = DB::table('hr_attendance')->where('company_id', $cid)->where('user_id', $u->id)->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])->get();
-            $sold = (float) DB::table('listing_sales')->where('company_id', $cid)->where('staff_id', $u->id)->whereNull('deleted_at')->whereBetween('sold_at', [$from->toDateString(), $to->toDateString()])->sum('amount');
+            $sold = (float) \App\Modules\Lead\Services\LeadRules::onlyCountedSales(DB::table('listing_sales')->where('company_id', $cid), $cid)->where('staff_id', $u->id)->whereNull('deleted_at')->whereBetween('sold_at', [$from->toDateString(), $to->toDateString()])->sum('amount');
             $target = $comp->monthlyTarget($cid, $u->id, $ym);
             $leads = fn () => DB::table('leads')->where('company_id', $cid)->where('assigned_to', $u->id)->whereNull('deleted_at');
             $inc = DB::table('hr_incentives')->where('company_id', $cid)->where('user_id', $u->id)->whereBetween('earned_on', [$from->toDateString(), $to->toDateString()]);
@@ -336,7 +336,7 @@ class StaffExtrasController extends Controller
                 'worked_hours' => round($svc->workedHours($att), 1),
                 'sold' => round($sold, 2), 'target' => $target, 'achieved_pct' => $target > 0 ? round(min($sold / $target * 100, 999), 1) : null,
                 'leads_assigned' => $leads()->whereBetween('assigned_at', [$from, $to])->count(),
-                'leads_enrolled' => $leads()->whereBetween('enrolled_at', [$from, $to])->count(),
+                'leads_enrolled' => \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($leads(), $cid)->whereBetween('enrolled_at', [$from, $to])->count(),
                 'leads_lost' => $leads()->whereBetween('lost_at', [$from, $to])->count(),
                 'tasks_done' => (int) DB::table('crm_tasks')->where('company_id', $cid)->where('assigned_to', $u->id)->where('status', 'done')->whereBetween('completed_at', [$from, $to])->count(),
                 'incentive' => round((float) (clone $inc)->sum('amount'), 2),

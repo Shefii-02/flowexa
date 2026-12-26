@@ -19,12 +19,13 @@ class ListingSale extends Model
 
     protected $fillable = [
         'company_id', 'listing_id', 'lead_id', 'contact_id', 'staff_id',
-        'item_label', 'amount', 'currency', 'sold_at', 'incentive_id', 'note', 'created_by',
+        'item_label', 'amount', 'currency', 'sold_at', 'incentive_id', 'incentive_deferred', 'note', 'created_by',
     ];
 
     protected $casts = [
         'amount'  => 'decimal:2',
         'sold_at' => 'date:Y-m-d',
+        'incentive_deferred' => 'boolean',
     ];
 
     /**
@@ -34,8 +35,7 @@ class ListingSale extends Model
     public function scopeCounted($q, int $companyId)
     {
         $q->where($q->getModel()->getTable() . '.company_id', $companyId);
-        if (!\App\Modules\Lead\Services\LeadRules::countApprovedOnly($companyId)) { return $q; }
-        return $q->where(fn ($w) => $w->whereNull('lead_id')->orWhereIn('lead_id', Lead::where('company_id', $companyId)->whereNotNull('verified_at')->select('id')));
+        return \App\Modules\Lead\Services\LeadRules::onlyCountedSales($q, $companyId, $q->getModel()->getTable());
     }
 
     public function company(): BelongsTo  { return $this->belongsTo(Company::class); }

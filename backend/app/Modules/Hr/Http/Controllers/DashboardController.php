@@ -96,7 +96,7 @@ class DashboardController extends Controller
         $profile = HrStaffProfile::forUser($companyId, $userId);
         $target = app(\App\Modules\Hr\Support\StaffCompensation::class)->monthlyTarget($companyId, $userId, $month, $profile);
 
-        $achieved = (float) ListingSale::where('company_id', $companyId)
+        $achieved = (float) ListingSale::counted($companyId)
             ->where('staff_id', $userId)
             ->whereYear('sold_at', now()->year)->whereMonth('sold_at', now()->month)
             ->sum('amount');
@@ -118,7 +118,7 @@ class DashboardController extends Controller
 
     private function rank(int $companyId, int $userId): array
     {
-        $sold = ListingSale::where('company_id', $companyId)
+        $sold = ListingSale::counted($companyId)
             ->whereYear('sold_at', now()->year)->whereMonth('sold_at', now()->month)
             ->selectRaw('staff_id, SUM(amount) as total')
             ->groupBy('staff_id')

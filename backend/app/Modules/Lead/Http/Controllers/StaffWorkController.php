@@ -39,7 +39,7 @@ class StaffWorkController extends Controller
         // due-date range could miss ones that are overdue now — Missed read 0 for everyone while View showed the real number.
         // Same definition as the View page and the Leads page card.
         $missed = fn (string $b) => LeadFollowUpService::scopeTasks(DB::table('crm_tasks as t')->join('leads as l', 'l.id', '=', 't.lead_id')->where('t.company_id', $cid)->whereNull('l.deleted_at'), $b);
-        $enr = fn () => $leads()->whereIn('l.stage', $won)->whereBetween('l.enrolled_at', [$from, $to]);
+        $enr = fn () => \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($leads(), $cid, 'l')->whereIn('l.stage', $won)->whereBetween('l.enrolled_at', [$from, $to]);
 
         $newN = $leads()->whereBetween('l.created_at', [$from, $to])->count();
         $enrN = $enr()->count();

@@ -46,7 +46,7 @@ class Lead extends Model
     public function scopeCountedAdmissions($q, int $companyId)
     {
         $q->where($q->getModel()->getTable() . '.company_id', $companyId);
-        return \App\Modules\Lead\Services\LeadRules::countApprovedOnly($companyId) ? $q->whereNotNull($q->getModel()->getTable() . '.verified_at') : $q;
+        return \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($q, $companyId, $q->getModel()->getTable());
     }
 
     // ── Relationships ─────────────────────────────────────────────────────────

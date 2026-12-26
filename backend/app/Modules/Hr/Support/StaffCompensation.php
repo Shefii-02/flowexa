@@ -158,6 +158,7 @@ class StaffCompensation
                 ->whereBetween('enrolled_at', [$from, $to])
                 ->where(fn ($q) => $q->where('category', $r->category)
                     ->orWhereExists(fn ($x) => $x->select(DB::raw(1))->from('lead_category_links')->whereColumn('lead_category_links.lead_id', 'leads.id')->where('lead_category_links.name', $r->category)));
+            $leads = \App\Modules\Lead\Services\LeadRules::onlyCountedAdmissions($leads, $companyId);   // approved admissions only, when the company counts them that way
             $achieved = round($this->categoryAchieved($companyId, $userId, $from, $to, $r->category, clone $leads), 2);
             $target = (float) $r->target_amount;
 
@@ -187,7 +188,7 @@ class StaffCompensation
             ->where(fn ($q) => $q->where('category', $category)
                 ->orWhereExists(fn ($x) => $x->select(DB::raw(1))->from('lead_category_links')->whereColumn('lead_category_links.lead_id', 'leads.id')->where('lead_category_links.name', $category)))
             ->pluck('id')->all();
-        $credited = $ids ? (float) DB::table('listing_sales')->where('company_id', $companyId)->where('staff_id', $userId)->whereIn('lead_id', $ids)->whereNull('deleted_at')
+        $credited = $ids ? (float) \App\Modules\Lead\Services\LeadRules::onlyCountedSales(DB::table('listing_sales')->where('company_id', $companyId), $companyId)->where('staff_id', $userId)->whereIn('lead_id', $ids)->whereNull('deleted_at')
             ->whereBetween('sold_at', [$from->toDateString(), $to->toDateString()])->sum('amount') : 0.0;
 
         return $plain + $credited;

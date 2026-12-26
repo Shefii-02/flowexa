@@ -81,6 +81,8 @@ export default function LeadDetailPage() {
   const [contactEditing, setContactEditing] = useState(false)
   const [chatMode, setChatMode] = useState<null | 'auto' | 'wachat' | 'inbox'>(null)   // which chat drawer is open (null = closed)
   const [assignOpen, setAssignOpen] = useState(false) // drawer with the staff list
+  const [needsApproval, setNeedsApproval] = useState(false)   // does this company count only approved admissions? (the Approved / Awaiting chip only means something then)
+  useEffect(() => { api.get('/leads/rules').then((r) => setNeedsApproval(!!r.data?.data?.count_approved_only)).catch(() => undefined) }, [])
   const [contactForm, setContactForm] = useState({ name: '', email: '', phone: '' })
   // the form starts with the contact's current number (a WhatsApp private id is not a number, so that one starts empty)
   const contactFormFor = (c?: Lead['contact'] | null) => ({ name: c?.name ?? '', email: c?.email ?? '', phone: c?.phone && c.phone_is_real !== false ? formatPhone(c.phone) : '' })
@@ -405,7 +407,7 @@ export default function LeadDetailPage() {
           <p className="text-sm text-gray-500 font-mono">{phoneLabel(lead.contact)}{lead.contact?.email ? ` · ${lead.contact.email}` : ''}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className={`badge ${stageConfig[lead.stage].badge}`}>{stageConfig[lead.stage].label}</span>
-            {lead.stage === 'enrolled' && (lead.verified_at
+            {lead.stage === 'enrolled' && needsApproval && (lead.verified_at
               ? <span className="badge badge-green" title="Approved — counts toward the target and incentive">✔ Approved</span>
               : <span className="badge badge-yellow" title="Counts toward the target and incentive once it is approved">⏳ Awaiting approval</span>)}
             {lead.verification_rejected_at && !lead.verified_at && lead.stage !== 'enrolled' && (

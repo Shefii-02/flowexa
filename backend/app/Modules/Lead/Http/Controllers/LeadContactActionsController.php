@@ -126,14 +126,25 @@ class LeadContactActionsController extends Controller
         $company = auth()->user()->company;
         $cid = (int) $company->id;
         $settings = (array) $company->settings;
-        $settings['lead_rules'] = array_merge(\App\Modules\Lead\Services\LeadRules::get($cid), $d);
+        $before = \App\Modules\Lead\Services\LeadRules::get($cid);
+        $merged = array_merge($before, $d);
+        // the day "approved only" began: what was converted before keeps counting as it did
+        if (array_key_exists('count_approved_only', $d)) {
+            $merged['count_approved_since'] = $d['count_approved_only'] ? ($before['count_approved_only'] ? $before['count_approved_since'] : now()->toDateString()) : null;
+        }
+        $settings['lead_rules'] = $merged;
         $company->update(['settings' => $settings]);
 
+        $autoApproved = collect();   // converted leads the switch approves now: their held-back incentives are paid
         foreach (['verify_converted' => 'enrolled', 'verify_closed' => 'lost'] as $key => $stage) {
             if (array_key_exists($key, $d) && !$d[$key]) {
+                if ($stage === 'enrolled') { $autoApproved = \App\Models\Lead::where('company_id', $cid)->where('stage', 'enrolled')->whereNull('verified_at')->whereNull('verification_rejected_at')->get(); }
                 \App\Models\Lead::where('company_id', $cid)->where('stage', $stage)->whereNull('verified_at')->whereNull('verification_rejected_at')->update(['verified_at' => now(), 'verified_by' => null]);
             }
         }
+        $sales = app(\App\Modules\Hr\Support\SalesService::class);
+        foreach ($autoApproved as $l) { $sales->onLeadApproved($l); }
+        if ($before['count_approved_only'] && array_key_exists('count_approved_only', $d) && !$d['count_approved_only']) { $sales->releaseHeldIncentives($cid); }   // nobody waits for an approval that no longer matters
         if (array_key_exists('verify_deleted', $d) && !$d['verify_deleted']) {
             \App\Models\Lead::onlyTrashed()->where('company_id', $cid)->whereNull('deleted_verified_at')->update(['deleted_verified_at' => now(), 'deleted_verified_by' => null]);
         }

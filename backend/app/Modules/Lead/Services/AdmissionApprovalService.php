@@ -26,10 +26,10 @@ class AdmissionApprovalService
         $leads = fn () => Lead::where('company_id', $companyId)->whereIn('assigned_to', $userIds);
 
         foreach ($leads()->where('stage', 'enrolled')->whereNotNull('verified_at')->whereBetween('enrolled_at', [$from, $to])->selectRaw('assigned_to, COUNT(*) c')->groupBy('assigned_to')->pluck('c', 'assigned_to') as $u => $c) { $out[$u]['approved'] = (int) $c; }
-        foreach ($leads()->whereBetween('verification_rejected_at', [$from, $to])->selectRaw('assigned_to, COUNT(*) c')->groupBy('assigned_to')->pluck('c', 'assigned_to') as $u => $c) { $out[$u]['rejected'] = (int) $c; }
+        foreach ($leads()->whereBetween('verification_rejected_at', [$from, $to])->whereNotIn('stage', ['enrolled', 'lost'])->selectRaw('assigned_to, COUNT(*) c')->groupBy('assigned_to')->pluck('c', 'assigned_to') as $u => $c) { $out[$u]['rejected'] = (int) $c; }
 
         // waiting right now, whatever month they were closed in
-        $waiting = $leads()->where('stage', 'enrolled')->whereNull('verified_at')->whereNull('verification_rejected_at')->get(['id', 'assigned_to', 'listing_id', 'sale_value']);
+        $waiting = $leads()->where('stage', 'enrolled')->whereNull('verified_at')->limit(2000)->get(['id', 'assigned_to', 'listing_id', 'sale_value']);   // waiting again counts even if it was sent back once
         $amounts = ListingSale::where('company_id', $companyId)->whereIn('lead_id', $waiting->pluck('id'))->pluck('amount', 'lead_id');
         $counting = LeadRules::countApprovedOnly($companyId);
         foreach ($waiting as $l) {
