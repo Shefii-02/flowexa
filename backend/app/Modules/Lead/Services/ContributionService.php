@@ -52,6 +52,36 @@ class ContributionService
         return $this->write($lead, ($prev?->version ?? 0) + 1, $rows, $cfg, $policy, $reason, $by);
     }
 
+    /** The suggested allocation for an admission as it stands now (used to open a split-approval request). */
+    public function proposed(Lead $lead): array
+    {
+        $policy = app(PayoutPolicy::class)->current((int) $lead->company_id);
+        return $this->allocate($lead, ContributionShares::normalize($policy ?? []));
+    }
+
+    /**
+     * An approved split: each person's own percentages for target credit, points and commission. $rows = [['user_id','role','target','points','commission'], …];
+     * each of the three adds up to exactly 100. Saved as the next immutable version.
+     * @throws ValidationException
+     */
+    public function approveSplit(Lead $lead, array $rows, ?string $note, int $splitId, ?int $by): AdmissionSnapshot
+    {
+        if (!$rows) { throw ValidationException::withMessages(['rows' => 'Add at least one contributor.']); }
+        foreach (['target' => 'Target credit', 'points' => 'Incentive points', 'commission' => 'Commission'] as $k => $label) {
+            $sum = round(array_sum(array_map(fn ($r) => (float) ($r[$k] ?? 0), $rows)), 3);
+            if (abs($sum - 100) > 0.0005 || collect($rows)->contains(fn ($r) => (float) ($r[$k] ?? 0) < 0)) { throw ValidationException::withMessages([$k => "{$label} must add up to exactly 100% (now {$sum}%)."]); }
+        }
+        foreach ($rows as $r) {
+            if (!in_array($r['role'] ?? '', LeadRole::ROLES, true)) { throw ValidationException::withMessages(['rows' => 'Each row needs a known role.']); }
+            if (!DB::table('users')->where('id', (int) $r['user_id'])->where('company_id', $lead->company_id)->exists()) { throw ValidationException::withMessages(['rows' => 'Everyone must be staff of this company.']); }
+        }
+        $policy = app(PayoutPolicy::class)->current((int) $lead->company_id);
+        $prev = $this->current($lead);
+        $cfg = ContributionShares::normalize($prev ? ['shares' => $prev->shares, 'follow_up_rule' => $prev->follow_up_rule] : []);
+        $out = array_map(fn ($r) => ['user_id' => (int) $r['user_id'], 'role' => (string) $r['role'], 'percent' => round((float) $r['commission'], 3), 'target' => round((float) $r['target'], 3), 'points' => round((float) $r['points'], 3), 'commission' => round((float) $r['commission'], 3)], $rows);
+        return $this->write($lead, ($prev?->version ?? 0) + 1, $out, $cfg, $policy, $note, $by, $splitId);
+    }
+
     /** @return array<int, array{user_id:int, role:string, percent:float}> */
     private function allocate(Lead $lead, array $cfg): array
     {
@@ -108,13 +138,13 @@ class ContributionService
         return $days ?: 1.0;
     }
 
-    private function write(Lead $lead, int $version, array $rows, array $cfg, ?array $policy, ?string $reason, ?int $by): AdmissionSnapshot
+    private function write(Lead $lead, int $version, array $rows, array $cfg, ?array $policy, ?string $reason, ?int $by, ?int $splitId = null): AdmissionSnapshot
     {
-        return DB::transaction(function () use ($lead, $version, $rows, $cfg, $policy, $reason, $by) {
+        return DB::transaction(function () use ($lead, $version, $rows, $cfg, $policy, $reason, $by, $splitId) {
             $snap = AdmissionSnapshot::create(['company_id' => $lead->company_id, 'lead_id' => $lead->id, 'version' => $version, 'policy_id' => $policy['id'] ?? null, 'policy_version' => $policy['version'] ?? null,
-                'shares' => $cfg['shares'], 'follow_up_rule' => $cfg['follow_up_rule'], 'override_reason' => $reason, 'created_by' => $by, 'created_at' => now()]);
-            foreach ($rows as $r) { AdmissionContribution::create(['snapshot_id' => $snap->id, 'user_id' => $r['user_id'], 'role' => $r['role'], 'share_percent' => $r['percent'], 'created_at' => now()]); }
-            LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => $by, 'event' => $reason ? 'contribution_overridden' : 'contribution_saved', 'payload' => ['snapshot' => $snap->id, 'version' => $version, 'reason' => $reason]]);
+                'shares' => $cfg['shares'], 'follow_up_rule' => $cfg['follow_up_rule'], 'override_reason' => $reason, 'split_id' => $splitId, 'created_by' => $by, 'created_at' => now()]);
+            foreach ($rows as $r) { AdmissionContribution::create(['snapshot_id' => $snap->id, 'user_id' => $r['user_id'], 'role' => $r['role'], 'share_percent' => $r['percent'], 'target_percent' => $r['target'] ?? null, 'points_percent' => $r['points'] ?? null, 'commission_percent' => $r['commission'] ?? null, 'created_at' => now()]); }
+            LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => $by, 'event' => $splitId ? 'contribution_split_approved' : ($reason ? 'contribution_overridden' : 'contribution_saved'), 'payload' => ['snapshot' => $snap->id, 'version' => $version, 'reason' => $reason]]);
             return $snap;
         });
     }

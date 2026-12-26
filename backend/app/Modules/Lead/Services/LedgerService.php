@@ -39,15 +39,17 @@ class LedgerService
             $done = StaffLedger::where('reverses_id', $e->id)->get();
             $moneyLeft = round((float) $e->amount + $done->sum('amount'), 2);
             $pointsLeft = round((float) $e->points + $done->sum('points'), 2);
-            if ($moneyLeft <= 0 && $pointsLeft <= 0) { throw ValidationException::withMessages(['amount' => 'There is nothing left to reverse on this entry.']); }
+            $targetLeft = round((float) $e->target_credit + $done->sum('target_credit'), 2);
+            if ($moneyLeft <= 0 && $pointsLeft <= 0 && $targetLeft <= 0) { throw ValidationException::withMessages(['amount' => 'There is nothing left to reverse on this entry.']); }
             $take = $upTo === null ? $moneyLeft : min(round($upTo, 2), $moneyLeft);
             $ratio = (float) $e->amount > 0 ? $take / (float) $e->amount : 1.0;
             $pts = $upTo === null || (float) $e->amount <= 0 ? $pointsLeft : min($pointsLeft, round((float) $e->points * $ratio, 2));
+            $tgt = $upTo === null || (float) $e->amount <= 0 ? $targetLeft : min($targetLeft, round((float) $e->target_credit * $ratio, 2));
             $r = StaffLedger::create(['company_id' => $e->company_id, 'user_id' => $e->user_id, 'lead_id' => $e->lead_id, 'student_id' => $e->student_id, 'role' => $e->role, 'txn_type' => 'reversal',
-                'points' => -$pts, 'amount' => -$take, 'payment_ref' => $e->payment_ref, 'policy_id' => $e->policy_id, 'policy_version' => $e->policy_version, 'mode' => $e->mode, 'snapshot_id' => $e->snapshot_id,
+                'points' => -$pts, 'amount' => -$take, 'target_credit' => -$tgt, 'payment_ref' => $e->payment_ref, 'policy_id' => $e->policy_id, 'policy_version' => $e->policy_version, 'mode' => $e->mode, 'snapshot_id' => $e->snapshot_id,
                 'txn_date' => today(), 'status' => 'reversed', 'reverses_id' => $e->id, 'note' => $why, 'created_by' => $by]);
             $this->event($r, null, 'reversed', $by, $why);
-            if (round($moneyLeft - $take, 2) <= 0 && round($pointsLeft - $pts, 2) <= 0) { $this->move($e, 'reversed', $by, $why); }
+            if (round($moneyLeft - $take, 2) <= 0 && round($pointsLeft - $pts, 2) <= 0 && round($targetLeft - $tgt, 2) <= 0) { $this->move($e, 'reversed', $by, $why); }
             return $r;
         });
     }

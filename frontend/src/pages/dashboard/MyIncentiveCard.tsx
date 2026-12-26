@@ -25,6 +25,7 @@ export default function MyIncentiveCard() {
         {on && d.target > 0 ? stat('Target achievement', d.target_percent == null ? '—' : `${d.target_percent}%`, `${d.points} of ${d.target} points`) : stat('Incentive points', d.points)}
         {d.commission && <>{stat('Pending commission', inr(d.commission.pending + d.commission.earned), 'waiting for approval')}{stat('Approved commission', inr(d.commission.approved))}{stat('Paid commission', inr(d.commission.paid))}</>}
         {stat('Points this month', d.points)}
+        {stat('Target credit', inr(d.target_credit ?? 0), 'from approved admissions')}
       </div>
       <div className="mt-3 flex items-end gap-1 h-16">{d.monthly.map((m) => <div key={m.month} className="flex-1 text-center"><div className="mx-auto w-full max-w-[28px] rounded-t bg-indigo-400" style={{ height: `${Math.max(2, (m.points / max) * 48)}px` }} title={`${m.month}: ${m.points} points`} /><p className="text-[9px] text-gray-400">{m.month.slice(5)}</p></div>)}</div>
     </div>

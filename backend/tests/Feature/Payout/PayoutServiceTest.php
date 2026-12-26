@@ -85,7 +85,7 @@ class PayoutServiceTest extends ApprovalTestCase
         $svc->onAdmission($lead);                       // collected basis: approval alone pays nothing
         $svc->onPayment($lead, 'inst:1', 499, 1);       // below the minimum
         $svc->onPayment($lead, 'inst:2', 0, 1);
-        $this->assertSame(0, StaffLedger::count());
+        $this->assertSame(0, StaffLedger::where('amount', '!=', 0)->count());   // no commission (target credit is posted at the admission)
     }
 
     public function test_modes_are_independent_and_both_makes_separate_rows(): void
@@ -177,6 +177,6 @@ class PayoutServiceTest extends ApprovalTestCase
         DB::table('leads')->where('id', $lead->id)->update(['verified_at' => now()]);
         app(PayoutService::class)->onAdmission($stale);
         $this->assertEqualsWithDelta(2000, StaffLedger::sum('amount'), 0.001);
-        $this->assertSame(['earned'], StaffLedger::pluck('status')->unique()->values()->all());   // not stuck as pending
+        $this->assertSame(['earned'], StaffLedger::where('amount', '>', 0)->pluck('status')->unique()->values()->all());   // not stuck as pending
     }
 }

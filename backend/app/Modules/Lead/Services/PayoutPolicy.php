@@ -16,7 +16,7 @@ class PayoutPolicy
         'points_enabled' => false, 'commission_enabled' => false, 'period' => 'monthly', 'override_allowed' => true,
         'ownership' => ['owner_permanent' => true, 'closer_mode' => 'auto', 'receiver_mode' => 'separate', 'follow_up_multiple' => true],
         'roles_enabled' => ['owner' => true, 'follow_up' => true, 'closer' => true, 'receiver' => true],
-        'contribution' => ['override_requires_approval' => false],
+        'contribution' => ['override_requires_approval' => false, 'split_approval_required' => false],
         'advanced' => ['staff_sees_commission' => true, 'manual_adjustment' => true, 'auto_generate' => true, 'monthly_settlement' => false, 'exports' => true],
         'points' => ['per_admission' => 10, 'per_follow_up' => 0, 'per_course' => [], 'targets' => ['monthly' => 0, 'quarterly' => 0, 'yearly' => 0], 'bonuses' => [], 'reverse_on_refund' => true],
         'commission' => ['basis' => 'collected', 'percent' => 10, 'fixed_amount' => 0, 'installment_wise' => true, 'course_rules' => [], 'staff_rules' => [], 'min_payment_amount' => 0, 'refund_rule' => 'reverse'],

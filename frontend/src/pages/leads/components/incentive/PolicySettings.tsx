@@ -88,6 +88,7 @@ export default function PolicySettings() {
         ))}
         <Row label="Total"><span className={`text-sm font-semibold ${Math.abs(total - 100) > 0.0005 ? 'text-red-600' : 'text-emerald-600'}`}>{Math.round(total * 1000) / 1000}% {Math.abs(total - 100) > 0.0005 ? '— must be exactly 100%' : '✓'}</span></Row>
         <Row label="Splitting the follow-up share" hint="A disabled role’s share goes to the original owner."><select className="select w-52" disabled={!canManage} value={c.follow_up_rule} onChange={(e) => set('follow_up_rule', e.target.value)}><option value="by_followups_done">By follow-ups done</option><option value="by_days_held">By days they held the lead</option><option value="equal">Equally</option></select></Row>
+        <Row label="Company admin approves the split" hint="When an admission has several contributors, target credit, points and commission wait for the admin to allocate them (each to 100%). Off: the allocation above is used automatically."><span>{check('contribution.split_approval_required')}</span></Row>
         <Row label="Allow an admin to override an admission’s allocation" hint="Always needs a reason and a 100% total; the old version is kept."><span>{check('override_allowed')}</span></Row>
       </Section>
 

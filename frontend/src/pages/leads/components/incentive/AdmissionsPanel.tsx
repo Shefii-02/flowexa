@@ -1,7 +1,8 @@
 // Converted leads — audit history: each admission with its status, who held which role, and the allocation on file (with the override form).
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { payoutApi } from '@/api'
+import { Link } from 'react-router-dom'
+import { leadJourneyApi, payoutApi } from '@/api'
 import { Button, Spinner } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import { usePermission } from '@/store'
@@ -17,6 +18,8 @@ export default function AdmissionsPanel() {
   const [open, setOpen] = useState<number | null>(null)
   const [versions, setVersions] = useState<Version[]>([])
   const [edit, setEdit] = useState<{ reason: string; rows: { user_id: number; name: string | null; role: string; percent: number }[] } | null>(null)
+  const [queue, setQueue] = useState<{ id: number; lead_id: number; lead_name: string | null; created_at: string }[]>([])
+  useEffect(() => { leadJourneyApi.queue('pending').then((r) => setQueue(r.data.splits)).catch(() => undefined) }, [])
   const load = () => { setRows(null); payoutApi.audit({ status: status || undefined }).then((r) => setRows(r.data.rows)).catch(() => setRows([])) }
   useEffect(load, [status])
 
@@ -30,6 +33,11 @@ export default function AdmissionsPanel() {
 
   return (
     <div className="space-y-3">
+      {queue.length > 0 && (
+        <div className="card divide-y divide-gray-100"><p className="px-4 py-3 text-sm font-semibold text-gray-800">Splits waiting for your decision ({queue.length})</p>
+          {queue.map((q) => <div key={q.id} className="flex items-center gap-3 px-4 py-2 text-xs"><span className="flex-1 font-medium">{q.lead_name ?? `Lead #${q.lead_id}`}</span><span className="text-gray-400">{fmt.date(q.created_at as any)}</span><Link className="text-brand-600 hover:underline" to={`/crm/leads/${q.lead_id}`}>Review &amp; allocate →</Link></div>)}
+        </div>
+      )}
       <select className="select w-44" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option><option value="awaiting">Awaiting approval</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
       {!rows ? <div className="card p-6"><Spinner /></div> : (
         <div className="card overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-gray-500"><th className="p-2">Lead</th><th className="p-2">Converted</th><th className="p-2">Status</th><th className="p-2">Owner</th><th className="p-2">Follow-up</th><th className="p-2">Closer</th><th className="p-2">Receiver</th><th className="p-2">Allocation</th><th className="p-2" /></tr></thead>

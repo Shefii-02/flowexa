@@ -51,9 +51,9 @@ class PayoutReports
 
     private function rStaffincentive(int $cid, array $f): array
     {
-        $rows = $this->ledger($cid, $f)->where('s.points', '!=', 0)->get(['s.user_id', 'u.name', 's.points', 's.lead_id', 's.txn_type'])->groupBy('user_id');
-        return ['columns' => ['Staff', 'Points earned', 'Points reversed', 'Net points', 'Admissions'], 'rows' => $rows->map(fn ($g) => [
-            $g[0]->name ?? 'Unknown', $this->n($g->where('points', '>', 0)->sum('points')), $this->n($g->where('points', '<', 0)->sum('points')), $this->n($g->sum('points')), $g->where('txn_type', 'credit')->pluck('lead_id')->unique()->count()])->values()->all()];
+        $rows = $this->ledger($cid, $f)->where(fn ($w) => $w->where('s.points', '!=', 0)->orWhere('s.target_credit', '!=', 0))->get(['s.user_id', 'u.name', 's.points', 's.target_credit', 's.lead_id', 's.txn_type'])->groupBy('user_id');
+        return ['columns' => ['Staff', 'Points earned', 'Points reversed', 'Net points', 'Target credit', 'Admissions'], 'rows' => $rows->map(fn ($g) => [
+            $g[0]->name ?? 'Unknown', $this->n($g->where('points', '>', 0)->sum('points')), $this->n($g->where('points', '<', 0)->sum('points')), $this->n($g->sum('points')), $this->n($g->sum('target_credit')), $g->where('txn_type', 'credit')->pluck('lead_id')->unique()->count()])->values()->all()];
     }
 
     private function rStaffcommission(int $cid, array $f): array

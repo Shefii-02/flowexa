@@ -30,7 +30,7 @@ class PayoutPerformance
         $names = DB::table('users')->whereIn('id', $by->keys())->pluck('name', 'id');
         $out = [];
         foreach ($by as $uid => $rows) {
-            $out[] = ['user_id' => (int) $uid, 'name' => $names[$uid] ?? 'Unknown', 'points' => round((float) $rows->sum('points'), 2),
+            $out[] = ['user_id' => (int) $uid, 'name' => $names[$uid] ?? 'Unknown', 'points' => round((float) $rows->sum('points'), 2), 'target_credit' => round((float) $rows->sum('target_credit'), 2),
                 'admissions' => $rows->where('txn_type', 'credit')->pluck('lead_id')->unique()->count(), 'commission' => $this->byStatus($rows)];
         }
         usort($out, fn ($a, $b) => [$b['points'], $b['commission']['paid']] <=> [$a['points'], $a['commission']['paid']]);
@@ -54,7 +54,7 @@ class PayoutPerformance
             'assigned_leads' => (clone $leads)->count(), 'active_leads' => (clone $leads)->whereNotIn('stage', $closed)->count(),
             'follow_ups_done' => Schema::hasTable('crm_tasks') ? DB::table('crm_tasks')->where('company_id', $companyId)->where('assigned_to', $userId)->where('type', 'followup')->where('status', 'done')->count() : 0,
             'admissions' => ['total' => $credits->pluck('lead_id')->unique()->count(), 'owner' => $roleCount('owner'), 'follow_up' => $roleCount('follow_up'), 'closer' => $roleCount('closer'), 'receiver' => $roleCount('receiver')],
-            'points' => $points, 'target' => $target, 'target_percent' => $target > 0 ? round($points / $target * 100, 1) : null,
+            'points' => $points, 'target_credit' => round((float) $rows->sum('target_credit'), 2), 'target' => $target, 'target_percent' => $target > 0 ? round($points / $target * 100, 1) : null,
             'commission' => $seeCommission ? $this->byStatus($rows) : null,
             'monthly' => $this->monthly($companyId, $userId, $seeCommission),
         ];

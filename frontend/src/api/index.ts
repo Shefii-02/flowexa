@@ -1323,7 +1323,7 @@ export const leadApiTokenApi = {
 // ── Incentive & Commission ──────────────────────────────────────────────────
 export type PayoutPolicy = { id: number; version: number; effective_from: string; mode: 'points' | 'commission' | 'both' | 'off'; [k: string]: any }
 export type LedgerRow = { id: number; user_id: number; user_name: string | null; lead_id: number | null; role: string | null; txn_type: string; points: string; amount: string | null; base_amount: string | null; payment_ref: string | null; policy_version: number | null; mode: string | null; txn_date: string; status: string; payout_id: number | null; reverses_id: number | null; note: string | null }
-export type StaffNumbers = { user_id: number; period: string; assigned_leads: number; active_leads: number; follow_ups_done: number; admissions: Record<'total' | 'owner' | 'follow_up' | 'closer' | 'receiver', number>; points: number; target: number; target_percent: number | null; commission: Record<'pending' | 'earned' | 'approved' | 'paid', number> | null; monthly: { month: string; points: number; commission: number | null }[] }
+export type StaffNumbers = { user_id: number; period: string; assigned_leads: number; active_leads: number; follow_ups_done: number; admissions: Record<'total' | 'owner' | 'follow_up' | 'closer' | 'receiver', number>; points: number; target_credit: number; target: number; target_percent: number | null; commission: Record<'pending' | 'earned' | 'approved' | 'paid', number> | null; monthly: { month: string; points: number; commission: number | null }[] }
 export type ReportResult = { title: string; columns: string[]; rows: (string | number | boolean)[][] }
 export const payoutApi = {
   policy:       () => api.get<{ current: PayoutPolicy | null; history: PayoutPolicy[]; defaults: Record<string, any> }>('/leads/payout/policy'),
@@ -1345,4 +1345,21 @@ export const payoutApi = {
   override:     (leadId: number, reason: string, rows: { user_id: number; role: string; percent: number }[]) => api.post(`/leads/${leadId}/contribution/override`, { reason, rows }),
   report:       (key: string, p: Record<string, unknown>) => api.get<ReportResult>(`/leads/payout/reports/${key}`, { params: p }),
   download:     (key: string, p: Record<string, unknown>, format: 'csv' | 'xls') => api.get(`/leads/payout/reports/${key}`, { params: { ...p, format }, responseType: 'blob' }),
+}
+
+// ── Lead Details: the whole lifecycle in one read, and the admission split decision ──
+export type JourneyPerson = { id: number; name: string } | null
+export type LeadJourney = {
+  overview: { original_owner: JourneyPerson; current_handler: JourneyPerson; assignment_type: 'original' | 'temporary' | 'permanent'; since: string | null; expected_end: string | null; transfers: number; stage: string; next_follow_up_at: string | null; admission_status: 'not_admitted' | 'awaiting' | 'approved' | 'rejected'; active_handover_id: number | null }
+  timeline: { id: number; from: JourneyPerson; to: JourneyPerson; at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; type: 'temporary' | 'permanent'; reason: string | null; notes: string | null; by: JourneyPerson; status: string; tasks: number }[]
+  followups: { kind: string; staff: JourneyPerson; at: string | null; method: string | null; notes: string | null; outcome: string | null; next_follow_up_at: string | null; handover_id: number | null }[]
+  contributors: { user_id: number; name: string; roles: string[]; follow_ups: number; last_activity: string | null; periods: number }[]
+  split: { id: number; status: 'pending' | 'approved' | 'rejected'; note: string | null; decided_by: string | null; decided_at: string | null; requested_at: string | null; rows: { user_id: number; role: string; name: string | null; target: number; points: number; commission: number }[]; events: { event: string; by: string | null; note: string | null; at: string | null }[] } | null
+}
+export const leadJourneyApi = {
+  get:     (leadId: number) => api.get<LeadJourney>(`/leads/${leadId}/journey`),
+  approve: (leadId: number, rows: { user_id: number; role: string; target: number; points: number; commission: number }[], note?: string) => api.post(`/leads/${leadId}/split/approve`, { rows, note }),
+  reject:  (leadId: number, note: string) => api.post(`/leads/${leadId}/split/reject`, { note }),
+  again:   (leadId: number) => api.post(`/leads/${leadId}/split/request`),
+  queue:   (status = 'pending') => api.get<{ splits: { id: number; lead_id: number; status: string; created_at: string; lead_name: string | null; sale_value: string | null }[] }>('/leads/payout/splits', { params: { status } }),
 }

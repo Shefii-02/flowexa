@@ -18,6 +18,7 @@ return new class extends Migration {
             $t->json('shares');                                  // the role percentages used
             $t->string('follow_up_rule', 20);
             $t->string('override_reason', 255)->nullable();
+            $t->unsignedBigInteger('split_id')->nullable();       // the approved split request this allocation came from
             $t->unsignedBigInteger('created_by')->nullable();
             $t->timestamp('created_at')->nullable();
             $t->unique(['lead_id', 'version']);
@@ -28,6 +29,9 @@ return new class extends Migration {
             $t->unsignedBigInteger('user_id')->index();
             $t->string('role', 12);
             $t->decimal('share_percent', 6, 3);
+            $t->decimal('target_percent', 6, 3)->nullable();       // an approved split gives each of the three its own percentage; empty = share_percent
+            $t->decimal('points_percent', 6, 3)->nullable();
+            $t->decimal('commission_percent', 6, 3)->nullable();
             $t->timestamp('created_at')->nullable();
         });
     }
