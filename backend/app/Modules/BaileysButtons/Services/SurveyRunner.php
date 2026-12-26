@@ -12,7 +12,7 @@ use App\Modules\Flow\Support\BaileysGatewayClient;
 /** Asks a survey one question per message (buttons / list / typed) and stores the answers. Progress lives in the response row. */
 class SurveyRunner
 {
-    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log, private NumberSession $sessions) {}
+    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log, private NumberSession $sessions, private ChatLog $chat) {}
 
     public function matchTrigger(int $companyId, string $text, ?int $numberId = null): ?BaileysSurvey
     {
@@ -100,6 +100,7 @@ class SurveyRunner
         $r = ($payload['type'] ?? null) === 'interactive'
             ? $this->gw->sendInteractive($session, $payload['to'], $payload)
             : $this->gw->sendText($session, $payload['to'], (string) $payload['text']['body']);
+        $this->chat->outbound($c->id, $resp->number_id, $resp->chat_id, $payload, (bool) $r['ok'], $r['error'] ?? null, $r['messageId'] ?? null);
         if (!$r['ok']) { $this->log->log($c->id, 'send.failed', 'Could not send a survey question: ' . ($r['error'] ?? 'unknown error'), $resp, [], null, $resp->number_id); }
     }
 

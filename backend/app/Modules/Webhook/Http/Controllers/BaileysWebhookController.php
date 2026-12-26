@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Models\BaileysWebhookLog;
 use App\Modules\BaileysButtons\Services\BaileysInboundRouter;
+use App\Modules\BaileysButtons\Services\ChatLog;
 use App\Modules\Webhook\DTOs\InboundMessageDTO;
 use App\Modules\Webhook\Services\WebhookService;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ use Illuminate\Http\Request;
  */
 class BaileysWebhookController extends Controller
 {
-    public function handle(Request $r, WebhookService $svc, BaileysInboundRouter $router)
+    public function handle(Request $r, WebhookService $svc, BaileysInboundRouter $router, ChatLog $chat)
     {
         $secret = (string) config('services.baileys_gateway.webhook_secret');
         $given  = (string) $r->header('X-Signature');
@@ -40,6 +41,13 @@ class BaileysWebhookController extends Controller
             $log('ignored', 'unknown session');
             return response()->json(['ok' => true, 'ignored' => 'unknown session']);
         }
+
+        // Flow Chat Button → Chats: keep every customer message, whether or not a flow picks it up
+        $chat->inbound(
+            $company->id, $number?->id, (string) $r->input('chatId'),
+            (string) ($type === 'reply' ? ($r->input('title') ?: $r->input('buttonId')) : $r->input('text')),
+            $type, (string) $r->input('messageId'), $r->input('name') ? (string) $r->input('name') : null,
+        );
 
         try {
             // Flow Chat Button flows / surveys run whatever the company's flow channel is set to

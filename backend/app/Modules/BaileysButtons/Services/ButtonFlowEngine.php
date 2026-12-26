@@ -18,7 +18,7 @@ class ButtonFlowEngine
 {
     private const MAX_STEPS = 50;
 
-    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log, private NumberSession $sessions) {}
+    public function __construct(private BaileysMessageBuilder $builder, private BaileysGatewayClient $gw, private ActivityLogger $log, private NumberSession $sessions, private ChatLog $chat) {}
 
     public function matchTrigger(int $companyId, string $text, ?int $numberId = null): ?BaileysFlow
     {
@@ -106,6 +106,7 @@ class ButtonFlowEngine
                 ($payload['type'] ?? null) === 'interactive' => $this->gw->sendInteractive($session, $to, $payload),
                 default                                    => $this->gw->sendText($session, $to, (string) $payload['text']['body']),
             };
+            $this->chat->outbound($c->id, $s->number_id, $s->chat_id, $payload, (bool) $r['ok'], $r['error'] ?? null, $r['messageId'] ?? null);
             if (!$r['ok']) {
                 $this->log->log($c->id, 'send.failed', 'Could not send a flow message: ' . ($r['error'] ?? 'unknown error'), $s, ['node_id' => $node->id], null, $s->number_id);
                 $s->update(['state' => 'done']);

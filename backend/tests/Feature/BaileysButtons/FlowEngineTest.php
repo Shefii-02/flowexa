@@ -5,6 +5,7 @@ namespace Tests\Feature\BaileysButtons;
 use App\Modules\BaileysButtons\Jobs\ContinueAfterDelay;
 use App\Modules\BaileysButtons\Models\BaileysActivityLog;
 use App\Modules\BaileysButtons\Models\BaileysFlow;
+use App\Modules\BaileysButtons\Models\BaileysMessage;
 use App\Modules\BaileysButtons\Models\BaileysFlowSession;
 use App\Modules\BaileysButtons\Models\BaileysNode;
 use App\Modules\BaileysButtons\Services\ButtonFlowEngine;
@@ -161,5 +162,27 @@ class FlowEngineTest extends BaileysTestCase
 
         $this->assertSame(['Call us on 100'], array_column($this->sentTo('/sessions/c1/send/text'), 'text'));
         $this->assertSame(0, BaileysActivityLog::where('type', 'send.failed')->count());
+    }
+
+    public function test_what_the_flow_sends_is_kept_as_bot_messages_in_chats(): void
+    {
+        $f = $this->menuFlow();
+        $this->engine()->start($this->company, $f, self::CHAT);
+        $this->engine()->continue($this->company, BaileysFlowSession::first(), 'today', 'Today', 'IN1');
+
+        $rows = BaileysMessage::where('direction', 'out')->orderBy('id')->get();
+        $this->assertSame(["When?\n• Today\n• Tomorrow", "Today's offer"], $rows->pluck('content')->all());
+        $this->assertSame(['sent', 'sent'], $rows->pluck('status')->all());
+        $this->assertSame(['OUT1', 'OUT1'], $rows->pluck('wa_message_id')->all());
+        $this->assertSame("Today's offer", \App\Modules\BaileysButtons\Models\BaileysConversation::first()->last_message_preview);
+    }
+
+    public function test_a_failed_flow_send_is_kept_as_a_failed_bot_message(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['gw.test/*' => Http::response(['ok' => false, 'error' => 'session not open'], 409)]);
+        $this->engine()->start($this->company, $this->menuFlow(), self::CHAT);
+        $m = BaileysMessage::first();
+        $this->assertSame(['failed', 'session not open'], [$m->status, $m->failure]);
     }
 }

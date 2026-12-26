@@ -3,7 +3,9 @@
 namespace Tests\Feature\BaileysButtons;
 
 use App\Models\User;
+use App\Modules\BaileysButtons\Models\BaileysConversation;
 use App\Modules\BaileysButtons\Models\BaileysFlow;
+use App\Modules\BaileysButtons\Models\BaileysMessage;
 use App\Modules\BaileysButtons\Models\BaileysNode;
 use App\Modules\BaileysButtons\Models\BaileysNumber;
 use App\Modules\BaileysButtons\Models\BaileysWebhookLog;
@@ -145,5 +147,32 @@ class WebhookLogTest extends BaileysTestCase
         $this->assertNotNull($log);
         $this->assertLessThanOrEqual(500, mb_strlen($log->payload['text']));
         $this->assertLessThanOrEqual(64, mb_strlen($log->session));
+    }
+
+    public function test_every_customer_message_lands_in_chats_even_when_no_flow_matches(): void
+    {
+        $this->hook($this->text('what are your timings?') + ['name' => 'Asha'])->assertOk();   // nothing to start: "ignored" in the webhook log …
+        $c = BaileysConversation::first();                                                        // … but it is still a chat
+        $this->assertSame([$this->company->id, $this->number->id, self::CHAT, 'Asha', 1], [$c->company_id, $c->number_id, $c->chat_id, $c->contact_name, $c->unread_count]);
+        $m = BaileysMessage::first();
+        $this->assertSame(['in', 'text', 'what are your timings?'], [$m->direction, $m->type, $m->content]);
+    }
+
+    public function test_a_button_reply_is_stored_with_its_label(): void
+    {
+        $this->hook(['type' => 'reply', 'session' => 'c1na', 'chatId' => self::CHAT, 'messageId' => 'R1', 'buttonId' => 'today', 'title' => 'Today'])->assertOk();
+        $m = BaileysMessage::first();
+        $this->assertSame(['reply', 'Today'], [$m->type, $m->content]);
+    }
+
+    public function test_a_retried_webhook_stores_the_message_once_and_unknown_sessions_store_nothing(): void
+    {
+        $this->hook($this->text('hello', 'c1na', 'W9'))->assertOk();
+        $this->hook($this->text('hello', 'c1na', 'W9'))->assertOk();
+        $this->assertSame(1, BaileysMessage::count());
+
+        $this->hook($this->text('hello', 'nope', 'W10'))->assertOk();
+        $this->hook($this->text('hello', 'c1na', 'W11'), 'sha256=bad')->assertStatus(401);
+        $this->assertSame(1, BaileysMessage::count());
     }
 }

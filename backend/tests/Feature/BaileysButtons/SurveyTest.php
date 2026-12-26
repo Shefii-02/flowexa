@@ -210,4 +210,16 @@ class SurveyTest extends BaileysTestCase
         $this->assertCount(1, $this->getJson('/api/v1/baileys/surveys?number_id=' . $this->number->id)->json('surveys'));
         $this->assertCount(0, $this->getJson('/api/v1/baileys/surveys?number_id=' . $second->id)->json('surveys'));
     }
+
+    public function test_survey_questions_and_the_thank_you_are_kept_as_bot_messages_in_chats(): void
+    {
+        $this->runner()->start($this->company, $this->survey(), self::CHAT);
+        $r = BaileysSurveyResponse::first();
+        foreach (['Asha', '31'] as $i => $a) { $this->runner()->answer($this->company, $r->fresh(), null, $a, 'M' . $i); }
+        $plan = \App\Modules\BaileysButtons\Models\BaileysSurveyQuestion::where('key', 'plan')->value('id');
+        $this->runner()->answer($this->company, $r->fresh(), "q{$plan}o0", 'Basic', 'M9');
+
+        $out = \App\Modules\BaileysButtons\Models\BaileysMessage::where('direction', 'out')->orderBy('id')->pluck('content')->all();
+        $this->assertSame(['Your name?', 'Your age?', "Which plan?\n• Basic\n• Pro", 'Thanks a lot!'], $out);
+    }
 }

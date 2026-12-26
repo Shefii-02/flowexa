@@ -36,7 +36,7 @@ return new class extends Migration {
             $t->string('failure', 500)->nullable();
             $t->timestamp('created_at')->useCurrent();
             $t->index(['conversation_id', 'id']);
-            $t->unique(['number_id', 'direction', 'wa_message_id']);   // the gateway may deliver a message twice
+            $t->index(['number_id', 'direction', 'wa_message_id']);   // inbound de-duplication is done in ChatLog (a unique index would also reject outbound rows that share an id)
         });
     }
 
