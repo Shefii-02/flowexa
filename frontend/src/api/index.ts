@@ -1319,3 +1319,30 @@ export const leadApiTokenApi = {
   /** Leads that arrived through an access token (filters: from, to, assigned, stage, token_id, search). */
   leads: (p?: Record<string, unknown>) => api.get('/leads/api-tokens/leads', { params: p }),
 }
+
+// ── Incentive & Commission ──────────────────────────────────────────────────
+export type PayoutPolicy = { id: number; version: number; effective_from: string; mode: 'points' | 'commission' | 'both' | 'off'; [k: string]: any }
+export type LedgerRow = { id: number; user_id: number; user_name: string | null; lead_id: number | null; role: string | null; txn_type: string; points: string; amount: string | null; base_amount: string | null; payment_ref: string | null; policy_version: number | null; mode: string | null; txn_date: string; status: string; payout_id: number | null; reverses_id: number | null; note: string | null }
+export type StaffNumbers = { user_id: number; period: string; assigned_leads: number; active_leads: number; follow_ups_done: number; admissions: Record<'total' | 'owner' | 'follow_up' | 'closer' | 'receiver', number>; points: number; target: number; target_percent: number | null; commission: Record<'pending' | 'earned' | 'approved' | 'paid', number> | null; monthly: { month: string; points: number; commission: number | null }[] }
+export type ReportResult = { title: string; columns: string[]; rows: (string | number | boolean)[][] }
+export const payoutApi = {
+  policy:       () => api.get<{ current: PayoutPolicy | null; history: PayoutPolicy[]; defaults: Record<string, any> }>('/leads/payout/policy'),
+  publish:      (config: Record<string, unknown>) => api.post<{ policy: PayoutPolicy }>('/leads/payout/policy', { config }),
+  leaderboard:  (period: string) => api.get<{ rows: { user_id: number; name: string; points: number; admissions: number; commission: Record<string, number> }[] }>('/leads/payout/leaderboard', { params: { period } }),
+  me:           (period = 'monthly') => api.get<StaffNumbers>('/leads/payout/me', { params: { period } }),
+  staff:        (id: number, period = 'monthly') => api.get<StaffNumbers>(`/leads/payout/staff/${id}`, { params: { period } }),
+  ledger:       (p: Record<string, unknown>) => api.get<{ rows: LedgerRow[]; total: number }>('/leads/payout/ledger', { params: p }),
+  entryHistory: (id: number) => api.get<{ events: { from_status: string | null; to_status: string; by: number | null; note: string | null; created_at: string }[] }>(`/leads/payout/ledger/${id}/history`),
+  move:         (id: number, to: 'earned' | 'approved') => api.post(`/leads/payout/ledger/${id}/status`, { to }),
+  reverse:      (id: number, reason: string, amount?: number) => api.post(`/leads/payout/ledger/${id}/reverse`, { reason, amount }),
+  adjust:       (d: { user_id: number; points?: number; amount?: number; reason: string }) => api.post('/leads/payout/adjust', d),
+  payouts:      () => api.get<{ payouts: { id: number; reference: string; status: string; total: string; period_from: string | null; period_to: string | null }[] }>('/leads/payout/payouts'),
+  createPayout: (entry_ids: number[]) => api.post('/leads/payout/payouts', { entry_ids }),
+  authorize:    (id: number) => api.post(`/leads/payout/payouts/${id}/authorize`),
+  pay:          (id: number) => api.post(`/leads/payout/payouts/${id}/paid`),
+  audit:        (p: Record<string, unknown>) => api.get<{ total: number; rows: { lead_id: number; name: string; enrolled_at: string | null; sale_value: string | null; status: 'approved' | 'awaiting' | 'rejected'; approved_at: string | null; roles: Record<string, string[]>; allocation_versions: number; reversals: number }[] }>('/leads/payout/audit-history', { params: p }),
+  contribution: (leadId: number) => api.get<{ versions: { id: number; version: number; policy_version: number | null; override_reason: string | null; created_at: string; created_by: string | null; rows: { user_id: number; name: string | null; role: string; percent: number }[] }[] }>(`/leads/${leadId}/contribution`),
+  override:     (leadId: number, reason: string, rows: { user_id: number; role: string; percent: number }[]) => api.post(`/leads/${leadId}/contribution/override`, { reason, rows }),
+  report:       (key: string, p: Record<string, unknown>) => api.get<ReportResult>(`/leads/payout/reports/${key}`, { params: p }),
+  download:     (key: string, p: Record<string, unknown>, format: 'csv' | 'xls') => api.get(`/leads/payout/reports/${key}`, { params: { ...p, format }, responseType: 'blob' }),
+}
