@@ -36,7 +36,6 @@ function LeadRulesSetup() {
       {!r ? (err ? <div className="p-4 text-sm text-red-600">Could not load these settings: {err} <button type="button" className="ml-2 underline" onClick={load}>Retry</button></div> : <div className="p-6"><Spinner /></div>) : <>
         {row('verify_converted', '🏆', 'Verify converted / enrolled leads', 'On: a converted lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_closed', '❌', 'Verify closed / lost leads', 'On: a closed lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
-        {row('count_approved_only', '✅', 'Count only approved admissions', 'On: an admission counts toward targets, dashboards and daily reports once it is approved in Verify Leads, and its incentive is created at that moment (rejecting or taking the approval back withdraws a pending incentive). Off (default): every conversion counts at once. Admissions converted before you switch this on keep counting as they did. Turning it off pays every incentive that was on hold. Incentives that come from instalment payments are not held back by this setting.')}
         {row('verify_deleted', '🗑️', 'Verify deleted leads', 'On: a deleted lead must be verified (Deleted Leads page) before it can be deleted permanently. Off: no verification.')}
         {row('held_auto_assign', '🤝', 'Auto-assign held contacts to staff', 'On: a new held contact goes to the staff member who ALREADY has that customer (same number in any spelling — 91, +91 or without — and any source), otherwise round robin. They check it: Move to lead, or close it as Solved / not a lead (no lead is made, so lead and lost counts are untouched). Off: a team head hands them out.')}
         {r.held_auto_assign && staff.length > 0 && (
@@ -55,13 +54,6 @@ function LeadRulesSetup() {
           <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Follow-up cover works on</span><span className="block text-xs text-gray-400">Date only: the whole day. Date &amp; time: also pick a time of day, and each follow-up shows its time.</span></span>
           <select className="input w-44" disabled={!canManage || busy} value={r.cover_mode} onChange={(e) => void save({ cover_mode: e.target.value as Rules['cover_mode'] })}>
             <option value="datetime">Date &amp; time</option><option value="date">Date only</option>
-          </select>
-        </div>
-        <div className="flex items-center gap-3 px-4 py-3">
-          <span className="text-lg w-6 text-center">↩️</span>
-          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Temporary cover ends</span><span className="block text-xs text-gray-400">Automatically: the day after its last day, open follow-ups go back to the original owner. Manually: a manager presses “Hand back”.</span></span>
-          <select className="input w-44" disabled={!canManage || busy} value={r.handover_recall ?? 'auto'} onChange={(e) => void save({ handover_recall: e.target.value as Rules['handover_recall'] })}>
-            <option value="auto">Automatically</option><option value="manual">Manually</option>
           </select>
         </div>
       </>}

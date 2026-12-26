@@ -1,0 +1,67 @@
+// Leads Settings: the switches for approved admissions (targets + incentives) and for temporary cover (leave / absence). One place, company-wide.
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { api } from '@/api/client'
+import { Spinner } from '@/components/ui'
+import { fmt, getError } from '@/utils'
+import { usePermission } from '@/store'
+
+type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' }
+
+export default function AdmissionHandoverSettings() {
+  const canManage = usePermission('leads.manage')
+  const [r, setR] = useState<Rules | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(() => { setErr(''); api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => setErr(getError(e))) }, [])
+  useEffect(load, [load])
+
+  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall'>>) => {
+    setBusy(true)
+    try { const x = await api.put('/leads/rules', patch); setR(x.data.data); toast.success('Saved') }
+    catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
+  }
+
+  if (!r) return <div className="card p-6">{err ? <span className="text-sm text-red-600">Could not load: {err} <button type="button" className="ml-2 underline" onClick={load}>Retry</button></span> : <Spinner />}</div>
+  return (
+    <>
+      <div className="card divide-y divide-gray-100">
+        <p className="px-4 py-3 text-sm font-semibold text-gray-800">Admissions, targets &amp; incentives</p>
+        <label className="flex items-start gap-3 px-4 py-3 cursor-pointer">
+          <span className="text-lg w-6 text-center">✅</span>
+          <span className="flex-1">
+            <span className="block text-sm font-medium text-gray-800">Count only approved admissions</span>
+            <span className="block text-xs text-gray-400">
+              On: an admission counts toward targets, dashboards and reports once it is approved in <Link to="/crm/leads/verification" className="text-brand-600 hover:underline">Verify Leads</Link>,
+              and its incentive is created at that moment. Rejecting or taking the approval back withdraws a pending incentive. Off (default): every conversion counts at once.
+            </span>
+            <span className="block text-xs text-gray-400 mt-1">
+              Admissions converted before you switch it on keep counting as they did. Switching it off pays every incentive that was on hold. Incentives from instalment payments are not held back.
+            </span>
+            {r.count_approved_only && r.count_approved_since && <span className="mt-1 inline-block rounded bg-green-50 px-2 py-0.5 text-[11px] text-green-700">Counting approved admissions only since {fmt.date(r.count_approved_since as any)}</span>}
+          </span>
+          <input type="checkbox" className="h-4 w-4 mt-1" checked={r.count_approved_only} disabled={!canManage || busy} onChange={(e) => void save({ count_approved_only: e.target.checked })} />
+        </label>
+      </div>
+
+      <div className="card divide-y divide-gray-100">
+        <p className="px-4 py-3 text-sm font-semibold text-gray-800">Temporary cover — leave &amp; absence</p>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">↩️</span>
+          <span className="flex-1">
+            <span className="block text-sm font-medium text-gray-800">When a temporary cover ends</span>
+            <span className="block text-xs text-gray-400">
+              Automatically: the day after its last day, the open follow-ups go back to the person who held the lead. Manually: a manager presses “Hand back” in
+              {' '}<Link to="/crm/leads/follow-up-cover" className="text-brand-600 hover:underline">Follow-up cover</Link> or on the lead. Covers are started from there, from a lead’s Handover card, or from an approved leave.
+            </span>
+          </span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.handover_recall} onChange={(e) => void save({ handover_recall: e.target.value as Rules['handover_recall'] })}>
+            <option value="auto">Automatically</option><option value="manual">Manually</option>
+          </select>
+        </div>
+      </div>
+    </>
+  )
+}

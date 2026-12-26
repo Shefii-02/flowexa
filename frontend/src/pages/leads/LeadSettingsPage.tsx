@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 import { usePermission } from '@/store'
+import AdmissionHandoverSettings from './components/AdmissionHandoverSettings'
 
 export const CONTACT_ACTIONS: { key: string; icon: string; label: string; hint: string }[] = [
   { key: 'phone_call',    icon: '📞', label: 'Phone call',        hint: 'Dials the customer from the phone' },
@@ -37,8 +38,9 @@ export default function LeadSettingsPage() {
     <div className="space-y-5 max-w-2xl">
       <div>
         <h1 className="page-title">Leads Settings</h1>
-        <p className="page-sub">Choose which action buttons staff see in a lead’s “Contact details” card. Applies to everyone in the company.</p>
+        <p className="page-sub">Company-wide switches for the lead pages: how admissions count toward targets and incentives, how temporary cover ends, and which action buttons staff see. Applies to everyone in the company.</p>
       </div>
+      <AdmissionHandoverSettings />
       <div className="card divide-y divide-gray-100">
         <p className="px-4 py-3 text-sm font-semibold text-gray-800">Contact details — action buttons</p>
         {!v ? (loadErr ? <div className="p-4 text-sm text-red-600">Could not load: {loadErr} <button type="button" className="ml-2 underline" onClick={loadActions}>Retry</button></div> : <div className="p-6"><Spinner /></div>) : CONTACT_ACTIONS.map((a) => (
