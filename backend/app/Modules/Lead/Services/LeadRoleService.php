@@ -54,6 +54,22 @@ class LeadRoleService
         });
     }
 
+    /** The lead was just enrolled: whoever did it is the closer — only the first time, and never overwriting a closer already set. Safe before the table exists. */
+    public function captureCloser(Lead $lead): void
+    {
+        $by = (int) (auth()->id() ?: $lead->assigned_to);
+        if (!$by || !\Illuminate\Support\Facades\Schema::hasTable('lead_roles')) { return; }
+        if (LeadRole::where('lead_id', $lead->id)->where('role', 'closer')->exists()) { return; }
+        try { $this->add($lead, 'closer', $by, $by, 'Enrolled'); } catch (LeadHandoverException $e) { /* inactive user: leave the closer to a manager */ }
+    }
+
+    /** Whoever recorded a payment is a payment receiver — separate from the closer. */
+    public function addReceiver(Lead $lead, int $userId): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('lead_roles')) { return; }
+        try { $this->add($lead, 'receiver', $userId, $userId, 'Payment recorded'); } catch (LeadHandoverException $e) { /* ignore */ }
+    }
+
     /** @return Collection<int, LeadRole> */
     public function holders(Lead $lead, string $role): Collection
     {

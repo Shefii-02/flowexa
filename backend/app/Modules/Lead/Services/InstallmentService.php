@@ -189,6 +189,7 @@ class InstallmentService
             $this->refreshStatus((int) $i->id);
             $this->log($companyId, (int) $i->lead_id, (int) $i->id, $by, 'paid', ['payment_id' => $pid, 'amount' => $amount, 'late_fee' => $lateFee, 'paid_on' => $paidOn, 'method' => $method]);
             $this->countPayment($pid);
+            if ($by && ($lead = \App\Models\Lead::find($i->lead_id))) { app(\App\Modules\Lead\Services\LeadRoleService::class)->addReceiver($lead, (int) $by); }
         });
 
         return $this->forLead($companyId, (int) $i->lead_id);

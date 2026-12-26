@@ -147,6 +147,13 @@ class Lead extends Model
             }
         });
 
+        // who completed the admission is recorded once, separately from the owner and the follow-up staff
+        static::updated(function (Lead $lead) {
+            if (! $lead->wasChanged('stage') || $lead->stage !== 'enrolled') { return; }
+            try { app(\App\Modules\Lead\Services\LeadRoleService::class)->captureCloser($lead); }
+            catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Recording the admission closer failed: ' . $e->getMessage(), ['lead' => $lead->id]); }
+        });
+
         static::saved(function (Lead $lead) {
             $created = $lead->wasRecentlyCreated;
             if (!self::linksAvailable() || (!$created && !$lead->wasChanged('category'))) {
