@@ -6,7 +6,7 @@ import { Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 import { usePermission } from '@/store'
 
-type Rules = { verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; held_discard_approval: boolean; held_auto_assign: boolean; held_staff_ids: number[]; cover_mode: 'date' | 'datetime' }
+type Rules = { verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; held_discard_approval: boolean; held_auto_assign: boolean; held_staff_ids: number[]; cover_mode: 'date' | 'datetime'; handover_recall: 'auto' | 'manual' }
 
 /** Verification (converted · closed · deleted) needed or not, and how Follow-up Cover works. Switching a verification OFF approves what is waiting. */
 function LeadRulesSetup() {
@@ -54,6 +54,13 @@ function LeadRulesSetup() {
           <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Follow-up cover works on</span><span className="block text-xs text-gray-400">Date only: the whole day. Date &amp; time: also pick a time of day, and each follow-up shows its time.</span></span>
           <select className="input w-44" disabled={!canManage || busy} value={r.cover_mode} onChange={(e) => void save({ cover_mode: e.target.value as Rules['cover_mode'] })}>
             <option value="datetime">Date &amp; time</option><option value="date">Date only</option>
+          </select>
+        </div>
+        <div className="flex items-center gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">↩️</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Temporary cover ends</span><span className="block text-xs text-gray-400">Automatically: the day after its last day, open follow-ups go back to the original owner. Manually: a manager presses “Hand back”.</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.handover_recall ?? 'auto'} onChange={(e) => void save({ handover_recall: e.target.value as Rules['handover_recall'] })}>
+            <option value="auto">Automatically</option><option value="manual">Manually</option>
           </select>
         </div>
       </>}

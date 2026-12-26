@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '@/api/client'
+import { Link, useSearchParams } from 'react-router-dom'
+import { leadHandoverApi, type ActiveHandover } from '@/api'
 import { Button, Spinner } from '@/components/ui'
 import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
 
@@ -12,7 +14,12 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 
 /** Staff who are not present on a day, and the follow-ups / call-backs they were due to make — switch them to someone who is in. */
 export default function FollowUpCoverPage() {
-  const [date, setDate] = useState(today())
+  const [params] = useSearchParams()   // linked from an approved leave: ?date=…&until=…
+  const [date, setDate] = useState(params.get('date') || today())
+  const [until, setUntil] = useState(params.get('until') || '')   // set = cover until that day (comes back by itself), empty = switch for good
+  const [running, setRunning] = useState<ActiveHandover[]>([])
+  const [extendId, setExtendId] = useState<number | null>(null)
+  const [extendOn, setExtendOn] = useState('')
   const [fromTime, setFromTime] = useState('')   // date + time mode: only follow-ups from this time of day on
   const [mode, setMode] = useState<'date' | 'datetime'>('datetime')
   const [data, setData] = useState<Payload | null>(null)
@@ -26,7 +33,11 @@ export default function FollowUpCoverPage() {
     setLoading(true)
     api.get('/leads/follow-up-cover', { params: { date, from_time: fromTime || undefined } }).then((r) => { setData(r.data); setMode(r.data.mode ?? 'datetime'); setPick({}) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
   }, [date, fromTime])
-  useEffect(() => { load() }, [load])
+  const loadRunning = useCallback(() => leadHandoverApi.active().then((r) => setRunning(r.data.handovers)).catch(() => undefined), [])
+  useEffect(() => { load(); void loadRunning() }, [load, loadRunning])
+
+  const recall = async (id: number) => { try { toast.success((await leadHandoverApi.recall(id)).data.message); void loadRunning(); load() } catch (e) { toast.error(getError(e)) } }
+  const doExtend = async () => { if (!extendId || !extendOn) return; try { toast.success((await leadHandoverApi.extend(extendId, extendOn)).data.message); setExtendId(null); void loadRunning() } catch (e) { toast.error(getError(e)) } }
 
   const toggle = (u: number, id: number) => setPick((p) => { const s = new Set(p[u] ?? []); s.has(id) ? s.delete(id) : s.add(id); return { ...p, [u]: s } })
   const all = (a: Absent) => setPick((p) => ({ ...p, [a.user_id]: (p[a.user_id]?.size ?? 0) === a.items.length ? new Set() : new Set(a.items.map((i) => i.lead_id)) }))
@@ -36,7 +47,7 @@ export default function FollowUpCoverPage() {
     if (!to[a.user_id]) return toast.error('Choose who takes over.')
     setBusy(a.user_id)
     try {
-      const r = await api.post('/leads/follow-up-cover/switch', { date, from_time: mode === 'datetime' ? fromTime || undefined : undefined, from_user_id: a.user_id, to_user_id: Number(to[a.user_id]), lead_ids: chosen.length ? chosen : undefined, move_lead: !!moveLead[a.user_id] })
+      const r = await api.post('/leads/follow-up-cover/switch', { date, from_time: mode === 'datetime' ? fromTime || undefined : undefined, from_user_id: a.user_id, to_user_id: Number(to[a.user_id]), until: until || undefined, lead_ids: chosen.length ? chosen : undefined, move_lead: until ? moveLead[a.user_id] !== false : !!moveLead[a.user_id] })
       toast.success(r.data.message); load()
     } catch (e) { toast.error(getError(e)) } finally { setBusy(null) }
   }
@@ -46,10 +57,11 @@ export default function FollowUpCoverPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h1 className="page-title">🔄 Follow-up cover</h1>
-          <p className="page-sub">Staff who are not in on this day, and the leads they had to follow up or contact. Switch them to someone who is present.</p>
+          <p className="page-sub">Staff who are not in on this day, and the leads they had to follow up or contact. Switch them to someone who is present — for good, or "cover until" a day, after which the open follow-ups come back to them by themselves.</p>
         </div>
         <div className="flex items-end gap-2">
           <input type="date" className="input !w-auto" value={date} onChange={(e) => setDate(e.target.value)} />
+          <label className="text-xs text-gray-500" title="Leave empty to switch for good">Cover until<input type="date" className="input !w-auto block mt-0.5" min={today()} value={until} onChange={(e) => setUntil(e.target.value)} /></label>
           {mode === 'datetime' && <label className="text-xs text-gray-500">From time<input type="time" className="input !w-auto block mt-0.5" value={fromTime} onChange={(e) => setFromTime(e.target.value)} /></label>}
         </div>
       </div>
@@ -83,13 +95,33 @@ export default function FollowUpCoverPage() {
                 {(data.present ?? []).filter((p) => p.id !== a.user_id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <label className="flex items-center gap-1.5 text-xs text-gray-600">
-                <input type="checkbox" checked={!!moveLead[a.user_id]} onChange={(e) => setMoveLead({ ...moveLead, [a.user_id]: e.target.checked })} /> Also move the lead to them
+                <input type="checkbox" checked={until ? moveLead[a.user_id] !== false : !!moveLead[a.user_id]} onChange={(e) => setMoveLead({ ...moveLead, [a.user_id]: e.target.checked })} /> {until ? 'Move the lead too (so they can open it)' : 'Also move the lead to them'}
               </label>
               <Button className="ml-auto" loading={busy === a.user_id} onClick={() => doSwitch(a)}>{chosen ? `Switch ${chosen} lead${chosen === 1 ? '' : 's'}` : 'Switch all'}</Button>
             </div>
           </div>
         )
       })}
+      {running.length > 0 && (
+        <div className="card" data-testid="running-covers">
+          <div className="card-header"><h3 className="card-title">Cover in progress <span className="badge badge-gray ml-2">{running.length}</span></h3></div>
+          <ul className="divide-y divide-gray-100">
+            {running.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-900"><Link to={`/crm/leads/${h.lead_id}`} className="hover:underline">{h.lead_name}</Link></p>
+                  <p className="text-xs text-gray-500">{h.original_owner?.name ?? '—'} → <b>{h.to?.name}</b> · until {h.ends_at ? fmt.date(h.ends_at as any) : '—'}{h.due && <span className="badge badge-red ml-2">Ended — hand back</span>}</p>
+                </div>
+                {extendId === h.id ? (
+                  <span className="flex items-center gap-2"><input type="date" className="input !w-auto" min={today()} value={extendOn} onChange={(e) => setExtendOn(e.target.value)} /><Button size="sm" onClick={doExtend}>Save</Button><button className="text-xs text-gray-400" onClick={() => setExtendId(null)}>Cancel</button></span>
+                ) : (
+                  <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => recall(h.id)}>Hand back now</Button><Button size="sm" variant="secondary" onClick={() => { setExtendId(h.id); setExtendOn(today()) }}>Extend</Button></span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {data && data.present.length === 0 && !loading && <p className="text-xs text-amber-700">Nobody has clocked in on this day yet, so there is no one to switch to.</p>}
     </div>
   )

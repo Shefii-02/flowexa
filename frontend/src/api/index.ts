@@ -557,6 +557,22 @@ export const prebuiltTemplateApi = {
 
 // ── Phone Numbers ─────────────────────────────────────────────────────────
 // ── Baileys button gateway: the company's normal-WhatsApp number that sends flow buttons / lists ──
+// Lead handover: temporary cover (with an end date and recall) and permanent transfers, kept as a history per lead
+export interface HandoverPerson { id: number; name: string }
+export interface HandoverItem {
+  id: number; type: 'temporary' | 'permanent'; status: 'active' | 'recalled' | 'handed_on' | 'completed' | 'superseded' | 'permanent'; reason: string | null; notes: string | null; moved_lead: boolean
+  from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; tasks: number; starts_at: string | null; ends_at: string | null; ended_at: string | null
+}
+export interface HandoverHistory { original_owner: HandoverPerson | null; current_handler: HandoverPerson | null; active: HandoverItem | null; history: HandoverItem[] }
+export interface ActiveHandover { id: number; lead_id: number; lead_name: string; original_owner: HandoverPerson | null; to: HandoverPerson | null; reason: string | null; moved_lead: boolean; ends_at: string | null; due: boolean; tasks: number }
+export const leadHandoverApi = {
+  history: (leadId: number) => api.get<HandoverHistory>(`/leads/${leadId}/handovers`),
+  create:  (leadId: number, d: { type: 'temporary' | 'permanent'; to_user_id: number; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post(`/leads/${leadId}/handovers`, d),
+  recall:  (id: number) => api.post(`/leads/handovers/${id}/recall`),
+  extend:  (id: number, ends_on: string) => api.post(`/leads/handovers/${id}/extend`, { ends_on }),
+  active:  (params?: { user_id?: number }) => api.get<{ handovers: ActiveHandover[] }>('/leads/handovers/active', { params }),
+}
+
 export const baileysApi = {
   session:    () => api.get<{ channel: 'cloud' | 'baileys'; session?: string; state: string; qr: string | null; phone?: string | null; name?: string | null }>('/baileys/session'),
   connect:    () => api.post('/baileys/session'),

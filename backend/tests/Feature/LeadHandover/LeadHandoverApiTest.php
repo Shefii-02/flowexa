@@ -103,4 +103,13 @@ class LeadHandoverApiTest extends HandoverTestCase
         $this->artisan('leads:recall-handovers')->expectsOutputToContain('1')->assertExitCode(0);
         $this->assertSame(self::A, $lead->fresh()->assigned_to);
     }
+
+    public function test_the_recall_mode_is_a_company_setting_saved_from_lead_rules(): void
+    {
+        \App\Models\Company::flushEventListeners();   // CompanyObserver wants the roles tables
+        $this->assertSame('auto', \App\Modules\Lead\Services\LeadRules::get(self::CO)['handover_recall']);
+        $this->putJson('/api/v1/leads/rules', ['handover_recall' => 'weekly'])->assertStatus(422);
+        $this->putJson('/api/v1/leads/rules', ['handover_recall' => 'manual'])->assertOk()->assertJsonPath('data.handover_recall', 'manual');
+        $this->assertSame('manual', \App\Modules\Lead\Services\LeadRules::get(self::CO)['handover_recall']);
+    }
 }

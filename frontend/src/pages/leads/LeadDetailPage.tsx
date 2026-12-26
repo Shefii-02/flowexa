@@ -9,6 +9,7 @@ import ConversionModal from './components/ConversionModal'
 import ContactMergePanel from './components/ContactMergePanel'
 import LeadChannelChats from './components/LeadChannelChats'
 import LeadReferrer from './components/LeadReferrer'
+import LeadHandoverCard from './components/LeadHandoverCard'
 import { useStageNote } from './components/StageReason'
 import { CheckInButton, QuickMessageButton, QuotationButton } from './components/LeadFieldTools'
 import { VoicePlayer, VoiceRecorder } from './components/VoiceNote'
@@ -338,6 +339,11 @@ export default function LeadDetailPage() {
       case 'stage_changed':   return `Stage: ${stageConfig[e.payload?.from as LeadStage]?.label ?? e.payload?.from} → ${stageConfig[e.payload?.to as LeadStage]?.label ?? e.payload?.to}`
       case 'assigned':        return `Assigned${e.payload?.to ? '' : ' (unassigned)'}`
       case 'reassigned_bulk': return 'Switched to another employee (bulk)'
+      case 'handover_temporary': return `Covered temporarily until ${e.payload?.until ?? '—'}${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
+      case 'handover_permanent': return `Transferred for good${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
+      case 'handover_recalled':  return `Cover ended — handed back to the original owner${e.payload?.auto ? ' (automatically)' : ''}`
+      case 'handover_extended':  return `Cover extended until ${e.payload?.until ?? '—'}`
+      case 'handover_ended':     return `Cover ended — ${e.payload?.result ?? 'nothing to hand back'}`
       // Assignment engine — routing, accept/decline, timeout, transfer, AI hand-off.
       case 'lead_assigned':             return `Routed to ${e.payload?.staff_name ?? 'a staff member'} for a response`
       case 'lead_assignment_accepted':  return `${e.payload?.staff_name ?? 'Staff'} accepted this lead`
@@ -619,6 +625,9 @@ export default function LeadDetailPage() {
             ) : <p className="text-sm text-gray-400 mb-3">Not assigned to anyone yet</p>}
             <Button variant="secondary" className="w-full justify-center" onClick={() => setAssignOpen(true)}>{lead.assigned_to?.name ? 'Switch to another staff' : 'Assign staff'}</Button>
           </div>
+
+          {/* Who owned it, who has it now, and every cover / transfer */}
+          <LeadHandoverCard leadId={lead.id} closed={['enrolled', 'lost'].includes(lead.stage)} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
 
         </div>
       )}
