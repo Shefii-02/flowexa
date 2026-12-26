@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\BaileysButtons\Http\Controllers\ActivityController;
+use App\Modules\BaileysButtons\Http\Controllers\ChatsController;
 use App\Modules\BaileysButtons\Http\Controllers\FlowController;
 use App\Modules\BaileysButtons\Http\Controllers\NodeController;
 use App\Modules\BaileysButtons\Http\Controllers\NumberController;
@@ -12,6 +13,11 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1/baileys')->middleware(['jwt.auth', 'company.active'])->group(function () {
     Route::get('activity', [ActivityController::class, 'index'])->middleware('permission:flow_builder.view');
     Route::get('webhook-log', [WebhookLogController::class, 'index'])->middleware('permission:flow_builder.view');
+    Route::middleware('permission:flow_builder.view')->group(function () {
+        Route::get('chats', [ChatsController::class, 'index']);
+        Route::get('chats/{id}/messages', [ChatsController::class, 'messages'])->whereNumber('id');
+        Route::post('chats/{id}/read', [ChatsController::class, 'read'])->whereNumber('id');
+    });
 
     Route::middleware('permission:flow_builder.view')->group(function () {
         Route::get('numbers', [NumberController::class, 'index']);
