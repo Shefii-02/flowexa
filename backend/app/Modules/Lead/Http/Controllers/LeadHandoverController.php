@@ -63,6 +63,7 @@ class LeadHandoverController extends Controller
     /** POST /leads/{lead}/handovers  { type: temporary|permanent, to_user_id, ends_on (temporary), reason, notes?, move_lead? } */
     public function store(Request $request, int $lead): JsonResponse
     {
+        if (!\App\Modules\Lead\Services\LeadRules::canReassign(auth()->user(), $this->cid())) { return response()->json(['message' => 'Only the company owner can reassign leads (see Leads Settings).'], 403); }
         $row = $this->lead($lead);
         $d = $request->validate([
             'type' => ['required', 'in:temporary,permanent'], 'to_user_id' => ['required', 'integer'],
@@ -119,6 +120,7 @@ class LeadHandoverController extends Controller
     /** POST /leads/handovers/cover-user  { from_user_id, to_user_id, until, reason?, move_lead? } — cover EVERYTHING one person holds for the days they are away. */
     public function coverUser(Request $request): JsonResponse
     {
+        if (!\App\Modules\Lead\Services\LeadRules::canReassign(auth()->user(), $this->cid())) { return response()->json(['message' => 'Only the company owner can reassign leads (see Leads Settings).'], 403); }
         $d = $request->validate([
             'from_user_id' => ['required', 'integer'], 'to_user_id' => ['required', 'integer', 'different:from_user_id'], 'until' => ['required', 'date', 'after_or_equal:today'],
             'reason' => ['nullable', 'string', 'in:' . implode(',', self::REASONS)], 'move_lead' => ['nullable', 'boolean'],

@@ -107,6 +107,7 @@ class FollowUpCoverController extends Controller
     /** POST /leads/follow-up-cover/switch  { date, from_user_id, to_user_id, lead_ids?[], move_lead? } */
     public function switch(Request $request, LeadRepository $repo): JsonResponse
     {
+        if (!\App\Modules\Lead\Services\LeadRules::canReassign(auth()->user(), $this->cid())) { return response()->json(['message' => 'Only the company owner can reassign leads (see Leads Settings).'], 403); }
         $cid = $this->cid();
         $d = $request->validate([
             'date' => ['required', 'date'], 'from_user_id' => ['required', 'integer'], 'to_user_id' => ['required', 'integer', 'different:from_user_id'],

@@ -8,7 +8,7 @@ import { Spinner } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import { usePermission } from '@/store'
 
-type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual'; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
+type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' | 'approval'; recall_time: string; leave_new_leads: 'rules' | 'cover'; leave_extend_allowed: boolean; reassign_permission: 'manage' | 'admin'; handover_notify_admin: boolean; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
 
 export default function AdmissionHandoverSettings() {
   const canManage = usePermission('leads.manage')
@@ -26,7 +26,7 @@ export default function AdmissionHandoverSettings() {
   const load = useCallback(() => { setErr(''); api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => setErr(getError(e))) }, [])
   useEffect(load, [load])
 
-  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return'>>) => {
+  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return' | 'recall_time' | 'leave_new_leads' | 'leave_extend_allowed' | 'reassign_permission' | 'handover_notify_admin'>>) => {
     setBusy(true)
     try { const x = await api.put('/leads/rules', patch); setR(x.data.data); toast.success('Saved') }
     catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
@@ -61,12 +61,12 @@ export default function AdmissionHandoverSettings() {
           <span className="flex-1">
             <span className="block text-sm font-medium text-gray-800">When a temporary cover ends</span>
             <span className="block text-xs text-gray-400">
-              Automatically: the day after its last day, the open follow-ups go back to the person who held the lead. Manually: a manager presses “Hand back” in
+              Automatically: the day after its last day, the open follow-ups go back to the person who held the lead. After admin approval: it waits in the list below for a decision. Manually: a manager presses “Hand back” in
               {' '}<Link to="/crm/leads/follow-up-cover" className="text-brand-600 hover:underline">Follow-up cover</Link> or on the lead. Covers are started from there, from a lead’s Handover card, or from an approved leave.
             </span>
           </span>
           <select className="input w-44" disabled={!canManage || busy} value={r.handover_recall} onChange={(e) => void save({ handover_recall: e.target.value as Rules['handover_recall'] })}>
-            <option value="auto">Automatically</option><option value="manual">Manually</option>
+            <option value="auto">Automatically</option><option value="manual">Manually</option><option value="approval">After admin approval</option>
           </select>
         </div>
         <div className="flex items-start gap-3 px-4 py-3">
@@ -89,6 +89,31 @@ export default function AdmissionHandoverSettings() {
             <option value="restore">Restore</option><option value="keep">Keep with the cover</option><option value="ask">Ask me</option>
           </select>
         </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">⏰</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Automatic recall time</span><span className="block text-xs text-gray-400">Due covers are recalled once this time of day has passed. Empty: at the next hourly check.</span></span>
+          <input type="time" className="input w-32" disabled={!canManage || busy} value={r.recall_time} onChange={(e) => void save({ recall_time: e.target.value })} />
+        </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">🆕</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">New leads while someone is on leave</span><span className="block text-xs text-gray-400">Normal rules: the assignment rules decide. To the cover: a lead picked for a person on leave goes to whoever covers them.</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.leave_new_leads} onChange={(e) => void save({ leave_new_leads: e.target.value as Rules['leave_new_leads'] })}><option value="rules">Normal rules</option><option value="cover">To the cover</option></select>
+        </div>
+        <label className="flex items-start gap-3 px-4 py-3 cursor-pointer">
+          <span className="text-lg w-6 text-center">📅</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Extend a cover when the leave is extended</span><span className="block text-xs text-gray-400">An approved leave that carries on from a cover’s last day moves its end date. A cover is never shortened.</span></span>
+          <input type="checkbox" className="h-4 w-4 mt-1" checked={r.leave_extend_allowed} disabled={!canManage || busy} onChange={(e) => void save({ leave_extend_allowed: e.target.checked })} />
+        </label>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">🔐</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Who can reassign a cover</span><span className="block text-xs text-gray-400">Anyone who manages leads, or only the company owner. Recalling and extending stay with anyone who manages leads.</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.reassign_permission} onChange={(e) => void save({ reassign_permission: e.target.value as Rules['reassign_permission'] })}><option value="manage">Lead managers</option><option value="admin">Company owner only</option></select>
+        </div>
+        <label className="flex items-start gap-3 px-4 py-3 cursor-pointer">
+          <span className="text-lg w-6 text-center">🔔</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Tell the company owner</span><span className="block text-xs text-gray-400">When a cover starts, is handed on or is recalled. The original owner and the cover are always told.</span></span>
+          <input type="checkbox" className="h-4 w-4 mt-1" checked={r.handover_notify_admin} disabled={!canManage || busy} onChange={(e) => void save({ handover_notify_admin: e.target.checked })} />
+        </label>
         {waiting.length > 0 && (
           <div className="px-4 py-3">
             <p className="text-xs font-semibold text-gray-700 mb-1">Waiting for your decision ({waiting.length})</p>

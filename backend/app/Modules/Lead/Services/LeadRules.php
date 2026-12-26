@@ -15,11 +15,17 @@ use App\Models\Company;
  *   handover_recall   — a temporary cover is recalled automatically when it ends ('auto', default) or only when a person recalls it ('manual')
  *   leave_distribution — when someone goes on leave: 'manual' (default, an admin picks the cover) | 'even' | 'least_loaded' (their leads are covered temporarily by the staff who are present)
  *   leave_return      — when a cover ends: 'restore' (default, work goes back) | 'keep' (follow-up stays with the cover; the owner never changes) | 'ask' (an admin decides per lead)
+ *   handover_recall 'approval' — a due cover waits in the "Waiting for your decision" list
+ *   recall_time       — 'HH:MM': automatic recall waits until this time of day (empty = at the next hourly run)
+ *   leave_new_leads   — 'rules' (default) | 'cover': a new lead picked for someone on leave goes to whoever covers them
+ *   leave_extend_allowed — an approved leave that continues a cover extends it (default on)
+ *   reassign_permission — 'manage' (anyone who manages leads, default) | 'admin' (company owner only) may start / hand on a cover
+ *   handover_notify_admin — tell the company owner(s) when a cover starts, is handed on or recalled (default on)
  *   cover_mode        — Follow-up Cover works on the 'date' alone, or on 'datetime' (date + a time of day)
  */
 class LeadRules
 {
-    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false, 'count_approved_since' => null, 'leave_distribution' => 'manual', 'leave_return' => 'restore'];
+    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false, 'count_approved_since' => null, 'leave_distribution' => 'manual', 'leave_return' => 'restore', 'recall_time' => '', 'leave_new_leads' => 'rules', 'leave_extend_allowed' => true, 'reassign_permission' => 'manage', 'handover_notify_admin' => true];
 
     public static function get(int $companyId): array
     {
@@ -30,7 +36,11 @@ class LeadRules
         $r['count_approved_since'] = $r['count_approved_only'] && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r['count_approved_since']) ? (string) $r['count_approved_since'] : null;   // admissions before this day are not held to the new rule
         $r['leave_distribution'] = in_array($r['leave_distribution'], ['even', 'least_loaded'], true) ? $r['leave_distribution'] : 'manual';
         $r['leave_return'] = in_array($r['leave_return'], ['keep', 'ask'], true) ? $r['leave_return'] : 'restore';
-        $r['handover_recall'] = $r['handover_recall'] === 'manual' ? 'manual' : 'auto';   // temporary cover ends by itself, or waits for a person to press Recall
+        $r['handover_recall'] = in_array($r['handover_recall'], ['manual', 'approval'], true) ? $r['handover_recall'] : 'auto';
+        $r['recall_time'] = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) $r['recall_time']) ? (string) $r['recall_time'] : '';
+        $r['leave_new_leads'] = $r['leave_new_leads'] === 'cover' ? 'cover' : 'rules';
+        $r['reassign_permission'] = $r['reassign_permission'] === 'admin' ? 'admin' : 'manage';
+        foreach (['leave_extend_allowed', 'handover_notify_admin'] as $k) { $r[$k] = (bool) $r[$k]; }   // temporary cover ends by itself, or waits for a person to press Recall
         foreach (['verify_converted', 'verify_closed', 'verify_deleted', 'held_discard_approval', 'held_auto_assign'] as $k) { $r[$k] = (bool) $r[$k]; }
         $r['held_staff_ids'] = array_values(array_filter(array_map('intval', (array) ($r['held_staff_ids'] ?? []))));
         return $r;
@@ -80,5 +90,12 @@ class LeadRules
         if ($stage === 'enrolled') { return $r['verify_converted']; }
         if ($stage === 'lost') { return $r['verify_closed']; }
         return true;
+    }
+
+    /** May this person start, hand on or recall a temporary cover? Everyone with the permission, or — when the company says so — only the company owner. */
+    public static function canReassign(?\App\Models\User $user, int $companyId): bool
+    {
+        if (!$user) { return false; }
+        return self::get($companyId)['reassign_permission'] !== 'admin' || $user->isSuperAdmin() || $user->isOwner();
     }
 }

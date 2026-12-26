@@ -122,11 +122,12 @@ class LeadContactActionsController extends Controller
     /** PUT /leads/rules — leads.manage. Turning verification OFF for an outcome also approves the leads of that outcome already waiting. */
     public function rulesUpdate(Request $request): JsonResponse
     {
-        $d = $request->validate(['count_approved_only' => 'sometimes|boolean', 'handover_recall' => 'sometimes|in:auto,manual', 'leave_distribution' => 'sometimes|in:manual,even,least_loaded', 'leave_return' => 'sometimes|in:restore,keep,ask', 'verify_converted' => 'sometimes|boolean', 'verify_closed' => 'sometimes|boolean', 'verify_deleted' => 'sometimes|boolean', 'held_discard_approval' => 'sometimes|boolean', 'held_auto_assign' => 'sometimes|boolean', 'held_staff_ids' => 'sometimes|array|max:200', 'held_staff_ids.*' => 'integer', 'cover_mode' => 'sometimes|in:date,datetime']);
+        $d = $request->validate(['count_approved_only' => 'sometimes|boolean', 'handover_recall' => 'sometimes|in:auto,manual,approval', 'recall_time' => 'sometimes|nullable|regex:/^([01]\d|2[0-3]):[0-5]\d$/', 'leave_new_leads' => 'sometimes|in:rules,cover', 'leave_extend_allowed' => 'sometimes|boolean', 'reassign_permission' => 'sometimes|in:manage,admin', 'handover_notify_admin' => 'sometimes|boolean', 'leave_distribution' => 'sometimes|in:manual,even,least_loaded', 'leave_return' => 'sometimes|in:restore,keep,ask', 'verify_converted' => 'sometimes|boolean', 'verify_closed' => 'sometimes|boolean', 'verify_deleted' => 'sometimes|boolean', 'held_discard_approval' => 'sometimes|boolean', 'held_auto_assign' => 'sometimes|boolean', 'held_staff_ids' => 'sometimes|array|max:200', 'held_staff_ids.*' => 'integer', 'cover_mode' => 'sometimes|in:date,datetime']);
         $company = auth()->user()->company;
         $cid = (int) $company->id;
         $settings = (array) $company->settings;
         $before = \App\Modules\Lead\Services\LeadRules::get($cid);
+        if (array_key_exists('recall_time', $d)) { $d['recall_time'] = (string) ($d['recall_time'] ?? ''); }
         $merged = array_merge($before, $d);
         // the day "approved only" began: what was converted before keeps counting as it did
         if (array_key_exists('count_approved_only', $d)) {

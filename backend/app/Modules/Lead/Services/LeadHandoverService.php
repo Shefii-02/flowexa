@@ -11,6 +11,7 @@ use App\Services\UserNotifier;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Hands a lead's follow-up work to someone else — for a few days (temporary cover that can be recalled) or for good — and remembers who had it.
@@ -178,6 +179,62 @@ class LeadHandoverService
         return true;
     }
 
+    /** An approved leave continues a cover (it starts the day after, or inside, the cover's last day and runs longer): the cover is extended to the leave's end. @return int covers extended */
+    public function extendForLeave(int $companyId, int $userId, Carbon $start, Carbon $end, ?int $by = null): int
+    {
+        if (!LeadRules::get($companyId)['leave_extend_allowed']) { return 0; }
+        $n = 0;
+        $covers = LeadHandover::where('company_id', $companyId)->where('original_owner_id', $userId)->where('type', 'temporary')->where('status', 'active')
+            ->where('ends_at', '>=', $start->copy()->startOfDay()->subDay())->where('ends_at', '<', $end->copy()->endOfDay())->get();
+        foreach ($covers as $h) {
+            try { $this->extend($h, $end, $by); $n++; } catch (LeadHandoverException $e) { /* already long enough */ }
+        }
+        return $n;
+    }
+
+    /** A person who is covering someone else is on leave today: their covered leads move on to someone present (the original owner stays). @param int[]|null $candidateIds @return int covers handed on */
+    public function handOnUnavailableCovers(int $companyId, ?array $candidateIds = null, ?int $by = null): int
+    {
+        if (!Schema::hasTable('hr_leave_requests')) { return 0; }
+        $away = DB::table('hr_leave_requests')->where('company_id', $companyId)->where('status', 'approved')->where('half_day', false)->whereDate('start_date', '<=', today())->whereDate('end_date', '>=', today())->pluck('user_id')->map(fn ($i) => (int) $i)->all();
+        if (!$away) { return 0; }
+        $legacy = app(\App\Services\LeadAssignment\LeadHandoverService::class);
+        $pool = $candidateIds ?? $legacy->candidates($companyId, 0)->pluck('id')->map(fn ($i) => (int) $i)->all();
+        $pool = array_values(array_diff($pool, $away));
+        if (!$pool) { return 0; }
+        $mode = LeadRules::get($companyId)['leave_distribution'];
+        $closed = array_merge(LeadStageService::keysOfType($companyId, 'won'), LeadStageService::keysOfType($companyId, 'lost'));
+        $load = [];
+        foreach ($pool as $id) { $load[$id] = Lead::where('company_id', $companyId)->where('assigned_to', $id)->whereNotIn('stage', $closed)->count(); }
+        $n = 0; $turn = 0;
+        foreach (LeadHandover::where('company_id', $companyId)->where('type', 'temporary')->where('status', 'active')->whereIn('to_user_id', $away)->orderBy('id')->get() as $h) {
+            $lead = Lead::find($h->lead_id);
+            if (!$lead || !$h->ends_at || $h->ends_at->lte(now())) { continue; }
+            if ($mode === 'even') { $to = $pool[$turn++ % count($pool)]; } else { asort($load); $to = (int) array_key_first($load); }
+            try { $this->temporary($lead, $to, $h->ends_at, 'staff_on_leave', 'The person covering was on leave too.', $by); $load[$to] = ($load[$to] ?? 0) + 1; $n++; }
+            catch (LeadHandoverException $e) { Log::info('[handover] could not hand on cover ' . $h->id . ': ' . $e->getMessage()); }
+        }
+        return $n;
+    }
+
+    /** A new lead was picked for someone who is on leave: with the "cover" policy it goes to whoever covers them. Returns the person who should get it. */
+    public function redirectNewLead(int $companyId, int $staffId): int
+    {
+        if (LeadRules::get($companyId)['leave_new_leads'] !== 'cover' || !Schema::hasTable('hr_leave_requests')) { return $staffId; }
+        $away = DB::table('hr_leave_requests')->where('company_id', $companyId)->where('user_id', $staffId)->where('status', 'approved')->where('half_day', false)
+            ->whereDate('start_date', '<=', today())->whereDate('end_date', '>=', today())->exists();
+        if (!$away) { return $staffId; }
+        $cover = LeadHandover::where('company_id', $companyId)->where('type', 'temporary')->where('status', 'active')->where('original_owner_id', $staffId)->orderByDesc('id')->value('to_user_id');
+        return $cover ? (int) $cover : $staffId;
+    }
+
+    /** The company owner(s) — told about cover events unless the company switched that off. @return int[] */
+    private function adminIds(int $companyId): array
+    {
+        if (!LeadRules::get($companyId)['handover_notify_admin'] || !Schema::hasTable('roles') || !Schema::hasColumn('users', 'role_id')) { return []; }
+        return DB::table('users')->join('roles', 'roles.id', '=', 'users.role_id')->where('users.company_id', $companyId)->where('users.is_active', true)->where('roles.name', 'owner')->pluck('users.id')->map(fn ($i) => (int) $i)->all();
+    }
+
     /** The lead was given to someone through another route (assign, bulk reassign, switch request …) while a cover was running: the cover is over. */
     public function leadMovedElsewhere(Lead $lead): void
     {
@@ -209,18 +266,19 @@ class LeadHandoverService
     {
         $n = 0;
         $due = LeadHandover::where('type', 'temporary')->where('status', 'active')->where('ends_at', '<=', now())->orderBy('id')->get();
-        $modes = [];   // a company's recall setting, read once
+        $rules = [];   // a company's rules, read once
         foreach ($due as $h) {
-            $modes[$h->company_id] ??= LeadRules::get((int) $h->company_id)['handover_recall'];
-            if (!$force && $modes[$h->company_id] !== 'auto') { continue; }
+            $rules[$h->company_id] ??= LeadRules::get((int) $h->company_id);
+            $r = $rules[$h->company_id];
+            if (!$force && $r['handover_recall'] === 'manual') { continue; }
+            if (!$force && $r['recall_time'] !== '' && now()->lt(today()->setTimeFromTimeString($r['recall_time']))) { continue; }   // not yet the time of day set for recalls
             try {
-                $policy = LeadRules::get((int) $h->company_id)['leave_return'];
-                if ($policy === 'keep') { $this->keep($h, null); }
-                elseif ($policy === 'ask') { $this->awaitDecision($h); }
+                if (!$force && $r['handover_recall'] === 'approval') { $this->awaitDecision($h); }
+                elseif ($r['leave_return'] === 'keep') { $this->keep($h, null); }
+                elseif ($r['leave_return'] === 'ask') { $this->awaitDecision($h); }
                 else { $this->recall($h, null, true); }
                 $n++;
-            }
-            catch (\Throwable $e) { Log::warning("[handover] cover {$h->id} not recalled: " . $e->getMessage()); }   // one bad cover must not stop the rest
+            } catch (\Throwable $e) { Log::warning("[handover] cover {$h->id} not recalled: " . $e->getMessage()); }   // one bad cover must not stop the rest
         }
         return $n;
     }
@@ -328,7 +386,7 @@ class LeadHandoverService
     private function notify(array $ids, Lead $lead, string $title, string $what, int $primary): void
     {
         $name = rescue(fn () => DB::table('contacts')->where('id', $lead->contact_id)->value('name'), null, false) ?: 'Lead #' . $lead->id;
-        $who = array_values(array_unique(array_filter($ids)));
+        $who = array_values(array_unique(array_filter(array_merge($ids, $this->adminIds((int) $lead->company_id)))));
         DB::afterCommit(fn () => UserNotifier::record($who, $lead->company_id, 'lead_handover', $title, "{$name} {$what}", ['lead_id' => $lead->id, 'action' => 'lead']));
     }
 }

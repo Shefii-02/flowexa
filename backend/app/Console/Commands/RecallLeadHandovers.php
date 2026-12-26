@@ -14,6 +14,9 @@ class RecallLeadHandovers extends Command
     {
         $n = $handovers->recallDue((bool) $this->option('all'));
         $this->info("{$n} cover(s) handed back.");
+        $on = 0;
+        foreach (\App\Modules\Lead\Models\LeadHandover::where('status', 'active')->where('type', 'temporary')->distinct()->pluck('company_id') as $cid) { $on += $handovers->handOnUnavailableCovers((int) $cid); }   // a cover who is on leave too: hand on
+        if ($on) { $this->info("{$on} cover(s) handed on."); }
         return self::SUCCESS;
     }
 }
