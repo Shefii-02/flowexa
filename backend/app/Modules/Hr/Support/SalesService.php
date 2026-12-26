@@ -110,6 +110,8 @@ class SalesService
     public function onLeadApproved(Lead $lead): void
     {
         if ($lead->stage !== 'enrolled') { return; }   // a lost lead that gets "approved" is not an admission
+        try { if (\Illuminate\Support\Facades\Schema::hasTable('admission_snapshots')) { app(\App\Modules\Lead\Services\ContributionService::class)->snapshot($lead, auth()->id()); } }   // the final allocation is saved once, here
+        catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Saving the admission allocation failed: ' . $e->getMessage(), ['lead' => $lead->id]); }
         foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('incentive_deferred', true)->whereNull('incentive_id')->get() as $sale) {
             $this->postIncentive($sale, $sale->listing_id ? Listing::where('company_id', $sale->company_id)->find($sale->listing_id) : null, $sale->note);
         }
