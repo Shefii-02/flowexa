@@ -258,6 +258,9 @@ Route::prefix('v1')->group(function () {
 
             Route::middleware(['superadmin'])->group(function () {
 
+                Route::get('pricing',         [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'show']);
+                Route::get('pricing/history', [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'history']);
+
                 Route::get('demo-requests',         [\App\Http\Controllers\DemoRequestController::class, 'index']);
                 Route::put('demo-requests/{id}',    [\App\Http\Controllers\DemoRequestController::class, 'update']);
                 Route::delete('demo-requests/{id}', [\App\Http\Controllers\DemoRequestController::class, 'destroy']);
@@ -383,6 +386,9 @@ Route::prefix('v1')->group(function () {
 
             // Only superadmin (not superadmin_staff):
             Route::middleware(['superadmin.only'])->group(function () {
+                Route::put('pricing',                 [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'update']);
+                Route::post('pricing/restore/{id}',   [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'restore'])->whereNumber('id');
+                Route::post('pricing/reset',          [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'reset']);
                 Route::post('companies/{id}/impersonate', [SuperAdminController::class, 'impersonate']);
                 Route::delete('plans/{id}',               [SuperAdminController::class, 'deletePlan']);
                 Route::post('staff',                      [SuperadminStaffController::class, 'store']);

@@ -2,7 +2,8 @@
 // One source for the superadmin Pricing Calculator and Pricing Deck pages.
 // Edit prices here. `yearly` = per-month rate on a yearly plan (billed once a year).
 
-export type ServiceId = 'crm' | 'hrms' | 'finance' | 'wa_cloud' | 'wa_chat' | 'insta' | 'widget' | 'ai' | 'ads' | 'emi' | 'chat'
+/** A service id. The built-in ones are crm, hrms, finance, wa_cloud, wa_chat, insta, widget, ai, ads, emi, chat — the superadmin can add more. */
+export type ServiceId = string
 
 export interface SalesService {
   id: ServiceId
@@ -667,7 +668,24 @@ export const ADD_ONS: { name: string; price: string }[] = [
   { name: 'WhatsApp message charges and ad spend', price: 'Paid to Meta, at cost' },
 ]
 
-export const serviceById = (id: ServiceId) => SERVICES.find(s => s.id === id)!
+export interface PricingData { services: SalesService[]; combos: SalesCombo[]; add_ons: { name: string; price: string }[]; included: { name: string; desc: string }[] }
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
+const BUILT_IN: PricingData = clone({ services: SERVICES, combos: COMBOS, add_ons: ADD_ONS, included: INCLUDED_IN_EVERY_PLAN })
+
+/** The price list written in this file. */
+export const builtInPricing = (): PricingData => clone(BUILT_IN)
+
+/** Swap the live price list (null = the built-in one). The lists are changed in place, so every page that reads them sees the new prices on its next render. */
+export function applyPricing(data: Partial<PricingData> | null): void {
+  const d = { ...clone(BUILT_IN), ...(data ? clone(data) : {}) } as PricingData
+  SERVICES.splice(0, SERVICES.length, ...d.services)
+  COMBOS.splice(0, COMBOS.length, ...d.combos)
+  ADD_ONS.splice(0, ADD_ONS.length, ...(d.add_ons ?? []))
+  INCLUDED_IN_EVERY_PLAN.splice(0, INCLUDED_IN_EVERY_PLAN.length, ...(d.included ?? []))
+}
+
+export const serviceById = (id: ServiceId): SalesService => SERVICES.find(s => s.id === id) ?? ({ id, name: id, list: 0, yearly: 0, included: '', addon: '', features: [] } as SalesService)
 
 /** Monthly-plan price from a yearly-plan rate: +20%, rounded to end in 49/99, at least ₹30 more. */
 export const monthlyFromYearly = (yearly: number) =>

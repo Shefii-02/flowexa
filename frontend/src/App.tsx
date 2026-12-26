@@ -139,6 +139,7 @@ import IndustryTemplatesPage from '@/pages/superadmin/IndustryTemplatesPage'
 import AgentPlaybookTemplatesPage from '@/pages/superadmin/AgentPlaybookTemplatesPage'
 import PricingCalculatorPage from '@/pages/superadmin/PricingCalculatorPage'
 import PricingDeckPage from '@/pages/superadmin/PricingDeckPage'
+import PricingEditorPage from '@/pages/superadmin/PricingEditorPage'
 import PresentationsPage from '@/pages/superadmin/PresentationsPage'
 
 // Meta Ads pages
@@ -789,6 +790,10 @@ export default function App() {
               <Route
                 path="superadmin/pricing-deck"
                 element={<SuperAdminRoute><PricingDeckPage /></SuperAdminRoute>}
+              />
+              <Route
+                path="superadmin/pricing-editor"
+                element={<SuperAdminRoute><PricingEditorPage /></SuperAdminRoute>}
               />
               <Route
                 path="superadmin/presentations"

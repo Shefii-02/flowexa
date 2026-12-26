@@ -1,9 +1,10 @@
 // Superadmin: the Teamzo services & pricing deck, built from src/lib/salesPricing.ts.
 // Browse slides here, or press Present for full screen (← → / Space to move, Esc to leave).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui'
 import { cn } from '@/utils'
+import { usePricing } from '@/lib/usePricing'
 import {
   SERVICES, COMBOS, BUNDLE_TIERS, ADD_ONS, INCLUDED_IN_EVERY_PLAN, MONTHLY_MARKUP,
   monthlyFromYearly, quoteCombo, quoteCustom, serviceById, withGst, inr, type SalesService, type SalesCombo,
@@ -200,7 +201,7 @@ function ComboCard({ c, on }: { c: SalesCombo; on?: boolean }) {
 }
 
 function SmallCombos() {
-  const pick = ['Small Business Starter', 'Team & Payroll', 'Sales Growth'].map(n => COMBOS.find(c => c.name === n)!)
+  const pick = ['Small Business Starter', 'Team & Payroll', 'Sales Growth'].map(n => COMBOS.find(c => c.name === n)).filter((c): c is SalesCombo => !!c)
   return (
     <div className="pd">
       <Head eb="Combos for small businesses" title="Start small, pay less" />
@@ -210,7 +211,7 @@ function SmallCombos() {
 }
 
 function GrowthCombos() {
-  const pick = ['One Inbox', 'Lead-to-Cash', 'Marketing Pro', 'Full Teamzo'].map(n => COMBOS.find(c => c.name === n)!)
+  const pick = ['One Inbox', 'Lead-to-Cash', 'Marketing Pro', 'Full Teamzo'].map(n => COMBOS.find(c => c.name === n)).filter((c): c is SalesCombo => !!c)
   return (
     <div className="pd">
       <Head eb="Combos for growing companies" title="More teams, more channels" />
@@ -274,7 +275,8 @@ function BuildYourOwn() {
 }
 
 function Yearly() {
-  const c = COMBOS.find(x => x.name === 'Sales Growth')!
+  const c = COMBOS.find(x => x.name === 'Sales Growth') ?? COMBOS[0]
+  if (!c) return <div className="pd"><Head eb="Yearly plans and GST" title="Yearly plans get the lowest price" /><p className="note">Add a combo in the price editor to show a yearly example here.</p></div>
   const m = monthlyFromYearly(c.yearly)
   const my = m * 12, yy = c.yearly * 12
   return (
@@ -322,7 +324,8 @@ function NextSteps() {
   )
 }
 
-const SLIDES: { title: string; el: ReactNode }[] = [
+/** Built on every render of the deck, so a price or service changed in the editor shows at once. */
+const buildSlides = (): { title: string; el: ReactNode }[] => [
   { title: 'Cover', el: <Cover /> },
   { title: 'How pricing works', el: <How /> },
   { title: 'Services at a glance', el: <Glance /> },
@@ -364,6 +367,8 @@ function Stage({ children, className }: { children: ReactNode; className?: strin
 }
 
 export default function PricingDeckPage() {
+  const { tick } = usePricing()
+  const SLIDES = useMemo(buildSlides, [tick]) // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0)
   const [presenting, setPresenting] = useState(false)
   const presentRef = useRef<HTMLDivElement>(null)
@@ -405,6 +410,7 @@ export default function PricingDeckPage() {
         </div>
         <div className="flex gap-2">
           <Link to="/superadmin/pricing-calculator"><Button variant="secondary">🧮 Calculator</Button></Link>
+          <Link to="/superadmin/pricing-editor"><Button variant="secondary">✏️ Edit prices &amp; content</Button></Link>
           <Button onClick={present}>▶ Present</Button>
         </div>
       </div>

@@ -1371,3 +1371,13 @@ export const coverListApi = {
   approve: (id: number, note?: string) => api.post(`/leads/cover-requests/${id}/approve`, { note }),
   reject:  (id: number, note: string) => api.post(`/leads/cover-requests/${id}/reject`, { note }),
 }
+
+// ── Superadmin price list: saved versions of the services, combos, add-ons and included lines ──
+export type PricingVersion = { id: number; note: string | null; by: string | null; at: string | null; built_in: boolean; services: number | null; combos: number | null }
+export const pricingApi = {
+  get:     () => api.get<{ data: import('@/lib/salesPricing').PricingData | null; version: number; note: string | null; updated_at: string | null; updated_by: string | null }>('/superadmin/pricing'),
+  save:    (data: import('@/lib/salesPricing').PricingData, note?: string) => api.put<{ version: number }>('/superadmin/pricing', { data, note }),
+  history: () => api.get<{ versions: PricingVersion[] }>('/superadmin/pricing/history'),
+  restore: (id: number) => api.post<{ version: number }>(`/superadmin/pricing/restore/${id}`),
+  reset:   () => api.post<{ version: number }>('/superadmin/pricing/reset'),
+}

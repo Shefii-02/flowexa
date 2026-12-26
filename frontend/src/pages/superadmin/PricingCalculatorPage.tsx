@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui'
 import { cn } from '@/utils'
+import { usePricing } from '@/lib/usePricing'
 import {
   SERVICES, COMBOS, BUNDLE_TIERS, GST_RATE, MONTHLY_MARKUP, type ServiceId,
   monthlyFromYearly, quoteCustom, quoteCombo, serviceById, inr,
@@ -13,8 +14,10 @@ import {
 const pct = (n: number) => `${Math.round(n * 100)}%`
 
 export default function PricingCalculatorPage() {
-  const [picked, setPicked] = useState<ServiceId[]>(['crm', 'wa_cloud', 'insta', 'widget'])
-  const q = useMemo(() => quoteCustom(picked), [picked])
+  const { tick } = usePricing()
+  const [pickedRaw, setPicked] = useState<ServiceId[]>(['crm', 'wa_cloud', 'insta', 'widget'])
+  const picked = useMemo(() => pickedRaw.filter(id => SERVICES.some(s => s.id === id)), [pickedRaw, tick]) // a service deleted in the editor drops out of the pick
+  const q = useMemo(() => quoteCustom(picked), [picked, tick])
 
   const toggle = (id: ServiceId) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
   const loadCombo = (ids: ServiceId[]) => { setPicked(ids); window.scrollTo({ top: 0, behavior: 'smooth' }) }
@@ -45,7 +48,7 @@ export default function PricingCalculatorPage() {
           <h1 className="page-title">Pricing Calculator</h1>
           <p className="page-sub">Tick the services a customer wants. Prices are per company, per month, before GST.</p>
         </div>
-        <Link to="/superadmin/pricing-deck"><Button variant="secondary">🖥️ Open pricing deck</Button></Link>
+        <div className="flex gap-2"><Link to="/superadmin/pricing-editor"><Button variant="secondary">✏️ Edit prices &amp; content</Button></Link><Link to="/superadmin/pricing-deck"><Button variant="secondary">🖥️ Open pricing deck</Button></Link></div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
