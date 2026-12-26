@@ -88,6 +88,18 @@ export const SERVICES: SalesService[] = [
       {
         "name": "Catalog",
         "desc": "Products, courses or listings for staff and the AI agent."
+      },
+      {
+        "name": "Lead roles & transfer history",
+        "desc": "The original owner never changes. Follow-up staff, admission closer and payment receiver are kept apart, with a full journey on each lead."
+      },
+      {
+        "name": "Leave cover & temporary assignment",
+        "desc": "Cover a leave evenly or by workload, hand back automatically, by admin approval or keep, and optional owner approval. A Temporary assignments page lists what is pending, active and past."
+      },
+      {
+        "name": "Admission split approval",
+        "desc": "When several staff worked a lead, the admin splits target credit, points and commission between them, each to 100%, with notes and a kept history."
       }
     ]
   },
@@ -458,6 +470,26 @@ export const SERVICES: SalesService[] = [
       {
         "name": "Earnings into payroll",
         "desc": "Approved incentives are added to the next pay."
+      },
+      {
+        "name": "Points, commission or both",
+        "desc": "Choose the mode; switching never changes what was already calculated. Every change is saved as a new policy version."
+      },
+      {
+        "name": "Fair credit by contribution",
+        "desc": "Default 60 / 20 / 20 between owner, follow-up staff and closer, set by the company and saved per admission."
+      },
+      {
+        "name": "Commission on money collected",
+        "desc": "Per instalment, on fee, or fixed; course-wise and staff-wise rules; refunds and cancelled payments are reversed."
+      },
+      {
+        "name": "Ledger, payouts & leaderboard",
+        "desc": "Pending, earned, approved and paid for every staff member, payouts with authorization, a leaderboard and each person's own dashboard."
+      },
+      {
+        "name": "Twelve admin reports",
+        "desc": "Staff, course, instalment, attribution, ownership, payout, refund and audit reports, filtered and exported to CSV or Excel."
       }
     ]
   },
