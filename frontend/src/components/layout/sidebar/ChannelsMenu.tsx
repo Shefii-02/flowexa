@@ -60,6 +60,7 @@ export default function ChannelsMenu() {
           {/* Baileys button number + its own flow builder, survey forms and activity log */}
           <NestedAccordion id="wa-flow-button" icon="🔘" label="Flow Chat Button" basePaths={['/wa-chat/flow-button']}>
             <SubLink to="/wa-chat/flow-button/number" icon="📱" label="Button Numbers" />
+            <SubLink to="/wa-chat/flow-button/chats" icon="💬" label="Chats" />
             <SubLink to="/wa-chat/flow-button/flows" icon="🧭" label="Flow Builder" />
             <SubLink to="/wa-chat/flow-button/surveys" icon="📝" label="Survey Forms" />
             <SubLink to="/wa-chat/flow-button/webhook-log" icon="📡" label="Webhook Log" />

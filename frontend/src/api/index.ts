@@ -567,6 +567,8 @@ export const baileysApi = {
 // Flow Chat Button: Baileys-based flows, surveys and their activity log
 export interface BbNumber { id: number; label: string; phone: string | null; session_id: string; state: string; qr: string | null; pairing_code: string | null; name: string | null; flows_count: number; surveys_count: number }
 export interface BbWebhookLog { id: number; number_id: number | null; session: string | null; type: string; chat_id: string | null; outcome: 'handled' | 'ignored' | 'failed'; detail: string | null; payload: Record<string, unknown> | null; created_at: string }
+export interface BbChat { id: number; number_id: number | null; number_label: string | null; phone: string | null; contact_name: string | null; last_message_at: string | null; last_message_preview: string | null; unread_count: number }
+export interface BbChatMessage { id: number; direction: 'in' | 'out'; sender: 'customer' | 'bot'; type: string; content: string | null; status: 'received' | 'sent' | 'failed'; failure: string | null; created_at: string }
 export interface BbFlow { id: number; number_id?: number | null; name: string; status: 'draft' | 'active'; trigger_keywords: string[]; nodes_count?: number }
 export type BbNodeType = 'text' | 'button' | 'list' | 'media' | 'delay' | 'capture'
 export interface BbNode {
@@ -585,6 +587,11 @@ export const baileysButtonsApi = {
     rename:    (id: number, label: string) => api.put(`/baileys/numbers/${id}`, { label }),
     reconnect: (id: number) => api.post<{ number: BbNumber }>(`/baileys/numbers/${id}/reconnect`),
     remove:    (id: number) => api.delete(`/baileys/numbers/${id}`),
+  },
+  chats: {
+    list:     (params: { number_id?: number; search?: string; page?: number }) => api.get<{ data: BbChat[]; current_page: number; last_page: number; unread_total: number }>('/baileys/chats', { params }),
+    messages: (id: number, before?: number) => api.get<{ conversation: BbChat; messages: BbChatMessage[]; has_more: boolean }>(`/baileys/chats/${id}/messages`, { params: { before } }),
+    read:     (id: number) => api.post(`/baileys/chats/${id}/read`),
   },
   webhookLog: (params: { number_id?: number; outcome?: string; page?: number }) => api.get<{ data: BbWebhookLog[]; current_page: number; last_page: number }>('/baileys/webhook-log', { params }),
   flows: {

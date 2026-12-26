@@ -190,6 +190,7 @@ import BbFlowCanvasPage from '@/pages/baileys-buttons/FlowCanvasPage'
 import BbSurveysPage from '@/pages/baileys-buttons/SurveysPage'
 import BbActivityLogPage from '@/pages/baileys-buttons/ActivityLogPage'
 import BbWebhookLogPage from '@/pages/baileys-buttons/WebhookLogPage'
+import BbChatsPage from '@/pages/baileys-buttons/ChatsPage'
 import TemplatesPage from '@/pages/template/TemplatesPage'
 import PlanPurchasePage from '@/pages/plan-purchase/PlanPurchasePage'
 import BlacklistPage from '@/pages/blacklist/BlacklistPage'
@@ -477,6 +478,7 @@ export default function App() {
               <Route path="wa-cloud/phone-numbers" element={<PhoneNumbersPage />} />
               {/* Flow Chat Button (WA Chat): the Baileys button number, its own flows / surveys, and an activity log */}
               <Route path="wa-chat/flow-button/number" element={<ButtonNumberPage />} />
+              <Route path="wa-chat/flow-button/chats" element={<BbChatsPage />} />
               <Route path="wa-chat/flow-button/flows" element={<BbFlowsPage />} />
               <Route path="wa-chat/flow-button/flows/:id" element={<BbFlowCanvasPage />} />
               <Route path="wa-chat/flow-button/surveys" element={<BbSurveysPage />} />
