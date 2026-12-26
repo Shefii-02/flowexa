@@ -164,4 +164,19 @@ class PayoutServiceTest extends ApprovalTestCase
         app(PayoutService::class)->onPayment($lead, 'inst:1', 10000, 1);
         $this->assertSame(0, StaffLedger::count());
     }
+
+    public function test_commission_held_for_approval_is_released_even_when_the_lead_object_is_stale(): void
+    {
+        DB::table('companies')->where('id', self::CO)->update(['settings' => json_encode(['lead_rules' => ['count_approved_only' => true]])]);
+        $this->policy(['commission' => ['basis' => 'course_fee', 'percent' => 10]]);
+        $lead = $this->lead(false, 'enrolled', 20000);                       // not approved yet
+        app(LeadRoleService::class)->add($lead, 'owner', self::STAFF, null, null);
+        app(PayoutService::class)->onPayment($lead, 'inst:1', 5000, 1);       // basis is course_fee: payments earn nothing
+        $this->assertSame(0, StaffLedger::count());
+        $stale = $lead->replicate(); $stale->id = $lead->id; $stale->exists = true;   // what the bulk auto-approval holds: verified_at still empty
+        DB::table('leads')->where('id', $lead->id)->update(['verified_at' => now()]);
+        app(PayoutService::class)->onAdmission($stale);
+        $this->assertEqualsWithDelta(2000, StaffLedger::sum('amount'), 0.001);
+        $this->assertSame(['earned'], StaffLedger::pluck('status')->unique()->values()->all());   // not stuck as pending
+    }
 }

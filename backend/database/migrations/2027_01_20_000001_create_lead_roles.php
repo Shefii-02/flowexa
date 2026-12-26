@@ -24,12 +24,11 @@ return new class extends Migration {
             $t->index(['lead_id', 'role', 'ended_at']);
         });
 
+        // every lead already has an owner of record and a follow-up holder: copied in two set-based inserts (no row-by-row loop on a big table)
         $now = now();
-        foreach (DB::table('leads')->whereNotNull('original_owner_id')->get(['id', 'company_id', 'original_owner_id']) as $l) {
-            DB::table('lead_roles')->insert(['company_id' => $l->company_id, 'lead_id' => $l->id, 'user_id' => $l->original_owner_id, 'role' => 'owner', 'is_primary' => true, 'created_at' => $now, 'updated_at' => $now]);
-        }
-        foreach (DB::table('leads')->whereNotNull('assigned_to')->get(['id', 'company_id', 'assigned_to']) as $l) {
-            DB::table('lead_roles')->insert(['company_id' => $l->company_id, 'lead_id' => $l->id, 'user_id' => $l->assigned_to, 'role' => 'follow_up', 'is_primary' => true, 'created_at' => $now, 'updated_at' => $now]);
+        foreach ([['owner', 'original_owner_id'], ['follow_up', 'assigned_to']] as [$role, $col]) {
+            DB::table('lead_roles')->insertUsing(['company_id', 'lead_id', 'user_id', 'role', 'is_primary', 'created_at', 'updated_at'],
+                DB::table('leads')->whereNotNull($col)->select(['company_id', 'id', $col, DB::raw("'{$role}'"), DB::raw('1'), DB::raw("'{$now}'"), DB::raw("'{$now}'")]));
         }
     }
 

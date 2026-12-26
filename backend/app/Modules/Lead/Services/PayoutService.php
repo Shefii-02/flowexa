@@ -26,7 +26,7 @@ class PayoutService
             $ref = 'adm:' . $lead->id;
             if ($policy['points_enabled']) {
                 $total = (float) ($policy['points']['per_course'][$lead->listing_id] ?? $policy['points']['per_admission']);
-                foreach ($rows as $r) { $this->emit($lead, $policy, $snap, $r, $ref, 'points', round($total * (float) $r->share_percent / 100, 2), 0.0, $by); }
+                foreach ($rows as $r) { $this->emit($lead, $policy, $snap, $r, $ref, 'points', round($total * (float) $r->share_percent / 100, 2), 0.0, $by, 0.0, true); }
             }
             $basis = $policy['commission']['basis'];
             if ($policy['commission_enabled'] && in_array($basis, ['course_fee', 'fixed'], true)) {
@@ -35,7 +35,7 @@ class PayoutService
                     $rule = $this->rule($policy, (int) $r->user_id, $lead->listing_id);
                     $amount = $basis === 'fixed' ? (float) ($rule['fixed'] ?? $policy['commission']['fixed_amount']) * (float) $r->share_percent / 100
                         : $fee * (float) ($rule['percent'] ?? $policy['commission']['percent']) / 100 * (float) $r->share_percent / 100;
-                    $this->emit($lead, $policy, $snap, $r, $ref, 'commission', 0.0, round($amount, 2), $by, $fee);
+                    $this->emit($lead, $policy, $snap, $r, $ref, 'commission', 0.0, round($amount, 2), $by, $fee, true);   // approval is happening now
                 }
             }
         });
@@ -109,13 +109,13 @@ class PayoutService
         return (array) ($c['staff_rules'][$userId] ?? $c['course_rules'][$listingId] ?? []);
     }
 
-    private function emit(Lead $lead, array $policy, $snap, $r, string $ref, string $kind, float $points, float $amount, ?int $by, float $base = 0.0): void
+    private function emit(Lead $lead, array $policy, $snap, $r, string $ref, string $kind, float $points, float $amount, ?int $by, float $base = 0.0, bool $approvedNow = false): void
     {
         if (($kind === 'points' ? $points : $amount) == 0.0) { return; }
         $dup = StaffLedger::where('lead_id', $lead->id)->where('payment_ref', $ref)->where('user_id', $r->user_id)->where('role', $r->role)->where('txn_type', 'credit')
             ->when($kind === 'points', fn ($q) => $q->where('points', '>', 0), fn ($q) => $q->where('amount', '>', 0))->exists();
         if ($dup) { return; }
-        $held = LeadRules::countApprovedOnly((int) $lead->company_id) && !$lead->verified_at;
+        $held = !$approvedNow && LeadRules::countApprovedOnly((int) $lead->company_id) && !$lead->verified_at;
         $status = $kind === 'points' ? 'approved' : ($held ? 'pending' : ($policy['approval']['commission_required'] ? 'earned' : 'approved'));
         $this->ledger->post(['company_id' => $lead->company_id, 'user_id' => $r->user_id, 'lead_id' => $lead->id, 'student_id' => $lead->contact_id, 'role' => $r->role, 'txn_type' => 'credit',
             'points' => $points, 'amount' => $amount, 'payment_ref' => $ref, 'base_amount' => $base, 'policy_id' => $policy['id'], 'policy_version' => $policy['version'], 'mode' => $policy['mode'],

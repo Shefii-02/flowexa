@@ -61,4 +61,15 @@ class LeadRoleServiceTest extends ApprovalTestCase
         $this->expectException(LeadHandoverException::class);
         app(LeadRoleService::class)->add($this->lead(false, 'new'), 'closer', 99, self::LEAD_BOSS, null);
     }
+
+    public function test_the_migration_gives_existing_leads_an_owner_and_a_follow_up_holder(): void
+    {
+        $lead = $this->lead(false, 'new');
+        $lead->forceFill(['original_owner_id' => self::STAFF, 'assigned_to' => 12])->save();
+        \Illuminate\Support\Facades\Schema::drop('lead_roles');
+        (require base_path('database/migrations/2027_01_20_000001_create_lead_roles.php'))->up();
+        $svc = app(LeadRoleService::class);
+        $this->assertSame([self::STAFF], $svc->holders($lead, 'owner')->pluck('user_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame([12], $svc->holders($lead, 'follow_up')->pluck('user_id')->map(fn ($v) => (int) $v)->all());
+    }
 }
