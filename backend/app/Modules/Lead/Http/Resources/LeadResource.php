@@ -48,6 +48,8 @@ class LeadResource extends JsonResource
             'cost'        => $this->cost !== null ? (float) $this->cost : null,   // what the lead cost to get (feeds cost per converted lead)
             'verified_at' => $this->verified_at?->toIso8601String(),
             'verified_by' => $this->verified_by,
+            'verification_rejected_at' => $this->verification_rejected_at?->toIso8601String(),
+            'verification_reject_reason' => $this->verification_reject_reason,
             'listing'     => $this->whenLoaded('listing', fn() => $this->listing ? [
                 'id' => $this->listing->id, 'title' => $this->listing->title, 'price' => (float) $this->listing->price,
             ] : null),

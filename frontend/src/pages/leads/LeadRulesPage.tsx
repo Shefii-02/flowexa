@@ -6,7 +6,7 @@ import { Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 import { usePermission } from '@/store'
 
-type Rules = { verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; held_discard_approval: boolean; held_auto_assign: boolean; held_staff_ids: number[]; cover_mode: 'date' | 'datetime'; handover_recall: 'auto' | 'manual' }
+type Rules = { count_approved_only: boolean; verify_converted: boolean; verify_closed: boolean; verify_deleted: boolean; held_discard_approval: boolean; held_auto_assign: boolean; held_staff_ids: number[]; cover_mode: 'date' | 'datetime'; handover_recall: 'auto' | 'manual' }
 
 /** Verification (converted · closed · deleted) needed or not, and how Follow-up Cover works. Switching a verification OFF approves what is waiting. */
 function LeadRulesSetup() {
@@ -23,7 +23,7 @@ function LeadRulesSetup() {
     const prev = r; setR({ ...r, ...patch }); setBusy(true)
     try { const x = await api.put('/leads/rules', patch); setR(x.data.data) } catch (e) { setR(prev); toast.error(getError(e)) } finally { setBusy(false) }
   }
-  const row = (key: 'verify_converted' | 'verify_closed' | 'verify_deleted' | 'held_discard_approval' | 'held_auto_assign', icon: string, label: string, hint: string) => (
+  const row = (key: 'verify_converted' | 'verify_closed' | 'verify_deleted' | 'held_discard_approval' | 'held_auto_assign' | 'count_approved_only', icon: string, label: string, hint: string) => (
     <label key={key} className="flex items-center gap-3 px-4 py-3 cursor-pointer">
       <span className="text-lg w-6 text-center">{icon}</span>
       <span className="flex-1"><span className="block text-sm font-medium text-gray-800">{label}</span><span className="block text-xs text-gray-400">{hint}</span></span>
@@ -36,6 +36,7 @@ function LeadRulesSetup() {
       {!r ? (err ? <div className="p-4 text-sm text-red-600">Could not load these settings: {err} <button type="button" className="ml-2 underline" onClick={load}>Retry</button></div> : <div className="p-6"><Spinner /></div>) : <>
         {row('verify_converted', '🏆', 'Verify converted / enrolled leads', 'On: a converted lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
         {row('verify_closed', '❌', 'Verify closed / lost leads', 'On: a closed lead waits in Verify Leads. Off: it is approved automatically (and the ones already waiting are approved now).')}
+        {row('count_approved_only', '✅', 'Count only approved admissions', 'On: an admission counts toward targets, dashboards and daily reports once it is approved in Verify Leads, and its incentive is created at that moment (rejecting or taking the approval back withdraws a pending incentive). Off (default): every conversion counts at once. Turning this on means conversions still waiting for approval stop counting until you approve them.')}
         {row('verify_deleted', '🗑️', 'Verify deleted leads', 'On: a deleted lead must be verified (Deleted Leads page) before it can be deleted permanently. Off: no verification.')}
         {row('held_auto_assign', '🤝', 'Auto-assign held contacts to staff', 'On: a new held contact goes to the staff member who ALREADY has that customer (same number in any spelling — 91, +91 or without — and any source), otherwise round robin. They check it: Move to lead, or close it as Solved / not a lead (no lead is made, so lead and lost counts are untouched). Off: a team head hands them out.')}
         {r.held_auto_assign && staff.length > 0 && (

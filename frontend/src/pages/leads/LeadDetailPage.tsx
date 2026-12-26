@@ -405,6 +405,11 @@ export default function LeadDetailPage() {
           <p className="text-sm text-gray-500 font-mono">{phoneLabel(lead.contact)}{lead.contact?.email ? ` · ${lead.contact.email}` : ''}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className={`badge ${stageConfig[lead.stage].badge}`}>{stageConfig[lead.stage].label}</span>
+            {lead.stage === 'enrolled' && (lead.verified_at
+              ? <span className="badge badge-green" title="Approved — counts toward the target and incentive">✔ Approved</span>
+              : <span className="badge badge-yellow" title="Counts toward the target and incentive once it is approved">⏳ Awaiting approval</span>)}
+            {lead.verification_rejected_at && !lead.verified_at && lead.stage !== 'enrolled' && (
+              <span className="badge badge-red" title={lead.verification_reject_reason ?? ''}>↩ Sent back{lead.verification_reject_reason ? `: ${lead.verification_reject_reason}` : ''}</span>)}
             <span className={`badge ${priorityConfig[lead.priority].badge}`}>{priorityConfig[lead.priority].label} priority</span>
             {lead.listing?.title ? <span className="badge bg-indigo-50 text-indigo-700" title="Product / service enquired">🎓 {lead.listing.title}</span> : <button type="button" onClick={() => setEditing(true)} className="badge bg-amber-50 text-amber-700 hover:bg-amber-100">+ Add product / service</button>}
             {myCategories(lead).map((c) => <Badge key={c} variant="gray">{c}</Badge>)}

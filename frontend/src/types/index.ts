@@ -211,6 +211,7 @@ export type LeadSource = string
 
 export interface Lead {
   id: number
+  verified_at?: string | null; verification_rejected_at?: string | null; verification_reject_reason?: string | null   // approval of a converted / closed lead
   starred?: boolean               // the signed-in user's own star on this lead
   stage: LeadStage
   priority: LeadPriority

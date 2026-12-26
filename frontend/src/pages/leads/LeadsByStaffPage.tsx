@@ -1,4 +1,5 @@
 // Every staff member's lead pipeline, workload and routing stats — click a name to open their page.
+import TeamAdmissions from './components/TeamAdmissions'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { leadApi, leadAssignmentApi, leadSwitchApi } from '@/api'
@@ -70,6 +71,7 @@ export default function LeadsByStaffPage() {
 
   return (
     <div className="space-y-5">
+      <TeamAdmissions />
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h1 className="page-title">Leads by staff</h1>

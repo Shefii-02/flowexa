@@ -224,6 +224,18 @@ export default function SalesStaffDashboard({ hideClock = false }: { hideClock?:
         <LeadList title="⏳ Pending — not contacted yet" rows={d.focus.pending} empty="Every lead has been contacted. 🎉" link={['/crm/leads?stage=new', 'New leads']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">{l.waiting_hours == null ? '—' : l.waiting_hours < 24 ? `${l.waiting_hours}h waiting` : `${Math.floor(l.waiting_hours / 24)}d waiting`}</span>} />
       </div>
 
+      {/* My admissions: what is counted, what waits for approval */}
+      {sales.admissions && (sales.admissions.counting_approved_only || sales.admissions.awaiting > 0 || sales.admissions.rejected > 0) && (
+        <div className="card p-4 flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="my-admissions">
+          <span className="text-sm font-semibold text-gray-800">My admissions this month</span>
+          <span className="text-sm"><b className="text-green-700">{sales.admissions.approved}</b> approved{sales.admissions.counting_approved_only ? ' (counted)' : ''}</span>
+          <span className="text-sm"><b className="text-amber-700">{sales.admissions.awaiting}</b> awaiting approval</span>
+          <span className="text-sm"><b className="text-red-600">{sales.admissions.rejected}</b> sent back</span>
+          {sales.admissions.counting_approved_only && sales.admissions.incentive_waiting > 0 && <span className="text-sm text-gray-600">{inr(sales.admissions.incentive_waiting)} incentive pending approval</span>}
+          {sales.admissions.counting_approved_only && sales.admissions.awaiting > 0 && <span className="text-xs text-gray-400">Only approved admissions count toward your target.</span>}
+        </div>
+      )}
+
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <Kpi icon="💰" tone="green" label="Sales this month" value={inr(sales.achieved)} sub={sales.target > 0 ? `${prog}% of ${inr(sales.target)}` : `${sales.count} sale(s) · no target set`} to="/hr/target" />

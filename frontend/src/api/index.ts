@@ -574,6 +574,13 @@ export const leadHandoverApi = {
   coverUser: (d: { from_user_id: number; to_user_id: number; until: string; reason?: string; move_lead?: boolean }) => api.post<{ covered: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handovers/cover-user', d),
 }
 
+// Admissions: approved / awaiting / rejected per person, next to their target (team lead and admin view)
+export interface AdmissionRow { user_id: number; name: string; approved: number; awaiting: number; rejected: number; incentive_waiting: number; target: number; achieved: number; progress: number | null }
+export interface AdmissionTeam { month: string; counting_approved_only: boolean; rows: AdmissionRow[]; totals: { approved: number; awaiting: number; rejected: number; incentive_waiting: number } }
+export const admissionApi = {
+  team: (month?: string) => api.get<AdmissionTeam>('/leads/admissions/team', { params: { month } }),
+}
+
 export const baileysApi = {
   session:    () => api.get<{ channel: 'cloud' | 'baileys'; session?: string; state: string; qr: string | null; phone?: string | null; name?: string | null }>('/baileys/session'),
   connect:    () => api.post('/baileys/session'),

@@ -9,6 +9,7 @@ import { usePermission } from '@/store'
 import { Badge, Button, EmptyState, Modal, Pagination, Spinner, StatCard } from '@/components/ui'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import StaffPicker from './components/StaffPicker'
+import TeamAdmissions from './components/TeamAdmissions'
 import { fmt, getError, stageConfig } from '@/utils'
 import { pid } from '@/lib/publicId'
 
@@ -17,6 +18,7 @@ type Row = {
   category: string | null; source: string | null; source_label?: string | null; email?: string | null; created_at?: string | null; product?: string | null; sale_value: string | null; cost: string | null; verified_at: string | null; verified_by: string | null
   stage?: string; rollback_to?: string | null   // rollback_to = the stage a Reject sends it back to
   rejected_at?: string | null; reject_reason?: string | null
+  impact?: { target: number; achieved: number; after: number; incentive: number } | null   // what approving does to the owner's target and incentive
 }
 type Summary = { pending: number; verified: number; converted: number; closed: number; rejected?: number }
 const PER = 25
@@ -101,6 +103,7 @@ export default function LeadVerificationPage() {
           <StatCard label="Converted" value={fmt.number(summary.converted)} icon="🏆" />
           <StatCard label="Closed (lost)" value={fmt.number(summary.closed)} icon="📕" />
         </div>
+        <div className="mt-3"><TeamAdmissions /></div>
         {(summary.rejected ?? 0) > 0 && (
           <button type="button" onClick={() => setStatus('rejected')} className="mt-3 flex w-full items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-800 hover:bg-red-100">
             <span className="text-xl">↩️</span><span className="flex-1"><b>{summary.rejected}</b> lead{summary.rejected === 1 ? ' was' : 's were'} rejected and sent back to staff — they appear here again once closed</span><span className="font-medium">Show →</span>
@@ -161,7 +164,13 @@ export default function LeadVerificationPage() {
                   <td className="text-xs text-gray-600 whitespace-nowrap">{r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
                   <td className="text-xs text-gray-600 whitespace-nowrap">{r.closed_at ? new Date(r.closed_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
                   <td className="text-sm">{r.staff ?? <span className="text-gray-300">—</span>}</td>
-                  <td className="text-right text-sm">{money(r.sale_value)}</td>
+                  <td className="text-right text-sm">{money(r.sale_value)}
+                    {r.impact && !r.verified_at && (
+                      <span className="block text-[10px] text-indigo-600 text-right whitespace-nowrap" title="What approving this admission does for the staff member">
+                        Counts {money(r.impact.achieved)} → {money(r.impact.after)}{r.impact.target > 0 ? ` of ${money(r.impact.target)}` : ''}{r.impact.incentive > 0 ? ` · incentive ${money(r.impact.incentive)}` : ''}
+                      </span>
+                    )}
+                  </td>
                   <td className="text-right text-sm text-gray-500">{money(r.cost)}</td>
                   <td className="text-xs">{r.verified_at ? <span className="text-green-700">✔ {r.verified_by ?? 'Verified'}<span className="block text-gray-400">{fmt.relative(r.verified_at)}</span></span> : <span className="text-amber-600">Waiting</span>}</td>
                   <td className="text-right whitespace-nowrap space-x-2">
