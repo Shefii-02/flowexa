@@ -41,6 +41,7 @@ abstract class HandoverTestCase extends TestCase
             $t->json('data')->nullable(); $t->timestamp('read_at')->nullable(); $t->timestamps();
         });
         (require base_path('database/migrations/2027_01_17_000001_create_lead_handovers.php'))->up();
+        (require base_path('database/migrations/2027_01_18_000001_add_return_to_to_lead_handovers.php'))->up();
         \Illuminate\Support\Facades\DB::table('companies')->insert(['id' => self::CO, 'name' => 'Co', 'created_at' => now(), 'updated_at' => now()]);
         foreach (['A', 'B', 'C', 'D'] as $i => $n) { \Illuminate\Support\Facades\DB::table('users')->insert(['id' => $i + 1, 'company_id' => self::CO, 'name' => "Staff $n", 'created_at' => now(), 'updated_at' => now()]); }
     }

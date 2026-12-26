@@ -10,6 +10,7 @@ type Item = { lead_id: number; task_id: number | null; kind: string; due_at: str
 type Absent = { user_id: number; name: string; on_leave: boolean; items: Item[] }
 type Payload = { date: string; mode?: 'date' | 'datetime'; from_time?: string | null; absent: Absent[]; present: { id: number; name: string }[] }
 
+const nextDay = (iso: string | null) => { const d = iso ? new Date(iso) : new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }   // the day after the cover's current end
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 /** Staff who are not present on a day, and the follow-ups / call-backs they were due to make — switch them to someone who is in. */
@@ -20,6 +21,10 @@ export default function FollowUpCoverPage() {
   const [running, setRunning] = useState<ActiveHandover[]>([])
   const [extendId, setExtendId] = useState<number | null>(null)
   const [extendOn, setExtendOn] = useState('')
+  const forUser = Number(params.get('user')) || 0   // from an approved leave: cover everything this person holds
+  const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
+  const [whole, setWhole] = useState({ to: '', move: true })
+  const [wholeBusy, setWholeBusy] = useState(false)
   const [fromTime, setFromTime] = useState('')   // date + time mode: only follow-ups from this time of day on
   const [mode, setMode] = useState<'date' | 'datetime'>('datetime')
   const [data, setData] = useState<Payload | null>(null)
@@ -33,10 +38,19 @@ export default function FollowUpCoverPage() {
     setLoading(true)
     api.get('/leads/follow-up-cover', { params: { date, from_time: fromTime || undefined } }).then((r) => { setData(r.data); setMode(r.data.mode ?? 'datetime'); setPick({}) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
   }, [date, fromTime])
+  useEffect(() => { if (forUser) api.get('/staff').then((r) => setStaff(r.data?.data ?? r.data ?? [])).catch(() => undefined) }, [forUser])
   const loadRunning = useCallback(() => leadHandoverApi.active().then((r) => setRunning(r.data.handovers)).catch(() => undefined), [])
   useEffect(() => { load(); void loadRunning() }, [load, loadRunning])
 
   const recall = async (id: number) => { try { toast.success((await leadHandoverApi.recall(id)).data.message); void loadRunning(); load() } catch (e) { toast.error(getError(e)) } }
+  const coverWhole = async () => {
+    if (!whole.to || !until) { toast.error('Choose who covers and the last day of the leave.'); return }
+    setWholeBusy(true)
+    try {
+      const r = await leadHandoverApi.coverUser({ from_user_id: forUser, to_user_id: Number(whole.to), until, reason: 'staff_on_leave', move_lead: whole.move })
+      toast.success(r.data.message); if (r.data.skipped.length) toast.error(`Not covered: ${r.data.skipped.map((x) => x.why).slice(0, 2).join(' · ')}`); void loadRunning(); load()
+    } catch (e) { toast.error(getError(e)) } finally { setWholeBusy(false) }
+  }
   const doExtend = async () => { if (!extendId || !extendOn) return; try { toast.success((await leadHandoverApi.extend(extendId, extendOn)).data.message); setExtendId(null); void loadRunning() } catch (e) { toast.error(getError(e)) } }
 
   const toggle = (u: number, id: number) => setPick((p) => { const s = new Set(p[u] ?? []); s.has(id) ? s.delete(id) : s.add(id); return { ...p, [u]: s } })
@@ -48,7 +62,7 @@ export default function FollowUpCoverPage() {
     setBusy(a.user_id)
     try {
       const r = await api.post('/leads/follow-up-cover/switch', { date, from_time: mode === 'datetime' ? fromTime || undefined : undefined, from_user_id: a.user_id, to_user_id: Number(to[a.user_id]), until: until || undefined, lead_ids: chosen.length ? chosen : undefined, move_lead: until ? moveLead[a.user_id] !== false : !!moveLead[a.user_id] })
-      toast.success(r.data.message); load()
+      toast.success(r.data.message); if (r.data.skipped?.length) toast.error(`Not covered: ${r.data.skipped.map((x: { why: string }) => x.why).slice(0, 2).join(' · ')}`); load(); void loadRunning()
     } catch (e) { toast.error(getError(e)) } finally { setBusy(null) }
   }
 
@@ -65,6 +79,20 @@ export default function FollowUpCoverPage() {
           {mode === 'datetime' && <label className="text-xs text-gray-500">From time<input type="time" className="input !w-auto block mt-0.5" value={fromTime} onChange={(e) => setFromTime(e.target.value)} /></label>}
         </div>
       </div>
+
+      {forUser > 0 && (
+        <div className="card" data-testid="cover-whole-leave">
+          <div className="card-header"><h3 className="card-title">Cover all of {staff.find((x) => x.id === forUser)?.name ?? 'this person'}'s open leads</h3></div>
+          <div className="card-body flex flex-wrap items-end gap-3">
+            <label className="text-xs text-gray-500">Who covers<select className="input !w-auto block mt-0.5" value={whole.to} onChange={(e) => setWhole({ ...whole, to: e.target.value })}>
+              <option value="">Choose staff…</option>{staff.filter((x) => x.id !== forUser).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+            <label className="text-xs text-gray-500">Until (last day)<input type="date" className="input !w-auto block mt-0.5" min={today()} value={until} onChange={(e) => setUntil(e.target.value)} /></label>
+            <label className="flex items-center gap-1.5 text-xs text-gray-600"><input type="checkbox" checked={whole.move} onChange={(e) => setWhole({ ...whole, move: e.target.checked })} /> Move the leads too (so they can open them)</label>
+            <Button loading={wholeBusy} onClick={coverWhole}>Cover everything</Button>
+          </div>
+          <p className="px-5 pb-3 text-xs text-gray-400">Every open lead they hold, not only today's follow-ups. Open follow-ups come back to them when the cover ends; leads already won or lost are left alone.</p>
+        </div>
+      )}
 
       {loading ? <div className="flex justify-center py-16"><Spinner size="lg" /></div> : !data || data.absent.length === 0 ? (
         <div className="card p-8 text-center text-sm text-gray-500">✅ Nobody absent has follow-ups due on {fmt.date(date)}{mode === 'datetime' && fromTime ? ` from ${fromTime}` : ''}.</div>
@@ -115,7 +143,7 @@ export default function FollowUpCoverPage() {
                 {extendId === h.id ? (
                   <span className="flex items-center gap-2"><input type="date" className="input !w-auto" min={today()} value={extendOn} onChange={(e) => setExtendOn(e.target.value)} /><Button size="sm" onClick={doExtend}>Save</Button><button className="text-xs text-gray-400" onClick={() => setExtendId(null)}>Cancel</button></span>
                 ) : (
-                  <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => recall(h.id)}>Hand back now</Button><Button size="sm" variant="secondary" onClick={() => { setExtendId(h.id); setExtendOn(today()) }}>Extend</Button></span>
+                  <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => recall(h.id)}>Hand back now</Button><Button size="sm" variant="secondary" onClick={() => { setExtendId(h.id); setExtendOn(nextDay(h.ends_at)) }}>Extend</Button></span>
                 )}
               </li>
             ))}

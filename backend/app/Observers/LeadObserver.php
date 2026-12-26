@@ -28,6 +28,7 @@ class LeadObserver
     public function updated(Lead $lead): void
     {
         if (!$lead->wasChanged('assigned_to')) { return; }
+        app(\App\Modules\Lead\Services\LeadHandoverService::class)->leadMovedElsewhere($lead);   // a running cover ends when the lead is given to someone by another route
         $old = $lead->getOriginal('assigned_to') ? (int) $lead->getOriginal('assigned_to') : null;
         $new = $lead->assigned_to ? (int) $lead->assigned_to : null;
 

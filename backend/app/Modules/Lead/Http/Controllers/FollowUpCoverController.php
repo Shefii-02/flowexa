@@ -148,21 +148,32 @@ class FollowUpCoverController extends Controller
         return response()->json(['message' => "Switched {$movedTasks} follow-up(s)" . ($movedLeads ? " and {$movedLeads} lead(s)" : '') . '.', 'tasks' => $movedTasks, 'leads' => $movedLeads]);
     }
 
-    /** Temporary cover: each lead goes through the handover service, so it has an end date, a history and can be recalled. */
+    /**
+     * Temporary cover. A lead the absent person HOLDS goes through the handover service (end date, history, recall). Their follow-up on a lead
+     * somebody else holds is handed over the old way — that task only — so the other person keeps their lead.
+     */
     private function coverUntil(array $d, $tasks, array $callLeadIds, LeadHandoverService $handovers): JsonResponse
     {
         $until = Carbon::parse($d['until']);
         $leadIds = $tasks->pluck('lead_id')->merge($callLeadIds)->unique()->values();
-        $covered = 0; $skipped = [];
+        $covered = 0; $tasksMoved = 0; $skipped = [];
         foreach (Lead::where('company_id', $this->cid())->whereIn('id', $leadIds)->get() as $lead) {
+            if ($handovers->holderId($lead) !== (int) $d['from_user_id']) {
+                foreach ($tasks->where('lead_id', $lead->id)->where('assigned_to', (int) $d['from_user_id']) as $t) {
+                    $t->update(['assigned_to' => $d['to_user_id']]);
+                    if ($t->synced_task_id) { CrmTask::whereKey($t->synced_task_id)->update(['assigned_to' => $d['to_user_id']]); }
+                    $tasksMoved++;
+                }
+                continue;
+            }
             try {
                 $handovers->temporary($lead, (int) $d['to_user_id'], $until, 'staff_absent', null, auth()->id(), (bool) ($d['move_lead'] ?? true));
                 $covered++;
             } catch (LeadHandoverException $e) { $skipped[] = ['lead_id' => $lead->id, 'why' => $e->getMessage()]; }
         }
         return response()->json([
-            'message' => "Covered {$covered} lead(s) until " . $until->format('d M') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
-            'covered' => $covered, 'skipped' => $skipped,
+            'message' => "Covered {$covered} lead(s) until " . $until->format('d M') . ($tasksMoved ? " and moved {$tasksMoved} follow-up(s) on other people's leads" : '') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
+            'covered' => $covered, 'tasks_moved' => $tasksMoved, 'skipped' => $skipped,
         ]);
     }
 }

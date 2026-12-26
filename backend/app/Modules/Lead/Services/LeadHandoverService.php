@@ -31,10 +31,13 @@ class LeadHandoverService
         return DB::transaction(function () use ($lead, $toUserId, $endsAt, $reason, $notes, $by, $moveLead) {
             $lead = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
             $holder = $this->currentHandlerId($lead);
+            if (!$holder) { throw new LeadHandoverException('Assign this lead to someone first, then it can be covered.'); }
             $this->assertCanTake($lead->company_id, $toUserId, $holder);
             $this->fixOriginalOwner($lead);
 
             $prev = $this->active($lead);
+            if ($prev && $toUserId === (int) $prev->return_to_user_id) { return $this->recall($prev, $by); }   // "hand on" to the person it returns to = hand it back
+            $returnTo = (int) ($prev?->return_to_user_id ?: $holder);   // whoever held the lead when the cover began, kept through A → B → C
             $prev?->update(['status' => 'handed_on', 'ended_at' => now(), 'ended_by' => $by]);
 
             $moved = $this->moveOpenFollowUps($lead, $holder, $toUserId);
@@ -43,7 +46,7 @@ class LeadHandoverService
             $h = LeadHandover::create([
                 'company_id' => $lead->company_id, 'lead_id' => $lead->id, 'original_owner_id' => $lead->original_owner_id, 'from_user_id' => $holder ?: null, 'to_user_id' => $toUserId,
                 'type' => 'temporary', 'status' => 'active', 'reason' => $reason, 'notes' => $notes, 'starts_at' => now(), 'ends_at' => $endsAt->copy()->endOfDay(),
-                'moved_lead' => $moveLead, 'task_ids' => $moved, 'parent_id' => $prev?->id, 'created_by' => $by,
+                'moved_lead' => $moveLead, 'task_ids' => $moved, 'parent_id' => $prev?->id, 'return_to_user_id' => $returnTo, 'created_by' => $by,
             ]);
             $this->event($lead, 'handover_temporary', ['handover' => $h->id, 'from' => $holder, 'to' => $toUserId, 'until' => $h->ends_at->toDateString(), 'reason' => $reason, 'tasks' => count($moved), 'moved_lead' => $moveLead], $by);
             $this->notify([$toUserId, (int) $lead->original_owner_id], $lead, 'Lead covered', 'is with you until ' . $h->ends_at->format('d M') . '.', $toUserId);
@@ -66,7 +69,7 @@ class LeadHandoverService
 
             $h = LeadHandover::create([
                 'company_id' => $lead->company_id, 'lead_id' => $lead->id, 'original_owner_id' => $lead->original_owner_id, 'from_user_id' => $holder ?: null, 'to_user_id' => $toUserId,
-                'type' => 'permanent', 'status' => 'permanent', 'reason' => $reason, 'notes' => $notes, 'starts_at' => now(), 'moved_lead' => true, 'task_ids' => $moved, 'created_by' => $by,
+                'type' => 'permanent', 'status' => 'permanent', 'return_to_user_id' => $toUserId, 'reason' => $reason, 'notes' => $notes, 'starts_at' => now(), 'moved_lead' => true, 'task_ids' => $moved, 'created_by' => $by,
             ]);
             $this->event($lead, 'handover_permanent', ['handover' => $h->id, 'from' => $holder, 'to' => $toUserId, 'reason' => $reason, 'tasks' => count($moved)], $by);
             $this->notify([$toUserId], $lead, 'Lead transferred', 'was transferred to you.', $toUserId);
@@ -78,9 +81,10 @@ class LeadHandoverService
     public function recall(LeadHandover $h, ?int $by = null, bool $auto = false): LeadHandover
     {
         return DB::transaction(function () use ($h, $by, $auto) {
+            // same lock order as temporary() / permanent(): the lead first, then its handover — so the hourly job and a manager can't deadlock
+            $lead = Lead::whereKey($h->lead_id)->lockForUpdate()->first();   // a deleted lead is not here
             $h = LeadHandover::whereKey($h->id)->lockForUpdate()->firstOrFail();
             if ($h->status !== 'active') { return $h; }
-            $lead = Lead::withTrashed()->whereKey($h->lead_id)->lockForUpdate()->first();
             $finish = fn (string $status) => tap($h)->update(['status' => $status, 'ended_at' => now(), 'ended_by' => $by]);
 
             if (!$lead) { return $finish('completed'); }
@@ -89,23 +93,40 @@ class LeadHandoverService
                 $this->event($lead, 'handover_ended', ['handover' => $h->id, 'result' => 'lead closed'], $by);
                 return $finish('completed');
             }
-            if ($h->moved_lead && (int) $lead->assigned_to !== (int) $h->to_user_id) {   // someone moved it meanwhile: not ours to undo
+
+            $returnTo = $this->returnTo($h, $lead);
+            $covers = $this->chainCovers($h);               // this cover and the ones it took over from
+            $holderNow = (int) $lead->assigned_to;
+            if ($holderNow !== $returnTo && !in_array($holderNow, $covers, true)) {   // someone else moved it meanwhile: not ours to undo
                 $this->event($lead, 'handover_ended', ['handover' => $h->id, 'result' => 'lead was moved by someone else'], $by);
                 return $finish('superseded');
             }
-
-            $owner = (int) ($h->original_owner_id ?: $lead->original_owner_id);
-            if (!$owner || !DB::table('users')->where('id', $owner)->where('company_id', $lead->company_id)->where('is_active', true)->exists()) {
-                throw new LeadHandoverException('The original owner is not active, so the lead cannot be handed back. Transfer it to someone instead.');
+            if (!$returnTo || !DB::table('users')->where('id', $returnTo)->where('company_id', $lead->company_id)->where('is_active', true)->exists()) {
+                throw new LeadHandoverException('The person it goes back to is not active, so the lead cannot be handed back. Transfer it to someone instead.');
             }
 
-            $moved = $this->returnOpenFollowUps($lead, (int) $h->to_user_id, $owner);
-            if ($h->moved_lead) { $lead->forceFill(['assigned_to' => $owner, 'assigned_by' => $by, 'assigned_at' => now()])->save(); }
+            $moved = $this->returnOpenFollowUps($lead, (int) $h->to_user_id, $returnTo);
+            if (in_array($holderNow, $covers, true)) { $lead->forceFill(['assigned_to' => $returnTo, 'assigned_by' => $by, 'assigned_at' => now()])->save(); }   // the lead is with a cover (this one or an earlier one)
             $finish('recalled');
-            $this->event($lead, 'handover_recalled', ['handover' => $h->id, 'from' => (int) $h->to_user_id, 'to' => $owner, 'tasks' => $moved, 'auto' => $auto], $by);
-            $this->notify([$owner, (int) $h->to_user_id], $lead, 'Lead handed back', 'is back with its owner.', $owner);
+            $this->event($lead, 'handover_recalled', ['handover' => $h->id, 'from' => (int) $h->to_user_id, 'to' => $returnTo, 'tasks' => $moved, 'auto' => $auto], $by);
+            $this->notify([$returnTo, (int) $h->to_user_id], $lead, 'Lead handed back', 'is back with its owner.', $returnTo);
             return $h;
         });
+    }
+
+    /** The lead was given to someone through another route (assign, bulk reassign, switch request …) while a cover was running: the cover is over. */
+    public function leadMovedElsewhere(Lead $lead): void
+    {
+        try {
+            $h = $this->active($lead);
+            if (!$h) { return; }
+            $new = (int) $lead->assigned_to;
+            if ($new === $this->returnTo($h, $lead) || in_array($new, $this->chainCovers($h), true)) { return; }   // our own move, or the lead coming home
+            $h->update(['status' => 'superseded', 'ended_at' => now(), 'ended_by' => auth()->id()]);
+            $this->event($lead, 'handover_ended', ['handover' => $h->id, 'result' => 'lead was moved by someone else'], auth()->id());
+        } catch (\Throwable $e) {
+            Log::warning('[handover] could not end the cover of lead ' . $lead->id . ': ' . $e->getMessage());
+        }
     }
 
     /** Move the end of an active cover later (e.g. the leave was extended). */
@@ -115,7 +136,7 @@ class LeadHandoverService
         $end = $newEnd->copy()->endOfDay();
         if ($h->ends_at && $end->lte($h->ends_at)) { throw new LeadHandoverException('The new end date must be after the current one (' . $h->ends_at->format('d M') . ').'); }
         $h->update(['ends_at' => $end]);
-        if ($lead = Lead::withTrashed()->find($h->lead_id)) { $this->event($lead, 'handover_extended', ['handover' => $h->id, 'until' => $end->toDateString()], $by); }
+        if ($lead = Lead::find($h->lead_id)) { $this->event($lead, 'handover_extended', ['handover' => $h->id, 'until' => $end->toDateString()], $by); }
         return $h;
     }
 
@@ -124,10 +145,12 @@ class LeadHandoverService
     {
         $n = 0;
         $due = LeadHandover::where('type', 'temporary')->where('status', 'active')->where('ends_at', '<=', now())->orderBy('id')->get();
+        $modes = [];   // a company's recall setting, read once
         foreach ($due as $h) {
-            if (!$force && LeadRules::get((int) $h->company_id)['handover_recall'] !== 'auto') { continue; }
+            $modes[$h->company_id] ??= LeadRules::get((int) $h->company_id)['handover_recall'];
+            if (!$force && $modes[$h->company_id] !== 'auto') { continue; }
             try { $this->recall($h, null, true); $n++; }
-            catch (LeadHandoverException $e) { Log::warning("[handover] cover {$h->id} not recalled: " . $e->getMessage()); }
+            catch (\Throwable $e) { Log::warning("[handover] cover {$h->id} not recalled: " . $e->getMessage()); }   // one bad cover must not stop the rest
         }
         return $n;
     }
@@ -165,6 +188,26 @@ class LeadHandoverService
     private function currentHandlerId(Lead $lead): int
     {
         return (int) ($this->active($lead)?->to_user_id ?: $lead->assigned_to);
+    }
+
+    /** Who this cover hands the work back to. */
+    private function returnTo(LeadHandover $h, Lead $lead): int
+    {
+        return (int) ($h->return_to_user_id ?: $h->original_owner_id ?: $lead->original_owner_id);
+    }
+
+    /** @return int[] the people covering in this chain of covers (this one and those it took over from) */
+    private function chainCovers(LeadHandover $h): array
+    {
+        $ids = []; $seen = 0;
+        for ($cur = $h; $cur && $seen < 20; $seen++, $cur = $cur->parent_id ? LeadHandover::find($cur->parent_id) : null) { $ids[] = (int) $cur->to_user_id; }
+        return array_values(array_unique($ids));
+    }
+
+    /** Who is working the lead right now — public for the callers that must decide who "has" it. */
+    public function holderId(Lead $lead): int
+    {
+        return $this->currentHandlerId($lead);
     }
 
     private function fixOriginalOwner(Lead $lead): void
@@ -215,6 +258,7 @@ class LeadHandoverService
     private function notify(array $ids, Lead $lead, string $title, string $what, int $primary): void
     {
         $name = rescue(fn () => DB::table('contacts')->where('id', $lead->contact_id)->value('name'), null, false) ?: 'Lead #' . $lead->id;
-        UserNotifier::record(array_values(array_unique(array_filter($ids))), $lead->company_id, 'lead_handover', $title, "{$name} {$what}", ['lead_id' => $lead->id, 'action' => 'lead']);
+        $who = array_values(array_unique(array_filter($ids)));
+        DB::afterCommit(fn () => UserNotifier::record($who, $lead->company_id, 'lead_handover', $title, "{$name} {$what}", ['lead_id' => $lead->id, 'action' => 'lead']));
     }
 }

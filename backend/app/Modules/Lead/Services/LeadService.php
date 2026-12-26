@@ -530,6 +530,12 @@ class LeadService
         }
     }
 
+    /** Can this person be given a lead right now (role can open leads, set up for leads, below their limit)? Throws LeadException with the reason. */
+    public function ensureCanTakeLead(int $userId, int $companyId): void
+    {
+        $this->validateCounsellor($userId, $companyId);
+    }
+
     private function validateCounsellor(int $userId, int $companyId)
     {
         $user = $this->leadRepository->findCounsellor($userId, $companyId);

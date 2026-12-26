@@ -195,4 +195,114 @@ class LeadHandoverServiceTest extends HandoverTestCase
         $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);
         $this->assertSame(self::A, (int) $lead->fresh()->original_owner_id);
     }
+
+    public function test_recall_goes_back_to_whoever_held_the_lead_when_the_cover_started_not_to_a_stale_original_owner(): void
+    {
+        $lead = $this->lead(self::A);                                   // A is the original owner of record …
+        $lead->update(['assigned_to' => self::D]);                      // … but a manager gave it to D with the normal "Switch staff"
+        $h = $this->svc()->temporary($lead->fresh(), self::B, $this->end(), 'staff_on_leave', null, self::C);
+        $this->assertSame(self::D, $h->return_to_user_id);
+        $this->svc()->recall($h);
+        $this->assertSame(self::D, $lead->fresh()->assigned_to);        // back to D, not to A
+
+        $perm = $this->lead(self::A);
+        $this->svc()->permanent($perm, self::C, 'left_company', null, self::D);   // A gave it up for good, then C goes on leave
+        $cover = $this->svc()->temporary($perm->fresh(), self::B, $this->end(), 'staff_on_leave', null, self::D);
+        $this->svc()->recall($cover);
+        $this->assertSame(self::C, $perm->fresh()->assigned_to);
+    }
+
+    public function test_a_chain_hands_back_to_who_held_it_at_the_start(): void
+    {
+        $lead = $this->lead(self::A);
+        $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);
+        $second = $this->svc()->temporary($lead->fresh(), self::C, $this->end(), 'staff_unavailable', null, self::D);
+        $this->assertSame(self::A, $second->return_to_user_id);
+        $this->svc()->recall($second);
+        $this->assertSame(self::A, $lead->fresh()->assigned_to);
+    }
+
+    public function test_a_lead_nobody_holds_cannot_be_covered(): void
+    {
+        $lead = $this->lead(self::A);
+        $lead->forceFill(['assigned_to' => null])->save();
+        try { $this->svc()->temporary($lead, self::B, $this->end(), 'x', null, self::D); $this->fail('covered an unassigned lead'); }
+        catch (LeadHandoverException $e) { $this->assertStringContainsString('Assign', $e->getMessage()); }
+        $this->assertSame(0, LeadHandover::count());
+    }
+
+    public function test_giving_the_lead_to_someone_by_another_route_ends_the_cover(): void
+    {
+        $lead = $this->lead(self::A);
+        $h = $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);
+        $lead->fresh()->update(['assigned_to' => self::C]);               // the normal assign / bulk reassign / switch-request path
+        $this->assertSame('superseded', $h->fresh()->status);
+        $this->assertSame(self::C, $this->svc()->history($lead->fresh())['current_handler']['id']);
+        $this->assertSame(0, $this->svc()->recallDue(true));              // nothing to hand back later
+        $this->assertSame(self::C, $lead->fresh()->assigned_to);
+    }
+
+    public function test_the_cover_survives_the_changes_it_makes_itself(): void
+    {
+        $lead = $this->lead(self::A);
+        $a = $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);
+        $this->assertSame('active', $a->fresh()->status);                 // moving the lead to B did not look like "someone else moved it"
+        $b = $this->svc()->temporary($lead->fresh(), self::C, $this->end(), 'staff_unavailable', null, self::D);
+        $this->assertSame(['handed_on', 'active'], [$a->fresh()->status, $b->fresh()->status]);
+    }
+
+    public function test_a_follow_up_only_cover_ends_too_when_the_lead_is_given_to_someone_else(): void
+    {
+        $lead = $this->lead(self::A);
+        $t = $this->task($lead, self::A);
+        $h = $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D, false);
+        $lead->fresh()->update(['assigned_to' => self::D]);
+        $this->assertSame('superseded', $h->fresh()->status);
+        $this->svc()->recall($h->fresh());
+        $this->assertSame([self::D, self::B], [$lead->fresh()->assigned_to, $t->fresh()->assigned_to]);   // B's follow-up is not dragged back to A
+    }
+
+    public function test_recalling_a_follow_up_only_cover_after_a_move_to_a_cover_in_the_chain_brings_the_lead_home_too(): void
+    {
+        $lead = $this->lead(self::A);
+        $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);               // lead goes to B
+        $second = $this->svc()->temporary($lead->fresh(), self::C, $this->end(), 'staff_unavailable', null, self::D, false);   // C only gets the follow-ups
+        $this->assertSame(self::B, $lead->fresh()->assigned_to);
+        $this->svc()->recall($second);
+        $this->assertSame(self::A, $lead->fresh()->assigned_to);          // the lead does not stay with B for good
+    }
+
+    public function test_one_failing_cover_does_not_stop_the_others_being_recalled(): void
+    {
+        $a = $this->lead(self::A); $b = $this->lead(self::A);
+        $first = $this->svc()->temporary($a, self::B, $this->end(1), 'staff_on_leave', null, self::D);
+        $second = $this->svc()->temporary($b, self::B, $this->end(1), 'staff_on_leave', null, self::D);
+        $this->travelTo(now()->addDays(3));
+        $svc = new class extends LeadHandoverService {
+            public int $boom = 0;
+            public function recall(LeadHandover $h, ?int $by = null, bool $auto = false): LeadHandover { if ($h->id === $this->boom) { throw new \RuntimeException('deadlock'); } return parent::recall($h, $by, $auto); }
+        };
+        $svc->boom = $first->id;
+        $this->assertSame(1, $svc->recallDue(true));
+        $this->assertSame(['active', 'recalled'], [$first->fresh()->status, $second->fresh()->status]);
+    }
+
+    public function test_handing_a_covered_lead_on_to_the_person_it_will_return_to_just_hands_it_back(): void
+    {
+        $lead = $this->lead(self::A);
+        $first = $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);
+        $h = $this->svc()->temporary($lead->fresh(), self::A, $this->end(), 'staff_unavailable', null, self::D);
+        $this->assertSame(['recalled', self::A, 0], [$first->fresh()->status, $lead->fresh()->assigned_to, LeadHandover::where('from_user_id', self::B)->where('to_user_id', self::A)->count()]);
+        $this->assertSame($first->id, $h->id);
+    }
+
+    public function test_a_deleted_lead_is_not_handed_back(): void
+    {
+        $lead = $this->lead(self::A);
+        $h = $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);
+        $lead->fresh()->delete();
+        $this->svc()->recall($h);
+        $this->assertSame('completed', $h->fresh()->status);
+        $this->assertSame(self::B, Lead::withTrashed()->find($lead->id)->assigned_to);
+    }
 }

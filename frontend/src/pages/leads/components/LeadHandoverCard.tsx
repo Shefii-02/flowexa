@@ -14,7 +14,7 @@ const STATUS: Record<HandoverItem['status'], { label: string; variant: 'green' |
   completed: { label: 'Lead closed', variant: 'gray' }, superseded: { label: 'Replaced', variant: 'yellow' }, permanent: { label: 'Permanent', variant: 'blue' },
 }
 const day = (iso: string | null) => (iso ? fmt.date(iso as any) : '—')
-const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const inDays = (n: number, from?: string | null) => { const d = from ? new Date(from) : new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 type Staff = { id: number | string; name: string }
 type Form = { type: 'temporary' | 'permanent'; to: string; ends_on: string; reason: string; notes: string; move_lead: boolean }
@@ -70,7 +70,7 @@ export default function LeadHandoverCard({ leadId, closed, canManage, staff, onC
           {canManage && (
             <div className="flex gap-2 flex-wrap">
               <Button size="sm" variant="secondary" loading={busy} onClick={recall}>Hand back now</Button>
-              <Button size="sm" variant="secondary" onClick={() => setExtend(inDays(1))}>Extend</Button>
+              <Button size="sm" variant="secondary" onClick={() => setExtend(inDays(1, a.ends_at))}>Extend</Button>
             </div>
           )}
         </div>

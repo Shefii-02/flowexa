@@ -131,8 +131,8 @@ export default function HrLeaveRequestsPage() {
             {r.status === 'pending'
               ? <div className="flex gap-1.5"><button onClick={() => review(r.id, 'approved')} className="text-xs px-2.5 py-1 bg-green-600 text-white rounded">Approve</button><button onClick={() => review(r.id, 'rejected')} className="text-xs px-2.5 py-1 border border-red-200 text-red-600 rounded">Reject</button></div>
               : <span className="flex items-center gap-2">
-                  {r.status === 'approved' && String(r.end_date).slice(0, 10) >= new Date().toISOString().slice(0, 10) && (
-                    <a href={`/crm/leads/follow-up-cover?date=${[String(r.start_date).slice(0, 10), new Date().toISOString().slice(0, 10)].sort().pop()}&until=${String(r.end_date).slice(0, 10)}`} className="text-xs px-2.5 py-1 border border-indigo-200 text-indigo-700 rounded hover:bg-indigo-50" title="Hand this person's leads and follow-ups to someone for the days of the leave">Cover leads</a>
+                  {r.status === 'approved' && String(r.end_date).slice(0, 10) >= todayLocal() && (
+                    <a href={`/crm/leads/follow-up-cover?user=${r.user_id ?? r.user?.id}&date=${[String(r.start_date).slice(0, 10), todayLocal()].sort().pop()}&until=${String(r.end_date).slice(0, 10)}`} className="text-xs px-2.5 py-1 border border-indigo-200 text-indigo-700 rounded hover:bg-indigo-50" title="Hand everything this person holds to someone for the days of the leave">Cover leads</a>
                   )}
                   <span className={`text-xs px-2 py-0.5 rounded-full ${r.status === 'approved' ? 'bg-green-100 text-green-700' : r.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-400'}`}>{r.status}</span>
                 </span>}

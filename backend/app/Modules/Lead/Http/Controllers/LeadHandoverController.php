@@ -5,7 +5,10 @@ namespace App\Modules\Lead\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Lead;
 use App\Models\User;
+use App\Modules\Lead\Exceptions\LeadException;
 use App\Modules\Lead\Exceptions\LeadHandoverException;
+use App\Modules\Lead\Repositories\LeadRepository;
+use App\Modules\Lead\Services\LeadService;
 use App\Modules\Lead\Models\LeadHandover;
 use App\Modules\Lead\Services\LeadHandoverService;
 use Illuminate\Http\JsonResponse;
@@ -30,10 +33,31 @@ class LeadHandoverController extends Controller
         return (bool) User::with('role')->find($userId)?->hasAnyPermission(['leads.view', 'leads.manage']);
     }
 
+    /** Same capacity / role checks a normal assign applies (max leads, "cannot open leads" …). Throws LeadException. */
+    protected function assertCanTakeLead(int $userId, int $companyId): void
+    {
+        app(LeadService::class)->ensureCanTakeLead($userId, $companyId);
+    }
+
+    /** A permanent transfer is an assignment: tell the CRM sync like the normal assign does. */
+    protected function afterPermanent(Lead $lead): void
+    {
+        app(LeadRepository::class)->pushCrmOutbox($lead->fresh(), 'assigned');
+    }
+
+    /** The history shows notes and names, so it follows the same visibility as opening the lead. */
+    protected function assertCanSee(Lead $lead): void
+    {
+        try { app(LeadService::class)->show($lead->id, $lead->company_id, (int) auth()->id(), auth()->user()->hasPermission('leads.view_all')); }
+        catch (LeadException $e) { abort(403, $e->getMessage()); }
+    }
+
     /** GET /leads/{lead}/handovers */
     public function index(int $lead): JsonResponse
     {
-        return response()->json($this->handovers->history($this->lead($lead)));
+        $row = $this->lead($lead);
+        $this->assertCanSee($row);
+        return response()->json($this->handovers->history($row));
     }
 
     /** POST /leads/{lead}/handovers  { type: temporary|permanent, to_user_id, ends_on (temporary), reason, notes?, move_lead? } */
@@ -47,12 +71,14 @@ class LeadHandoverController extends Controller
         ]);
         if (!$this->canOpenLeads((int) $d['to_user_id'])) { return response()->json(['message' => 'That person\'s role cannot open leads.'], 422); }
         try {
+            if ($d['type'] === 'permanent') { $this->assertCanTakeLead((int) $d['to_user_id'], $this->cid()); }
             $h = $d['type'] === 'temporary'
                 ? $this->handovers->temporary($row, (int) $d['to_user_id'], Carbon::parse($d['ends_on']), $d['reason'], $d['notes'] ?? null, auth()->id(), (bool) ($d['move_lead'] ?? true))
                 : $this->handovers->permanent($row, (int) $d['to_user_id'], $d['reason'], $d['notes'] ?? null, auth()->id());
-        } catch (LeadHandoverException $e) {
+        } catch (LeadHandoverException | LeadException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        if ($d['type'] === 'permanent') { $this->afterPermanent($row); }
         return response()->json(['handover' => $h, 'message' => $d['type'] === 'temporary' ? 'Lead covered until ' . $h->ends_at->format('d M') . '.' : 'Lead transferred.'], 201);
     }
 
@@ -88,5 +114,27 @@ class LeadHandoverController extends Controller
             'original_owner' => $who($h->original_owner_id), 'to' => $who($h->to_user_id), 'reason' => $h->reason, 'moved_lead' => $h->moved_lead,
             'ends_at' => $h->ends_at?->toIso8601String(), 'due' => (bool) ($h->ends_at && $h->ends_at->lte(now())), 'tasks' => count((array) $h->task_ids),
         ])->values()]);
+    }
+
+    /** POST /leads/handovers/cover-user  { from_user_id, to_user_id, until, reason?, move_lead? } — cover EVERYTHING one person holds for the days they are away. */
+    public function coverUser(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'from_user_id' => ['required', 'integer'], 'to_user_id' => ['required', 'integer', 'different:from_user_id'], 'until' => ['required', 'date', 'after_or_equal:today'],
+            'reason' => ['nullable', 'string', 'in:' . implode(',', self::REASONS)], 'move_lead' => ['nullable', 'boolean'],
+        ]);
+        if (!$this->canOpenLeads((int) $d['to_user_id'])) { return response()->json(['message' => 'That person\'s role cannot open leads.'], 422); }
+        $closed = array_merge(\App\Modules\Lead\Services\LeadStageService::keysOfType($this->cid(), 'won'), \App\Modules\Lead\Services\LeadStageService::keysOfType($this->cid(), 'lost'));
+        $covered = 0; $skipped = [];
+        foreach (Lead::where('company_id', $this->cid())->where('assigned_to', $d['from_user_id'])->whereNotIn('stage', $closed)->orderBy('id')->cursor() as $lead) {
+            try {
+                $this->handovers->temporary($lead, (int) $d['to_user_id'], Carbon::parse($d['until']), $d['reason'] ?? 'staff_on_leave', null, auth()->id(), (bool) ($d['move_lead'] ?? true));
+                $covered++;
+            } catch (LeadHandoverException $e) { $skipped[] = ['lead_id' => $lead->id, 'why' => $e->getMessage()]; }
+        }
+        return response()->json([
+            'covered' => $covered, 'skipped' => $skipped,
+            'message' => "Covered {$covered} lead(s) until " . Carbon::parse($d['until'])->format('d M') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
+        ]);
     }
 }

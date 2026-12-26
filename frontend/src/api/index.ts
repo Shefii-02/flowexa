@@ -571,6 +571,7 @@ export const leadHandoverApi = {
   recall:  (id: number) => api.post(`/leads/handovers/${id}/recall`),
   extend:  (id: number, ends_on: string) => api.post(`/leads/handovers/${id}/extend`, { ends_on }),
   active:  (params?: { user_id?: number }) => api.get<{ handovers: ActiveHandover[] }>('/leads/handovers/active', { params }),
+  coverUser: (d: { from_user_id: number; to_user_id: number; until: string; reason?: string; move_lead?: boolean }) => api.post<{ covered: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handovers/cover-user', d),
 }
 
 export const baileysApi = {
