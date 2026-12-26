@@ -157,7 +157,7 @@ class FollowUpCoverController extends Controller
     {
         $until = Carbon::parse($d['until']);
         $leadIds = $tasks->pluck('lead_id')->merge($callLeadIds)->unique()->values();
-        $covered = 0; $tasksMoved = 0; $skipped = [];
+        $covered = 0; $requested = 0; $tasksMoved = 0; $skipped = []; $needs = \App\Modules\Lead\Services\LeadRules::coverNeedsApproval(auth()->user(), $this->cid());
         foreach (Lead::where('company_id', $this->cid())->whereIn('id', $leadIds)->get() as $lead) {
             if ($handovers->holderId($lead) !== (int) $d['from_user_id']) {
                 foreach ($tasks->where('lead_id', $lead->id)->where('assigned_to', (int) $d['from_user_id']) as $t) {
@@ -168,13 +168,14 @@ class FollowUpCoverController extends Controller
                 continue;
             }
             try {
+                if ($needs) { app(\App\Modules\Lead\Services\CoverRequestService::class)->request($lead, (int) $d['to_user_id'], $until, 'staff_absent', null, (bool) ($d['move_lead'] ?? true), auth()->id()); $requested++; continue; }
                 $handovers->temporary($lead, (int) $d['to_user_id'], $until, 'staff_absent', null, auth()->id(), (bool) ($d['move_lead'] ?? true));
                 $covered++;
             } catch (LeadHandoverException $e) { $skipped[] = ['lead_id' => $lead->id, 'why' => $e->getMessage()]; }
         }
         return response()->json([
             'message' => "Covered {$covered} lead(s) until " . $until->format('d M') . ($tasksMoved ? " and moved {$tasksMoved} follow-up(s) on other people's leads" : '') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
-            'covered' => $covered, 'tasks_moved' => $tasksMoved, 'skipped' => $skipped,
+            'covered' => $covered, 'requested' => $requested, 'tasks_moved' => $tasksMoved, 'skipped' => $skipped,
         ]);
     }
 }

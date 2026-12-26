@@ -1363,3 +1363,11 @@ export const leadJourneyApi = {
   again:   (leadId: number) => api.post(`/leads/${leadId}/split/request`),
   queue:   (status = 'pending') => api.get<{ splits: { id: number; lead_id: number; status: string; created_at: string; lead_name: string | null; sale_value: string | null }[] }>('/leads/payout/splits', { params: { status } }),
 }
+
+// ── Temporary assignments: pending approval / active / history, kept apart ──
+export type CoverRow = { kind: 'request' | 'handover'; id: number; lead_id: number; lead_name: string; original_owner: { id: number; name: string } | null; from: { id: number; name: string } | null; to: { id: number; name: string } | null; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; requested_by: { id: number; name: string } | null; decided_by: { id: number; name: string } | null; decision_note: string | null; at: string; due?: boolean }
+export const coverListApi = {
+  list:    (tab: 'pending' | 'active' | 'history', p?: Record<string, unknown>) => api.get<{ tab: string; rows: CoverRow[]; can_approve: boolean; counts: { pending: number } }>('/leads/temporary-assignments', { params: { tab, ...p } }),
+  approve: (id: number, note?: string) => api.post(`/leads/cover-requests/${id}/approve`, { note }),
+  reject:  (id: number, note: string) => api.post(`/leads/cover-requests/${id}/reject`, { note }),
+}

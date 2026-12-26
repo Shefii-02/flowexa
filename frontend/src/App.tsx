@@ -160,6 +160,7 @@ import GoPage from '@/pages/GoPage'
 import LeadApiIntegrationPage from '@/pages/leads/LeadApiIntegrationPage'
 import LeadPrioritiesPage from '@/pages/leads/LeadPrioritiesPage'
 import FollowUpCoverPage from '@/pages/leads/FollowUpCoverPage'
+import TemporaryAssignmentsPage from '@/pages/leads/TemporaryAssignmentsPage'
 import LeadSettingsPage from '@/pages/leads/LeadSettingsPage'
 import LeadRulesPage from '@/pages/leads/LeadRulesPage'
 import LeadWaReplyPage from '@/pages/leads/LeadWaReplyPage'
@@ -419,6 +420,7 @@ export default function App() {
               <Route path="crm/leads/api/docs" element={<LeadSettingsShell><LeadApiIntegrationPage /></LeadSettingsShell>} />
               <Route path="crm/leads/api/leads" element={<LeadSettingsShell><LeadApiIntegrationPage /></LeadSettingsShell>} />
               <Route path="crm/leads/priorities" element={<LeadSettingsShell><LeadPrioritiesPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/temporary-assignments" element={<LeadReviewShell><TemporaryAssignmentsPage /></LeadReviewShell>} />
               <Route path="crm/leads/follow-up-cover" element={<LeadReviewShell><FollowUpCoverPage /></LeadReviewShell>} />
               <Route path="crm/leads/settings" element={<LeadSettingsShell><LeadSettingsPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/rules" element={<LeadSettingsShell><LeadRulesPage /></LeadSettingsShell>} />

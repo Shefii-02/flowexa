@@ -13,6 +13,7 @@ const EXTRA_PAGES: { path: string; label: string; section: string; perms: string
   { path: '/crm/leads/settings/rules', label: 'Leads Settings · Verification & cover', section: 'Leads', perms: ['leads.manage'] },
   { path: '/crm/leads/settings/wa-reply', label: 'Leads Settings · WA replies', section: 'Leads', perms: ['leads.manage'] },
   { path: '/crm/leads/settings/ignored-numbers', label: 'Leads Settings · Ignored numbers', section: 'Leads', perms: ['leads.view'] },
+  { path: '/crm/leads/temporary-assignments', label: 'Temporary assignments', section: 'Leads', perms: ['leads.manage'] },
   { path: '/crm/leads/follow-up-cover', label: 'Follow-up Cover', section: 'Leads', perms: ['leads.manage'] },
   { path: '/crm/leads/switch-requests', label: 'Switch Requests', section: 'Leads', perms: ['leads.view'] },
   { path: '/hr/admin/targets', label: 'Monthly sales targets', section: 'HR', perms: ['hr.manage'] },

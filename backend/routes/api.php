@@ -1029,6 +1029,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware(['permission:leads.manage', 'company.wide']);
             // temporary cover (with recall) and permanent transfers — fixed paths before any /{lead} route
             Route::get('/admissions/team',          [\App\Modules\Lead\Http\Controllers\AdmissionSummaryController::class, 'team'])->middleware('permission:leads.view');
+            Route::get('/temporary-assignments', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'index'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::post('/cover-requests/{id}/approve', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'approve'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/cover-requests/{id}/reject', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'reject'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::get('/handovers/active',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'active'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/cover-user',    [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'coverUser'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/{id}/recall',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'recall'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
