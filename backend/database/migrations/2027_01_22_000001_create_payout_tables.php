@@ -43,7 +43,8 @@ return new class extends Migration {
             $t->string('txn_type', 12);                          // credit | debit | reversal | adjustment
             $t->decimal('points', 10, 2)->default(0);
             $t->decimal('amount', 12, 2)->default(0);
-            $t->unsignedBigInteger('payment_ref')->nullable()->index();
+            $t->string('payment_ref', 40)->nullable()->index();   // inst:12 | sale:5 | adm:<lead> — what the entry was earned from
+            $t->decimal('base_amount', 12, 2)->default(0);        // the payment / fee the entry was calculated on (refunds scale by it)
             $t->unsignedBigInteger('policy_id')->nullable();
             $t->unsignedInteger('policy_version')->nullable();
             $t->string('mode', 12)->nullable();                  // points | commission | both

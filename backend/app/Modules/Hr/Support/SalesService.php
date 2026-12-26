@@ -62,6 +62,12 @@ class SalesService
                 'created_by' => $data['created_by'] ?? auth()->id(),
             ]);
 
+            // a one-off payment for an admission is money collected: it feeds the commission engine (instalment payments are posted by the instalment service)
+            if (!empty($data['lead_id']) && empty($data['skip_incentive']) && !str_starts_with((string) ($data['note'] ?? ''), 'Installment payment') && ($lead = Lead::where('company_id', $companyId)->find($data['lead_id']))) {
+                try { app(\App\Modules\Lead\Services\PayoutService::class)->onPayment($lead, 'sale:' . $sale->id, $amount, $data['created_by'] ?? auth()->id()); }
+                catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Posting commission for a sale failed: ' . $e->getMessage(), ['sale' => $sale->id]); }
+            }
+
             // Instalment sales can count toward the TARGET without earning an incentive (HR chose different bases for the two).
             if (!empty($data['skip_incentive'])) {
                 return $sale->fresh(['staff:id,name', 'listing:id,title']);
@@ -85,6 +91,7 @@ class SalesService
     /** Creates the incentive of a sale from the rules and links it. Null when there is nothing to earn. @return ListingSale|null the refreshed sale */
     private function postIncentive(ListingSale $sale, ?Listing $listing, ?string $note): ?ListingSale
     {
+        if (app(\App\Modules\Lead\Services\PayoutPolicy::class)->engineOn((int) $sale->company_id)) { return null; }   // the incentive & commission engine pays this lead
         [$incentiveAmount, $rule] = $this->resolveIncentive((int) $sale->company_id, $listing, (float) $sale->amount);
         if (round($incentiveAmount, 2) <= 0) { return null; }   // nothing earned: the sale stands, with no ₹0 incentive row
 
@@ -110,8 +117,8 @@ class SalesService
     public function onLeadApproved(Lead $lead): void
     {
         if ($lead->stage !== 'enrolled') { return; }   // a lost lead that gets "approved" is not an admission
-        try { if (\Illuminate\Support\Facades\Schema::hasTable('admission_snapshots')) { app(\App\Modules\Lead\Services\ContributionService::class)->snapshot($lead, auth()->id()); } }   // the final allocation is saved once, here
-        catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Saving the admission allocation failed: ' . $e->getMessage(), ['lead' => $lead->id]); }
+        try { app(\App\Modules\Lead\Services\PayoutService::class)->onAdmission($lead, auth()->id()); }   // the allocation is saved and points / fee-based commission are posted once, here
+        catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Posting the admission credit failed: ' . $e->getMessage(), ['lead' => $lead->id]); }
         foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('incentive_deferred', true)->whereNull('incentive_id')->get() as $sale) {
             $this->postIncentive($sale, $sale->listing_id ? Listing::where('company_id', $sale->company_id)->find($sale->listing_id) : null, $sale->note);
         }
@@ -124,6 +131,7 @@ class SalesService
      */
     public function onLeadUnapproved(Lead $lead): bool
     {
+        try { app(\App\Modules\Lead\Services\PayoutService::class)->onAdmissionCancelled($lead, auth()->id()); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Reversing the admission credit failed: ' . $e->getMessage(), ['lead' => $lead->id]); }
         if (!LeadRules::countApprovedOnly((int) $lead->company_id)) { return false; }
         $stays = false;
         foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->whereNotNull('incentive_id')->get() as $sale) {
@@ -158,7 +166,7 @@ class SalesService
     /** An incentive that is not tied to a sale row (instalment payments when HR counts incentives differently from targets). */
     public function recordIncentive(int $companyId, int $userId, ?int $listingId, float $base, string $earnedOn, string $title, string $sourceType, int $sourceId): ?HrIncentive
     {
-        if ($base <= 0) { return null; }
+        if ($base <= 0 || app(\App\Modules\Lead\Services\PayoutPolicy::class)->engineOn($companyId)) { return null; }
         $listing = $listingId ? Listing::where('company_id', $companyId)->find($listingId) : null;
         [$amount, $rule] = $this->resolveIncentive($companyId, $listing, round($base, 2));
         if (round($amount, 2) <= 0) { return null; }   // no rule / 0% for this item: there is no incentive to record (a ₹0 row only got "approved" by payroll)
@@ -182,6 +190,7 @@ class SalesService
     /** Reverse a sale — removes its incentive unless already paid. */
     public function void(ListingSale $sale): void
     {
+        try { app(\App\Modules\Lead\Services\PayoutService::class)->onPaymentVoided('sale:' . $sale->id, auth()->id()); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Reversing commission for a voided sale failed: ' . $e->getMessage()); }
         DB::transaction(function () use ($sale) {
             $incentive = $sale->incentive;
             if ($incentive) {

@@ -31,6 +31,12 @@ class PayoutPolicy
         return $row ? $this->shape($row) : null;
     }
 
+    /** Is the new engine paying for this company? Then the old per-sale HrIncentive is not also posted (nobody is paid twice). */
+    public function engineOn(int $companyId): bool
+    {
+        return ($this->current($companyId)['mode'] ?? 'off') !== 'off';
+    }
+
     /** Latest version first. */
     public function history(int $companyId): array
     {

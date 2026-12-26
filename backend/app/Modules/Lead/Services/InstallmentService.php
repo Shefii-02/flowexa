@@ -190,6 +190,7 @@ class InstallmentService
             $this->log($companyId, (int) $i->lead_id, (int) $i->id, $by, 'paid', ['payment_id' => $pid, 'amount' => $amount, 'late_fee' => $lateFee, 'paid_on' => $paidOn, 'method' => $method]);
             $this->countPayment($pid);
             if ($by && ($lead = \App\Models\Lead::find($i->lead_id))) { app(\App\Modules\Lead\Services\LeadRoleService::class)->addReceiver($lead, (int) $by); }
+            if ($amount > 0 && ($lead = \App\Models\Lead::find($i->lead_id))) { app(PayoutService::class)->onPayment($lead, 'inst:' . $pid, $amount, $by); }   // commission on money actually collected
         });
 
         return $this->forLead($companyId, (int) $i->lead_id);
@@ -201,6 +202,7 @@ class InstallmentService
         if (!$p || $p->reversed_at) { abort(404); }
         DB::transaction(function () use ($p, $companyId, $reason, $by) {
             $this->sales->voidIncentives('inst_pay', (int) $p->id);
+            app(PayoutService::class)->onPaymentVoided('inst:' . $p->id, $by);
             if ($p->sale_id && ($sale = ListingSale::find($p->sale_id))) { $this->sales->void($sale); }   // takes the target credit and a still-pending incentive back (refuses if the incentive was already paid)
             DB::table('lead_installment_payments')->where('id', $p->id)->update(['reversed_at' => now(), 'reversed_by' => $by, 'reverse_reason' => $reason, 'sale_id' => null, 'updated_at' => now()]);
             $this->refreshStatus((int) $p->installment_id);
