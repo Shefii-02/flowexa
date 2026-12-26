@@ -8,7 +8,8 @@ import { fmt, getError, priorityConfig, stageConfig } from '@/utils'
 
 type Item = { lead_id: number; task_id: number | null; kind: string; due_at: string | null; priority: string | null; note: string | null; name: string; phone: string | null; stage: string }
 type Absent = { user_id: number; name: string; on_leave: boolean; items: Item[] }
-type Payload = { date: string; mode?: 'date' | 'datetime'; from_time?: string | null; absent: Absent[]; present: { id: number; name: string }[] }
+type Switched = { user_id: number; name: string; on_leave: boolean; covers: { id: number; lead_id: number; lead_name: string; to: { id: number; name: string } | null; starts_at: string | null; ends_at: string | null; due: boolean; status: string; tasks: number }[] }
+type Payload = { date: string; mode?: 'date' | 'datetime'; from_time?: string | null; absent: Absent[]; switched?: Switched[]; present: { id: number; name: string }[] }
 
 const nextDay = (iso: string | null) => { const d = iso ? new Date(iso) : new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }   // the day after the cover's current end
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -50,6 +51,12 @@ export default function FollowUpCoverPage() {
       const r = await leadHandoverApi.coverUser({ from_user_id: forUser, to_user_id: Number(whole.to), until, reason: 'staff_on_leave', move_lead: whole.move })
       toast.success(r.data.message); if (r.data.skipped.length) toast.error(`Not covered: ${r.data.skipped.map((x) => x.why).slice(0, 2).join(' · ')}`); void loadRunning(); load()
     } catch (e) { toast.error(getError(e)) } finally { setWholeBusy(false) }
+  }
+  const recallAll = async (g: Switched) => {
+    if (!window.confirm(`Hand back all ${g.covers.length} lead(s) to ${g.name} now?`)) return
+    let ok = 0
+    for (const c of g.covers) { try { await leadHandoverApi.recall(c.id); ok++ } catch (e) { toast.error(`${c.lead_name}: ${getError(e)}`) } }
+    if (ok) toast.success(`Handed back ${ok} lead(s)`); void loadRunning(); load()
   }
   const doExtend = async () => { if (!extendId || !extendOn) return; try { toast.success((await leadHandoverApi.extend(extendId, extendOn)).data.message); setExtendId(null); void loadRunning() } catch (e) { toast.error(getError(e)) } }
 
@@ -95,7 +102,7 @@ export default function FollowUpCoverPage() {
       )}
 
       {loading ? <div className="flex justify-center py-16"><Spinner size="lg" /></div> : !data || data.absent.length === 0 ? (
-        <div className="card p-8 text-center text-sm text-gray-500">✅ Nobody absent has follow-ups due on {fmt.date(date)}{mode === 'datetime' && fromTime ? ` from ${fromTime}` : ''}.</div>
+        <div className="card p-8 text-center text-sm text-gray-500">✅ Nobody who is absent has follow-ups left to switch on {fmt.date(date)}{mode === 'datetime' && fromTime ? ` from ${fromTime}` : ''}.</div>
       ) : data.absent.map((a) => {
         const chosen = pick[a.user_id]?.size ?? 0
         return (
@@ -130,6 +137,34 @@ export default function FollowUpCoverPage() {
           </div>
         )
       })}
+      {(data?.switched ?? []).length > 0 && (
+        <div className="space-y-3" data-testid="switched-covers">
+          <h3 className="text-sm font-semibold text-gray-800">Already switched</h3>
+          {(data?.switched ?? []).map((g) => (
+            <div key={g.user_id} className="card">
+              <div className="card-header flex items-center justify-between">
+                <h3 className="card-title">{g.name} <span className={`badge ${g.on_leave ? 'badge-yellow' : 'badge-red'} ml-2`}>{g.on_leave ? 'On leave' : 'Not clocked in'}</span> <span className="badge badge-gray ml-1">{g.covers.length}</span></h3>
+                <button className="text-xs text-brand-600 hover:underline" onClick={() => void recallAll(g)}>Hand all back</button>
+              </div>
+              <ul className="divide-y divide-gray-100">
+                {g.covers.map((h) => (
+                  <li key={h.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900"><Link to={`/crm/leads/${h.lead_id}`} className="hover:underline">{h.lead_name}</Link></p>
+                      <p className="text-xs text-gray-500">{g.name} → <b>{h.to?.name ?? '—'}</b> · until {h.ends_at ? fmt.date(h.ends_at as any) : '—'}{h.tasks ? ` · ${h.tasks} follow-up(s) moved` : ''}{h.status === 'to_decide' && <span className="badge badge-yellow ml-2">Waiting for a decision</span>}{h.due && <span className="badge badge-red ml-2">Ended — hand back</span>}</p>
+                    </div>
+                    {extendId === h.id ? (
+                      <span className="flex items-center gap-2"><input type="date" className="input !w-auto" min={today()} value={extendOn} onChange={(e) => setExtendOn(e.target.value)} /><Button size="sm" onClick={async () => { await doExtend(); load() }}>Save</Button><button className="text-xs text-gray-500" onClick={() => setExtendId(null)}>Cancel</button></span>
+                    ) : (
+                      <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => recall(h.id)}>Hand back now</Button><Button size="sm" variant="secondary" onClick={() => { setExtendId(h.id); setExtendOn(nextDay(h.ends_at)) }}>Extend</Button></span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
       {running.length > 0 && (
         <div className="card" data-testid="running-covers">
           <div className="card-header"><h3 className="card-title">Cover in progress <span className="badge badge-gray ml-2">{running.length}</span></h3></div>

@@ -162,6 +162,7 @@ class LeaveController extends Controller
 
         if ($autoApprove) {
             $this->applyToAttendance($leave);
+            $this->afterApproval($leave);
             $this->handOverIfAway($leave);
         }
 
@@ -230,6 +231,7 @@ class LeaveController extends Controller
 
         if ($data['decision'] === 'approved') {
             $this->applyToAttendance($leave);
+            $this->afterApproval($leave);
             $this->handOverIfAway($leave);
         } else {
             $this->clearFromAttendance($leave);
@@ -367,12 +369,25 @@ class LeaveController extends Controller
     // ── helpers ────────────────────────────────────────────────────────────
 
     /** Mark each day of the leave as on_leave in hr_attendance. */
+    /** An approved leave can continue an existing cover (extend it) or put a person who is covering someone out of reach (hand their covers on). Never blocks the approval. */
+    private function afterApproval(HrLeaveRequest $leave): void
+    {
+        try {
+            $svc = app(\App\Modules\Lead\Services\LeadHandoverService::class);
+            if (!$leave->half_day) { $svc->extendForLeave((int) $leave->company_id, (int) $leave->user_id, $leave->start_date, $leave->end_date, (int) auth()->id()); }
+            $svc->handOnUnavailableCovers((int) $leave->company_id, null, (int) auth()->id());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Cover update after leave approval failed: ' . $e->getMessage(), ['leave' => $leave->id]);
+        }
+    }
+
     /** When the company hands leads over on leave, do it the moment leave covering today is approved (the hourly job covers the rest). */
     private function handOverIfAway(HrLeaveRequest $leave): void
     {
         try {
             if ($leave->half_day || !$leave->start_date->lte(today()) || !$leave->end_date->gte(today())) { return; }
             if (!HrSetting::forCompany((int) $leave->company_id)->auto_handover_on_leave) { return; }
+            if (app(\App\Modules\Lead\Services\LeadHandoverService::class)->coverIfConfigured((int) $leave->company_id, (int) $leave->user_id, (int) auth()->id())) { return; }
             app(\App\Services\LeadAssignment\LeadHandoverService::class)->handOver((int) $leave->company_id, (int) $leave->user_id, 'on leave', (int) auth()->id());
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Lead hand-over on leave failed: ' . $e->getMessage(), ['leave' => $leave->id]);

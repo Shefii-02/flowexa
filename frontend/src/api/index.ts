@@ -565,12 +565,21 @@ export interface HandoverItem {
 }
 export interface HandoverHistory { original_owner: HandoverPerson | null; current_handler: HandoverPerson | null; active: HandoverItem | null; history: HandoverItem[] }
 export interface ActiveHandover { id: number; lead_id: number; lead_name: string; original_owner: HandoverPerson | null; to: HandoverPerson | null; reason: string | null; moved_lead: boolean; ends_at: string | null; due: boolean; tasks: number }
+export type RoleHolder = { id: number; role: string; user_id: number; name: string | null; is_primary: boolean; since: string | null; reason: string | null; ended_at?: string }
+export type LeadRoleSet = { roles: Record<'owner' | 'follow_up' | 'closer' | 'receiver', RoleHolder[]>; past: RoleHolder[] }
+export const leadRolesApi = {
+  get:      (leadId: number) => api.get<LeadRoleSet>(`/leads/${leadId}/roles`),
+  add:      (leadId: number, d: { role: string; user_id: number; reason?: string }) => api.post(`/leads/${leadId}/roles`, d),
+  reassign: (id: number, d: { user_id: number; reason: string }) => api.post(`/leads/roles/${id}/reassign`, d),
+  remove:   (id: number, reason: string) => api.delete(`/leads/roles/${id}`, { data: { reason } }),
+}
 export const leadHandoverApi = {
   history: (leadId: number) => api.get<HandoverHistory>(`/leads/${leadId}/handovers`),
   create:  (leadId: number, d: { type: 'temporary' | 'permanent'; to_user_id: number; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post(`/leads/${leadId}/handovers`, d),
   recall:  (id: number) => api.post(`/leads/handovers/${id}/recall`),
   extend:  (id: number, ends_on: string) => api.post(`/leads/handovers/${id}/extend`, { ends_on }),
-  active:  (params?: { user_id?: number }) => api.get<{ handovers: ActiveHandover[] }>('/leads/handovers/active', { params }),
+  active:  (params?: { user_id?: number; status?: 'to_decide' }) => api.get<{ handovers: ActiveHandover[] }>('/leads/handovers/active', { params }),
+  decide:  (id: number, choice: 'restore' | 'keep') => api.post(`/leads/handovers/${id}/return-decision`, { choice }),
   coverUser: (d: { from_user_id: number; to_user_id: number; until: string; reason?: string; move_lead?: boolean }) => api.post<{ covered: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handovers/cover-user', d),
 }
 
@@ -1309,4 +1318,56 @@ export const leadApiTokenApi = {
   logs: (id: number) => api.get(`/leads/api-tokens/${id}/logs`),
   /** Leads that arrived through an access token (filters: from, to, assigned, stage, token_id, search). */
   leads: (p?: Record<string, unknown>) => api.get('/leads/api-tokens/leads', { params: p }),
+}
+
+// ── Incentive & Commission ──────────────────────────────────────────────────
+export type PayoutPolicy = { id: number; version: number; effective_from: string; mode: 'points' | 'commission' | 'both' | 'off'; [k: string]: any }
+export type LedgerRow = { id: number; user_id: number; user_name: string | null; lead_id: number | null; role: string | null; txn_type: string; points: string; amount: string | null; base_amount: string | null; payment_ref: string | null; policy_version: number | null; mode: string | null; txn_date: string; status: string; payout_id: number | null; reverses_id: number | null; note: string | null }
+export type StaffNumbers = { user_id: number; period: string; assigned_leads: number; active_leads: number; follow_ups_done: number; admissions: Record<'total' | 'owner' | 'follow_up' | 'closer' | 'receiver', number>; points: number; target_credit: number; target: number; target_percent: number | null; commission: Record<'pending' | 'earned' | 'approved' | 'paid', number> | null; monthly: { month: string; points: number; commission: number | null }[] }
+export type ReportResult = { title: string; columns: string[]; rows: (string | number | boolean)[][] }
+export const payoutApi = {
+  policy:       () => api.get<{ current: PayoutPolicy | null; history: PayoutPolicy[]; defaults: Record<string, any> }>('/leads/payout/policy'),
+  publish:      (config: Record<string, unknown>) => api.post<{ policy: PayoutPolicy }>('/leads/payout/policy', { config }),
+  leaderboard:  (period: string) => api.get<{ rows: { user_id: number; name: string; points: number; admissions: number; commission: Record<string, number> }[] }>('/leads/payout/leaderboard', { params: { period } }),
+  me:           (period = 'monthly') => api.get<StaffNumbers>('/leads/payout/me', { params: { period } }),
+  staff:        (id: number, period = 'monthly') => api.get<StaffNumbers>(`/leads/payout/staff/${id}`, { params: { period } }),
+  ledger:       (p: Record<string, unknown>) => api.get<{ rows: LedgerRow[]; total: number }>('/leads/payout/ledger', { params: p }),
+  entryHistory: (id: number) => api.get<{ events: { from_status: string | null; to_status: string; by: number | null; note: string | null; created_at: string }[] }>(`/leads/payout/ledger/${id}/history`),
+  move:         (id: number, to: 'earned' | 'approved') => api.post(`/leads/payout/ledger/${id}/status`, { to }),
+  reverse:      (id: number, reason: string, amount?: number) => api.post(`/leads/payout/ledger/${id}/reverse`, { reason, amount }),
+  adjust:       (d: { user_id: number; points?: number; amount?: number; reason: string }) => api.post('/leads/payout/adjust', d),
+  payouts:      () => api.get<{ payouts: { id: number; reference: string; status: string; total: string; period_from: string | null; period_to: string | null }[] }>('/leads/payout/payouts'),
+  createPayout: (entry_ids: number[]) => api.post('/leads/payout/payouts', { entry_ids }),
+  authorize:    (id: number) => api.post(`/leads/payout/payouts/${id}/authorize`),
+  pay:          (id: number) => api.post(`/leads/payout/payouts/${id}/paid`),
+  audit:        (p: Record<string, unknown>) => api.get<{ total: number; rows: { lead_id: number; name: string; enrolled_at: string | null; sale_value: string | null; status: 'approved' | 'awaiting' | 'rejected'; approved_at: string | null; roles: Record<string, string[]>; allocation_versions: number; reversals: number }[] }>('/leads/payout/audit-history', { params: p }),
+  contribution: (leadId: number) => api.get<{ versions: { id: number; version: number; policy_version: number | null; override_reason: string | null; created_at: string; created_by: string | null; rows: { user_id: number; name: string | null; role: string; percent: number }[] }[] }>(`/leads/${leadId}/contribution`),
+  override:     (leadId: number, reason: string, rows: { user_id: number; role: string; percent: number }[]) => api.post(`/leads/${leadId}/contribution/override`, { reason, rows }),
+  report:       (key: string, p: Record<string, unknown>) => api.get<ReportResult>(`/leads/payout/reports/${key}`, { params: p }),
+  download:     (key: string, p: Record<string, unknown>, format: 'csv' | 'xls') => api.get(`/leads/payout/reports/${key}`, { params: { ...p, format }, responseType: 'blob' }),
+}
+
+// ── Lead Details: the whole lifecycle in one read, and the admission split decision ──
+export type JourneyPerson = { id: number; name: string } | null
+export type LeadJourney = {
+  overview: { original_owner: JourneyPerson; current_handler: JourneyPerson; assignment_type: 'original' | 'temporary' | 'permanent'; since: string | null; expected_end: string | null; transfers: number; stage: string; next_follow_up_at: string | null; admission_status: 'not_admitted' | 'awaiting' | 'approved' | 'rejected'; active_handover_id: number | null }
+  timeline: { id: number; from: JourneyPerson; to: JourneyPerson; at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; type: 'temporary' | 'permanent'; reason: string | null; notes: string | null; by: JourneyPerson; status: string; tasks: number }[]
+  followups: { kind: string; staff: JourneyPerson; at: string | null; method: string | null; notes: string | null; outcome: string | null; next_follow_up_at: string | null; handover_id: number | null }[]
+  contributors: { user_id: number; name: string; roles: string[]; follow_ups: number; last_activity: string | null; periods: number }[]
+  split: { id: number; status: 'pending' | 'approved' | 'rejected'; note: string | null; decided_by: string | null; decided_at: string | null; requested_at: string | null; rows: { user_id: number; role: string; name: string | null; target: number; points: number; commission: number }[]; events: { event: string; by: string | null; note: string | null; at: string | null }[] } | null
+}
+export const leadJourneyApi = {
+  get:     (leadId: number) => api.get<LeadJourney>(`/leads/${leadId}/journey`),
+  approve: (leadId: number, rows: { user_id: number; role: string; target: number; points: number; commission: number }[], note?: string) => api.post(`/leads/${leadId}/split/approve`, { rows, note }),
+  reject:  (leadId: number, note: string) => api.post(`/leads/${leadId}/split/reject`, { note }),
+  again:   (leadId: number) => api.post(`/leads/${leadId}/split/request`),
+  queue:   (status = 'pending') => api.get<{ splits: { id: number; lead_id: number; status: string; created_at: string; lead_name: string | null; sale_value: string | null }[] }>('/leads/payout/splits', { params: { status } }),
+}
+
+// ── Temporary assignments: pending approval / active / history, kept apart ──
+export type CoverRow = { kind: 'request' | 'handover'; id: number; lead_id: number; lead_name: string; original_owner: { id: number; name: string } | null; from: { id: number; name: string } | null; to: { id: number; name: string } | null; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; requested_by: { id: number; name: string } | null; decided_by: { id: number; name: string } | null; decision_note: string | null; at: string; due?: boolean }
+export const coverListApi = {
+  list:    (tab: 'pending' | 'active' | 'history', p?: Record<string, unknown>) => api.get<{ tab: string; rows: CoverRow[]; can_approve: boolean; counts: { pending: number } }>('/leads/temporary-assignments', { params: { tab, ...p } }),
+  approve: (id: number, note?: string) => api.post(`/leads/cover-requests/${id}/approve`, { note }),
+  reject:  (id: number, note: string) => api.post(`/leads/cover-requests/${id}/reject`, { note }),
 }

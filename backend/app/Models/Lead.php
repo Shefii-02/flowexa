@@ -55,6 +55,9 @@ class Lead extends Model
     /** The contact who referred this lead (a customer, partner…) */
     public function referrer(): BelongsTo   { return $this->belongsTo(Contact::class, 'referred_by_contact_id'); }
     public function assignedTo(): BelongsTo { return $this->belongsTo(User::class, 'assigned_to'); }
+    /** Current role holders (owner / follow-up / closer / receiver); empty until the lead_roles migration is run. */
+    public function activeRoles(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(\App\Modules\Lead\Models\LeadRole::class)->whereNull('ended_at')->orderByDesc('is_primary')->orderBy('id'); }
+    public static function rolesAvailable(): bool { static $ok; return $ok ??= \Illuminate\Support\Facades\Schema::hasTable('lead_roles'); }
     public function assignedBy(): BelongsTo { return $this->belongsTo(User::class, 'assigned_by'); }
     public function flowNode(): BelongsTo   { return $this->belongsTo(FlowNode::class, 'flow_node_id'); }
     public function campaign(): BelongsTo   { return $this->belongsTo(Campaign::class); }
@@ -145,6 +148,13 @@ class Lead extends Model
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Closing follow-ups of a closed lead failed: ' . $e->getMessage(), ['lead' => $lead->id]);
             }
+        });
+
+        // who completed the admission is recorded once, separately from the owner and the follow-up staff
+        static::updated(function (Lead $lead) {
+            if (! $lead->wasChanged('stage') || $lead->stage !== 'enrolled') { return; }
+            try { app(\App\Modules\Lead\Services\LeadRoleService::class)->captureCloser($lead); }
+            catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Recording the admission closer failed: ' . $e->getMessage(), ['lead' => $lead->id]); }
         });
 
         static::saved(function (Lead $lead) {

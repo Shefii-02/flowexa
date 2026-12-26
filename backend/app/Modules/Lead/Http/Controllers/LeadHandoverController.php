@@ -10,7 +10,9 @@ use App\Modules\Lead\Exceptions\LeadHandoverException;
 use App\Modules\Lead\Repositories\LeadRepository;
 use App\Modules\Lead\Services\LeadService;
 use App\Modules\Lead\Models\LeadHandover;
+use App\Modules\Lead\Services\CoverRequestService;
 use App\Modules\Lead\Services\LeadHandoverService;
+use App\Modules\Lead\Services\LeadRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -63,6 +65,7 @@ class LeadHandoverController extends Controller
     /** POST /leads/{lead}/handovers  { type: temporary|permanent, to_user_id, ends_on (temporary), reason, notes?, move_lead? } */
     public function store(Request $request, int $lead): JsonResponse
     {
+        if (!\App\Modules\Lead\Services\LeadRules::canReassign(auth()->user(), $this->cid())) { return response()->json(['message' => 'Only the company owner can reassign leads (see Leads Settings).'], 403); }
         $row = $this->lead($lead);
         $d = $request->validate([
             'type' => ['required', 'in:temporary,permanent'], 'to_user_id' => ['required', 'integer'],
@@ -70,6 +73,11 @@ class LeadHandoverController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'], 'move_lead' => ['nullable', 'boolean'],
         ]);
         if (!$this->canOpenLeads((int) $d['to_user_id'])) { return response()->json(['message' => 'That person\'s role cannot open leads.'], 422); }
+        if ($d['type'] === 'temporary' && LeadRules::coverNeedsApproval(auth()->user(), $this->cid())) {   // the company wants the owner to approve temporary assignments
+            try { $req = app(CoverRequestService::class)->request($row, (int) $d['to_user_id'], Carbon::parse($d['ends_on']), $d['reason'], $d['notes'] ?? null, (bool) ($d['move_lead'] ?? true), auth()->id()); }
+            catch (LeadHandoverException $e) { return response()->json(['message' => $e->getMessage()], 422); }
+            return response()->json(['request' => $req, 'message' => 'Sent to the company owner for approval — nothing changes until it is approved.'], 202);
+        }
         try {
             if ($d['type'] === 'permanent') { $this->assertCanTakeLead((int) $d['to_user_id'], $this->cid()); }
             $h = $d['type'] === 'temporary'
@@ -102,7 +110,7 @@ class LeadHandoverController extends Controller
     /** GET /leads/handovers/active — the covers still running, with a flag for the ones past their end date. */
     public function active(Request $request): JsonResponse
     {
-        $rows = LeadHandover::where('company_id', $this->cid())->where('type', 'temporary')->where('status', 'active')
+        $rows = LeadHandover::where('company_id', $this->cid())->where('type', 'temporary')->where('status', $request->query('status') === 'to_decide' ? 'to_decide' : 'active')
             ->when($request->filled('user_id'), fn ($q) => $q->where(fn ($w) => $w->where('original_owner_id', (int) $request->input('user_id'))->orWhere('to_user_id', (int) $request->input('user_id'))))
             ->orderBy('ends_at')->limit(200)->get();
         $names = DB::table('users')->whereIn('id', $rows->flatMap(fn ($h) => [$h->original_owner_id, $h->from_user_id, $h->to_user_id])->filter()->unique())->pluck('name', 'id');
@@ -119,22 +127,33 @@ class LeadHandoverController extends Controller
     /** POST /leads/handovers/cover-user  { from_user_id, to_user_id, until, reason?, move_lead? } — cover EVERYTHING one person holds for the days they are away. */
     public function coverUser(Request $request): JsonResponse
     {
+        if (!\App\Modules\Lead\Services\LeadRules::canReassign(auth()->user(), $this->cid())) { return response()->json(['message' => 'Only the company owner can reassign leads (see Leads Settings).'], 403); }
         $d = $request->validate([
             'from_user_id' => ['required', 'integer'], 'to_user_id' => ['required', 'integer', 'different:from_user_id'], 'until' => ['required', 'date', 'after_or_equal:today'],
             'reason' => ['nullable', 'string', 'in:' . implode(',', self::REASONS)], 'move_lead' => ['nullable', 'boolean'],
         ]);
         if (!$this->canOpenLeads((int) $d['to_user_id'])) { return response()->json(['message' => 'That person\'s role cannot open leads.'], 422); }
         $closed = array_merge(\App\Modules\Lead\Services\LeadStageService::keysOfType($this->cid(), 'won'), \App\Modules\Lead\Services\LeadStageService::keysOfType($this->cid(), 'lost'));
-        $covered = 0; $skipped = [];
+        $covered = 0; $requested = 0; $skipped = []; $needs = LeadRules::coverNeedsApproval(auth()->user(), $this->cid());
         foreach (Lead::where('company_id', $this->cid())->where('assigned_to', $d['from_user_id'])->whereNotIn('stage', $closed)->orderBy('id')->cursor() as $lead) {
             try {
+                if ($needs) { app(CoverRequestService::class)->request($lead, (int) $d['to_user_id'], Carbon::parse($d['until']), $d['reason'] ?? 'staff_on_leave', null, (bool) ($d['move_lead'] ?? true), auth()->id()); $requested++; continue; }
                 $this->handovers->temporary($lead, (int) $d['to_user_id'], Carbon::parse($d['until']), $d['reason'] ?? 'staff_on_leave', null, auth()->id(), (bool) ($d['move_lead'] ?? true));
                 $covered++;
             } catch (LeadHandoverException $e) { $skipped[] = ['lead_id' => $lead->id, 'why' => $e->getMessage()]; }
         }
         return response()->json([
-            'covered' => $covered, 'skipped' => $skipped,
-            'message' => "Covered {$covered} lead(s) until " . Carbon::parse($d['until'])->format('d M') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
+            'covered' => $covered, 'requested' => $requested, 'skipped' => $skipped,
+            'message' => $requested ? "Sent {$requested} lead(s) to the company owner for approval." . ($skipped ? ' ' . count($skipped) . ' could not be requested.' : '') : "Covered {$covered} lead(s) until " . Carbon::parse($d['until'])->format('d M') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
         ]);
+    }
+
+    /** An admin's answer for a cover that ended while the company asks: restore the work to its owner, or keep it with the cover. */
+    public function returnDecision(Request $request, int $id): JsonResponse
+    {
+        $d = $request->validate(['choice' => 'required|in:restore,keep']);
+        try { $h = $this->handovers->returnDecision($this->handover($id), $d['choice'], auth()->id()); }
+        catch (LeadHandoverException $e) { return response()->json(['message' => $e->getMessage()], 422); }
+        return response()->json(['handover' => ['id' => $h->id, 'status' => $h->status]]);
     }
 }

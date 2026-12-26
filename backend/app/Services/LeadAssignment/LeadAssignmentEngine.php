@@ -280,6 +280,8 @@ class LeadAssignmentEngine
     public function assignToStaff(LeadAssignment $assignment, User $staff, LeadAssignmentRule $rule, ?string $method = null): void
     {
         $method ??= $rule->strategy ?: 'algorithm';
+        // a new lead picked for someone on leave can go to whoever covers them (company setting)
+        try { $to = app(\App\Modules\Lead\Services\LeadHandoverService::class)->redirectNewLead((int) $assignment->company_id, (int) $staff->id); if ($to !== (int) $staff->id && ($cover = User::find($to))) { $staff = $cover; } } catch (\Throwable $e) { /* keep the pick */ }
         $wasTransfer = $assignment->staff_id && $assignment->staff_id !== $staff->id && $assignment->exists;
 
         $assignment->update([

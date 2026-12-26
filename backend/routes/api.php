@@ -1029,10 +1029,43 @@ Route::prefix('v1')->group(function () {
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware(['permission:leads.manage', 'company.wide']);
             // temporary cover (with recall) and permanent transfers — fixed paths before any /{lead} route
             Route::get('/admissions/team',          [\App\Modules\Lead\Http\Controllers\AdmissionSummaryController::class, 'team'])->middleware('permission:leads.view');
+            Route::get('/temporary-assignments', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'index'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::post('/cover-requests/{id}/approve', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'approve'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/cover-requests/{id}/reject', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'reject'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::get('/handovers/active',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'active'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/cover-user',    [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'coverUser'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/{id}/recall',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'recall'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/handovers/{id}/return-decision', [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'returnDecision'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::post('/handovers/{id}/extend',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'extend'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            // incentive & commission: policy, ledger, payouts, performance, allocation, audit history (fixed paths before /{lead})
+            Route::get('/payout/policy', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'policy'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::post('/payout/policy', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'publishPolicy'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::get('/payout/leaderboard', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'leaderboard'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::get('/payout/me', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'me'])->middleware('permission:leads.view');
+            Route::get('/payout/staff/{id}', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'staff'])->middleware('permission:leads.view')->whereNumber('id');
+            Route::get('/payout/ledger', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'ledger'])->middleware('permission:leads.view');
+            Route::get('/payout/ledger/{id}/history', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'history'])->middleware('permission:leads.view')->whereNumber('id');
+            Route::post('/payout/ledger/{id}/status', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'transition'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/payout/ledger/{id}/reverse', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'reverse'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/payout/adjust', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'adjust'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::get('/payout/payouts', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'payouts'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::post('/payout/payouts', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'createPayout'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::post('/payout/payouts/{id}/authorize', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'authorizePayout'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/payout/payouts/{id}/paid', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'payPayout'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::get('/payout/reports/{key}', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'report'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::get('/payout/audit-history', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'auditHistory'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::get('/{lead}/contribution', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'contribution'])->middleware('permission:leads.view')->whereNumber('lead');
+            Route::post('/{lead}/contribution/override', [\App\Modules\Lead\Http\Controllers\PayoutController::class, 'override'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
+            Route::get('/payout/splits', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'queue'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::get('/{lead}/journey', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'show'])->middleware('permission:leads.view')->whereNumber('lead');
+            Route::post('/{lead}/split/approve', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'approve'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
+            Route::post('/{lead}/split/reject', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'reject'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
+            Route::post('/{lead}/split/request', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'request'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
+            // who holds which role on a lead (owner / follow-up / closer / receiver)
+            Route::post('/roles/{id}/reassign',    [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'reassign'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::delete('/roles/{id}',           [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'destroy'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::get('/{lead}/roles',            [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'index'])->middleware('permission:leads.view')->whereNumber('lead');
+            Route::post('/{lead}/roles',           [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'store'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             Route::get('/{lead}/handovers',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'index'])->middleware('permission:leads.view')->whereNumber('lead');
             Route::post('/{lead}/handovers',        [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'store'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             // company-managed lead stages — fixed paths, registered before any /{lead} route

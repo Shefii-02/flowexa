@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Modules\Lead\Services;
+
+use App\Models\Lead;
+use App\Models\LeadEvent;
+use App\Modules\Lead\Exceptions\LeadHandoverException;
+use App\Modules\Lead\Models\LeadRole;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The people on a lead, by role. A role can have several holders. Nothing here changes `leads.original_owner_id`
+ * except an explicit reassign of the `owner` role (reason required).
+ */
+class LeadRoleService
+{
+    public function add(Lead $lead, string $role, int $userId, ?int $by, ?string $reason, bool $primary = false): LeadRole
+    {
+        $this->assertRole($role);
+        if (!DB::table('users')->where('id', $userId)->where('company_id', $lead->company_id)->where('is_active', true)->exists()) {
+            throw new LeadHandoverException('Pick an active staff member from your company.');
+        }
+        $existing = LeadRole::active()->where('lead_id', $lead->id)->where('role', $role)->where('user_id', $userId)->first();
+        if ($existing) { return $existing; }
+        $row = LeadRole::create(['company_id' => $lead->company_id, 'lead_id' => $lead->id, 'user_id' => $userId, 'role' => $role, 'is_primary' => $primary || !$this->holders($lead, $role)->count(), 'added_by' => $by, 'reason' => $reason]);
+        $this->event($lead, 'role_added', ['role' => $role, 'user_id' => $userId, 'reason' => $reason], $by);
+        return $row;
+    }
+
+    public function remove(LeadRole $r, int $by, string $reason): void
+    {
+        $this->needReason($reason);
+        if ($r->ended_at) { return; }
+        if ($r->role === 'owner' && $this->count($r->lead_id, 'owner') <= 1) { throw new LeadHandoverException('A lead must keep an original owner. Reassign the owner instead.'); }
+        DB::transaction(function () use ($r, $by, $reason) {
+            $r->update(['ended_at' => now(), 'ended_by' => $by, 'reason' => $reason]);
+            if ($r->is_primary && ($next = LeadRole::active()->where('lead_id', $r->lead_id)->where('role', $r->role)->orderBy('id')->first())) { $next->update(['is_primary' => true]); }
+            $this->event(Lead::findOrFail($r->lead_id), 'role_removed', ['role' => $r->role, 'user_id' => $r->user_id, 'reason' => $reason], $by);
+        });
+    }
+
+    public function reassign(LeadRole $r, int $toUserId, int $by, string $reason): LeadRole
+    {
+        $this->needReason($reason);
+        $lead = Lead::findOrFail($r->lead_id);
+        return DB::transaction(function () use ($r, $lead, $toUserId, $by, $reason) {
+            $primary = $r->is_primary;
+            $r->update(['ended_at' => now(), 'ended_by' => $by, 'reason' => $reason, 'is_primary' => false]);
+            $new = $this->add($lead, $r->role, $toUserId, $by, $reason, $primary);
+            if ($r->role === 'owner' && $primary) { $lead->forceFill(['original_owner_id' => $toUserId])->save(); }
+            $this->event($lead, 'role_reassigned', ['role' => $r->role, 'from' => $r->user_id, 'to' => $toUserId, 'reason' => $reason], $by);
+            return $new;
+        });
+    }
+
+    /** The lead was just enrolled: whoever did it is the closer — only the first time, and never overwriting a closer already set. Safe before the table exists. */
+    public function captureCloser(Lead $lead): void
+    {
+        $by = (int) (auth()->id() ?: $lead->assigned_to);
+        if (!$by || !\Illuminate\Support\Facades\Schema::hasTable('lead_roles')) { return; }
+        if (LeadRole::where('lead_id', $lead->id)->where('role', 'closer')->exists()) { return; }
+        try { $this->add($lead, 'closer', $by, $by, 'Enrolled'); } catch (LeadHandoverException $e) { /* inactive user: leave the closer to a manager */ }
+    }
+
+    /** Whoever recorded a payment is a payment receiver — separate from the closer. */
+    public function addReceiver(Lead $lead, int $userId): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('lead_roles')) { return; }
+        try { $this->add($lead, 'receiver', $userId, $userId, 'Payment recorded'); } catch (LeadHandoverException $e) { /* ignore */ }
+    }
+
+    /** @return Collection<int, LeadRole> */
+    public function holders(Lead $lead, string $role): Collection
+    {
+        return LeadRole::active()->where('lead_id', $lead->id)->where('role', $role)->orderByDesc('is_primary')->orderBy('id')->get();
+    }
+
+    private function count(int $leadId, string $role): int { return LeadRole::active()->where('lead_id', $leadId)->where('role', $role)->count(); }
+
+    private function assertRole(string $role): void
+    {
+        if (!in_array($role, LeadRole::ROLES, true)) { throw new LeadHandoverException('Unknown role.'); }
+    }
+
+    private function needReason(string $reason): void
+    {
+        if (trim($reason) === '') { throw new LeadHandoverException('Please give a reason.'); }
+    }
+
+    private function event(Lead $lead, string $event, array $payload, ?int $by): void
+    {
+        LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => $by, 'event' => $event, 'payload' => $payload]);
+    }
+}

@@ -8,6 +8,7 @@ import { useAppSelector } from '@/store'
 import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import { fmt } from '@/utils'
 import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
+import MyIncentiveCard from './MyIncentiveCard'
 
 const inr = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const STAGE_COLOR: Record<string, string> = { new: '#6366f1', contacted: '#0ea5e9', follow_up: '#f59e0b', qualified: '#8b5cf6', enrolled: '#10b981', lost: '#ef4444' }
@@ -217,6 +218,7 @@ export default function SalesStaffDashboard({ hideClock = false }: { hideClock?:
       <div className="flex justify-end"><a href="/hr/attendance" className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 bg-white hover:bg-gray-50">🕒 Clock in / My attendance</a></div>
 
       <TargetCard t={d.target_plan} />
+      <MyIncentiveCard />
 
       <div className="grid lg:grid-cols-3 gap-4">
         <LeadList title="⚠ Overdue follow-ups" rows={d.focus.missed} empty="Nothing overdue. 👏" link={['/tasks/followups', 'Follow-ups']} right={(l) => <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 whitespace-nowrap">{l.days_late}d late</span>} />

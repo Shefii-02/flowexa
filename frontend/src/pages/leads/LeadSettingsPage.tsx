@@ -5,6 +5,7 @@ import { Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 import { usePermission } from '@/store'
 import AdmissionHandoverSettings from './components/AdmissionHandoverSettings'
+import IncentiveCommissionTab from './components/incentive/IncentiveCommissionTab'
 
 export const CONTACT_ACTIONS: { key: string; icon: string; label: string; hint: string }[] = [
   { key: 'phone_call',    icon: '📞', label: 'Phone call',        hint: 'Dials the customer from the phone' },
@@ -21,6 +22,7 @@ export default function LeadSettingsPage() {
   const [v, setV] = useState<Record<string, boolean> | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const canManage = usePermission('leads.manage')
+  const [tab, setTab] = useState<'general' | 'incentive'>('general')
   const [loadErr, setLoadErr] = useState('')
   const loadActions = () => { setLoadErr(''); api.get('/leads/contact-actions').then((r) => setV(r.data.data)).catch((e) => setLoadErr(getError(e))) }
   useEffect(loadActions, [])
@@ -35,11 +37,15 @@ export default function LeadSettingsPage() {
   }
 
   return (
-    <div className="space-y-5 max-w-2xl">
+    <div className={`space-y-5 ${tab === 'incentive' ? 'max-w-6xl' : 'max-w-2xl'}`}>
       <div>
         <h1 className="page-title">Leads Settings</h1>
         <p className="page-sub">Company-wide switches for the lead pages: how admissions count toward targets and incentives, how temporary cover ends, and which action buttons staff see. Applies to everyone in the company.</p>
       </div>
+      <div className="flex gap-1 border-b border-gray-200">
+        {([['general', 'General'], ['incentive', 'Incentive & Commission']] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} className={`px-3 py-1.5 text-sm -mb-px border-b-2 ${tab === k ? 'border-brand-600 text-brand-700 font-medium' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>{l}</button>)}
+      </div>
+      {tab === 'incentive' ? <IncentiveCommissionTab /> : <>
       <AdmissionHandoverSettings />
       <div className="card divide-y divide-gray-100">
         <p className="px-4 py-3 text-sm font-semibold text-gray-800">Contact details — action buttons</p>
@@ -51,6 +57,7 @@ export default function LeadSettingsPage() {
           </label>
         ))}
       </div>
+      </>}
     </div>
   )
 }
