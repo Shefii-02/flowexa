@@ -102,7 +102,7 @@ class LeadHandoverController extends Controller
     /** GET /leads/handovers/active — the covers still running, with a flag for the ones past their end date. */
     public function active(Request $request): JsonResponse
     {
-        $rows = LeadHandover::where('company_id', $this->cid())->where('type', 'temporary')->where('status', 'active')
+        $rows = LeadHandover::where('company_id', $this->cid())->where('type', 'temporary')->where('status', $request->query('status') === 'to_decide' ? 'to_decide' : 'active')
             ->when($request->filled('user_id'), fn ($q) => $q->where(fn ($w) => $w->where('original_owner_id', (int) $request->input('user_id'))->orWhere('to_user_id', (int) $request->input('user_id'))))
             ->orderBy('ends_at')->limit(200)->get();
         $names = DB::table('users')->whereIn('id', $rows->flatMap(fn ($h) => [$h->original_owner_id, $h->from_user_id, $h->to_user_id])->filter()->unique())->pluck('name', 'id');
@@ -136,5 +136,14 @@ class LeadHandoverController extends Controller
             'covered' => $covered, 'skipped' => $skipped,
             'message' => "Covered {$covered} lead(s) until " . Carbon::parse($d['until'])->format('d M') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
         ]);
+    }
+
+    /** An admin's answer for a cover that ended while the company asks: restore the work to its owner, or keep it with the cover. */
+    public function returnDecision(Request $request, int $id): JsonResponse
+    {
+        $d = $request->validate(['choice' => 'required|in:restore,keep']);
+        try { $h = $this->handovers->returnDecision($this->handover($id), $d['choice'], auth()->id()); }
+        catch (LeadHandoverException $e) { return response()->json(['message' => $e->getMessage()], 422); }
+        return response()->json(['handover' => ['id' => $h->id, 'status' => $h->status]]);
     }
 }

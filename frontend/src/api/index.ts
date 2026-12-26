@@ -578,7 +578,8 @@ export const leadHandoverApi = {
   create:  (leadId: number, d: { type: 'temporary' | 'permanent'; to_user_id: number; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post(`/leads/${leadId}/handovers`, d),
   recall:  (id: number) => api.post(`/leads/handovers/${id}/recall`),
   extend:  (id: number, ends_on: string) => api.post(`/leads/handovers/${id}/extend`, { ends_on }),
-  active:  (params?: { user_id?: number }) => api.get<{ handovers: ActiveHandover[] }>('/leads/handovers/active', { params }),
+  active:  (params?: { user_id?: number; status?: 'to_decide' }) => api.get<{ handovers: ActiveHandover[] }>('/leads/handovers/active', { params }),
+  decide:  (id: number, choice: 'restore' | 'keep') => api.post(`/leads/handovers/${id}/return-decision`, { choice }),
   coverUser: (d: { from_user_id: number; to_user_id: number; until: string; reason?: string; move_lead?: boolean }) => api.post<{ covered: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handovers/cover-user', d),
 }
 

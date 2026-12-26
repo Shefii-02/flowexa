@@ -373,6 +373,7 @@ class LeaveController extends Controller
         try {
             if ($leave->half_day || !$leave->start_date->lte(today()) || !$leave->end_date->gte(today())) { return; }
             if (!HrSetting::forCompany((int) $leave->company_id)->auto_handover_on_leave) { return; }
+            if (app(\App\Modules\Lead\Services\LeadHandoverService::class)->coverIfConfigured((int) $leave->company_id, (int) $leave->user_id, (int) auth()->id())) { return; }
             app(\App\Services\LeadAssignment\LeadHandoverService::class)->handOver((int) $leave->company_id, (int) $leave->user_id, 'on leave', (int) auth()->id());
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Lead hand-over on leave failed: ' . $e->getMessage(), ['leave' => $leave->id]);

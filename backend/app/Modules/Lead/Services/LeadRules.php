@@ -13,11 +13,13 @@ use App\Models\Company;
  *   held_auto_assign  — new held contacts are handed to staff automatically (to the person who already has that customer, else round robin over held_staff_ids / everyone)
  *   count_approved_only — targets and incentives count only admissions that have been approved (default off: every conversion counts at once)
  *   handover_recall   — a temporary cover is recalled automatically when it ends ('auto', default) or only when a person recalls it ('manual')
+ *   leave_distribution — when someone goes on leave: 'manual' (default, an admin picks the cover) | 'even' | 'least_loaded' (their leads are covered temporarily by the staff who are present)
+ *   leave_return      — when a cover ends: 'restore' (default, work goes back) | 'keep' (follow-up stays with the cover; the owner never changes) | 'ask' (an admin decides per lead)
  *   cover_mode        — Follow-up Cover works on the 'date' alone, or on 'datetime' (date + a time of day)
  */
 class LeadRules
 {
-    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false, 'count_approved_since' => null];
+    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false, 'count_approved_since' => null, 'leave_distribution' => 'manual', 'leave_return' => 'restore'];
 
     public static function get(int $companyId): array
     {
@@ -26,6 +28,8 @@ class LeadRules
         $r['cover_mode'] = $r['cover_mode'] === 'date' ? 'date' : 'datetime';
         $r['count_approved_only'] = (bool) $r['count_approved_only'];
         $r['count_approved_since'] = $r['count_approved_only'] && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r['count_approved_since']) ? (string) $r['count_approved_since'] : null;   // admissions before this day are not held to the new rule
+        $r['leave_distribution'] = in_array($r['leave_distribution'], ['even', 'least_loaded'], true) ? $r['leave_distribution'] : 'manual';
+        $r['leave_return'] = in_array($r['leave_return'], ['keep', 'ask'], true) ? $r['leave_return'] : 'restore';
         $r['handover_recall'] = $r['handover_recall'] === 'manual' ? 'manual' : 'auto';   // temporary cover ends by itself, or waits for a person to press Recall
         foreach (['verify_converted', 'verify_closed', 'verify_deleted', 'held_discard_approval', 'held_auto_assign'] as $k) { $r[$k] = (bool) $r[$k]; }
         $r['held_staff_ids'] = array_values(array_filter(array_map('intval', (array) ($r['held_staff_ids'] ?? []))));

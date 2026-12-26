@@ -1032,6 +1032,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/handovers/active',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'active'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/cover-user',    [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'coverUser'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/{id}/recall',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'recall'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/handovers/{id}/return-decision', [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'returnDecision'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::post('/handovers/{id}/extend',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'extend'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             // who holds which role on a lead (owner / follow-up / closer / receiver)
             Route::post('/roles/{id}/reassign',    [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'reassign'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');

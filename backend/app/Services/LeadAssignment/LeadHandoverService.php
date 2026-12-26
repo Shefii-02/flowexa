@@ -80,7 +80,7 @@ class LeadHandoverService
     }
 
     /** Active colleagues who can take leads today: not the person, not on approved leave, lead-handling accounts. */
-    private function candidates(int $companyId, int $exceptUserId)
+    public function candidates(int $companyId, int $exceptUserId)
     {
         $absent = $this->onLeaveToday($companyId);
         return User::where('company_id', $companyId)->where('is_active', true)->where('id', '!=', $exceptUserId)
