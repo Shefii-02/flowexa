@@ -1027,6 +1027,12 @@ Route::prefix('v1')->group(function () {
             Route::delete('/ignored-numbers/{id}',  [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'ignoredDestroy'])->middleware('permission:leads.manage')->whereNumber('id');
             Route::put('/contact-actions',          [\App\Modules\Lead\Http\Controllers\LeadContactActionsController::class, 'update'])->middleware('permission:leads.manage');
             Route::post('/follow-up-cover/switch',  [\App\Modules\Lead\Http\Controllers\FollowUpCoverController::class, 'switch'])->middleware('permission:leads.manage');
+            // temporary cover (with recall) and permanent transfers — fixed paths before any /{lead} route
+            Route::get('/handovers/active',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'active'])->middleware('permission:leads.manage');
+            Route::post('/handovers/{id}/recall',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'recall'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::post('/handovers/{id}/extend',   [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'extend'])->middleware('permission:leads.manage')->whereNumber('id');
+            Route::get('/{lead}/handovers',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'index'])->middleware('permission:leads.view')->whereNumber('lead');
+            Route::post('/{lead}/handovers',        [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'store'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             // company-managed lead stages — fixed paths, registered before any /{lead} route
             // API integration: bearer tokens other systems use to push / read leads (see /api/v1/public/leads)
             Route::get('/api-tokens',               [\App\Modules\Lead\Http\Controllers\LeadApiTokenController::class, 'index'])->middleware(['permission:leads.manage', 'company.wide']);

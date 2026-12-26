@@ -5,7 +5,9 @@ namespace App\Modules\Lead\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\CrmTask;
 use App\Models\Lead;
+use App\Modules\Lead\Exceptions\LeadHandoverException;
 use App\Modules\Lead\Repositories\LeadRepository;
+use App\Modules\Lead\Services\LeadHandoverService;
 use App\Modules\Lead\Services\LeadStageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +30,12 @@ class FollowUpCoverController extends Controller
     private function day(Request $request): Carbon
     {
         return rescue(fn () => Carbon::parse((string) $request->query('date', $request->input('date')))->startOfDay(), Carbon::today(), false);
+    }
+
+    /** Can this person open leads at all? */
+    protected function canOpenLeads(int $userId): bool
+    {
+        return (bool) \App\Models\User::with('role')->find($userId)?->hasAnyPermission(['leads.view', 'leads.manage']);
     }
 
     /** The window to cover: the whole day (date mode) or from a chosen time of day to the end of it (date + time mode). */
@@ -103,9 +111,10 @@ class FollowUpCoverController extends Controller
         $d = $request->validate([
             'date' => ['required', 'date'], 'from_user_id' => ['required', 'integer'], 'to_user_id' => ['required', 'integer', 'different:from_user_id'],
             'lead_ids' => ['nullable', 'array'], 'lead_ids.*' => ['integer'], 'move_lead' => ['nullable', 'boolean'], 'from_time' => ['nullable', 'string'],
+            'until' => ['nullable', 'date', 'after_or_equal:today'],   // set = temporary cover until that day (recallable); empty = the old one-way switch
         ]);
         abort_unless(DB::table('users')->where('company_id', $cid)->where('id', $d['to_user_id'])->where('is_active', true)->exists(), 422, 'Pick an active staff member.');
-        abort_unless(\App\Models\User::with('role')->find($d['to_user_id'])?->hasAnyPermission(['leads.view', 'leads.manage']), 422, 'That person\'s role cannot open leads.');
+        abort_unless($this->canOpenLeads((int) $d['to_user_id']), 422, 'That person\'s role cannot open leads.');
         $day = Carbon::parse($d['date'])->startOfDay();
         [$mode, $from, $to] = $this->window($request, $day);
 
@@ -114,6 +123,8 @@ class FollowUpCoverController extends Controller
             ->when(!empty($d['lead_ids']), fn ($q) => $q->whereIn('lead_id', $d['lead_ids']))->get();
         $callLeadIds = DB::table('lead_activities')->where('company_id', $cid)->where('user_id', $d['from_user_id'])->whereBetween('next_follow_up_at', [$from, $to])
             ->when(!empty($d['lead_ids']), fn ($q) => $q->whereIn('lead_id', $d['lead_ids']))->pluck('lead_id')->all();
+
+        if (!empty($d['until'])) { return $this->coverUntil($d, $tasks, $callLeadIds, app(LeadHandoverService::class)); }
 
         $movedTasks = 0; $movedLeads = 0;
         DB::transaction(function () use ($tasks, $callLeadIds, $d, $cid, $repo, &$movedTasks, &$movedLeads) {
@@ -135,5 +146,23 @@ class FollowUpCoverController extends Controller
         });
 
         return response()->json(['message' => "Switched {$movedTasks} follow-up(s)" . ($movedLeads ? " and {$movedLeads} lead(s)" : '') . '.', 'tasks' => $movedTasks, 'leads' => $movedLeads]);
+    }
+
+    /** Temporary cover: each lead goes through the handover service, so it has an end date, a history and can be recalled. */
+    private function coverUntil(array $d, $tasks, array $callLeadIds, LeadHandoverService $handovers): JsonResponse
+    {
+        $until = Carbon::parse($d['until']);
+        $leadIds = $tasks->pluck('lead_id')->merge($callLeadIds)->unique()->values();
+        $covered = 0; $skipped = [];
+        foreach (Lead::where('company_id', $this->cid())->whereIn('id', $leadIds)->get() as $lead) {
+            try {
+                $handovers->temporary($lead, (int) $d['to_user_id'], $until, 'staff_absent', null, auth()->id(), (bool) ($d['move_lead'] ?? true));
+                $covered++;
+            } catch (LeadHandoverException $e) { $skipped[] = ['lead_id' => $lead->id, 'why' => $e->getMessage()]; }
+        }
+        return response()->json([
+            'message' => "Covered {$covered} lead(s) until " . $until->format('d M') . '.' . ($skipped ? ' ' . count($skipped) . ' could not be covered.' : ''),
+            'covered' => $covered, 'skipped' => $skipped,
+        ]);
     }
 }

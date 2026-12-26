@@ -66,3 +66,6 @@ Schedule::command('mcp:prune')->dailyAt('03:45')->withoutOverlapping();
 
 // Keep 30 days of cron-run history for Superadmin → Cron Jobs.
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('scheduler_runs')->where('started_at', '<', now()->subDays(30))->delete())->dailyAt('04:00')->name('scheduler-history:prune');
+
+// A temporary lead cover ends by itself the day after its end date (companies set to "manual recall" press Recall instead).
+Schedule::command('leads:recall-handovers')->hourly()->withoutOverlapping();

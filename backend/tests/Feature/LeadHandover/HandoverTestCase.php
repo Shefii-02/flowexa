@@ -30,6 +30,8 @@ abstract class HandoverTestCase extends TestCase
             $t->dateTime('completed_at')->nullable(); $t->timestamps();
         });
         Schema::create('lead_events', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('lead_id'); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('user_id')->nullable(); $t->string('event'); $t->json('payload')->nullable(); $t->timestamps(); });
+        Schema::create('contacts', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('company_id'); $t->string('name')->nullable(); $t->string('phone')->nullable(); $t->timestamps(); });
+        Schema::create('lead_activities', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('lead_id'); $t->unsignedBigInteger('user_id')->nullable(); $t->dateTime('next_follow_up_at')->nullable(); $t->text('notes')->nullable(); $t->dateTime('happened_at')->nullable(); $t->timestamps(); });
         Schema::create('lead_stages', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id'); $t->string('key'); $t->string('label'); $t->string('color')->nullable(); $t->string('type'); $t->unsignedInteger('sort')->default(0);
             $t->boolean('is_default')->default(false); $t->timestamps(); $t->unique(['company_id', 'key']);
