@@ -145,7 +145,7 @@ class SalesActivityMetrics
 
         $byDay = LeadActivity::where('company_id', $companyId)->where('user_id', $userId)->where('kind', 'call')->whereBetween('happened_at', [$monthStart, $monthEnd])
             ->selectRaw('DATE(happened_at) d, SUM(is_first_contact) new_calls, SUM(1 - is_first_contact) follow_up_calls')->groupBy('d')->get()->keyBy('d');
-        $conv = Lead::where('company_id', $companyId)->where('assigned_to', $userId)->whereBetween('enrolled_at', [$monthStart, $monthEnd])
+        $conv = Lead::countedAdmissions($companyId)->where('assigned_to', $userId)->whereBetween('enrolled_at', [$monthStart, $monthEnd])
             ->selectRaw('DATE(enrolled_at) d, COUNT(*) c')->groupBy('d')->pluck('c', 'd');
         $trend = [];
         for ($c = $monthStart->copy(); $c->lte($monthEnd); $c->addDay()) {
@@ -187,7 +187,8 @@ class SalesActivityMetrics
 
     private function leadCount(int $companyId, array $ids, string $col, Carbon $from, Carbon $to)
     {
-        return Lead::where('company_id', $companyId)->whereIn('assigned_to', $ids)->whereBetween($col, [$from, $to])
+        $q = $col === 'enrolled_at' ? Lead::countedAdmissions($companyId) : Lead::where('company_id', $companyId);   // conversions: approved ones only, when the company counts them that way
+        return $q->whereIn('assigned_to', $ids)->whereBetween($col, [$from, $to])
             ->selectRaw('assigned_to, COUNT(*) c')->groupBy('assigned_to')->pluck('c', 'assigned_to');
     }
 }

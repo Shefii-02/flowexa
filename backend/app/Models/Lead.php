@@ -42,6 +42,13 @@ class Lead extends Model
         return $value;
     }
 
+    /** The company's admissions that count toward targets: every conversion, or — when the company counts approved ones only — the approved ones. */
+    public function scopeCountedAdmissions($q, int $companyId)
+    {
+        $q->where($q->getModel()->getTable() . '.company_id', $companyId);
+        return \App\Modules\Lead\Services\LeadRules::countApprovedOnly($companyId) ? $q->whereNotNull($q->getModel()->getTable() . '.verified_at') : $q;
+    }
+
     // ── Relationships ─────────────────────────────────────────────────────────
     public function company(): BelongsTo    { return $this->belongsTo(Company::class); }
     public function contact(): BelongsTo    { return $this->belongsTo(Contact::class); }

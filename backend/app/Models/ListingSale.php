@@ -27,6 +27,17 @@ class ListingSale extends Model
         'sold_at' => 'date:Y-m-d',
     ];
 
+    /**
+     * The sales that count toward targets and incentives. Normally all of them; when the company counts approved admissions only, a sale made
+     * for a lead counts once that lead has been approved (a sale with no lead behind it always counts).
+     */
+    public function scopeCounted($q, int $companyId)
+    {
+        $q->where($q->getModel()->getTable() . '.company_id', $companyId);
+        if (!\App\Modules\Lead\Services\LeadRules::countApprovedOnly($companyId)) { return $q; }
+        return $q->where(fn ($w) => $w->whereNull('lead_id')->orWhereIn('lead_id', Lead::where('company_id', $companyId)->whereNotNull('verified_at')->select('id')));
+    }
+
     public function company(): BelongsTo  { return $this->belongsTo(Company::class); }
     public function listing(): BelongsTo  { return $this->belongsTo(Listing::class); }
     public function lead(): BelongsTo     { return $this->belongsTo(Lead::class); }

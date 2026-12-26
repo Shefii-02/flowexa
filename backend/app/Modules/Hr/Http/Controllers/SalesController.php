@@ -134,7 +134,7 @@ class SalesController extends Controller
         $companyId = $this->companyId();
         $month = $this->monthParam($request);
 
-        $sales = ListingSale::where('company_id', $companyId)
+        $sales = ListingSale::counted($companyId)
             ->whereYear('sold_at', substr($month, 0, 4))
             ->whereMonth('sold_at', substr($month, 5, 2))
             ->with('incentive:id,source_id,amount')
@@ -181,7 +181,7 @@ class SalesController extends Controller
         $comp = app(\App\Modules\Hr\Support\StaffCompensation::class);
         $rows = \Illuminate\Support\Facades\DB::table('hr_staff_targets')->where('company_id', $cid)->where(fn ($q) => $q->where('month', $month)->orWhereNull('month'))->get();
         $users = \App\Models\User::where('company_id', $cid)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        $sold = ListingSale::where('company_id', $cid)->whereYear('sold_at', substr($month, 0, 4))->whereMonth('sold_at', substr($month, 5, 2))
+        $sold = ListingSale::counted($cid)->whereYear('sold_at', substr($month, 0, 4))->whereMonth('sold_at', substr($month, 5, 2))
             ->selectRaw('staff_id, SUM(amount) s')->groupBy('staff_id')->pluck('s', 'staff_id');
         $data = $users->map(function ($u) use ($rows, $comp, $cid, $month, $sold) {
             $mine = $rows->where('user_id', $u->id);
@@ -235,7 +235,7 @@ class SalesController extends Controller
         $profile = HrStaffProfile::forUser($companyId, $userId);
         $target = app(\App\Modules\Hr\Support\StaffCompensation::class)->monthlyTarget($companyId, $userId, $month, $profile);
 
-        $sales = ListingSale::where('company_id', $companyId)->where('staff_id', $userId)
+        $sales = ListingSale::counted($companyId)->where('staff_id', $userId)
             ->whereBetween('sold_at', [$monthStart, $monthEnd])->get(['amount', 'sold_at']);
         $achieved = (float) $sales->sum('amount');
 
@@ -275,7 +275,7 @@ class SalesController extends Controller
     /** @return array<int, array<string, mixed>> */
     private function leaderboard(int $companyId, Carbon $monthStart, Carbon $monthEnd, int $userId): array
     {
-        $sold = ListingSale::where('company_id', $companyId)
+        $sold = ListingSale::counted($companyId)
             ->whereBetween('sold_at', [$monthStart, $monthEnd])
             ->selectRaw('staff_id, SUM(amount) as total')->groupBy('staff_id')->pluck('total', 'staff_id');
 

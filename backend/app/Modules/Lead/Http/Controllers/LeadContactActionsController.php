@@ -122,7 +122,7 @@ class LeadContactActionsController extends Controller
     /** PUT /leads/rules — leads.manage. Turning verification OFF for an outcome also approves the leads of that outcome already waiting. */
     public function rulesUpdate(Request $request): JsonResponse
     {
-        $d = $request->validate(['handover_recall' => 'sometimes|in:auto,manual', 'verify_converted' => 'sometimes|boolean', 'verify_closed' => 'sometimes|boolean', 'verify_deleted' => 'sometimes|boolean', 'held_discard_approval' => 'sometimes|boolean', 'held_auto_assign' => 'sometimes|boolean', 'held_staff_ids' => 'sometimes|array|max:200', 'held_staff_ids.*' => 'integer', 'cover_mode' => 'sometimes|in:date,datetime']);
+        $d = $request->validate(['count_approved_only' => 'sometimes|boolean', 'handover_recall' => 'sometimes|in:auto,manual', 'verify_converted' => 'sometimes|boolean', 'verify_closed' => 'sometimes|boolean', 'verify_deleted' => 'sometimes|boolean', 'held_discard_approval' => 'sometimes|boolean', 'held_auto_assign' => 'sometimes|boolean', 'held_staff_ids' => 'sometimes|array|max:200', 'held_staff_ids.*' => 'integer', 'cover_mode' => 'sometimes|in:date,datetime']);
         $company = auth()->user()->company;
         $cid = (int) $company->id;
         $settings = (array) $company->settings;

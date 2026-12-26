@@ -10,7 +10,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use App\Modules\Lead\DTOs\UpdateLeadDTO;
 use App\Modules\Lead\Repositories\LeadRepository;
+use App\Modules\Lead\Services\LeadRules;
 use App\Modules\Lead\Services\LeadStageService;
+use App\Modules\Hr\Support\SalesService;
+use App\Modules\Hr\Support\StaffCompensation;
+use App\Models\ListingSale;
+use App\Services\UserNotifier;
 
 /**
  * Verify (approve) converted and closed leads — a checking step for whoever holds `leads.verify`.
@@ -80,7 +85,9 @@ class LeadVerificationController extends Controller
         $page = $listQ->with(['contact:id,name,phone,email', 'assignedTo:id,name', 'verifiedBy:id,name', 'listing:id,title'])->paginate((int) ($f['per_page'] ?? 25));
         $labels = LeadStageService::all((int) auth()->user()->company_id)->pluck('label', 'key');
 
+        $effect = LeadRules::countApprovedOnly((int) auth()->user()->company_id) ? $this->impacts($page->getCollection()) : [];
         $page->getCollection()->transform(fn (Lead $l) => [
+            'impact' => $effect[$l->id] ?? null,
             // where a "Reject" would send it: the stage it was in before it was closed
             'rollback_to' => in_array($l->stage, ['enrolled', 'lost'], true) || in_array($l->stage, $closed, true) ? ($labels[$this->previousStage($l, $closed)] ?? null) : null,
             'rejected_at' => $l->verification_rejected_at?->toIso8601String(), 'reject_reason' => $l->verification_reject_reason,
@@ -109,7 +116,7 @@ class LeadVerificationController extends Controller
     /**
      * POST /leads/verification/reject  { lead_ids: [], reason }
      * Sends each (waiting) lead back to the stage it was in before it was closed, remembers why, and tells its owner.
-     * What closing created — a recorded sale, its incentive, an installment plan — is NOT undone here.
+     * A recorded sale and an installment plan are NOT undone here. When the company counts approved admissions only, a pending incentive is withdrawn (a paid one stays).
      */
     public function reject(Request $request, LeadRepository $repo): JsonResponse
     {
@@ -120,12 +127,13 @@ class LeadVerificationController extends Controller
         $labels = LeadStageService::all($cid)->pluck('label', 'key');
         $me = auth()->user();
 
-        $moved = 0;
+        $moved = 0; $paidStays = 0;
         foreach ($leads as $l) {
             $from = $l->stage; $to = $this->previousStage($l, $closed);
             $repo->update($l, new UpdateLeadDTO(stage: $to, reason: 'Verification rejected: ' . $d['reason']));
             $l->update(['verification_rejected_at' => now(), 'verification_rejected_by' => $me->id, 'verification_reject_reason' => $d['reason']]);
             $repo->logEvent($l, 'verification_rejected', ['from' => $from, 'to' => $to, 'reason' => $d['reason'], 'by' => $me->id]);
+            if (app(SalesService::class)->onLeadUnapproved($l->fresh())) { $paidStays++; }   // a pending incentive is withdrawn; a paid one stays
             if ($l->assigned_to && (int) $l->assigned_to !== (int) $me->id) {
                 try {   // the owner hears about it straight away
                     app(\App\Services\FirebasePushService::class)->sendToUser((int) $l->assigned_to, 'lead_verification_rejected', 'Lead sent back',
@@ -135,7 +143,17 @@ class LeadVerificationController extends Controller
             $moved++;
         }
 
-        return response()->json(['count' => $moved, 'message' => "{$moved} lead(s) sent back to their earlier stage."]);
+        return response()->json(['count' => $moved, 'message' => "{$moved} lead(s) sent back to their earlier stage." . ($paidStays ? " {$paidStays} incentive(s) were already paid, so they stay — settle them in HR." : '')]);
+    }
+
+    /** The owner hears it counts now (and what it earns). Best effort. */
+    private function tellOwnerApproved(Lead $lead): void
+    {
+        if (!$lead->assigned_to || (int) $lead->assigned_to === (int) auth()->id() || $lead->stage !== 'enrolled') { return; }
+        $earn = (float) \App\Modules\Hr\Models\HrIncentive::where('company_id', $lead->company_id)->where('source_type', 'listing_sale')
+            ->whereIn('source_id', ListingSale::where('lead_id', $lead->id)->select('id'))->sum('amount');
+        UserNotifier::record([(int) $lead->assigned_to], (int) $lead->company_id, 'lead_verified', 'Admission approved',
+            ($lead->contact?->name ?: $lead->contact?->phone ?: 'An admission') . ' was approved and now counts toward your target.' . ($earn > 0 ? ' Incentive ₹' . number_format($earn) . ' is pending.' : ''), ['lead_id' => $lead->id, 'action' => 'lead']);
     }
 
     /** POST /leads/verification/approve  { lead_ids: [] }  or  { all_matching: true, ...the same filters } */
@@ -177,7 +195,44 @@ class LeadVerificationController extends Controller
             ], $chunk));
         }
 
+        // approval is what makes an admission count: its incentive is issued now, or withdrawn if the approval is taken back
+        $sales = app(SalesService::class); $paid = 0;
+        foreach (array_chunk($ids, 200) as $chunk) {
+            foreach (Lead::with('contact:id,name,phone')->whereIn('id', $chunk)->get() as $lead) {
+                if ($approve) { $sales->onLeadApproved($lead); $this->tellOwnerApproved($lead); }
+                elseif ($sales->onLeadUnapproved($lead)) { $paid++; }
+            }
+        }
+
         $n = count($ids);
-        return response()->json(['count' => $n, 'message' => $approve ? "{$n} lead(s) verified." : "{$n} approval(s) removed."]);
+        $note = $paid ? " {$paid} incentive(s) were already paid, so they stay — settle them in HR." : '';
+        return response()->json(['count' => $n, 'message' => ($approve ? "{$n} lead(s) verified." : "{$n} approval(s) removed.") . $note]);
+    }
+
+    /**
+     * "What approving does": for each admission still waiting, the owner's target for the month, what counts so far, what it would be with this one,
+     * and the incentive it would create. Only when the company counts approved admissions only.
+     * @return array<int, array{target: float, achieved: float, after: float, incentive: float}>
+     */
+    private function impacts($leads): array
+    {
+        $cid = (int) auth()->user()->company_id;
+        $sales = app(SalesService::class); $comp = app(StaffCompensation::class);
+        $out = []; $memo = [];
+        foreach ($leads as $l) {
+            if ($l->stage !== 'enrolled' || $l->verified_at || !$l->assigned_to) { continue; }
+            $sale = ListingSale::where('company_id', $cid)->where('lead_id', $l->id)->first();
+            $amount = (float) ($sale?->amount ?? $l->sale_value ?? 0);
+            if ($amount <= 0) { continue; }
+            $day = ($sale?->sold_at ?? $l->enrolled_at ?? now());
+            $month = Carbon::parse($day)->format('Y-m');
+            $memo[$l->assigned_to . $month] ??= [
+                'target'   => round($comp->monthlyTarget($cid, (int) $l->assigned_to, $month), 2),
+                'achieved' => round((float) ListingSale::counted($cid)->where('staff_id', $l->assigned_to)->whereBetween('sold_at', [Carbon::parse($month . '-01')->toDateString(), Carbon::parse($month . '-01')->endOfMonth()->toDateString()])->sum('amount'), 2),
+            ];
+            $m = $memo[$l->assigned_to . $month];
+            $out[$l->id] = ['target' => $m['target'], 'achieved' => $m['achieved'], 'after' => round($m['achieved'] + $amount, 2), 'incentive' => $sales->estimateIncentive($cid, $l->listing_id, $amount)];
+        }
+        return $out;
     }
 }

@@ -32,9 +32,9 @@ class DailyReportService
             'followups_pending' => (int) CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('type', 'followup')->where('status', 'open')->where('due_at', '<=', $day->copy()->endOfDay())->count(),
             'tasks_done' => (int) CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('type', '!=', 'followup')->where('status', 'done')->whereDate('completed_at', $day)->count(),
             'new_leads' => (int) $mine()->whereDate('assigned_at', $day)->count(),
-            'conversions' => (int) $mine()->whereDate('enrolled_at', $day)->count(),
+            'conversions' => (int) Lead::countedAdmissions($cid)->where('assigned_to', $uid)->whereDate('enrolled_at', $day)->count(),
             'lost' => (int) $mine()->whereDate('lost_at', $day)->count(),
-            'sales_amount' => round((float) ListingSale::where('company_id', $cid)->where('staff_id', $uid)->whereDate('sold_at', $day)->sum('amount'), 2),
+            'sales_amount' => round((float) ListingSale::counted($cid)->where('staff_id', $uid)->whereDate('sold_at', $day)->sum('amount'), 2),
             'worked_minutes' => $row ? $this->att->workedMinutesFor($row) : 0,
         ];
     }

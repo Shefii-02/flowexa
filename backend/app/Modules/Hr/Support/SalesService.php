@@ -6,6 +6,8 @@ use App\Models\Listing;
 use App\Models\ListingSale;
 use App\Modules\Hr\Models\HrIncentive;
 use App\Modules\Hr\Models\HrIncentiveRule;
+use App\Models\Lead;
+use App\Modules\Lead\Services\LeadRules;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -62,29 +64,76 @@ class SalesService
                 return $sale->fresh(['staff:id,name', 'listing:id,title']);
             }
 
-            [$incentiveAmount, $rule] = $this->resolveIncentive($companyId, $listing, $amount);
-            if (round($incentiveAmount, 2) <= 0) {   // nothing earned: the sale stands, with no ₹0 incentive row
-                return $sale->fresh(['staff:id,name', 'listing:id,title']);
-            }
+            // An admission that still waits for approval earns nothing yet (when the company counts approved admissions only)
+            if ($this->waitsForApproval($companyId, $sale->lead_id)) { return $sale->fresh(['staff:id,name', 'listing:id,title']); }
 
-            $incentive = HrIncentive::create([
-                'company_id'        => $companyId,
-                'user_id'           => $sale->staff_id,
-                'incentive_rule_id' => $rule?->id,
-                'source_type'       => 'listing_sale',
-                'source_id'         => $sale->id,
-                'title'             => 'Sale: ' . ($sale->item_label ?: 'catalog item'),
-                'base_amount'       => $amount,
-                'amount'            => round($incentiveAmount, 2),
-                'earned_on'         => $sale->sold_at,
-                'status'            => 'pending',
-                'note'              => $data['note'] ?? null,
-            ]);
-
-            $sale->update(['incentive_id' => $incentive->id]);
-
-            return $sale->fresh(['staff:id,name', 'listing:id,title', 'incentive']);
+            return $this->postIncentive($sale, $listing, $data['note'] ?? null) ?? $sale->fresh(['staff:id,name', 'listing:id,title']);
         });
+    }
+
+    /** True when this sale's lead is not approved yet and the company counts approved admissions only. */
+    private function waitsForApproval(int $companyId, ?int $leadId): bool
+    {
+        if (!$leadId || !LeadRules::countApprovedOnly($companyId)) { return false; }
+        $lead = Lead::where('company_id', $companyId)->find($leadId);
+        return $lead && !$lead->verified_at;
+    }
+
+    /** Creates the incentive of a sale from the rules and links it. Null when there is nothing to earn. @return ListingSale|null the refreshed sale */
+    private function postIncentive(ListingSale $sale, ?Listing $listing, ?string $note): ?ListingSale
+    {
+        [$incentiveAmount, $rule] = $this->resolveIncentive((int) $sale->company_id, $listing, (float) $sale->amount);
+        if (round($incentiveAmount, 2) <= 0) { return null; }   // nothing earned: the sale stands, with no ₹0 incentive row
+
+        $incentive = HrIncentive::create([
+            'company_id'        => $sale->company_id,
+            'user_id'           => $sale->staff_id,
+            'incentive_rule_id' => $rule?->id,
+            'source_type'       => 'listing_sale',
+            'source_id'         => $sale->id,
+            'title'             => 'Sale: ' . ($sale->item_label ?: 'catalog item'),
+            'base_amount'       => (float) $sale->amount,
+            'amount'            => round($incentiveAmount, 2),
+            'earned_on'         => $sale->sold_at,
+            'status'            => 'pending',
+            'note'              => $note,
+        ]);
+        $sale->update(['incentive_id' => $incentive->id]);
+
+        return $sale->fresh(['staff:id,name', 'listing:id,title', 'incentive']);
+    }
+
+    /** The lead was approved: its sale(s) now earn their incentive. Safe to call twice. */
+    public function onLeadApproved(Lead $lead): void
+    {
+        foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->whereNull('incentive_id')->get() as $sale) {
+            $this->postIncentive($sale, $sale->listing_id ? Listing::where('company_id', $sale->company_id)->find($sale->listing_id) : null, $sale->note);
+        }
+    }
+
+    /**
+     * The approval was taken back or the admission rejected: a pending incentive is withdrawn (when the company counts approved admissions only).
+     * @return bool true when an incentive was already paid out, so it stays and someone has to settle it
+     */
+    public function onLeadUnapproved(Lead $lead): bool
+    {
+        if (!LeadRules::countApprovedOnly((int) $lead->company_id)) { return false; }
+        $paid = false;
+        foreach (ListingSale::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->whereNotNull('incentive_id')->get() as $sale) {
+            $inc = HrIncentive::find($sale->incentive_id);
+            if ($inc && $inc->status === 'paid') { $paid = true; continue; }
+            $inc?->delete();
+            $sale->update(['incentive_id' => null]);
+        }
+        return $paid;
+    }
+
+    /** What approving would earn, for the approval screen. */
+    public function estimateIncentive(int $companyId, ?int $listingId, float $amount): float
+    {
+        if ($amount <= 0) { return 0.0; }
+        $listing = $listingId ? Listing::where('company_id', $companyId)->find($listingId) : null;
+        return round($this->resolveIncentive($companyId, $listing, $amount)[0], 2);
     }
 
     /** An incentive that is not tied to a sale row (instalment payments when HR counts incentives differently from targets). */

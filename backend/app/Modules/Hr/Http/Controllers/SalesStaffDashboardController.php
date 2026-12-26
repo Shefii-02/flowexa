@@ -88,7 +88,7 @@ class SalesStaffDashboardController extends Controller
     {
         $profile = HrStaffProfile::forUser($cid, $uid);
         $target = app(StaffCompensation::class)->monthlyTarget($cid, $uid, $ms->format('Y-m'), $profile);
-        $q = fn () => ListingSale::where('company_id', $cid)->where('staff_id', $uid);
+        $q = fn () => ListingSale::counted($cid)->where('staff_id', $uid);   // approved admissions only, when the company counts them that way
         $achieved = (float) $q()->whereBetween('sold_at', [$ms->toDateString(), $me->toDateString()])->sum('amount');
         $count = $q()->whereBetween('sold_at', [$ms->toDateString(), $me->toDateString()])->count();
 
@@ -98,7 +98,7 @@ class SalesStaffDashboardController extends Controller
             $series[] = ['label' => $a->format('M'), 'amount' => round((float) $q()->whereBetween('sold_at', [$a->toDateString(), $b->toDateString()])->sum('amount'), 2)];
         }
         // rank among active staff by this month's sales
-        $totals = ListingSale::where('company_id', $cid)->whereBetween('sold_at', [$ms->toDateString(), $me->toDateString()])->selectRaw('staff_id, SUM(amount) t')->groupBy('staff_id')->pluck('t', 'staff_id');
+        $totals = ListingSale::counted($cid)->whereBetween('sold_at', [$ms->toDateString(), $me->toDateString()])->selectRaw('staff_id, SUM(amount) t')->groupBy('staff_id')->pluck('t', 'staff_id');
         $ids = HrStaffProfile::where('company_id', $cid)->where('is_active', true)->pluck('user_id');
         $ranked = $ids->mapWithKeys(fn ($i) => [$i => (float) ($totals[$i] ?? 0)])->sortByDesc(fn ($t) => $t)->keys()->values();
         $pos = $ranked->search($uid);
@@ -108,6 +108,7 @@ class SalesStaffDashboardController extends Controller
             'target' => $target, 'achieved' => round($achieved, 2), 'count' => $count, 'progress' => $target > 0 ? round(min($achieved / $target * 100, 999), 1) : null,
             'rank' => $pos === false ? null : $pos + 1, 'rank_of' => $ranked->count(), 'series' => $series,
             'incentive_month' => round((float) (clone $inc)->sum('amount'), 2),
+            'admissions' => (app(\App\Modules\Lead\Services\AdmissionApprovalService::class)->forUsers($cid, [$uid], $ms, $me)[$uid] ?? []) + ['counting_approved_only' => \App\Modules\Lead\Services\LeadRules::countApprovedOnly($cid)],
             'recent' => $q()->orderByDesc('sold_at')->orderByDesc('id')->limit(6)->get(['id', 'item_label', 'amount', 'sold_at'])
                 ->map(fn ($s) => ['id' => $s->id, 'item' => $s->item_label ?: 'Sale', 'amount' => (float) $s->amount, 'date' => $s->sold_at?->toDateString() ?? (string) $s->sold_at])->values(),
         ];
@@ -187,7 +188,7 @@ class SalesStaffDashboardController extends Controller
     {
         $profile = $this->att->profileFor($cid, $uid);
         $target = app(StaffCompensation::class)->monthlyTarget($cid, $uid, $ms->format('Y-m'), $profile);
-        $byDay = ListingSale::where('company_id', $cid)->where('staff_id', $uid)->whereBetween('sold_at', [$ms->toDateString(), $me->toDateString()])
+        $byDay = ListingSale::counted($cid)->where('staff_id', $uid)->whereBetween('sold_at', [$ms->toDateString(), $me->toDateString()])
             ->selectRaw('sold_at d, SUM(amount) a, COUNT(*) n')->groupBy('d')->get()->mapWithKeys(fn ($r) => [Carbon::parse($r->d)->toDateString() => ['a' => (float) $r->a, 'n' => (int) $r->n]])->all();
 
         $days = []; $total = 0; $elapsed = 0; $left = 0; $cum = 0.0; $cumBefore = 0.0; $today = today();
