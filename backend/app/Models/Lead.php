@@ -15,7 +15,7 @@ class Lead extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'contact_id', 'assigned_to', 'assigned_by',
+        'company_id', 'contact_id', 'assigned_to', 'assigned_by', 'original_owner_id',
         'flow_node_id', 'campaign_id', 'wa_open_campaign_id', 'stage', 'priority', 'category', 'language',
         'source', 'origin_type', 'origin_id', 'origin_label',
         'notes', 'crm_id', 'followed_up_at', 'enrolled_at', 'lost_at', 'assigned_at',
