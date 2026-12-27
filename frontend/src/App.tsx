@@ -129,6 +129,8 @@ import ErrorLogsPage from '@/pages/superadmin/ErrorLogsPage'
 import SystemLogPage from '@/pages/superadmin/SystemLogPage'
 import AiTestPage from '@/pages/superadmin/AiTestPage'
 import DemoRequestsPage from '@/pages/superadmin/DemoRequestsPage'
+import ServiceRequestsPage from '@/pages/superadmin/ServiceRequestsPage'
+import ServicesPricingPage from '@/pages/services/ServicesPricingPage'
 import SupportDeskPage from '@/pages/superadmin/SupportDeskPage'
 import SenderLimitsPage from '@/pages/superadmin/SenderLimitsPage'
 import SupportTicketsPage from '@/pages/support/SupportTicketsPage'
@@ -763,9 +765,14 @@ export default function App() {
                 element={<SuperAdminRoute><SupportDeskPage /></SuperAdminRoute>}
               />
               <Route path="support" element={<SupportTicketsPage />} />
+              <Route path="services-pricing" element={<ServicesPricingPage />} />
               <Route
                 path="superadmin/demo-requests"
                 element={<SuperAdminRoute><DemoRequestsPage /></SuperAdminRoute>}
+              />
+              <Route
+                path="superadmin/service-requests"
+                element={<SuperAdminRoute><ServiceRequestsPage /></SuperAdminRoute>}
               />
               <Route
                 path="superadmin/cron-jobs"

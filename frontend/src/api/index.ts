@@ -1381,3 +1381,14 @@ export const pricingApi = {
   restore: (id: number) => api.post<{ version: number }>(`/superadmin/pricing/restore/${id}`),
   reset:   () => api.post<{ version: number }>('/superadmin/pricing/reset'),
 }
+
+// ── Services & Pricing: a company's owner/admin browses the price list and sends a request; the platform team works them in Service Requests ──
+export type ServiceRequestRow = { id: number; kind: 'service' | 'combo' | 'addon'; item_id: string | null; item_name: string; billing: 'yearly' | 'monthly' | null; quoted_price: number | null; preferred_time: string | null; message: string | null; status: string; created_at: string }
+export const serviceRequestApi = {
+  catalog: () => api.get<{ data: import('@/lib/salesPricing').PricingData | null }>('/service-catalog'),
+  mine:    () => api.get<{ requests: ServiceRequestRow[] }>('/service-requests'),
+  send:    (d: Record<string, unknown>) => api.post<{ message: string; duplicate?: boolean }>('/service-requests', d),
+  list:    (params: Record<string, unknown>) => api.get('/superadmin/service-requests', { params }),
+  update:  (id: number, d: Record<string, unknown>) => api.put(`/superadmin/service-requests/${id}`, d),
+  remove:  (id: number) => api.delete(`/superadmin/service-requests/${id}`),
+}

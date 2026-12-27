@@ -23,6 +23,7 @@ export function CompanyAdminNav() {
         <button key={k} onClick={() => { ws.choose(k); nav('/dashboard') }} className={cn('w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm text-left transition-colors', 'text-gray-600 hover:bg-gray-50 hover:text-gray-800')}>
           <span className="text-base w-5 text-center leading-none">{icon}</span><span className="flex-1">{label}</span><span className="text-gray-300">›</span>
         </button>))}
+      <QLink top personal to="/services-pricing" icon="💎" label="Services & Pricing" />
       <CommonTabs prefix="ca" />
     </>
   )

@@ -20,6 +20,7 @@ export const SUPERADMIN_NAV: { id: string; section: string; icon: string; label:
   {
     id: 'sales', section: 'Business', icon: '🎯', label: 'Sales & Companies', items: [
       { to: '/superadmin/demo-requests', icon: '📅', label: 'Demo Requests (CRM)' },
+      { to: '/superadmin/service-requests', icon: '🛎️', label: 'Service Requests' },
       { to: '/superadmin/companies', icon: '🏢', label: 'Companies' },
       { to: '/superadmin/expiries', icon: '⏳', label: 'Plan expiry' },
     ]

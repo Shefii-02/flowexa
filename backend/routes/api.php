@@ -261,6 +261,10 @@ Route::prefix('v1')->group(function () {
                 Route::get('pricing',         [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'show']);
                 Route::get('pricing/history', [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'history']);
 
+                Route::get('service-requests',         [\App\Http\Controllers\ServiceRequestController::class, 'index']);
+                Route::put('service-requests/{id}',    [\App\Http\Controllers\ServiceRequestController::class, 'update'])->whereNumber('id');
+                Route::delete('service-requests/{id}', [\App\Http\Controllers\ServiceRequestController::class, 'destroy'])->whereNumber('id');
+
                 Route::get('demo-requests',         [\App\Http\Controllers\DemoRequestController::class, 'index']);
                 Route::put('demo-requests/{id}',    [\App\Http\Controllers\DemoRequestController::class, 'update']);
                 Route::delete('demo-requests/{id}', [\App\Http\Controllers\DemoRequestController::class, 'destroy']);
@@ -560,6 +564,13 @@ Route::prefix('v1')->group(function () {
         });
 
 
+
+        // ── Services & Pricing (company owner/admin → platform): the price list with a Request button ─────
+        Route::middleware(['jwt.auth', 'company.active'])->group(function () {
+            Route::get('service-catalog',   [\App\Http\Controllers\ServiceRequestController::class, 'catalog']);
+            Route::get('service-requests',  [\App\Http\Controllers\ServiceRequestController::class, 'mine']);
+            Route::post('service-requests', [\App\Http\Controllers\ServiceRequestController::class, 'store']);
+        });
 
         // ── Support tickets (company → platform) ─────────────────────────────────
         Route::prefix('support-tickets')->name('support-tickets.')->middleware(['jwt.auth', 'company.active'])->group(function () {
