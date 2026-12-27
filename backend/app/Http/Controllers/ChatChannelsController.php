@@ -74,6 +74,10 @@ class ChatChannelsController extends Controller
         ]]);
     }
 
+
+
+
+
     /** GET /chat-channels/wa-chat?session= — my leads that came in on WhatsApp (a session), newest activity first. Opening one shows its WhatsApp chat. */
     public function waChat(Request $request): JsonResponse
     {
