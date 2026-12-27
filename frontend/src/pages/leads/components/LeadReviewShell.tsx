@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
-import { usePermission } from '@/store'
+import { usePermission, useModule } from '@/store'
 import { useLeadSidebarCounts } from '@/lib/useLeadSidebarCounts'
 import { CountBadge } from '@/components/layout/sidebar/primitives'
 
@@ -10,7 +10,7 @@ export const REVIEW_PATHS = ['/crm/leads/verification', '/crm/leads/held', '/crm
 export default function LeadReviewShell({ children }: { children: ReactNode }) {
   const canVerify = usePermission('leads.verify')
   const canManage = usePermission('leads.manage')
-  const lead = useLeadSidebarCounts()
+  const lead = useLeadSidebarCounts(useModule('leads'))
   const tabs: { to: string; label: string; icon: string; show: boolean; badge?: number; tone?: string }[] = [
     { to: '/crm/leads/verification', label: 'Verify Leads', icon: '✅', show: canVerify, badge: lead.verify_pending, tone: 'bg-green-600' },
     { to: '/crm/leads/held', label: 'Lead Review (Held)', icon: '🛂', show: canManage, badge: lead.held, tone: 'bg-amber-500' },

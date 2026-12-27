@@ -28,7 +28,8 @@ export default function SalesMenu() {
   const canVerifyLeads = usePermission('leads.verify')
   const canManageLeads = usePermission('leads.manage')
   const { counts } = useNotificationCounts(true)
-  const lead = useLeadSidebarCounts()   // background, after first paint
+  const hasLeads = useModule('leads')
+  const lead = useLeadSidebarCounts(hasLeads)   // background, after first paint — not asked at all when the plan has no Leads (the server would answer 403)
 
   return (
     <>
