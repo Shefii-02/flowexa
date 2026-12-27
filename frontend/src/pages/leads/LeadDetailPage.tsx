@@ -10,6 +10,7 @@ import ContactMergePanel from './components/ContactMergePanel'
 import LeadChannelChats from './components/LeadChannelChats'
 import LeadReferrer from './components/LeadReferrer'
 import LeadHandoverCard from './components/LeadHandoverCard'
+import LeadReviewCard from '@/pages/reviews/LeadReviewCard'
 import StaffRolesCard from './components/StaffRolesCard'
 import LeadJourneyCard from './components/LeadJourneyCard'
 import { useStageNote } from './components/StageReason'
@@ -637,6 +638,7 @@ export default function LeadDetailPage() {
 
           {/* Who owned it, who has it now, and every cover / transfer */}
           <LeadJourneyCard leadId={lead.id} canManage={canManage && canSeeStaff} refreshKey={lead.assigned_to?.id} onChanged={load} />
+          {lead.stage === 'enrolled' && <LeadReviewCard leadId={lead.id} />}
           <LeadHandoverCard leadId={lead.id} closed={['enrolled', 'lost'].includes(lead.stage)} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
           <StaffRolesCard leadId={lead.id} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
 

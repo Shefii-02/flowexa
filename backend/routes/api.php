@@ -572,6 +572,26 @@ Route::prefix('v1')->group(function () {
             Route::post('service-requests', [\App\Http\Controllers\ServiceRequestController::class, 'store']);
         });
 
+        // ── Customer reviews (after a lead is enrolled): the form, the share link, and the reviews list. Gated to the Leads module by its "reviews" prefix ──
+        Route::prefix('reviews')->middleware(['jwt.auth', 'company.active'])->group(function () {
+            $f = \App\Modules\Review\Http\Controllers\ReviewFormController::class;
+            $r = \App\Modules\Review\Http\Controllers\ReviewRequestController::class;
+            $l = \App\Modules\Review\Http\Controllers\ReviewListController::class;
+            Route::get('form', [$f, 'show']);
+            Route::put('form', [$f, 'update']);
+            Route::get('leads/{lead}/request',  [$r, 'show'])->whereNumber('lead');
+            Route::post('leads/{lead}/request', [$r, 'store'])->whereNumber('lead');
+            Route::get('summary',      [$l, 'summary']);
+            Route::get('not-reviewed', [$l, 'notReviewed']);
+            Route::get('/',            [$l, 'index']);
+        });
+
+        // The customer's review page — no login; the unguessable link is the key and it works once.
+        Route::prefix('public/review')->middleware('throttle:30,1')->group(function () {
+            Route::get('{token}',  [\App\Modules\Review\Http\Controllers\PublicReviewController::class, 'show']);
+            Route::post('{token}', [\App\Modules\Review\Http\Controllers\PublicReviewController::class, 'submit']);
+        });
+
         // ── Support tickets (company → platform) ─────────────────────────────────
         Route::prefix('support-tickets')->name('support-tickets.')->middleware(['jwt.auth', 'company.active'])->group(function () {
             Route::middleware('permission:support_tickets.view')->group(function () {

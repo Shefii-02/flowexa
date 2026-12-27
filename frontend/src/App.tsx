@@ -131,6 +131,9 @@ import AiTestPage from '@/pages/superadmin/AiTestPage'
 import DemoRequestsPage from '@/pages/superadmin/DemoRequestsPage'
 import ServiceRequestsPage from '@/pages/superadmin/ServiceRequestsPage'
 import ServicesPricingPage from '@/pages/services/ServicesPricingPage'
+import ReviewsPage from '@/pages/reviews/ReviewsPage'
+import ReviewFormSettingsPage from '@/pages/reviews/ReviewFormSettingsPage'
+import PublicReviewPage from '@/pages/reviews/PublicReviewPage'
 import SupportDeskPage from '@/pages/superadmin/SupportDeskPage'
 import SenderLimitsPage from '@/pages/superadmin/SenderLimitsPage'
 import SupportTicketsPage from '@/pages/support/SupportTicketsPage'
@@ -335,6 +338,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/connect/authorize" element={<ConnectAuthorizePage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/review/:token" element={<PublicReviewPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
@@ -766,6 +770,8 @@ export default function App() {
               />
               <Route path="support" element={<SupportTicketsPage />} />
               <Route path="services-pricing" element={<ServicesPricingPage />} />
+              <Route path="reviews" element={<ReviewsPage />} />
+              <Route path="reviews/form" element={<ReviewFormSettingsPage />} />
               <Route
                 path="superadmin/demo-requests"
                 element={<SuperAdminRoute><DemoRequestsPage /></SuperAdminRoute>}

@@ -1384,6 +1384,23 @@ export const pricingApi = {
 
 // ── Services & Pricing: a company's owner/admin browses the price list and sends a request; the platform team works them in Service Requests ──
 export type ServiceRequestRow = { id: number; kind: 'service' | 'combo' | 'addon'; item_id: string | null; item_name: string; billing: 'yearly' | 'monthly' | null; quoted_price: number | null; preferred_time: string | null; message: string | null; status: string; created_at: string }
+// ── Customer reviews after a lead is enrolled: admin's form, the one-time share link, the reviews table ──
+export type ReviewQuestion = { key: string; type: 'rating' | 'text' | 'long_text' | 'choice' | 'yes_no'; label: string; required: boolean; scale?: 5 | 10; low_label?: string; high_label?: string; options?: string[] }
+export type ReviewForm = { version: number; questions: ReviewQuestion[]; message_template: string; expiry_days: number }
+export type ReviewLink = { id: number; status: 'sent' | 'opened' | 'submitted' | 'expired'; url: string; message: string; customer_phone: string | null; opened_at: string | null; submitted_at: string | null; expires_at: string | null }
+export type ReviewRow = { id: number; customer_name: string | null; course: string | null; staff_id: number | null; staff: string | null; overall_rating: number | null; comment: string | null; submitted_at: string; answers: { label: string; type: string; scale: number | null; answer: string | number | null }[] }
+export type ReviewStaffRow = { staff_id: number; name: string; sent: number; submitted: number; response_rate: number; avg_rating: number | null; low_count: number }
+export type ReviewPending = { lead_id: number; customer_name: string | null; customer_phone: string | null; enrolled_at: string | null; staff: string | null; request_status: string | null }
+export const reviewApi = {
+  form:        () => api.get<{ form: ReviewForm; is_default: boolean }>('/reviews/form'),
+  saveForm:    (d: Omit<ReviewForm, 'version'>) => api.put<{ version: number }>('/reviews/form', d),
+  leadLink:    (leadId: number) => api.get<{ request: ReviewLink | null }>(`/reviews/leads/${leadId}/request`),
+  makeLink:    (leadId: number, renew = false) => api.post<{ request: ReviewLink }>(`/reviews/leads/${leadId}/request`, null, { params: renew ? { renew: 1 } : {} }),
+  list:        (params: Record<string, unknown>) => api.get<{ reviews: { data: ReviewRow[]; current_page: number; last_page: number; total: number; per_page: number }; stats: { count: number; avg_rating: number | null } }>('/reviews', { params }),
+  summary:     () => api.get<{ staff: ReviewStaffRow[] }>('/reviews/summary'),
+  notReviewed: () => api.get<{ leads: ReviewPending[] }>('/reviews/not-reviewed'),
+}
+
 export const serviceRequestApi = {
   catalog: () => api.get<{ data: import('@/lib/salesPricing').PricingData | null }>('/service-catalog'),
   mine:    () => api.get<{ requests: ServiceRequestRow[] }>('/service-requests'),

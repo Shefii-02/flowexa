@@ -28,7 +28,7 @@ class Modules
         // ── Sales ───────────────────────────────────────────────────────────────────
         'crm'           => ['CRM',            '🗂️', 'sales', 'Contacts, labels, deals, tasks and segments',            ['crm']],   // contacts & labels APIs are shared infrastructure (campaigns, inbox) so only the UI hides them
         'tasks'         => ['Tasks',          '📋', 'sales', 'Tasks, follow-ups and calendar',                         ['tasks']],
-        'leads'         => ['Leads',          '🎯', 'sales', 'Lead capture, categories and assignment',               ['leads', 'lead-categories', 'lead-assignments', 'lead-assignment-rules']],
+        'leads'         => ['Leads',          '🎯', 'sales', 'Lead capture, categories and assignment',               ['leads', 'lead-categories', 'lead-assignments', 'lead-assignment-rules', 'reviews']],
         // ── Business ────────────────────────────────────────────────────────────────
         'hr'            => ['HR',             '👥', 'business', 'Attendance, payroll, leave and incentives',          ['hr']],
         'finance'       => ['Finance / Accounts', '🧮', 'business', 'Invoices, books, payments and reports',          ['accounts']],
