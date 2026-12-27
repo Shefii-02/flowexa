@@ -127,6 +127,11 @@ class User extends Authenticatable implements JWTSubject
             $viaOther = array_merge($e['from_complimentary'] ?? [], $e['from_addons'] ?? []);
             $perms = array_values(array_filter($perms, fn ($k) => $plan->allowsPermission($k) || in_array(\App\Support\Modules::permissionModule($k), $viaOther, true)));
         }
+        // Whatever the plan's own permission list says, a permission is only granted while its service is on: in the plan, bought as an add-on, or
+        // complimentary and not yet expired. After a complimentary period ends, its permissions disappear on their own.
+        if (!$this->isSuperAdmin() && $this->company?->plan_id && $this->company->plan) {
+            $perms = \App\Support\Entitlements::onlyAvailable($perms, \App\Support\Entitlements::forCompany($this->company));
+        }
         return $this->_effectivePerms = $perms;
     }
 

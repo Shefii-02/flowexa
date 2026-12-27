@@ -21,6 +21,13 @@ class InstallmentController extends Controller
 {
     public function __construct(private readonly InstallmentService $svc, private readonly LeadService $leads) {}
 
+    /** The lead-scoped instalment endpoints sit under /leads, so the service is checked here (the /installments routes are gated by their URL prefix). */
+    private function needService(): void
+    {
+        $deny = \App\Support\AccessGate::module(auth()->user(), 'installments');
+        abort_if($deny !== null, 403, $deny['message'] ?? 'Installments are not part of your plan.');
+    }
+
     private function hr(): bool { $u = auth()->user(); return $u->isOwner() || $u->hasPermission('hr.manage'); }
 
     private function lead(int $lead): Lead
@@ -87,6 +94,7 @@ class InstallmentController extends Controller
 
     public function createPlan(Request $r, int $lead): JsonResponse
     {
+        $this->needService();   // a new instalment plan needs the Installments & Incentives service
         $l = $this->lead($lead);
         $u = auth()->user();
         abort_unless($this->hr() || $u->hasPermission('leads.manage') || (int) $l->assigned_to === (int) $u->id, 403, 'Only the lead owner or HR can create the plan.');

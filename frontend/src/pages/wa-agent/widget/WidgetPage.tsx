@@ -6,6 +6,7 @@ import { Button, Input, Textarea, Badge, EmptyState, Modal, ConfirmModal } from 
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import api from '@/api/client'
+import { useModule } from '@/store'
 import { Link } from 'react-router-dom'
 import { flowBuilderApi } from '@/api'
 import { FlowImportExportModal } from '../../flow/components/FlowImportExportModal'
@@ -145,6 +146,7 @@ function LauncherLook({ editor, setEditor }: { editor: Draft; setEditor: (d: Dra
 
 export default function WidgetPage() {
   const planLim = useLimit('website_widgets')
+  const hasWaChat = useModule('wa_chat')   // WhatsApp numbers are only an optional extra for a widget — never ask for them without WA Chat
   const [widgets, setWidgets] = useState<ChatWidget[]>([])
   const [sessions, setSessions] = useState<WaSession[]>([])
   const [loading, setLoading] = useState(true)
@@ -169,7 +171,7 @@ export default function WidgetPage() {
     try {
       const [r, sessRes] = await Promise.all([
         widgetApi.list(),
-        api.get('/waha/sessions').catch(() => ({ data: { data: [] } })),
+        hasWaChat ? api.get('/waha/sessions', { _quiet403: true } as any).catch(() => ({ data: { data: [] } })) : Promise.resolve({ data: { data: [] } }),
       ])
       setWidgets(r.data.widgets ?? [])
       setAiConfigured(r.data.ai_configured !== false)
@@ -177,7 +179,7 @@ export default function WidgetPage() {
     } catch (e) { toast.error(getError(e)) }
     finally { setLoading(false) }
   }
-  useEffect(() => { void load() }, [])
+  useEffect(() => { void load() }, [hasWaChat])
 
   const toDraft = (w: ChatWidget): Draft => ({
     id: w.id, name: w.name, is_active: w.is_active,
@@ -292,7 +294,7 @@ export default function WidgetPage() {
                     <Badge variant={w.is_active ? 'green' : 'gray'}>{w.is_active ? 'Live' : 'Off'}</Badge>
                   </div>
                   <p className="text-xs text-gray-400 mt-0.5">
-                    Agent “{w.agent_name}” · {w.conversations_count} chats · <span className="text-brand-600 font-medium">{w.leads_count} leads</span>
+                    Agent “{w.agent_name}” · {w.conversations_count} chats · <span className="text-brand-600 font-medium">{w.leads_count} {w.leads_count === 1 ? 'lead' : 'leads'}</span>
                   </p>
                 </div>
                 <div className="flex gap-3 text-xs">

@@ -16,10 +16,12 @@ export const timeAgo = (iso?: string | null): string => {
 
 export const MAX_PANES = 4
 export const PANES_KEY = 'widget_chats_open_panes'
-export const loadPanes = (): number[] => {
-  try { const v = JSON.parse(localStorage.getItem(PANES_KEY) || '[]'); return Array.isArray(v) ? v.filter(Number.isInteger).slice(0, MAX_PANES) : [] } catch { return [] }
+/** Open chats are remembered per company — another company signed in on the same browser must not inherit (and ask for) chats that are not theirs. */
+const panesKey = (companyId?: number | null) => `${PANES_KEY}:${companyId ?? 0}`
+export const loadPanes = (companyId?: number | null): number[] => {
+  try { const v = JSON.parse(localStorage.getItem(panesKey(companyId)) || '[]'); return Array.isArray(v) ? v.filter(Number.isInteger).slice(0, MAX_PANES) : [] } catch { return [] }
 }
-export const savePanes = (ids: number[]): void => { try { localStorage.setItem(PANES_KEY, JSON.stringify(ids)) } catch { /* private mode */ } }
+export const savePanes = (ids: number[], companyId?: number | null): void => { try { localStorage.setItem(panesKey(companyId), JSON.stringify(ids)) } catch { /* private mode */ } }
 
 /** "Main Site – Pricing!" → "main-site-pricing" — the readable form of a widget name for use in a URL. */
 export const widgetSlug = (name: string): string => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')

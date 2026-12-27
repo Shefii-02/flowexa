@@ -27,7 +27,7 @@ import SuperAdminMenu from './sidebar/SuperAdminMenu'
 import { SalesNav } from './sidebar/SalesShortMenu'
 
 // ── Main Sidebar ──────────────────────────────────────────────────────────────
-const SidebarInner = () => {
+const SidebarInner = ({ forceOpen = false }: { forceOpen?: boolean }) => {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const location = useLocation()
@@ -143,7 +143,7 @@ const SidebarInner = () => {
   const flipMenu = () => setFullMenu(v => { const n = !v; try { localStorage.setItem('sidebar_full_menu', n ? '1' : '0') } catch { /* private mode */ } return n })
   const show = (g: MenuGroup) => showGroup(workspace, g)   // which groups this workspace shows: sidebar/workspaces.ts
 
-  if (!sidebarOpen) return null
+  if (!sidebarOpen && !forceOpen) return null   // forceOpen: the phone / tablet drawer always shows it
 
   return (
     <AccordionCtx.Provider value={{ openAccordion, toggle }}>
@@ -245,11 +245,11 @@ const SidebarInner = () => {
   )
 }
 
-export const Sidebar = () => {
+export const Sidebar = ({ forceOpen = false }: { forceOpen?: boolean }) => {
   const prefs = useSidebarPrefs()
   return (
     <SidebarPrefsContext.Provider value={prefs}>
-      <SidebarInner />
+      <SidebarInner forceOpen={forceOpen} />
     </SidebarPrefsContext.Provider>
   )
 }

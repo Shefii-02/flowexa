@@ -1,5 +1,6 @@
 // src/pages/leads/InstallmentsPage.tsx
 // Installment follow-ups: who has to pay what, overdue / due today / upcoming / paid. (HR's rules for how installments count toward targets are under HR → Administration → Installment Rules.)
+import { usePermission } from '@/store'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -23,7 +24,8 @@ export default function InstallmentsPage() {
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
   const [to, setTo] = useState('')
   const [moving, setMoving] = useState(false)
-  useEffect(() => { staffApi.list({ per_page: 200 }).then((r) => setStaff((r.data.data ?? r.data.staff ?? []).filter((x: any) => x.is_active !== false).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {}) }, [])
+  const canStaff = usePermission('staff.view')   // the staff list only feeds the "reassign" picker — a role without staff.view must still open its own instalments
+  useEffect(() => { if (!canStaff) return; staffApi.list({ per_page: 200 }).then((r) => setStaff((r.data.data ?? r.data.staff ?? []).filter((x: any) => x.is_active !== false).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {}) }, [canStaff])
   const load = useCallback(() => {
     setRows(null); setPicked([])
     installmentApi.settings().then((r) => setPartyTerm(r.data?.data?.party_term || 'Customer')).catch(() => {})
@@ -46,7 +48,7 @@ export default function InstallmentsPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div><h1 className="page-title">Installment follow-ups</h1><p className="page-sub">Collect what students still owe — payments, promises and who is chasing</p></div>
-        {isHr && <Link to="/hr/admin/installment-rules"><Button variant="secondary">Installment rules →</Button></Link>}   {/* the rules live under HR → Administration */}
+        {isHr && <Link to="/crm/installments/rules"><Button variant="secondary">Installment rules →</Button></Link>}   {/* the rules page works with or without the HR service (owner / HR manager) */}
       </div>
 
       <div className="flex flex-wrap items-center gap-1 border-b border-gray-200">

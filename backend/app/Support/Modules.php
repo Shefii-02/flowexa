@@ -31,6 +31,7 @@ class Modules
         'leads'         => ['Leads',          '🎯', 'sales', 'Lead capture, categories and assignment',               ['leads', 'lead-categories', 'lead-assignments', 'lead-assignment-rules', 'reviews']],
         // ── Business ────────────────────────────────────────────────────────────────
         'hr'            => ['HR',             '👥', 'business', 'Attendance, payroll, leave and incentives',          ['hr']],
+        'installments'  => ['Installments & Incentives', '💸', 'sales', 'Installment plans, payment follow-up, late fees and instalment-based targets and incentives', ['installments']],
         'finance'       => ['Finance / Accounts', '🧮', 'business', 'Invoices, books, payments and reports',          ['accounts']],
         // ── Channels ────────────────────────────────────────────────────────────────
         'social_dm'     => ['Instagram & Facebook DM', '📸', 'channels', 'Instagram / Messenger DM automation and flows', ['instagram', 'messenger']],

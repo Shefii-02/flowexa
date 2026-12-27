@@ -3,6 +3,7 @@ import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { conversationApi, leadApi, phoneApi, templateApi } from '@/api'
 import { getError, formatPhone } from '@/utils'
+import { usePermission } from '@/store'
 import MessageBody, { messageLabel } from '@/components/chat/MessageBody'
 import { AttachButton, EmojiButton, MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
 
@@ -43,14 +44,16 @@ function Bubble({ m, actions, loadMedia }: { m: any; actions?: Actions; loadMedi
 function useChats(contactId: number | undefined, phone: string) {
   const [state, setState] = useState<{ loading: boolean; convs: Conv[]; error?: string }>({ loading: true, convs: [] })
   const [tick, setTick] = useState(0)
+  const canInbox = usePermission('inbox.view')   // a role without the WhatsApp inbox must still be able to open its own lead — so don't ask the inbox at all
   useEffect(() => {
     let off = false
+    if (!canInbox) { setState({ loading: false, convs: [] }); return }
     setState({ loading: true, convs: [] })
     conversationApi.forContact(contactId || 0, phone)
       .then(r => { if (!off) setState({ loading: false, convs: r.data?.conversations ?? [] }) })
       .catch(e => { if (!off) setState({ loading: false, convs: [], error: getError(e) }) })
     return () => { off = true }
-  }, [contactId, phone, tick])
+  }, [contactId, phone, tick, canInbox])
   return { ...state, reload: () => setTick(t => t + 1) }
 }
 

@@ -6,7 +6,8 @@ import { store } from '@/store'
 import { ProtectedRoute } from '@/components/shared/ProtectedRoute'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { ErrorBoundary } from '@/components/error'
-import { useIsSuperAdmin, useAppSelector } from '@/store'
+import { useIsSuperAdmin, useAppSelector, usePermissionAny } from '@/store'
+import { PAGE_PERMS } from '@/lib/pagePermissions'
 import { Spinner } from '@/components/ui'
 
 // Auth pages
@@ -132,6 +133,8 @@ import DemoRequestsPage from '@/pages/superadmin/DemoRequestsPage'
 import ServiceRequestsPage from '@/pages/superadmin/ServiceRequestsPage'
 import ServicesPricingPage from '@/pages/services/ServicesPricingPage'
 import ReviewsPage from '@/pages/reviews/ReviewsPage'
+import WorkspacesPage from '@/pages/superadmin/WorkspacesPage'
+import CompanyAppLayoutPage from '@/pages/superadmin/CompanyAppLayoutPage'
 import ReviewFormSettingsPage from '@/pages/reviews/ReviewFormSettingsPage'
 import PublicReviewPage from '@/pages/reviews/PublicReviewPage'
 import SupportDeskPage from '@/pages/superadmin/SupportDeskPage'
@@ -287,6 +290,16 @@ const SuperAdminRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>
 }
 
+// Guards a page by the same permission its menu link needs (lib/pagePermissions), so a role that cannot see the link cannot open the page by
+// typing its address either. The owner always passes. Used on pages whose own screens do not check.
+const PermissionRoute = ({ path, children }: { path: string; children: React.ReactNode }) => {
+  const user = useAppSelector((s) => s.auth.user)
+  const allowed = usePermissionAny(PAGE_PERMS[path])
+  if (!user) return <div className="flex justify-center py-12"><Spinner size="lg" /></div>
+  if (!allowed && user.role?.name !== 'owner') return <Navigate to="/dashboard" replace />
+  return <>{children}</>
+}
+
 // Resolves the default/catch-all landing route based on role,
 // instead of hardcoding /superadmin for everyone.
 const RoleBasedRedirect = () => {
@@ -385,7 +398,7 @@ export default function App() {
               <Route path="website-widget" element={<WidgetPage />} />
               <Route path="website-widget/chats" element={<WidgetChatsPage />} />
               <Route path="website-widget/leads" element={<WidgetLeadsPage />} />
-              <Route path="website-widget/analytics" element={<WidgetAnalyticsPage />} />
+              <Route path="website-widget/analytics" element={<PermissionRoute path="/website-widget/analytics"><WidgetAnalyticsPage /></PermissionRoute>} />
               <Route path="instagram/leads" element={<ChannelLeadsPage channel="instagram" />} />
               <Route path="messenger/leads" element={<ChannelLeadsPage channel="facebook" />} />
               <Route path="website-widget/:widget/chats" element={<WidgetChatsPage />} />   {/* e.g. /website-widget/main-site/chats — the widget's name as a slug (its number or key work too) */}
@@ -454,6 +467,7 @@ export default function App() {
               <Route path="crm/leads/by-staff" element={<LeadsByStaffPage />} />
               <Route path="crm/installments" element={<InstallmentsPage />} />
               <Route path="hr/admin/installment-rules" element={<InstallmentRulesPage />} />
+              <Route path="crm/installments/rules" element={<InstallmentRulesPage />} />   {/* the same page, reachable without the HR service */}
               <Route path="crm/leads/logs" element={<LeadLogsPage />} />
               <Route path="crm/leads/verification" element={<LeadReviewShell><LeadVerificationPage /></LeadReviewShell>} />
               <Route path="crm/leads/held" element={<LeadReviewShell><HeldLeadsPage /></LeadReviewShell>} />
@@ -468,7 +482,7 @@ export default function App() {
               <Route path="crm/leads/report" element={<Navigate to="/crm/leads/reports?tab=custom" replace />} />
               <Route path="crm/leads/assignments" element={<Navigate to="/crm/leads/reports?tab=queues" replace />} />
               <Route path="crm/leads/staff-availability" element={<Navigate to="/hr/admin/staff-availability" replace />} />
-              <Route path="crm/leads/assignment-rules" element={<LeadSettingsShell><AssignmentRulesPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/assignment-rules" element={<PermissionRoute path="/crm/leads/assignment-rules"><LeadSettingsShell><AssignmentRulesPage /></LeadSettingsShell></PermissionRoute>} />
               <Route path="wallet" element={<Navigate to="/plan-purchase?section=wallet" replace />} />
               <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="settings/index" element={<SettingsPage />} />
@@ -497,7 +511,7 @@ export default function App() {
               <Route path="templates" element={<TemplatesPage />} />
               {/* Template detail now lives under /wa-cloud — keep old /templates/:id links working */}
               <Route path="templates/:id" element={<LegacyTemplateRedirect />} />
-              <Route path="plan-purchase" element={<PlanPurchasePage />} />
+              <Route path="plan-purchase" element={<PermissionRoute path="/plan-purchase"><PlanPurchasePage /></PermissionRoute>} />
               <Route path="crm/blacklist" element={<BlacklistPage />} />
               <Route path="media-library" element={<SharedMediaLibraryPage />} />   {/* one library for every module */}
               <Route path="wa-chat/media-library" element={<SharedMediaLibraryPage scope="wa-chat" />} />   {/* the same library, opened on WA Chat's folders — has its own entry in the WA Chat sidebar */}
@@ -564,7 +578,7 @@ export default function App() {
               ))}
 
               {/* Advanced CRM */}
-              <Route path="crm/deals" element={<DealsPage />} />
+              <Route path="crm/deals" element={<PermissionRoute path="/crm/deals"><DealsPage /></PermissionRoute>} />
               <Route path="tasks/dashboard" element={<TasksDashboardPage />} />
               <Route path="tasks" element={<CrmTasksPage key="tasks" mode="tasks" />} />
               <Route path="my-day" element={<MyDayPage />} />
@@ -803,6 +817,14 @@ export default function App() {
               <Route
                 path="superadmin/pricing-deck"
                 element={<SuperAdminRoute><PricingDeckPage /></SuperAdminRoute>}
+              />
+              <Route
+                path="superadmin/app-layout"
+                element={<SuperAdminRoute><CompanyAppLayoutPage /></SuperAdminRoute>}
+              />
+              <Route
+                path="superadmin/workspaces"
+                element={<SuperAdminRoute><WorkspacesPage /></SuperAdminRoute>}
               />
               <Route
                 path="superadmin/pricing-editor"

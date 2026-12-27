@@ -44,6 +44,38 @@ class Entitlements
         return $d;
     }
 
+    /**
+     * Drops every permission whose service the company does not have right now. A complimentary (free for a while) service counts only while its
+     * period is running — `$e['modules']` already leaves it out once the date has passed, so its permissions stop showing and stop being allowed.
+     * Core permissions (no service) always stay. `$e` is the array from forCompany().
+     */
+    public static function onlyAvailable(array $perms, array $e): array
+    {
+        if (!empty($e['all'])) { return array_values($perms); }
+        $have = array_flip($e['modules'] ?? []);
+        return array_values(array_filter($perms, function ($k) use ($have) {
+            $m = is_string($k) ? Modules::permissionModule($k) : null;
+            return $m === null || isset($have[$m]);
+        }));
+    }
+
+    /**
+     * Whether a permission can be used at all by this company: its service is in the plan (or bought as an add-on / complimentary) and the plan's own
+     * permission list allows it. The company's roles editor lists only the permissions this returns true for.
+     */
+    public static function permissionAllowed(?Company $company, string $permission): bool
+    {
+        if (!$company) { return true; }
+        $module = Modules::permissionModule($permission);
+        if ($module === null) { return true; }
+        $e = self::forCompany($company);
+        if (!$e['all'] && !in_array($module, $e['modules'], true)) { return false; }
+        $plan = $company->plan;
+        if (!$plan || $plan->permissions === null) { return true; }
+        $viaOther = array_merge($e['from_complimentary'] ?? [], $e['from_addons'] ?? []);
+        return $plan->allowsPermission($permission) || in_array($module, $viaOther, true);
+    }
+
     public static function has(?Company $company, string $module): bool
     {
         $e = self::forCompany($company);

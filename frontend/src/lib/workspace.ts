@@ -11,11 +11,44 @@ const listeners = new Set<() => void>()
 const read = () => { try { return localStorage.getItem(KEY) } catch { return null } }
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
 
+/** The services a workspace needs: it is offered only when the company's plan has at least one of them. Company Admin and Administrators are not tied to a service. */
+const WORKSPACE_MODULES: Record<string, string[]> = {
+  sales: ['crm', 'leads', 'tasks'],
+  marketing: ['wa_chat', 'wa_cloud', 'ai_agent', 'social_dm', 'web_widgets', 'meta_ads'],
+  hr: ['hr'],
+  accounts: ['finance'],
+}
+
+/**
+ * "Additional access": permissions given to one person on top of their role and sections (they arrive inside `user.permissions`).
+ * Holding any of these opens that workspace even when the person has no access section for it.
+ */
+const WORKSPACE_ACCESS: Record<string, string[]> = {
+  sales: ['leads.manage', 'leads.view_all', 'leads.verify', 'lead_assignment.manage'],
+  marketing: ['campaigns.manage', 'wa_chat.message_sender.manage', 'meta_ads.manage', 'templates.manage'],
+  hr: ['hr.manage', 'hr.attendance.view_all', 'hr.leave.approve'],
+  accounts: ['accounts.manage', 'accounts.payroll', 'accounts.read'],
+  administrators: ['staff.manage', 'roles.manage', 'settings.manage'],
+}
+
+const planHas = (user: any, key: string): boolean => {
+  const need = WORKSPACE_MODULES[key]
+  if (!need) return true
+  const e = user?.company?.entitlements
+  if (!e || e.all) return true   // no plan yet, or everything open
+  return need.some((m) => (e.modules ?? []).includes(m))
+}
+
 /** { active, list, choose } — `active` is null until the person has any access section. */
 export function useWorkspace() {
-  const user = useAppSelector((s) => s.auth.user)
+  const user = useAppSelector((s) => s.auth.user) as any
   const saved = useSyncExternalStore(subscribe, read, () => null)
-  const list = [...new Set(((user as any)?.access_sections ?? []) as string[])].filter((k) => WORKSPACE_LABELS[k])
+  const isSuper = user?.role?.name === 'superadmin' || user?.role?.name === 'superadmin_staff'
+  const perms: string[] = Array.isArray(user?.permissions) && user.permissions.length ? user.permissions : (user?.role?.permissions ?? [])
+  // 1) the person's access sections  2) + workspaces their additional access opens  3) − workspaces the plan does not include
+  const fromSections = ((user?.access_sections ?? []) as string[]).filter((k) => WORKSPACE_LABELS[k])
+  const fromAccess = Object.keys(WORKSPACE_ACCESS).filter((k) => WORKSPACE_ACCESS[k].some((p) => perms.includes(p)))
+  const list = [...new Set([...fromSections, ...fromAccess])].filter((k) => isSuper || planHas(user, k))
   // Opens on Company Admin when the person has it (the dashboard they already know), otherwise on their main section.
   const active = list.includes(saved ?? '') ? (saved as string) : list.includes('company_admin') ? 'company_admin' : list[0] ?? null
   const choose = (key: string) => { try { localStorage.setItem(KEY, key) } catch { /* private mode */ } listeners.forEach((f) => f()) }

@@ -393,6 +393,14 @@ class PlanPurchaseService
         }
         $row = CompanyAddon::create(['company_id' => $order->company_id, 'addon_id' => $addon->id, 'payment_order_id' => $order->id, 'amount_paid' => $paid, 'status' => 'active', 'billing_cycle' => $cycle, 'starts_at' => $startsAt, 'expires_at' => $length($startsAt)]);
 
+        // A service add-on can open a whole workspace (HR, Accounts …): pick the business roles' main section again
+        if ($addon->type === 'module') {
+            try {
+                \App\Support\Entitlements::forget();
+                if ($c = \App\Models\Company::find($order->company_id)) { app(\App\Services\CompanySetupService::class)->syncDefaultRoleSections($c); }
+            } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Default role sections not refreshed after add-on: ' . $e->getMessage()); }
+        }
+
         // A message pack is credit, not a running feature: its messages go into the wallet the moment it is paid for.
         $messages = (int) ($addon->config['messages'] ?? 0);
         if ($addon->type === 'message_pack' && $messages > 0) {

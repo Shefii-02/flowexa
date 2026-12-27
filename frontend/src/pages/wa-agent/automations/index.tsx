@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useModule } from '@/store'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 import ConversationFlowTab from '@/pages/wa-chat/pages/ConversationFlowTab'
@@ -57,6 +58,8 @@ const emptyForm = () => ({
 })
 
 export default function AutomationsPage() {
+  // Lead Questions use the AI playbook and lead categories — only offered when both services are in the plan (basic auto-reply rules need neither)
+  const hasAi = useModule('ai_agent'); const hasLeads = useModule('leads')
   const [rules, setRules]       = useState<Rule[]>([])
   const [loading, setLoading]   = useState(true)
   const [sessions, setSessions] = useState<{ session_id: string; session_name: string }[]>([])
@@ -191,7 +194,7 @@ export default function AutomationsPage() {
       </div>
 
       <div className="flex gap-1 bg-gray-100 p-1 rounded-xl overflow-x-auto mb-5">
-        {PAGE_TABS.map(([id, label]) => (
+        {PAGE_TABS.filter(([id]) => id !== 'questions' || (hasAi && hasLeads)).map(([id, label]) => (
           <button key={id} onClick={() => setPageTab(id)}
             className={`px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap flex-shrink-0 transition-colors ${pageTab === id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'}`}>{label}</button>
         ))}

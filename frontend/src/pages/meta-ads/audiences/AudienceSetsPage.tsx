@@ -1,5 +1,6 @@
 // Audience Sets — the platform USP: save an audience once, then reuse it in one click on any
 // ad set, or open a copy and tweak it. Also seeds from the system starter templates.
+import { usePermission } from '@/store'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Badge, EmptyState, Modal, ConfirmModal, Input } from '@/components/ui'
 import { fmt, getError } from '@/utils'
@@ -14,6 +15,7 @@ type EditorState =
   | { mode: 'edit'; id: number; draft: AudienceSetDraft }
 
 export default function AudienceSetsPage() {
+  const canDelete = usePermission('meta_ads.delete')   // a role that cannot delete is not offered Delete
   const [sets, setSets] = useState<AudienceSet[]>([])
   const [templates, setTemplates] = useState<AudienceTemplate[]>([])
   const [loading, setLoading] = useState(true)
@@ -133,7 +135,7 @@ export default function AudienceSetsPage() {
               <div className="flex items-center gap-3 mt-3 pt-2 border-t border-gray-100 text-xs">
                 <button onClick={() => openEdit(s)} className="text-brand-600 hover:underline">Edit</button>
                 <button onClick={() => duplicate(s)} className="text-gray-500 hover:underline">Duplicate</button>
-                <button onClick={() => setDeleteId(s.id)} className="text-red-500 hover:underline ml-auto">Delete</button>
+                {canDelete && <button onClick={() => setDeleteId(s.id)} className="text-red-500 hover:underline ml-auto">Delete</button>}
               </div>
             </div>
           ))}

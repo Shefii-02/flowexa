@@ -13,7 +13,7 @@ export default function RegularizeBox({ date, onClose }: { date?: string | null;
   const [open, setOpen] = useState(!!date)
   const [f, setF] = useState({ work_date: date ?? '', clock_in_time: '', clock_out_time: '', reason: '' })
   const [busy, setBusy] = useState(false)
-  const load = useCallback(() => { api.get('/hr/attendance/regularizations').then(r => setRows(r.data?.data ?? [])).catch(() => {}) }, [])
+  const load = useCallback(() => { api.get('/hr/attendance/regularizations', { _quiet403: true } as any).then(r => setRows(r.data?.data ?? [])).catch(() => {}) }, [])
   useEffect(() => { load() }, [load])
   useEffect(() => { if (date) { setF(p => ({ ...p, work_date: date })); setOpen(true) } }, [date])
 

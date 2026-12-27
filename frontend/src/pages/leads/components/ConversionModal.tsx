@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { installmentApi, leadActivityApi, leadApi } from '@/api'
 import { Button, Modal } from '@/components/ui'
-import { usePermission } from '@/store'
+import { usePermission, useModule } from '@/store'
 import { fmt, getError } from '@/utils'
 
 type Item = { id: number; title: string; price?: number | string | null }
@@ -21,6 +21,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 export default function ConversionModal({ open, lead, listings, onClose, onSaved, moveToStage }: {
   open: boolean; lead: any; listings: Item[]; onClose: () => void; onSaved: (opts: { installments: boolean }) => void; moveToStage?: boolean
 }) {
+  const hasInstallments = useModule('installments')   // paying in parts is the Installments & Incentives service
   const [listingId, setListingId] = useState('')
   const [sale, setSale] = useState('')
   const [cost, setCost] = useState('')
@@ -76,7 +77,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
       let firstInst: any = null
       if (canCost && cost !== '') await leadActivityApi.setCost(lead.id, Number(cost))
       if (pay === 'installments') {
-        const made = await installmentApi.createPlan(lead.id, { total_amount: total, installments: rows.map((r) => ({ due_date: r.due_date, amount: +r.amount })), note: note.trim().slice(0, 255) || undefined })
+        const made = await installmentApi.createPlan(lead.id, { total_amount: total, installments: rows.map((r, i) => ({ due_date: i === 0 && paidNow && pf.paid_on && payAmt >= firstAmt - 0.009 ? pf.paid_on : r.due_date, amount: +r.amount }))  /* an instalment paid in full today is due today, not on its old schedule date */, note: note.trim().slice(0, 255) || undefined })
         firstInst = (made.data?.installments ?? [])[0]
       }
       if (moveToStage && lead.stage !== 'enrolled') await leadApi.update(lead.id, { stage: 'enrolled', reason: note.trim() || undefined })
@@ -123,7 +124,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
           <span className="label">Payment</span>
           <div className="mt-1 flex gap-4">
             <label className="flex items-center gap-1.5"><input type="radio" checked={pay === 'full'} onChange={() => setPay('full')} /> Paid in full</label>
-            <label className="flex items-center gap-1.5"><input type="radio" checked={pay === 'installments'} onChange={() => setPay('installments')} /> In installments</label>
+            {hasInstallments && <label className="flex items-center gap-1.5"><input type="radio" checked={pay === 'installments'} onChange={() => setPay('installments')} /> In installments</label>}
           </div>
         </div>
 

@@ -313,6 +313,7 @@ class WaOtpServiceController extends Controller
                 // local record (and a first-seen timestamp) even for sessions
                 // the gateway created directly.
                 if ($company) {
+                  try {   // the local record is bookkeeping: if the table is behind (a migration not run yet) the list must still load — the real error goes to the log
                     $local = \App\Modules\WaChat\Models\WahaSession::updateOrCreate(
                         ['company_id' => $company->id, 'session_name' => $id],
                         array_filter([
@@ -325,6 +326,10 @@ class WaOtpServiceController extends Controller
                         ], fn ($v) => $v !== null),
                     );
                     $row['created_at'] = $local->created_at?->toISOString();
+                  } catch (\Throwable $e) {
+                    \Log::warning('OTP sessions: could not mirror the gateway session locally — is the waha_sessions migration run? ' . $e->getMessage(), ['company_id' => $company->id]);
+                    $row['created_at'] = null;
+                  }
                 }
 
                 return $row;

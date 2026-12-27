@@ -3,11 +3,13 @@
 import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
+import { usePermission } from '@/store'
 import toast from 'react-hot-toast'
 import { PageHeader, Modal, hm, err, inp, hhmm, forInput } from './hrShared'
 import { downloadBlob, todayLocal, fmt } from '@/utils'
 
 export default function HrAttendanceAdminPage() {
+  const canDelete = usePermission('hr.delete')   // roles that cannot delete are not shown the button
   const [rows, setRows] = useState<any[]>([])
   const [staff, setStaff] = useState<any[]>([])
   const [reopenRequests, setReopenRequests] = useState<any[]>([])
@@ -136,7 +138,7 @@ export default function HrAttendanceAdminPage() {
                   <td className="p-2">{r.overtime_minutes ? `${hm(r.overtime_minutes)} (${r.overtime_status})` : ''}</td>
                   <td className="p-2">{r.worked_minutes ? hm(r.worked_minutes) : ''}</td>
                   <td className="p-2 text-xs text-gray-400 max-w-[180px] truncate">{r.note_message}</td>
-                  <td className="p-2 whitespace-nowrap"><button onClick={() => setEditing({ ...r, clock_in_at: forInput(r.clock_in_at), clock_out_at: forInput(r.clock_out_at) })} className="text-xs text-indigo-600 hover:underline">Edit</button> <button onClick={() => remove(r)} className="ml-2 text-xs text-red-600 hover:underline">Delete</button></td>
+                  <td className="p-2 whitespace-nowrap"><button onClick={() => setEditing({ ...r, clock_in_at: forInput(r.clock_in_at), clock_out_at: forInput(r.clock_out_at) })} className="text-xs text-indigo-600 hover:underline">Edit</button> {canDelete && <button onClick={() => remove(r)} className="ml-2 text-xs text-red-600 hover:underline">Delete</button>}</td>
                 </tr>
               ))}
               {rows.length === 0 && <tr><td colSpan={10} className="p-4 text-center text-gray-400">No records.</td></tr>}

@@ -247,6 +247,7 @@ const RoleModal = ({
   const [permView, setPermView] = useState<'group' | 'page'>('group')
   // Default access sections for everyone holding this role (staff can still get their own on top).
   const [sections, setSections] = useState<AccessSection[]>([])
+  const [mainMissing, setMainMissing] = useState(false)
   const [acc, setAcc] = useState<{ main: string | null; subs: string[] }>({
     main: (editing as any)?.access_main ?? null, subs: (editing as any)?.access_subs ?? [] })
   const [hrScope, setHrScope] = useState<'company' | 'team'>((editing as any)?.hr_scope ?? 'company')
@@ -279,6 +280,13 @@ const RoleModal = ({
       toast.error('Name is required')
       return
     }
+    // a new role needs a main access section: it decides the dashboard and menu of everyone who logs in with it
+    if (isNew && !isSystem && !acc.main) {
+      setMainMissing(true)
+      toast.error('Choose a main access section for this role')
+      return
+    }
+    setMainMissing(false)
     setSaving(true)
     try {
       const payload: Record<string, unknown> = {
@@ -391,8 +399,9 @@ const RoleModal = ({
           {!isSystem && (
             <>
               <div className="space-y-2">
-                <label className="text-xs font-medium text-gray-600">Access sections</label>
-                <p className="text-xs text-gray-400">Choose one main, tick any extra sub sections. Applied to everyone with this role who has no sections of their own.</p>
+                <label className="text-xs font-medium text-gray-600">Access sections <span className="text-red-500">*</span></label>
+                <p className="text-xs text-gray-400">Choose one main (required — it sets the login dashboard and menu), tick any extra sub sections. Applied to everyone with this role who has no sections of their own.</p>
+                {mainMissing && !acc.main && <p className="text-xs text-red-600">Pick a main section.</p>}
                 <AccessSectionPicker compact sections={sections} main={acc.main} subs={acc.subs} onChange={(n) => !readOnly && setAcc(n)} />
               </div>
 

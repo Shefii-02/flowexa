@@ -14,7 +14,8 @@ export const GST_STATES: [string, string][] = [
   ['36', 'Telangana'], ['37', 'Andhra Pradesh'], ['38', 'Ladakh'], ['97', 'Other Territory'],
 ]
 
-export const GST_RATES = [0, 5, 12, 18, 28]
+/** The slabs the server accepts (app/Rules/GstRate). 5 and 18 are the main rates and 40 the top rate from 22 Sep 2025; 12 and 28 stay for bills dated before that. */
+export const GST_RATES = [0, 5, 12, 18, 28, 40]
 
 /** Common TDS sections with their usual rate (user can still edit the rate). */
 export const TDS_SECTIONS: [string, string, number][] = [

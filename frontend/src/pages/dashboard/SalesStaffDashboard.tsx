@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
-import { useAppSelector } from '@/store'
+import { useAppSelector, useModule } from '@/store'
 import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import { fmt } from '@/utils'
 import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
@@ -170,6 +170,7 @@ const Empty = ({ text }: { text: string }) => <p className="text-xs text-gray-40
 
 export default function SalesStaffDashboard({ hideClock = false }: { hideClock?: boolean }) {
   const user = useAppSelector((s) => s.auth.user)
+  const hasHr = useModule('hr')   // clock in / attendance is an HR feature
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState(false)
   const load = () => { api.get('/hr/dashboard/sales-me').then((r) => setD(r.data)).catch(() => setErr(true)) }
@@ -215,7 +216,7 @@ export default function SalesStaffDashboard({ hideClock = false }: { hideClock?:
       <FocusStrip focus={d.focus} fu={fu} reload={load} />
 
       {/* attendance is HR, not the sales home: one small button instead of a card (clock in, breaks and leave are all on My Attendance) */}
-      <div className="flex justify-end"><a href="/hr/attendance" className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 bg-white hover:bg-gray-50">🕒 Clock in / My attendance</a></div>
+      {hasHr && <div className="flex justify-end"><a href="/hr/attendance" className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 bg-white hover:bg-gray-50">🕒 Clock in / My attendance</a></div>}
 
       <TargetCard t={d.target_plan} />
       <MyIncentiveCard />

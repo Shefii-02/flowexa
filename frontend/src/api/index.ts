@@ -1384,6 +1384,29 @@ export const pricingApi = {
 
 // ── Services & Pricing: a company's owner/admin browses the price list and sends a request; the platform team works them in Service Requests ──
 export type ServiceRequestRow = { id: number; kind: 'service' | 'combo' | 'addon'; item_id: string | null; item_name: string; billing: 'yearly' | 'monthly' | null; quoted_price: number | null; preferred_time: string | null; message: string | null; status: string; created_at: string }
+// ── Superadmin → Workspaces & Roles: what each workspace gives, and the default roles every company starts with ──
+export type WorkspaceSection = { key: string; label: string; icon: string; color: string | null; description: string; all_permissions: boolean; is_custom: boolean; permissions: string[] }
+export type DefaultRole = { name: string; description: string; color: string; is_custom: boolean; permissions: string[] }
+export type PermissionGroup = { module: string | null; label: string; permissions: { key: string; label: string; type: string; group: string | null }[] }
+export const workspaceAdminApi = {
+  get:          () => api.get<{ sections: WorkspaceSection[]; roles: DefaultRole[]; catalogue: PermissionGroup[]; companies: number }>('/superadmin/workspaces'),
+  saveSection:  (key: string, permissions: string[]) => api.put(`/superadmin/workspaces/sections/${key}`, { permissions }),
+  resetSection: (key: string) => api.delete(`/superadmin/workspaces/sections/${key}`),
+  saveRole:     (name: string, permissions: string[]) => api.put(`/superadmin/workspaces/roles/${encodeURIComponent(name)}`, { permissions }),
+  resetRole:    (name: string) => api.delete(`/superadmin/workspaces/roles/${encodeURIComponent(name)}`),
+  applyRoles:   () => api.post<{ companies: number }>('/superadmin/workspaces/apply-roles'),
+}
+
+// ── Superadmin → what one company shows in its mobile app and web menu, per workspace (moved here from the company's Settings → Mobile App) ──
+export type AppLayout = { tabs: Record<string, boolean>; profile_items: Record<string, boolean>; hidden_modules: string[]; hidden_sections: string[] }
+export type AppLayoutTarget = { key: string; label: string; kind: 'default' | 'workspace'; icon: string | null; is_custom: boolean; layout: AppLayout }
+export type AppLayoutConfig = { company: { id: number; name: string }; targets: AppLayoutTarget[]; tab_labels: Record<string, string>; profile_item_labels: Record<string, string>; catalogue: { id: string; title: string; group: string }[]; web_sections: { id: string; label: string }[] }
+export const companyAppLayoutApi = {
+  get:   (companyId: number) => api.get<AppLayoutConfig>(`/superadmin/companies/${companyId}/app-layout`),
+  save:  (companyId: number, target: string, layout: AppLayout) => api.put<AppLayoutConfig>(`/superadmin/companies/${companyId}/app-layout/${target}`, layout),
+  reset: (companyId: number, target: string) => api.delete<AppLayoutConfig>(`/superadmin/companies/${companyId}/app-layout/${target}`),
+}
+
 // ── Customer reviews after a lead is enrolled: admin's form, the one-time share link, the reviews table ──
 export type ReviewQuestion = { key: string; type: 'rating' | 'text' | 'long_text' | 'choice' | 'yes_no'; label: string; required: boolean; scale?: 5 | 10; low_label?: string; high_label?: string; options?: string[] }
 export type ReviewForm = { version: number; questions: ReviewQuestion[]; message_template: string; expiry_days: number }

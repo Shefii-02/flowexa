@@ -1,5 +1,6 @@
 // Meta lead ads → CRM. Forms are discovered from the connected page; leads arrive by webhook and
 // land as CRM contacts + leads. "Sync" here is a catch-up for anything a missed webhook dropped.
+import { useModule } from '@/store'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Badge, EmptyState, Modal, Input } from '@/components/ui'
@@ -28,6 +29,7 @@ const STATUS_BADGE: Record<string, 'green' | 'yellow' | 'red' | 'gray'> = {
 }
 
 export default function LeadAdsPage() {
+  const hasLeads = useModule('leads')   // "into your CRM" only holds when the plan has the Leads service
   const [forms, setForms] = useState<LeadForm[]>([])
   const [leads, setLeads] = useState<MetaLeadRow[]>([])
   const [accountId, setAccountId] = useState<number | null>(null)
@@ -101,7 +103,7 @@ export default function LeadAdsPage() {
       <div className="flex items-center gap-3">
         <div className="flex-1">
           <h1 className="page-title">Lead Ads</h1>
-          <p className="page-sub">Instant Form leads flow straight into your CRM — contact + lead created automatically</p>
+          <p className="page-sub">{hasLeads ? 'Instant Form leads flow straight into your CRM — contact + lead created automatically' : 'Instant Form leads are collected here. Adding them to a leads list or CRM needs the Leads service — add it to your plan to enable that.'}</p>
         </div>
         <Button variant="secondary" onClick={() => setCreateOpen(true)}>+ New form</Button>
         <Button onClick={syncForms} loading={busy === 'forms'}>Sync forms</Button>

@@ -668,7 +668,7 @@ export default function CampaignsPage() {
                       <td>
                         <Badge variant="blue">{c.target_type}</Badge>
                         {c.target_type === 'labels' && Array.isArray(c.target_labels) && c.target_labels.length > 0 && (
-                          <p className="text-xs text-gray-400 mt-0.5">{c.target_labels.length} labels</p>
+                          <p className="text-xs text-gray-400 mt-0.5">{c.target_labels.length} {c.target_labels.length === 1 ? 'label' : 'labels'}</p>
                         )}
                       </td>
                       <td><Badge variant={statusVariant[c.status] || 'gray'}>{campaignStatusConfig[c.status]?.label || c.status}</Badge></td>

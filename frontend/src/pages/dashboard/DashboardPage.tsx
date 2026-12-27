@@ -10,7 +10,7 @@ import TeamMembersPanel from '@/components/dashboard/TeamMembersPanel'
 import StartYourDay from '@/components/dashboard/StartYourDay'
 import PackagePanel from '@/components/dashboard/PackagePanel'
 import { useWorkspace } from '@/lib/workspace'
-import { useAppSelector, usePermission } from '@/store'
+import { useAppSelector, usePermission, useModule, useAnyModule } from '@/store'
 import { fmt } from '@/utils'
 import SalesStaffDashboard from './SalesStaffDashboard'
 import ClockBar from '@/components/dashboard/ClockBar'
@@ -127,14 +127,19 @@ function CompanyDashboard() {
   const navigate    = useNavigate()
   const user        = useAppSelector((s) => s.auth.user)
   const canViewStaff = usePermission('staff.view')
-  const canViewCamp  = usePermission('campaigns.view')
-  const canViewFlow  = usePermission('flow.view')
+  // blocks follow the services the company actually bought: no WhatsApp service → no wallet, campaign or message blocks; no HR → no clock in
+  const hasHr        = useModule('hr')
+  const hasWa        = useAnyModule(['wa_chat', 'wa_cloud'])
+  const canViewCamp  = usePermission('campaigns.view') && hasWa
+  const canViewFlow  = usePermission('flow.view') && hasWa
   // The home screen follows the person's effective permissions (role + access sections), so each
   // section (Sales / Marketing / HR / Accounts …) sees a different set of blocks.
   const canContacts  = usePermission('contacts.view')
   const canLeads     = usePermission('leads.view')
-  const canWallet    = usePermission('wallet.view')
-  const canMessages  = usePermission('message_logs.view') || usePermission('inbox.view') || canViewCamp
+  const canWallet    = usePermission('wallet.view') && hasWa
+  const canMsgLogs   = usePermission('message_logs.view')
+  const canInbox     = usePermission('inbox.view')
+  const canMessages  = hasWa && (canMsgLogs || canInbox || canViewCamp)
   const { active: workspace } = useWorkspace()
   const mainSection  = workspace ?? ((user as any)?.access_sections?.[0] as string | undefined)   // the section picked in the topbar dropdown
   const sectionLabel = ({ company_admin: 'Company Admin', administrators: 'Administrators', sales: 'Sales Team',
@@ -234,7 +239,7 @@ function CompanyDashboard() {
       </div>
 
       {/* Clock in / break / clock out / leave — for anyone with attendance */}
-      <StartYourDay name={user?.name?.split(' ')[0]} />
+      {hasHr && <StartYourDay name={user?.name?.split(' ')[0]} />}
 
       {/* The company's plan and what it allows — shown to admins (needs settings / plans access) */}
       <PackagePanel />
@@ -274,7 +279,7 @@ function CompanyDashboard() {
         )
       })()}
 
-      {overview?.wallet.balance !== undefined && overview.wallet.balance < 500 && waConfig === 'wallet' && (
+      {overview?.wallet.balance !== undefined && overview.wallet.balance < 500 && waConfig === 'wallet' && hasWa && canWallet && (
         <div className="bg-red-50 border border-red-200 rounded-xl px-5 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span>⚠️</span>
@@ -724,9 +729,9 @@ function CompanyDashboard() {
             { icon: '👥', label: 'Import contacts',  to: '/crm/contacts', hide: !canContacts },
             { icon: '📢', label: 'New campaign',      to: '/campaigns',    hide: !canViewCamp },
             { icon: '🌿', label: 'Flow builder',      to: '/flow-builders', hide: !canViewFlow },
-            { icon: '💬', label: 'WA Campaign', to: '/wa-chat/message-sender' },
+            { icon: '💬', label: 'WA Campaign', to: '/wa-chat/message-sender', hide: !hasWa },
             { icon: '💳', label: 'Recharge wallet',   to: '/wallet',       hide: waConfig !== 'wallet' || !canWallet },
-            { icon: '📊', label: 'WA Chat',           to: '/wa-chat/chats' },
+            { icon: '📊', label: 'WA Chat',           to: '/wa-chat/chats', hide: !hasWa },
           ].filter(a => !a.hide).map((a) => (
             <button key={a.label} onClick={() => navigate(a.to)}
               className="flex flex-col items-center gap-2 p-4 rounded-xl border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all text-center">

@@ -50,4 +50,4 @@ function PurchaseOrdersView() {
     </div>
   )
 }
-export default function PurchaseOrdersPage() { return <AccountsPageFrame path="purchase-orders"><PurchaseOrdersView /></AccountsPageFrame> }
+export default function PurchaseOrdersPage() { return <AccountsPageFrame path="purchases/purchase-orders"><PurchaseOrdersView /></AccountsPageFrame> }

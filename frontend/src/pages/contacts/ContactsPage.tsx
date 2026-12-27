@@ -703,7 +703,7 @@ export default function ContactsPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="page-title">Contacts</h1>
-          <p className="page-sub">{fmt.number(total)} contacts</p>
+          <p className="page-sub">{fmt.number(total)} {total === 1 ? 'contact' : 'contacts'}</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <LabelManager labels={labels} onRefresh={loadLabels} onContactsChanged={loadContacts} />
@@ -846,7 +846,7 @@ export default function ContactsPage() {
                     </td>
                     <td>
                       {c.leads_count != null ? (
-                        <span className="text-xs font-semibold text-brand-600">{c.leads_count} leads</span>
+                        <span className="text-xs font-semibold text-brand-600">{c.leads_count} {c.leads_count === 1 ? 'lead' : 'leads'}</span>
                       ) : '—'}
                     </td>
                     <td onClick={e => e.stopPropagation()}>

@@ -156,7 +156,7 @@ export default function LeadsReportPage({ embedded = false }: { embedded?: boole
         <div className="text-center py-16 text-gray-400">Loading…</div>
       ) : (
         <>
-          <div className="text-sm text-gray-500">{result.total} leads in range</div>
+          <div className="text-sm text-gray-500">{result.total} {result.total === 1 ? 'lead' : 'leads'} in range</div>
 
           <div className="grid md:grid-cols-2 gap-4">
             <div className="bg-white border border-gray-200 rounded-xl p-4">

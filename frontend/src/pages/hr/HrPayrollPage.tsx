@@ -77,7 +77,7 @@ function SupplementaryModal({ periods, onClose, onDone }: { periods: string[]; o
   const [staff, setStaff] = useState<any[]>([])
   const [rows, setRows] = useState<{ user_id: string; include_pay: boolean; arrears_label: string; arrears_amount: string }[]>([{ user_id: '', include_pay: false, arrears_label: '', arrears_amount: '' }])
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api.get('/staff').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { api.get('/hr/staff-options').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [])
   const set = (i: number, patch: any) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const submit = async () => {
     const people = rows.filter(r => r.user_id).map(r => ({ user_id: Number(r.user_id), include_pay: r.include_pay,

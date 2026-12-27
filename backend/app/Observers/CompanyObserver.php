@@ -30,6 +30,11 @@ class CompanyObserver
         if ($have < count(self::DEFAULT_ROLE_NAMES)) {
             $this->safely(fn () => $this->setup->syncDefaultRoles($company), $company, 'updated');
         }
+
+        // a new plan can add or take away whole services, so the business roles' main workspace is picked again
+        if ($company->wasChanged('plan_id')) {
+            $this->safely(fn () => $this->setup->syncDefaultRoleSections($company), $company, 'plan-changed');
+        }
     }
 
     /** Soft-deleted company brought back → rebuild what the cascade removed. */

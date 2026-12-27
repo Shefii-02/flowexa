@@ -344,11 +344,12 @@ export default function PortalAssistant({ mode = 'float' }: { mode?: 'float' | '
   if (!isPage && (!enabled || location.pathname === '/ask')) return null   // the page version replaces the floating one on /ask
   return (
     <>
-      {!open && !isPage && (
+      {/* hidden on Team Chat: the round button sat on top of the Send button there (Ctrl + / still opens the assistant) */}
+      {!open && !isPage && !location.pathname.startsWith('/team-chat') && (
         <button
           onClick={() => setOpen(true)}
           title="Ask in portal (Ctrl + /)"
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 pl-3.5 pr-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-indigo-600 text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all"
+          className="fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-40 flex items-center gap-2 pl-3.5 pr-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-indigo-600 text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all"
         >
           <Sparkles size={16} />
           <span className="text-sm font-semibold">Ask in portal</span>

@@ -48,6 +48,8 @@ export const SUPERADMIN_NAV: { id: string; section: string; icon: string; label:
     id: 'platform', section: 'Platform', icon: '🛠️', label: 'Platform', items: [
       { to: '/superadmin/staff', icon: '👤', label: 'Platform Staff' },
       { to: '/superadmin/permissions', icon: '🔑', label: 'Permissions' },
+      { to: '/superadmin/workspaces', icon: '🧭', label: 'Workspaces & Roles' },
+      { to: '/superadmin/app-layout', icon: '📱', label: 'Company App Layout' },
       { to: '/superadmin/mobile-modules', icon: '📱', label: 'Mobile App Tiles' },
       { to: '/superadmin/sender-limits', icon: '🚦', label: 'Sender Speed Limits' },
       { to: '/superadmin/prebuilt-templates', icon: '🧩', label: 'Prebuilt Templates' },

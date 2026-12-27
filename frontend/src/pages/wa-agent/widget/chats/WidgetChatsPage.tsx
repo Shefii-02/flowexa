@@ -9,6 +9,7 @@ import { nodeChatApi, widgetApi, type ChatWidget, type InboxTab } from '../api'
 import InboxList from './InboxList'
 import ChatPane from './ChatPane'
 import { MAX_PANES, loadPanes, resolveWidget, savePanes, widgetSlug } from './util'
+import { useAppSelector } from '@/store'
 import { decodePid } from '@/lib/publicId'
 
 function Workspace() {
@@ -39,7 +40,8 @@ function Workspace() {
   }, [widgetParam]) // eslint-disable-line react-hooks/exhaustive-deps
   const widgetId = widget?.id ?? 0
   const widgetName = widget?.name ?? ''
-  const [open, setOpen] = useState<number[]>(loadPanes)
+  const companyId = useAppSelector((st) => (st.auth.user as any)?.company?.id ?? null)
+  const [open, setOpen] = useState<number[]>(() => loadPanes(companyId))
   const [expanded, setExpanded] = useState<number | null>(null)
   const [me, setMe] = useState({ muted: false, handling: 0, limit: 5 })
   const [socketUp, setSocketUp] = useState(false)
@@ -48,7 +50,7 @@ function Workspace() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [mobileList, setMobileList] = useState(true)
 
-  useEffect(() => { savePanes(open) }, [open])
+  useEffect(() => { savePanes(open, companyId) }, [open, companyId])
   // /website-widget/chats?c=u1k9x opens that one chat on its own screen (from the "take over" pop-up), then tidies the address
   const wantedChat = decodePid(params.get('c'))
   useEffect(() => {

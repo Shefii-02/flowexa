@@ -275,6 +275,9 @@
     @apply px-6 py-4 border-t border-gray-100 flex gap-3 justify-end;
   }
 
+  /* the floating notes bubble would sit on top of a side panel — hide it while one is open (ui/Drawer sets the class) */
+  body.drawer-open .sticky-fab { display: none; }
+
   /* Drawer — a Modal that slides in from the right edge instead of centering, so a long list
      (e.g. checking leads off one by one) gets the full viewport height to scroll in. */
   .drawer-overlay {

@@ -12,7 +12,7 @@ type Tab = 'todo' | 'scheduled' | 'followup'
 const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
   { key: 'todo', label: 'To-do list', icon: '✅', hint: 'Your own checklist items' },
   { key: 'scheduled', label: 'Scheduled', icon: '🗓️', hint: 'Calls, emails, chats and meetings planned for a date' },
-  { key: 'followup', label: 'Follow-ups', icon: '🔁', hint: 'Follow up with a lead (or anyone) — optionally mirrored into your to-do list' },
+  { key: 'followup', label: 'Follow-ups', icon: '🔁', hint: 'Follow up with a customer or anyone — optionally mirrored into your to-do list' },
 ]
 const SCHEDULED_TYPES = ['call', 'email', 'whatsapp', 'meeting'] as const
 const TYPE_ICON: Record<string, string> = { followup: '🔁', todo: '✅', call: '📞', email: '✉️', whatsapp: '💬', meeting: '📅' }

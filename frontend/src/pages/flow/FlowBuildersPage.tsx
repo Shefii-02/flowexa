@@ -5,6 +5,7 @@
 // Multiple flow builders — only one active at a time
 // Season flows, keyword triggers, activate/switch, live preview simulator
 // src/pages/flow/FlowBuildersPage.tsx
+import { usePermission } from '@/store'
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { flowBuilderApi } from '@/api'
@@ -28,6 +29,7 @@ const DEFAULT_FORM = {
 }
 
 export default function FlowBuildersPage() {
+  const canDelete = usePermission('flow_builder.delete')   // a role that cannot delete is not offered Delete
   const navigate  = useNavigate()
   const [builders,   setBuilders]   = useState<any[]>([])
   const [loading,    setLoading]    = useState(true)
@@ -339,7 +341,7 @@ export default function FlowBuildersPage() {
                       <MoreMenu
                         onEdit={() => openEdit(b)}
                         onExport={() => setImportExport({ mode: 'export', builderId: b.id, builderName: b.name })}
-                        onDelete={!b.is_active ? () => setDelB(b) : undefined}
+                        onDelete={!b.is_active && canDelete ? () => setDelB(b) : undefined}
                       />
                     </div>
                   </div>

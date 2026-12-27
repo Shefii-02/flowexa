@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Badge, Button } from '@/components/ui'
 import { fmt } from '@/utils'
+import { useAppSelector } from '@/store'
 import { usePlanUsage, type ResourceUsage } from '@/lib/planUsage'
 import AddonCart, { type Cycle } from './AddonCart'
 
@@ -23,8 +24,12 @@ export default function AddonsSection({ addons, mine, focus, cart, setCart, cycl
   const others = addons.filter(a => a.type !== 'limit' && a.type !== 'module')
   const features = addons.filter(a => a.type === 'module')
   const inCart = (a: Addon) => cart.includes(a.id)
-  const toggleCart = (a: Addon) => setCart(inCart(a) ? cart.filter(x => x !== a.id) : [...cart, a.id])
-  const cartButton = (a: Addon) => <Button size="sm" variant={inCart(a) ? 'secondary' : 'primary'} onClick={() => toggleCart(a)}>{inCart(a) ? '✓ In cart' : 'Add to cart'}</Button>
+  const toggleCart = (a: Addon) => included(a) ? undefined : setCart(inCart(a) ? cart.filter(x => x !== a.id) : [...cart, a.id])
+  // a feature the plan already gives the company is not sold again as an add-on
+  const ownedModules: string[] = useAppSelector((st) => { const e = (st.auth.user as any)?.company?.entitlements; return e?.from_plan ?? e?.modules }) ?? []
+  const entitlementsAll = !!useAppSelector((st) => (st.auth.user as any)?.company?.entitlements?.all)
+  const included = (a: Addon) => a.type === 'module' && !!a.config?.module && (entitlementsAll || ownedModules.includes(String(a.config.module)))
+  const cartButton = (a: Addon) => included(a) ? <Badge variant="green">Included</Badge> : <Button size="sm" variant={inCart(a) ? 'secondary' : 'primary'} onClick={() => toggleCart(a)}>{inCart(a) ? '✓ In cart' : 'Add to cart'}</Button>
 
   // feature sections (WA Chat, CRM & Leads, …) in the server's order; inside each, one card per limit — the ones at/over the limit first
   const sections = useMemo(() => {

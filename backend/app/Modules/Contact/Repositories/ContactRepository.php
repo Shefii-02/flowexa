@@ -35,6 +35,12 @@ class ContactRepository implements ContactRepositoryInterface
      */
     private function mineOnly($query)
     {
+        return self::mineOnlyFor($query);
+    }
+
+    /** The same rule for any query on `contacts` (the contact list, and the dashboard's contact counts). */
+    public static function mineOnlyFor($query)
+    {
         $u = auth()->user();
         if (!$u || $u->isOwner() || $u->isSuperAdmin() || !$u->hasPermission('leads.view') || $u->hasAnyPermission(['leads.view_all', 'hr.manage'])) { return $query; }
         $owners = $u->leadOwnerIds();

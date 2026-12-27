@@ -68,8 +68,24 @@ class PlanPurchaseController extends Controller
         return response()->json(['message' => "Plan activated: {$cp->plan->name}", 'company_plan' => $cp]);
     }
 
+    /** A module the company's plan already includes is not sold again as an add-on (renewing one it bought is still fine). */
+    private function refuseIncludedModules(array $addonIds): void
+    {
+        $company = auth()->user()->company;
+        if (!$company?->plan_id) { return; }   // no plan yet = everything is open, nothing is "already included"
+        $fromPlan = \App\Support\Entitlements::forCompany($company)['from_plan'] ?? [];
+        if (!$fromPlan) { return; }
+        foreach (\App\Models\Addon::whereIn('id', $addonIds)->where('type', 'module')->get() as $a) {
+            $m = (array) ($a->config ?? []);
+            if (!empty($m['module']) && in_array($m['module'], $fromPlan, true)) {
+                abort(422, "{$a->name} is already included in your plan.");
+            }
+        }
+    }
+
     public function addonOrder(Request $request, int $addon): JsonResponse
     {
+        $this->refuseIncludedModules([$addon]);
         $d = $request->validate(['billing_cycle' => ['nullable', 'in:monthly,yearly'], 'coupon_code' => ['nullable', 'string', 'max:40']]);
         return response()->json($this->svc->createAddonOrder(auth()->user()->company_id, auth()->id(), $addon, $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null));
     }
@@ -78,6 +94,7 @@ class PlanPurchaseController extends Controller
     public function cartQuote(Request $request): JsonResponse
     {
         $d = $request->validate(['addon_ids' => ['required', 'array', 'min:1'], 'addon_ids.*' => ['integer'], 'billing_cycle' => ['nullable', 'in:monthly,yearly'], 'coupon_code' => ['nullable', 'string', 'max:40']]);
+        $this->refuseIncludedModules($d['addon_ids']);
         $q = $this->svc->quoteCart(auth()->user()->company_id, $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null);
         return response()->json(['subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'final' => $q['final'], 'coupon' => $q['coupon']?->only(['code', 'name', 'discount_type', 'discount_value']),
             'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'name' => $l['addon']->name, 'cycle' => $l['cycle'], 'price' => $l['price']])->values()]);
@@ -87,6 +104,7 @@ class PlanPurchaseController extends Controller
     public function cartOrder(Request $request): JsonResponse
     {
         $d = $request->validate(['addon_ids' => ['required', 'array', 'min:1'], 'addon_ids.*' => ['integer'], 'billing_cycle' => ['nullable', 'in:monthly,yearly'], 'coupon_code' => ['nullable', 'string', 'max:40']]);
+        $this->refuseIncludedModules($d['addon_ids']);
         return response()->json($this->svc->createCartOrder(auth()->user()->company_id, auth()->id(), $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null));
     }
 

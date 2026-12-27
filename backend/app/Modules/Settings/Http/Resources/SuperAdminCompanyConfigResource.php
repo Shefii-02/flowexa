@@ -36,6 +36,12 @@ class SuperAdminCompanyConfigResource extends JsonResource
             'trial_ends_at'    => $this->trial_ends_at,
             'plan_expires_at'  => $this->plan_expires_at,
 
+            // The ONE figure the customer sees (Plans & Billing, Media Library): the plan's media storage, else the company's own allowance, plus storage add-ons.
+            'media_storage' => [
+                'limit_mb'    => \App\Support\MediaStorage::limitMb($this->resource),
+                'used_mb'     => round(\App\Support\MediaStorage::usedBytes((int) $this->id) / 1048576, 2),
+                'set_by_plan' => (bool) ($this->plan && $this->plan->max_media_storage_mb !== null),
+            ],
             'storage_limit_bytes' => $this->storage_limit_bytes,
             'storage_used_bytes'  => $this->storage_used_bytes,
 

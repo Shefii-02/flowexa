@@ -6,12 +6,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * What a COMPANY shows in the mobile app, separately for STAFF and for TEAM HEADS — stored in companies.settings['mobile_app'], on top of the superadmin's platform-wide
- * hidden tiles. Three things: which bottom tabs exist (Home and Profile are always there), which Profile menu items show, and which Explore
+ * What a COMPANY shows in the mobile app — stored in companies.settings['mobile_app'], on top of the superadmin's platform-wide hidden tiles. The SUPERADMIN
+ * sets it, per company: one layout per WORKSPACE (settings['mobile_app']['workspaces'][section]) and, as the fallback, one for STAFF and one for TEAM HEADS. Three things: which bottom tabs exist (Home and Profile are always there), which Profile menu items show, and which Explore
  * tiles are hidden. Web is unaffected; hidden pages stay reachable by link, only their entry points disappear.
  *
- *   GET /mobile-config            any signed-in user — the app reads this on start
- *   GET|PUT /settings/mobile-app  company admin (settings.manage)
+ *   GET /mobile-config                          any signed-in user — the app reads this on start
+ *   GET|PUT|DELETE /superadmin/companies/{id}/app-layout   the superadmin (CompanyAppLayoutController)
  */
 class MobileAppConfigController extends Controller
 {
@@ -24,17 +24,36 @@ class MobileAppConfigController extends Controller
     ];
 
     /** One audience's saved layout with defaults filled in (everything shown unless switched off). Old flat configs count for both audiences. */
-    private function layout(array $saved, string $audience): array
+    public static function layoutOf(array $saved, string $audience): array
     {
         $own = isset($saved['staff']) || isset($saved['team_head']) ? (array) ($saved[$audience] ?? []) : $saved;
+        return self::fromOwn($own);
+    }
+
+    /** A saved layout (one audience's, or one workspace's) with defaults filled in. */
+    public static function fromOwn(array $own): array
+    {
         $tabs = []; $items = [];
         foreach (self::TABS as $k => $_) { $tabs[$k] = (bool) ($own['tabs'][$k] ?? true); }
         foreach (self::PROFILE_ITEMS as $k => $_) { $items[$k] = (bool) ($own['profile_items'][$k] ?? true); }
 
         return [
             'tabs' => $tabs, 'profile_items' => $items, 'hidden_modules' => array_values((array) ($own['hidden_modules'] ?? [])),
-            'hidden_sections' => array_values((array) ($own['hidden_sections'] ?? [])),   // WEB menu sections this audience doesn't see
+            'hidden_sections' => array_values((array) ($own['hidden_sections'] ?? [])),   // WEB menu sections hidden
         ];
+    }
+
+    /** Several layouts (a person's workspaces) as one: a tab or menu item shows if ANY shows it; an Explore tile or web section is hidden only if ALL hide it. */
+    public static function combine(array $layouts): array
+    {
+        $first = array_shift($layouts);
+        foreach ($layouts as $l) {
+            foreach ($first['tabs'] as $k => $on) { $first['tabs'][$k] = $on || ($l['tabs'][$k] ?? false); }
+            foreach ($first['profile_items'] as $k => $on) { $first['profile_items'][$k] = $on || ($l['profile_items'][$k] ?? false); }
+            $first['hidden_modules'] = array_values(array_intersect($first['hidden_modules'], $l['hidden_modules']));
+            $first['hidden_sections'] = array_values(array_intersect($first['hidden_sections'], $l['hidden_sections']));
+        }
+        return $first;
     }
 
     private function saved(): array
@@ -50,11 +69,18 @@ class MobileAppConfigController extends Controller
     private function effective(): array
     {
         $saved = $this->saved();
-        $staff = $this->layout($saved, 'staff');
+        // The superadmin's layouts for this person's workspaces win when there are any: tabs / items show if any of their workspaces shows them.
+        $mine = [];
+        foreach ((array) auth()->user()->accessSectionKeys() as $key) {
+            if (isset($saved['workspaces'][$key]) && is_array($saved['workspaces'][$key])) { $mine[] = self::fromOwn($saved['workspaces'][$key]); }
+        }
+        if ($mine) { return self::combine($mine) + ['audience' => 'workspace']; }
+
+        $staff = self::layoutOf($saved, 'staff');
         if (! \App\Modules\Analytics\Http\Controllers\TeamMembersController::canSeeTeam(auth()->user()->loadMissing('role'))) {
             return $staff + ['audience' => 'staff'];
         }
-        $head = $this->layout($saved, 'team_head');
+        $head = self::layoutOf($saved, 'team_head');
 
         return [
             'tabs' => array_map(fn ($k) => $staff['tabs'][$k] || $head['tabs'][$k], array_combine(array_keys(self::TABS), array_keys(self::TABS))),
@@ -107,51 +133,5 @@ class MobileAppConfigController extends Controller
         }
 
         return array_values(array_unique($hidden));
-    }
-
-    // GET /settings/mobile-app
-    public function edit(): JsonResponse
-    {
-        $saved = $this->saved();
-
-        return response()->json([
-            'staff' => $this->layout($saved, 'staff'), 'team_head' => $this->layout($saved, 'team_head'),
-            'tab_labels' => self::TABS, 'profile_item_labels' => self::PROFILE_ITEMS,
-            'catalogue' => app(MobileModulesController::class)->allowedCatalogue(),   // only what the superadmin allows
-            'web_sections' => app(MobileModulesController::class)->allowedWebSections(),
-        ]);
-    }
-
-    // PUT /settings/mobile-app
-    public function update(Request $request): JsonResponse
-    {
-        $rules = [];
-        foreach (['staff', 'team_head'] as $a) {
-            $rules += [
-                "$a" => ['required', 'array'],
-                "$a.tabs" => ['required', 'array'], "$a.tabs.*" => ['boolean'],
-                "$a.profile_items" => ['required', 'array'], "$a.profile_items.*" => ['boolean'],
-                "$a.hidden_modules" => ['present', 'array'], "$a.hidden_modules.*" => ['string', 'max:100'],
-                "$a.hidden_sections" => ['sometimes', 'array'], "$a.hidden_sections.*" => ['string', 'max:50'],
-            ];
-        }
-        $d = $request->validate($rules);
-        $valid = array_column(app(MobileModulesController::class)->allowedCatalogue(), 'id');
-        $validSections = array_column(app(MobileModulesController::class)->allowedWebSections(), 'id');
-        $company = auth()->user()->company;
-        $settings = (array) ($company->settings ?? []);
-        $out = [];
-        foreach (['staff', 'team_head'] as $a) {
-            $out[$a] = [
-                'tabs' => array_intersect_key(array_map('boolval', $d[$a]['tabs']), self::TABS),
-                'profile_items' => array_intersect_key(array_map('boolval', $d[$a]['profile_items']), self::PROFILE_ITEMS),
-                'hidden_modules' => array_values(array_intersect(array_unique($d[$a]['hidden_modules']), $valid)),
-                'hidden_sections' => array_values(array_intersect(array_unique($d[$a]['hidden_sections'] ?? []), $validSections)),
-            ];
-        }
-        $settings['mobile_app'] = $out;
-        $company->update(['settings' => $settings]);
-
-        return $this->edit();
     }
 }

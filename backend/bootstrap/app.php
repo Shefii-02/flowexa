@@ -129,11 +129,16 @@ return Application::configure(basePath: dirname(__DIR__))
                 \Illuminate\Database\Eloquent\ModelNotFoundException::class,
                 \Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class,
                 \Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException::class,
+                \App\Modules\Contact\Exceptions\ContactException::class,   // "contact already exists" etc. — a refusal the person is told about, not a fault
             ];
             foreach ($routine as $class) {
                 if ($e instanceof $class) {
                     return;
                 }
+            }
+            // abort(403/409/422 …) is the app saying no on purpose; only 5xx are faults
+            if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface && $e->getStatusCode() < 500) {
+                return;
             }
 
             try {

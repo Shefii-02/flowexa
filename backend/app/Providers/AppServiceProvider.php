@@ -18,6 +18,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // The superadmin's edits to what each workspace gives (Workspaces & Roles) — merged into config('access_sections') for every request
+        \App\Support\WorkspacePermissions::apply();
+
         // MCP connector (/mcp): 120 requests a minute per AI connection (grant), JSON when over.
         \Illuminate\Support\Facades\RateLimiter::for('mcp', function (\Illuminate\Http\Request $request) {
             $grant = $request->attributes->get('mcp_grant');

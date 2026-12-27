@@ -24,6 +24,8 @@ const PER = 25
 const TOPIC_LABEL: Record<string, string> = { lead_enquiry: 'Lead enquiry', technical: 'Technical / support', billing: 'Billing', complaint: 'Complaint', existing_customer: 'Existing customer', other: 'Other conversation' }
 
 export default function HeldLeadsPage() {
+  // two optional helpers (the staff list and the lead-source names) answer to their own permissions — a role without them must still open the page
+  const canStaffList = usePermission('staff.view'); const canSources = usePermission('lead_assignment.manage')
   const allowed = usePermission('leads.manage')
   const [params, setParams] = useSearchParams()
   const [status, setStatus] = useState<'held' | 'moved' | 'discarded'>('held')
@@ -44,8 +46,8 @@ export default function HeldLeadsPage() {
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { staffApi.list({ per_page: 200 }).then(r => setStaff((r.data.data ?? r.data.staff ?? []).filter((x: any) => x.is_active !== false).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {}) }, [])
-  useEffect(() => { leadChannelApi.list().then(r => setSources(r.data.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { if (!canStaffList) return; staffApi.list({ per_page: 200 }).then(r => setStaff((r.data.data ?? r.data.staff ?? []).filter((x: any) => x.is_active !== false).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {}) }, [canStaffList])
+  useEffect(() => { if (!canSources) return; leadChannelApi.list().then(r => setSources(r.data.data ?? [])).catch(() => {}) }, [canSources])
   const filters = useCallback(() => ({ status, source: source || undefined, account: account || undefined, search: search || undefined, reason: reason || undefined }), [status, source, account, search, reason])
   const load = useCallback(() => {
     setLoading(true)

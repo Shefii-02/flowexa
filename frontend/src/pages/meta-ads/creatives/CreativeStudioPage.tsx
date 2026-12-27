@@ -1,4 +1,5 @@
 // src/pages/meta-ads/CreativeStudioPage.tsx
+import { useModule } from '@/store'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { metaAdsApi } from '../api/meta-ads'
@@ -16,6 +17,7 @@ const formatTabs = [
 ]
 
 export default function CreativeStudioPage() {
+  const hasLeads = useModule('leads')
   const navigate    = useNavigate()
   const [accounts,  setAccounts]  = useState<any[]>([])
   const [creatives, setCreatives] = useState<any[]>([])
@@ -161,7 +163,7 @@ export default function CreativeStudioPage() {
                     <option value="">— Not a lead ad (use a URL) —</option>
                     {leadForms.map(f => <option key={f.id} value={f.id}>{f.name || `Form ${f.id}`}{f.status && f.status !== 'ACTIVE' ? ` (${f.status})` : ''}</option>)}
                   </select>
-                  <p className="text-xs text-gray-400 mt-1">The CTA opens this form; leads flow into your CRM. Manage forms under Lead Ads.</p>
+                  <p className="text-xs text-gray-400 mt-1">{hasLeads ? 'The CTA opens this form; leads flow into your CRM. Manage forms under Lead Ads.' : 'The CTA opens this form. Manage forms under Lead Ads.'}</p>
                 </div>
               ) : (
                 <>

@@ -123,7 +123,7 @@ export default function StaffLeadsPage() {
           <h1 className="page-title">{staff?.name ?? 'Employee'}'s leads</h1>
           {staff?.department && <Badge variant="gray">{staff.department}</Badge>}
         </div>
-        <p className="page-sub">{fmt.number(leads.length)} leads across every stage{staff?.email ? ` · ${staff.email}` : ''}</p>
+        <p className="page-sub">{fmt.number(leads.length)} {leads.length === 1 ? 'lead' : 'leads'} across every stage{staff?.email ? ` · ${staff.email}` : ''}</p>
       </div>
 
       {insight && (

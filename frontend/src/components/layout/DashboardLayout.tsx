@@ -4,7 +4,7 @@ import PlanLimitModal from '@/components/plan/PlanLimitModal'
 import { Toaster } from 'react-hot-toast'
 import { ConfirmHost } from '@/lib/confirmDialog'
 import { CallOutcomeHost } from '@/lib/callOutcome'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useWorkspace } from '@/lib/workspace'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
 import LockedFeature from '@/components/plan/LockedFeature'
@@ -12,6 +12,8 @@ import { usePermission, useAppDispatch, useAppSelector, useModule, useAnyModule,
 import { toggleSidebar, clearForbidden, clearSessionExpired, clearConnectionError, logoutThunk, setUser } from '@/store/slices'
 import { authApi } from '@/api'
 import { Sidebar } from './Sidebar'
+import { useCompactLayout } from '@/lib/useCompactLayout'
+import { MobileBottomNav, QuickMenuSheet } from './mobile/MobileNav'
 import { SessionStatusIndicator } from './SessionStatusIndicator'
 import WorkspaceSwitcher from './WorkspaceSwitcher'
 import NotificationBell from './NotificationBell'
@@ -33,6 +35,11 @@ export const DashboardLayout = () => {
   const canAddLead  = usePermission('leads.create')
   const location    = useLocation()
   const { active: workspace } = useWorkspace()
+  // Phones and tablets get a bottom bar + a quick menu sheet; the side menu becomes a drawer behind "Open the full menu"
+  const compact = useCompactLayout()
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  useEffect(() => { if (!compact) { setQuickOpen(false); setDrawerOpen(false) } }, [compact])
   const navigate    = useNavigate()
   const sidebarOpen = useAppSelector((s) => s.ui.sidebarOpen)
   const user        = useAppSelector((s) => s.auth.user)
@@ -104,14 +111,24 @@ export const DashboardLayout = () => {
         success: { iconTheme: { primary: '#1D9E75', secondary: '#fff' } },
       }} />
 
-      <Sidebar />
+      {!compact && <Sidebar />}
+      {compact && drawerOpen && (
+        <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Full menu">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
+          {/* a tap on any link inside closes the drawer */}
+          <div className="absolute inset-y-0 left-0 w-72 max-w-[85%] overflow-y-auto bg-white shadow-2xl" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setDrawerOpen(false) }}>
+            <Sidebar forceOpen />
+          </div>
+        </div>
+      )}
 
       {/* Main */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Topbar */}
         <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3 flex-shrink-0">
           <button
-            onClick={() => dispatch(toggleSidebar())}
+            onClick={() => (compact ? setQuickOpen(true) : dispatch(toggleSidebar()))}
+            aria-label={compact ? 'Open the quick menu' : 'Toggle the side menu'}
             className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -127,7 +144,7 @@ export const DashboardLayout = () => {
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-3 pb-24 sm:p-5 sm:pb-24 lg:p-6">
           {location.pathname.startsWith('/settings') && new URLSearchParams(location.search).get('tab') === 'push' && <NotificationPermissionBanner />}   {/* asked only on Settings → Push, where notifications are set up */}
           {!planLocked && <PlanNoticeBanner />}
           <ErrorBoundary resetKey={location.pathname}>
@@ -148,6 +165,13 @@ export const DashboardLayout = () => {
       </div>
 
       {planLocked && <PlanExpiredPage />}
+
+      {compact && !planLocked && (
+        <>
+          <MobileBottomNav onMenu={() => setQuickOpen((v) => !v)} menuOpen={quickOpen} />
+          <QuickMenuSheet open={quickOpen} onClose={() => setQuickOpen(false)} onFullMenu={() => { setQuickOpen(false); setDrawerOpen(true) }} />
+        </>
+      )}
 
       {/* Real-time lead notification popups */}
       <LeadNotificationPopup />

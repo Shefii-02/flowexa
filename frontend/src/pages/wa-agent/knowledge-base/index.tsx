@@ -1,3 +1,4 @@
+import { usePermission } from '@/store'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { confirmDialog } from '@/lib/confirmDialog'
 import AgentScopeBar, { useAgentScope } from '@/components/ai/AgentScope'
@@ -29,6 +30,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default function KnowledgeBasePage() {
+  const canDelete = usePermission('wa_agent.knowledge.delete')   // a role that cannot delete is not offered Delete
   const agentScope = useAgentScope()
   const [items, setItems]     = useState<KB[]>([])
   const [loading, setLoading] = useState(true)
@@ -337,12 +339,12 @@ export default function KnowledgeBasePage() {
                 >
                   Re-index
                 </button>
-                <button
+                {canDelete && <button
                   onClick={() => deleteKb(kb.id)}
                   className="px-3 py-1.5 rounded text-xs font-medium border border-red-200 text-red-600 hover:bg-red-50"
                 >
                   Delete
-                </button>
+                </button>}
               </div>
             </div>
           ))}

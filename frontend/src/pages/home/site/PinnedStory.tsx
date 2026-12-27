@@ -73,7 +73,7 @@ export default function PinnedStory() {
           <div role="group" aria-label="Show screens as">
             {(['mobile', 'desktop'] as View[]).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v === 'mobile' ? 'Mobile app' : 'Desktop'}</button>)}
           </div>
-          <small>Sample data</small>
+          {/* <small>Sample data</small> */}
         </div>
         <div className="tz-slot" ref={slot} role="img" aria-label={`${view === 'mobile' ? 'Mobile app' : 'Desktop'}: ${title}`}>
           <div aria-hidden="true" className="tz-device" style={{ width: w * scale, height: h * scale }}>

@@ -2,7 +2,7 @@
 import { useLimit } from '@/lib/planUsage'
 import LimitBadge from '@/components/plan/LimitBadge'
 import { useEffect, useState, useCallback } from 'react'
-import { useAppDispatch, useAppSelector } from '@/store'
+import { useAppDispatch, useAppSelector, usePermission } from '@/store'
 import { fetchLabelsThunk } from '@/store/slices'
 import { labelApi, contactApi } from '@/api'
 import { Button, Input, Modal, ConfirmModal, EmptyState, DeleteLabelBody } from '@/components/ui'
@@ -352,6 +352,7 @@ function ContactOffcanvas({ label, onClose, onSaved }: {
 export default function LabelsPage() {
   const planLim = useLimit('labels')
   const dispatch         = useAppDispatch()
+  const canDeleteLabels = usePermission('labels.delete')   // a role that cannot delete is not shown the button
   const { list: labels } = useAppSelector(s => s.labels)
 
   const [showModal,     setShowModal]     = useState(false)
@@ -403,7 +404,7 @@ export default function LabelsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="page-title">Labels</h1>
-          <p className="page-sub">{labels.length} labels — segment contacts for campaigns</p>
+          <p className="page-sub">{labels.length} {labels.length === 1 ? 'label' : 'labels'} — segment contacts for campaigns</p>
         </div>
         <div className="flex items-center gap-2"><LimitBadge resource="labels" /><Button onClick={() => planLim.guard() && openCreate()}>+ New label</Button></div>
       </div>
@@ -432,7 +433,7 @@ export default function LabelsPage() {
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => openEdit(l)} className="text-xs text-blue-600 hover:underline">Edit</button>
-                  <button onClick={() => setDelLabel(l)} className="text-xs text-red-500 hover:underline">Delete</button>
+                  {canDeleteLabels && <button onClick={() => setDelLabel(l)} className="text-xs text-red-500 hover:underline">Delete</button>}
                 </div>
               </div>
 

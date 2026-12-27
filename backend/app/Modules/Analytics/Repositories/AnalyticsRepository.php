@@ -15,7 +15,8 @@ class AnalyticsRepository implements AnalyticsRepositoryInterface
         $lastMonth = now()->subMonth()->startOfMonth()->toDateString();
         $lastMonthEnd = now()->subMonth()->endOfMonth()->toDateString();
 
-        $contacts = DB::table('contacts')->where('company_id', $companyId);
+        // the same "my contacts only" rule the contact list uses, so a salesperson's dashboard counts what their own list shows
+        $contacts = \App\Modules\Contact\Repositories\ContactRepository::mineOnlyFor(DB::table('contacts')->where('company_id', $companyId));
         $leads    = DB::table('leads')->where('company_id', $companyId)->whereNull('deleted_at');
         $messages = DB::table('message_logs')->where('company_id', $companyId);
         $wallet   = DB::table('wallets')->where('company_id', $companyId)->first();
@@ -26,7 +27,7 @@ class AnalyticsRepository implements AnalyticsRepositoryInterface
                 'opted_in'    => (clone $contacts)->where('opted_in', true)->count(),
                 'new_today'   => (clone $contacts)->whereDate('created_at', $today)->count(),
                 'new_month'   => (clone $contacts)->where('created_at', '>=', $thisMonth)->count(),
-                'monthly'     => DB::table('contacts')->where('company_id', $companyId)
+                'monthly'     => (clone $contacts)
                     ->where('created_at', '>=', now()->subMonths(5)->startOfMonth())
                     ->select(DB::raw("DATE_FORMAT(created_at,'%Y-%m') as month"), DB::raw('count(*) as total'))
                     ->groupBy('month')->orderBy('month')->get(),

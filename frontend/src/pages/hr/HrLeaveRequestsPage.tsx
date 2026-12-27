@@ -92,7 +92,7 @@ export default function HrLeaveRequestsPage() {
     } }).then(r => setRows(r.data?.data ?? [])).catch(() => {})
   }, [f])
   useEffect(() => { load() }, [load])
-  useEffect(() => { api.get('/staff').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { api.get('/hr/staff-options').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [])
   const review = async (id: number, decision: 'approved' | 'rejected') => {
     const note = decision === 'rejected' ? (prompt('Reason?') ?? '') : ''
     try { await api.post(`/hr/leave/${id}/review`, { decision, note }); load() } catch (e) { toast.error(err(e)) }

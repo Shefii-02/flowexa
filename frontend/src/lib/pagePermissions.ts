@@ -17,9 +17,9 @@ export const PAGE_SECTIONS: PageSection[] = [
     p('/wa-chat/chats', 'Chats', 'wa_chat.chats.view'), p('/wa-chat/message-sender', 'Create Campaign', 'wa_chat.message_sender.view'),
     p('/wa-chat/message-sender/history', 'Campaign History', 'wa_chat.message_sender.view'), p('/wa-chat/webhook-logs', 'Webhook Logs', 'wa_chat.webhooks.view'),
     p('/wa-chat/templates', 'Templates', 'wa_chat.templates.view'), p('/wa-chat/api-services', 'API Services', 'wa_chat.api_keys.view'),
-    p('/wa-chat/settings', 'Settings', 'wa_chat.sessions.manage'), p('/wa-chat/automations', 'Agent Automations', 'wa_agent.automations.view'),
+    p('/wa-chat/settings', 'Settings', 'settings.manage'), p('/wa-chat/automations', 'Agent Automations', 'wa_agent.automations.view'),
     p('/wa-chat/analytics', 'Inbox Analytics', 'wa_chat.chats.view'), p('/wa-chat/logs', 'Audit Log', 'wa_chat.sessions.view'),
-    p('/wa-chat/media-library', 'Media Library', 'pages.wa_chat_media'), p('/wa-chat/export', 'Data Export', 'pages.wa_chat_export'),
+    p('/wa-chat/media-library', 'Media Library', 'pages.wa_chat_media'), p('/wa-chat/export', 'Data Export', 'reports.manage'),
   ] },
   { section: 'Flow Builder', pages: [
     p('/flow-builders', 'Flow Builders', 'flow_builder.view'),
@@ -52,15 +52,15 @@ export const PAGE_SECTIONS: PageSection[] = [
   ] },
   { section: 'CRM', pages: [
     p('/crm/dashboard', 'Dashboard', 'contacts.view'), p('/crm/contacts', 'Contacts', 'contacts.view'), p('/crm/labels', 'Labels', 'labels.view'),
-    p('/crm/deals', 'Deals Pipeline', 'contacts.view'), p('/crm/segments', 'Segments', 'contacts.view'), p('/crm/blacklist', 'Blacklist', 'blacklist.view'), p('/crm/catalog', 'Catalog', 'catalog.view'),
+    p('/crm/deals', 'Deals Pipeline', 'leads.view_all', 'hr.manage'), p('/crm/segments', 'Segments', 'contacts.view'), p('/crm/blacklist', 'Blacklist', 'blacklist.view'), p('/crm/catalog', 'Catalog', 'catalog.view'),
   ] },
   { section: 'Tasks', pages: [
-    p('/tasks/dashboard', 'Dashboard', 'contacts.view'), p('/tasks', 'Tasks', 'contacts.view'), p('/tasks/followups', 'Follow-ups', 'contacts.view'), p('/tasks/calendar', 'Calendar', 'contacts.view'),
+    p('/tasks/dashboard', 'Dashboard', 'contacts.view'), p('/tasks', 'Tasks', 'contacts.view', 'tasks.view'), p('/tasks/followups', 'Follow-ups', 'contacts.view'), p('/tasks/calendar', 'Calendar', 'contacts.view'),
   ] },
   { section: 'Leads', pages: [
     p('/crm/leads/dashboard', 'Dashboard', 'leads.view'), p('/crm/leads', 'All Leads', 'leads.view'), p('/crm/leads/categories', 'Lead Categories', 'leads.view'),
-    p('/crm/leads/by-staff', 'Leads by Staff', 'leads.manage', 'staff.view'), p('/crm/installments', 'Installments', 'leads.view'), p('/crm/leads/logs', 'Lead Logs', 'leads.manage'), p('/crm/leads/verification', 'Verify Leads', 'leads.verify'),
-    p('/crm/leads/held', 'Held Leads', 'leads.manage'), p('/crm/leads/review', 'To Review', 'leads.view'), p('/crm/leads/deleted', 'Deleted Leads', 'leads.manage'), p('/crm/leads/reports', 'Lead Reports', 'leads.view'), p('/crm/leads/switch-requests', 'Switch Requests', 'leads.view'), p('/crm/leads/sources', 'Lead Sources', 'leads.view'), p('/crm/leads/summary', 'Leads Summary', 'leads.view'),
+    p('/crm/leads/by-staff', 'Leads by Staff', 'leads.view_all'), p('/crm/installments', 'Installments', 'leads.view'), p('/crm/leads/logs', 'Lead Logs', 'leads.manage'), p('/crm/leads/verification', 'Verify Leads', 'leads.verify'),
+    p('/crm/leads/assignment-rules', 'Assignment rules', 'lead_assignment.manage'), p('/crm/leads/held', 'Held Leads', 'leads.manage'), p('/crm/leads/review', 'To Review', 'leads.view'), p('/crm/leads/deleted', 'Deleted Leads', 'leads.manage'), p('/crm/leads/reports', 'Lead Reports', 'leads.view'), p('/crm/leads/switch-requests', 'Switch Requests', 'leads.view'), p('/crm/leads/sources', 'Lead Sources', 'leads.view'), p('/crm/leads/summary', 'Leads Summary', 'leads.view'),
     p('/crm/leads/api', 'API Integration', 'leads.manage'), p('/crm/leads/assignments', 'Assignment Queues', 'leads.view'), p('/crm/leads/assignment-rules', 'Assignment Rules', 'lead_assignment.manage'),
   ] },
   { section: 'Accounts', pages: [
@@ -71,7 +71,7 @@ export const PAGE_SECTIONS: PageSection[] = [
     p('/accounts/payments/supplier-advances', 'Supplier advances', 'accounts.read'), p('/accounts/payments/report', 'Payment report', 'accounts.read'),
     p('/accounts/ledgers', 'Chart of accounts', 'accounts.read'), p('/accounts/items', 'Items', 'accounts.read'), p('/accounts/assets', 'Fixed assets', 'accounts.read'),
     p('/accounts/adjusting', 'Adjusting entries', 'accounts.read'), p('/accounts/petty-cash', 'Petty cash', 'accounts.read'),
-    p('/accounts/payroll/runs', 'Monthly payroll', 'accounts.read'), p('/accounts/payroll/employees', 'Employees & settlement', 'accounts.read'),
+    p('/accounts/payroll/runs', 'Monthly payroll', 'accounts.payroll'), p('/accounts/payroll/employees', 'Employees & settlement', 'accounts.payroll'),
     p('/accounts/reports', 'Reports', 'accounts.read'), p('/accounts/gst', 'GST', 'accounts.manage'), p('/accounts/bank-import', 'Bank import', 'accounts.read'), p('/accounts/budgets', 'Budgets', 'accounts.read'), p('/accounts/year-end', 'Year-end', 'accounts.manage'), p('/accounts/settings', 'Settings', 'accounts.manage'),
   ] },
   { section: 'HR', pages: [

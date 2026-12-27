@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { api } from '@/api/client'
 import { toast } from 'react-hot-toast'
-import { useAppSelector } from '@/store'
+import { useAppSelector, useModule } from '@/store'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -287,7 +287,7 @@ function LiveChatDrawer({ open, onClose, waSessions, companyName }: {
   const [forceKeyId, setForceKeyId]         = useState('')
 
   useEffect(() => {
-    api.get('/settings/api-keys').then(r => {
+    api.get('/settings/api-keys', { _quiet403: true } as any).then(r => {
       const keys: StoredKey[] = r.data ?? []
       setStoredKeys(keys)
       // Default to the company's active key so the picker never opens empty.
@@ -303,7 +303,7 @@ function LiveChatDrawer({ open, onClose, waSessions, companyName }: {
 
   useEffect(() => {
     if (channel !== 'wa_cloud' || phoneNumbers.length > 0) return
-    api.get('/phone-numbers').then(r => setPhoneNumbers(r.data?.phone_numbers ?? [])).catch(() => {})
+    api.get('/phone-numbers', { _quiet403: true } as any).then(r => setPhoneNumbers(r.data?.phone_numbers ?? [])).catch(() => {})
   }, [channel, phoneNumbers.length])
 
   // Switching channel invalidates whichever reference (session/number) was picked
@@ -777,6 +777,7 @@ type ProviderGroup = {
 // ── Main Page ──────────────────────────────────────────────────────────────────
 
 export default function AiAgentPage() {
+  const hasWaChat = useModule('wa_chat'); const hasWaCloud = useModule('wa_cloud')   // WhatsApp channels are optional here — a plan without them must still open and test the agent
   const [sessions, setSessions]     = useState<AgentSession[]>([])
   const [stats, setStats]           = useState<Stats | null>(null)
   const [loading, setLoading]       = useState(true)
@@ -795,8 +796,8 @@ export default function AiAgentPage() {
       const [sessRes, statsRes, waRes, phoneRes] = await Promise.all([
         api.get('/wa-agent/sessions', { params: { status: statusFilter || undefined } }),
         api.get('/wa-agent/stats'),
-        api.get('/waha/sessions'),
-        api.get('/phone-numbers'),
+        hasWaChat ? api.get('/waha/sessions', { _quiet403: true } as any).catch(() => ({ data: { data: [] } })) : Promise.resolve({ data: { data: [] } }),
+        hasWaCloud ? api.get('/phone-numbers', { _quiet403: true } as any).catch(() => ({ data: { phone_numbers: [] } })) : Promise.resolve({ data: { phone_numbers: [] } }),
       ])
       setSessions(sessRes.data?.data ?? sessRes.data ?? [])
       setStats(statsRes.data)
@@ -804,7 +805,7 @@ export default function AiAgentPage() {
       setWaSessions(Array.isArray(raw) ? raw : [])
       setPhoneNumbers(Array.isArray(phoneRes.data?.phone_numbers) ? phoneRes.data.phone_numbers : [])
     } finally { setLoading(false) }
-  }, [statusFilter])
+  }, [statusFilter, hasWaChat, hasWaCloud])
 
   useEffect(() => { load() }, [load])
 

@@ -119,9 +119,10 @@ const DrawerImpl = ({ open, onClose, title, children, size = 'default', footer }
     if (!open) return
     const token = {}
     openDrawers.push(token)
+    document.body.classList.add('drawer-open')   // the floating notes bubble steps aside while a side panel is open
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openDrawers[openDrawers.length - 1] === token) requestClose.current() }
     document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey); openDrawers.splice(openDrawers.indexOf(token), 1) }
+    return () => { document.removeEventListener('keydown', onKey); openDrawers.splice(openDrawers.indexOf(token), 1); if (openDrawers.length === 0) document.body.classList.remove('drawer-open') }
   }, [open])
   if (!open) return null
   const width = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', default: 'max-w-[85%]' }[size]

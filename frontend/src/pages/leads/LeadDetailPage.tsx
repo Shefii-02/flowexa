@@ -1,6 +1,6 @@
 // One lead, on its own page — pipeline progress, activity feed, and a full edit form.
 import { confirmDialog } from '@/lib/confirmDialog'
-import { usePermission, useCurrentUser } from '@/store'
+import { usePermission, useCurrentUser, useModule } from '@/store'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import LeadCallLog from './components/LeadCallLog'
 import LeadFollowUps from './components/LeadFollowUps'
@@ -144,7 +144,10 @@ export default function LeadDetailPage() {
   const [fuTick, setFuTick] = useState(0)   // bumps when a call is logged, so the follow-up list re-reads
   const [moveTo, setMoveTo] = useState<LeadStage | null>(null)   // a tapped pipeline step: opens the popup to log the move
   const user = useCurrentUser()
-  const canQuote = usePermission('accounts.manage')   // raising a quotation needs Accounts
+  const hasFinance = useModule('finance')
+  const canQuote = usePermission('accounts.manage') && hasFinance   // raising a quotation needs Accounts, and the Finance service in the plan
+  const hasInstallments = useModule('installments')
+  const hasWaCloud = useModule('wa_cloud')   // the shared inbox composer loads templates and numbers, which are WA Cloud
   const [callSignal, setCallSignal] = useState(0)   // bumps when "Phone call" is tapped, so the call log opens ready to fill
   const [conv, setConv] = useState<{ sale_value: string; cost: string } | null>(null)
   const handleStageChange = async (stage: LeadStage) => {
@@ -484,7 +487,7 @@ export default function LeadDetailPage() {
                     {on('check_in') && <CheckInButton leadId={lead.id} onDone={() => void load()} />}
                     {on('quotation') && canQuote && <QuotationButton leadId={lead.id} />}
                     {on('wa_chat') && <button type="button" onClick={() => setChatMode('wachat')} className="flex items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 py-2 text-xs font-medium text-green-800 hover:bg-green-100"><WhatsAppIcon size={16} /> WA Chat</button>}
-                    {on('wa_inbox') && (hidden
+                    {on('wa_inbox') && hasWaCloud && (hidden
                       ? <button type="button" disabled title="Needs the customer's real number" className={off}>📥 WA shared inbox</button>
                       : <button type="button" onClick={() => setChatMode('inbox')} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-2 text-xs font-medium text-blue-800 hover:bg-blue-100">📥 WA shared inbox</button>)}
                   </div>
@@ -718,7 +721,7 @@ export default function LeadDetailPage() {
 
       {tab === 'installments' && showInstallments && (
         <div className="max-w-4xl">
-          {lead.stage === 'enrolled' || lead.sale_value ? <LeadInstallments leadId={lead.id} saleValue={lead.sale_value} /> : null}
+          {hasInstallments && (lead.stage === 'enrolled' || lead.sale_value) ? <LeadInstallments leadId={lead.id} saleValue={lead.sale_value} /> : null}
 
         </div>
       )}

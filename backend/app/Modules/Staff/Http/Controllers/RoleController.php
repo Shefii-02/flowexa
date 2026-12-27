@@ -61,8 +61,13 @@ class RoleController extends Controller
             $this->autoSyncAdminRole($companyId);
         }
 
+        // A company's roles editor lists only what its plan can actually give: permissions of services in the plan, bought as an add-on or complimentary
+        // and still running. (The platform team, with no company, sees the whole catalogue.)
+        $company = $companyId ? auth()->user()->company : null;
+
         $grouped = Permission::orderBy('sort_order')
             ->get()
+            ->filter(fn ($p) => \App\Support\Entitlements::permissionAllowed($company, $p->key))
             ->groupBy('group')
             ->map(fn($perms, $group) => [
                 'group'       => $group,
@@ -258,11 +263,11 @@ class RoleController extends Controller
             // permissions may also be sent by key (API clients) — an unknown key is an error, never silently dropped
             'permissions'    => 'nullable|array',
             'permissions.*'  => ['string', \Illuminate\Validation\Rule::exists('permissions', 'key')],
-            'access_main'    => ['nullable', \Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
+            'access_main'    => ['required', \Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],   // sets the dashboard and menu of everyone with the role
             'hr_scope'       => ['nullable', 'in:company,team'],
             'access_subs'    => 'nullable|array',
             'access_subs.*'  => [\Illuminate\Validation\Rule::in(array_keys(config('access_sections')))],
-        ], ['permissions.*.exists' => 'Unknown permission key: :input.', 'permission_ids.*.exists' => 'Unknown permission id: :input.']);
+        ], ['permissions.*.exists' => 'Unknown permission key: :input.', 'permission_ids.*.exists' => 'Unknown permission id: :input.', 'access_main.required' => 'Choose a main access section for the role — it decides the login dashboard and menu of everyone who has it.']);
         $data = $this->withKeyPermissions($data);
 
         // Prevent name collision with system roles

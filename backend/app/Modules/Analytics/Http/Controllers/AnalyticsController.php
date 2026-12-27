@@ -244,10 +244,7 @@ class AnalyticsController extends Controller
 
     private function authorizeViewAll(): void
     {
-        abort_unless(
-            auth()->user()->hasAnyPermission(['analytics.view_all', 'analytics.view_own']),
-            403,
-            'No analytics permission.'
-        );
+        // the shared gate: an owner (and the platform team) always passes, other roles need one of the two analytics permissions
+        abort_if(\App\Support\AccessGate::permission(auth()->user(), ['analytics.view_all', 'analytics.view_own']) !== null, 403, 'No analytics permission.');
     }
 }

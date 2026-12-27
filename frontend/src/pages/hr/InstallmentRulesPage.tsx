@@ -1,7 +1,8 @@
 // HR → Administration → Installment Rules: how installments count toward sales targets and incentives, the late fee, and who follows up and collects.
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { installmentApi, staffApi } from '@/api'
+import { installmentApi } from '@/api'
+import { api } from '@/api/client'
 import { Button, Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 
@@ -11,7 +12,7 @@ function Rules() {
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     installmentApi.settings().then((r) => setS(r.data.data)).catch((e) => toast.error(getError(e)))
-    staffApi.list({ per_page: 200 }).then((r) => setStaff((r.data.data ?? r.data.staff ?? []).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {})
+    api.get('/hr/staff-options').then((r) => setStaff((r.data.data ?? []).map((x: any) => ({ id: x.id, name: x.name })))).catch(() => {})
   }, [])
   if (!s) return <div className="card p-6 flex justify-center"><Spinner /></div>
   const set = (k: string, v: any) => setS({ ...s, [k]: v })
@@ -82,7 +83,7 @@ export default function InstallmentRulesPage() {
     <div className="space-y-5">
       <div>
         <h1 className="page-title">Installment rules</h1>
-        <p className="page-sub">How installment payments count toward targets and incentives, late fees, and who chases and collects. Only HR can change these.</p>
+        <p className="page-sub">How installment payments count toward targets and incentives, late fees, and who chases and collects. Only the company owner or an HR manager can change these.</p>
       </div>
       <Rules />
     </div>

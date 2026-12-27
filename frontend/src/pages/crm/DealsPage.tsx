@@ -1,3 +1,4 @@
+import { useModule } from '@/store'
 import { useStaffAgents } from '@/hooks/useStaffAgents'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
@@ -47,6 +48,7 @@ export default function DealsPage() {
   const [loading, setLoading] = useState(true)
   const [contacts, setContacts] = useState<Contact[]>([])
   const agents: Agent[] = useStaffAgents()
+  const hasHr = useModule('hr')   // incentive rules belong to HR — without it there is nothing to load or pick
   const [incentiveRules, setIncentiveRules] = useState<{ id: number; name: string; percent: number; kind: string; fixed_amount: number }[]>([])
   const [modal, setModal] = useState(false)
   const [editId, setEditId] = useState<number | null>(null)
@@ -64,8 +66,8 @@ export default function DealsPage() {
     api.get('/contacts', { params: { per_page: 100 } })
       .then(r => setContacts(Array.isArray(r.data?.data) ? r.data.data : Array.isArray(r.data?.contacts) ? r.data.contacts : []))
       .catch(() => {})
-    api.get('/hr/incentive-rules', { _quiet403: true } as any).then(r => setIncentiveRules(r.data?.data ?? [])).catch(() => {})
-  }, [])
+    if (hasHr) api.get('/hr/incentive-rules', { _quiet403: true } as any).then(r => setIncentiveRules(r.data?.data ?? [])).catch(() => {})
+  }, [hasHr])
 
   // sample data: a few example deals so the pipeline can be tried before real ones exist (tagged source = "sample"; removing them never touches real deals)
   const hasSample = columns.some(c => c.deals.some(d => d.source === 'sample'))
@@ -246,11 +248,13 @@ export default function DealsPage() {
                 <option value="">No owner</option>
                 {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
+              {hasHr && <>
               <select value={form.incentive_rule_id} onChange={e => set('incentive_rule_id', e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2">
                 <option value="">No incentive rule</option>
                 {incentiveRules.map(r => <option key={r.id} value={r.id}>{r.name} — {r.kind === 'fixed' ? `flat ${r.fixed_amount}` : `${r.percent}%`}</option>)}
               </select>
               {form.incentive_rule_id && <p className="text-[11px] text-gray-400 -mt-1">When this deal is won, the owner earns the incentive on the deal value.</p>}
+              </>}
               <label className="block text-xs text-gray-500">Expected close date
                 <input type="date" value={form.expected_close_date} onChange={e => set('expected_close_date', e.target.value)} className="block mt-1 w-full border border-gray-300 rounded-lg px-3 py-2" />
               </label>

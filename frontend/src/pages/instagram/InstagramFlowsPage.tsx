@@ -10,6 +10,7 @@ import FlowSampleDrawer, { SAMPLE_FLOW } from './FlowSampleDrawer'
 export default function InstagramFlowsPage({ channel = 'instagram' }: { channel?: 'instagram' | 'facebook' }) {
   const navigate = useNavigate()
   const base = channel === 'facebook' ? '/messenger' : '/instagram'
+  const fb = channel === 'facebook'   // this page serves both channels — only the wording differs
   const [accounts, setAccounts] = useState<IgAccount[]>([])
   const [accountId, setAccountId] = useState<number | null>(null)
   const [flows, setFlows] = useState<IgFlowSummary[]>([])
@@ -71,9 +72,9 @@ export default function InstagramFlowsPage({ channel = 'instagram' }: { channel?
     <div className="space-y-5">
       <div className="flex items-center gap-3">
         <div className="flex-1">
-          <h1 className="page-title">Instagram Flows</h1>
+          <h1 className="page-title">{fb ? 'Messenger Flows' : 'Instagram Flows'}</h1>
           <p className="page-sub">
-            Build comment → reply → DM → follower-check journeys on a canvas. Flows run before the simple Auto-DM rules.
+            {fb ? 'Build message journeys on a canvas: a reply, buttons and follow-up steps. Flows run before the simple Auto-DM rules.' : 'Build comment → reply → DM → follower-check journeys on a canvas. Flows run before the simple Auto-DM rules.'}
           </p>
         </div>
         {accounts.length > 1 && (
@@ -88,7 +89,7 @@ export default function InstagramFlowsPage({ channel = 'instagram' }: { channel?
       {loading ? (
         <p className="text-sm text-gray-400">Loading…</p>
       ) : !accountId ? (
-        <EmptyState icon="📸" title="Connect an Instagram account first" desc="Flows run on a connected account" />
+        <EmptyState icon={fb ? '💬' : '📸'} title={fb ? 'Connect a Facebook page first' : 'Connect an Instagram account first'} desc={fb ? 'Flows run on a connected page' : 'Flows run on a connected account'} />
       ) : flows.length === 0 ? (
         <EmptyState icon="🧩" title="No flows yet" desc={'e.g. comment "price" → public reply → DM with a button → check they follow you → send the price list'}
           action={<div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setCreating(true)}>Create your first flow</Button><Button variant="secondary" onClick={() => setSampleOpen(true)}>See sample flow</Button></div>} />

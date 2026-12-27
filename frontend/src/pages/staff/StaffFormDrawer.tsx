@@ -101,7 +101,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     try { const r = await staffExtrasApi.addDocumentType(name); setDocTypes(r.data.data ?? []); setDocType(name) } catch (e) { toast.error(getError(e)) }
   }
 
-  const blankForm = () => ({ name: '', email: '', password: '', password_confirmation: '', role_id: roles[0]?.id?.toString() || '', department: '', max_leads: '50', lead_weight: '1' })
+  const blankForm = () => ({ name: '', email: '', password: '', password_confirmation: '', role_id: '', department: '', max_leads: '50', lead_weight: '1' })   // the role is chosen on purpose — it decides the person's login dashboard and menu
 
   // each time the drawer opens: a blank form for a new member, or the person's own details
   useEffect(() => {
@@ -118,11 +118,6 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editUser?.id])
 
-  // the default role for a new member arrives with the roles list
-  useEffect(() => {
-    if (open && !editUser && roles.length) setForm((f) => (f.role_id ? f : { ...f, role_id: roles[0].id.toString() }))
-  }, [open, editUser, roles])
-
   const payBody = () => ({
     monthly_salary: pay.monthly_salary === '' ? null : Number(pay.monthly_salary),
     hourly_rate: pay.hourly_rate === '' ? null : Number(pay.hourly_rate),
@@ -132,7 +127,10 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
     professional_tax: pay.professional_tax === '' ? 0 : Number(pay.professional_tax), basic_percent: Math.max(1, Math.min(100, Math.floor(Number(pay.basic_percent)) || 50)),
   })
 
+  const [roleMissing, setRoleMissing] = useState(false)
   const handleSave = async () => {
+    if (!form.role_id) { setRoleMissing(true); toast.error('Choose a role first'); return }
+    setRoleMissing(false)
     setSaving(true)
     try {
       if (editUser) {
@@ -190,7 +188,7 @@ export default function StaffFormDrawer({ open, onClose, editUser = null, canMan
         {(editUser || !invite) && <>
         <PasswordInput label={editUser ? 'New password (optional)' : 'Password'} autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} required={!editUser} />
         <PasswordInput label="Confirm password" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required={!editUser} /></>}
-        <Select label="Role" value={form.role_id} onChange={(e) => set('role_id', e.target.value)} options={roleOptions} />
+        <Select label="Role *" value={form.role_id} onChange={(e) => set('role_id', e.target.value)} options={roleOptions} error={roleMissing ? 'Choose a role — it sets this person’s login dashboard and menu.' : undefined} />
         <Input label="Department" placeholder="Sales, Support..." list="company-departments" value={form.department} onChange={(e) => set('department', e.target.value)} />
         <datalist id="company-departments">{depts.map(d => <option key={d} value={d} />)}</datalist>
         <Input label="Max leads (open at a time)" type="number" min={1} value={form.max_leads} onChange={(e) => set('max_leads', e.target.value)} />

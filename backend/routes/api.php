@@ -259,6 +259,10 @@ Route::prefix('v1')->group(function () {
             Route::middleware(['superadmin'])->group(function () {
 
                 Route::get('pricing',         [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'show']);
+                Route::get('workspaces',      [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'show']);
+                Route::get('companies/{company}/app-layout',              [\App\Http\Controllers\CompanyAppLayoutController::class, 'show'])->whereNumber('company');
+                Route::put('companies/{company}/app-layout/{target}',    [\App\Http\Controllers\CompanyAppLayoutController::class, 'save'])->whereNumber('company')->where('target', '[a-z_]+');
+                Route::delete('companies/{company}/app-layout/{target}', [\App\Http\Controllers\CompanyAppLayoutController::class, 'reset'])->whereNumber('company')->where('target', '[a-z_]+');
                 Route::get('pricing/history', [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'history']);
 
                 Route::get('service-requests',         [\App\Http\Controllers\ServiceRequestController::class, 'index']);
@@ -391,6 +395,11 @@ Route::prefix('v1')->group(function () {
             // Only superadmin (not superadmin_staff):
             Route::middleware(['superadmin.only'])->group(function () {
                 Route::put('pricing',                 [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'update']);
+                Route::put('workspaces/sections/{key}',    [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'saveSection'])->where('key', '[a-z_]+');
+                Route::delete('workspaces/sections/{key}', [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'resetSection'])->where('key', '[a-z_]+');
+                Route::put('workspaces/roles/{name}',      [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'saveRole']);
+                Route::delete('workspaces/roles/{name}',   [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'resetRole']);
+                Route::post('workspaces/apply-roles',      [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'applyRoles']);
                 Route::post('pricing/restore/{id}',   [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'restore'])->whereNumber('id');
                 Route::post('pricing/reset',          [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'reset']);
                 Route::post('companies/{id}/impersonate', [SuperAdminController::class, 'impersonate']);
@@ -433,8 +442,7 @@ Route::prefix('v1')->group(function () {
 
         // ── Company Settings (owner/admin) ───────────────────────────────────────
         Route::prefix('settings')->name('settings.')->middleware('permission:settings.manage')->group(function () {
-            Route::get('mobile-app', [\App\Http\Controllers\MobileAppConfigController::class, 'edit']);
-            Route::put('mobile-app', [\App\Http\Controllers\MobileAppConfigController::class, 'update']);
+            // (the mobile app / web menu layout is now set by the superadmin per company: superadmin/companies/{id}/app-layout)
             Route::get('/',                   [SettingsController::class, 'index'])->name('index');
             Route::put('/',                   [SettingsController::class, 'update'])->name('update');
             Route::post('wa-credentials',     [SettingsController::class, 'updateWaCredentials'])->name('wa-credentials');
@@ -864,6 +872,7 @@ Route::prefix('v1')->group(function () {
             // Team / admin — route middleware now mirrors each controller's own in-controller
             // OR-check exactly (previously enforced only in PHP, with no route middleware at all).
             Route::middleware('permission:hr.manage,hr.attendance.view_all,staff.view')->group(function () {
+                Route::get('staff-options',          \App\Modules\Hr\Http\Controllers\StaffOptionsController::class);   // names only — HR pickers work without staff.view
                 Route::get('attendance',             [AttendanceController::class, 'index']);
                 Route::get('attendance/payroll',     [AttendanceController::class, 'payroll']);
                 Route::post('attendance',            [AttendanceController::class, 'storeEntry'])
@@ -2380,12 +2389,17 @@ Route::prefix('v1')->middleware(['jwt.auth', 'module.gate', 'screen.gate'])->gro
     });
 
     // WA Chat Templates
+    // Templates: reading is also open to whoever can use the Message Sender (it picks a template); changing needs the templates permission, and a DELETE is checked as templates.delete
     Route::prefix('wa-chat-templates')->middleware('wa_chat.valid')->group(function () {
-        Route::get('/',        [WaChatTemplateController::class, 'index']);
-        Route::post('/',       [WaChatTemplateController::class, 'store']);
-        Route::get('/{id}',    [WaChatTemplateController::class, 'show']);
-        Route::patch('/{id}',  [WaChatTemplateController::class, 'update']);
-        Route::delete('/{id}', [WaChatTemplateController::class, 'destroy']);
+        Route::middleware('permission:wa_chat.templates.view,wa_chat.templates.manage,wa_chat.message_sender.view')->group(function () {
+            Route::get('/',        [WaChatTemplateController::class, 'index']);
+            Route::get('/{id}',    [WaChatTemplateController::class, 'show']);
+        });
+        Route::middleware('permission:wa_chat.templates.manage')->group(function () {
+            Route::post('/',       [WaChatTemplateController::class, 'store']);
+            Route::patch('/{id}',  [WaChatTemplateController::class, 'update']);
+            Route::delete('/{id}', [WaChatTemplateController::class, 'destroy']);
+        });
     });
 
     // OTP Service (management — protected)
@@ -2599,10 +2613,11 @@ Route::prefix('v1')->middleware(['jwt.auth', 'module.gate', 'screen.gate'])->gro
     // Settings — Company API Keys (OpenAI/Anthropic/Google AI provider keys). Previously
     // reachable by any authenticated staff member — wired onto the existing wa_chat.api_keys.*
     // catalogue keys, which were seeded but never referenced anywhere in this file.
-    Route::prefix('settings/api-keys')->middleware('permission:wa_chat.api_keys.view')->group(function () {
+    // These are the company's AI provider keys, so whoever manages the AI Agent (wa_agent.ai.manage) can use them too — not only the WA Chat API-keys roles
+    Route::prefix('settings/api-keys')->middleware('permission:wa_chat.api_keys.view,wa_agent.ai.manage')->group(function () {
         Route::get('/',                      [CompanyApiKeyController::class, 'index']);
 
-        Route::middleware('permission:wa_chat.api_keys.manage')->group(function () {
+        Route::middleware('permission:wa_chat.api_keys.manage,wa_agent.ai.manage')->group(function () {
             Route::post('/test',                 [CompanyApiKeyController::class, 'testKey']);
             Route::post('/',                     [CompanyApiKeyController::class, 'store']);
             Route::patch('/{id}',                [CompanyApiKeyController::class, 'update']);

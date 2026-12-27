@@ -118,7 +118,8 @@ export default function LeadsPage() {
   const [origins, setOrigins] = useState<any[]>([])
   const [origin, setOrigin] = useState<any | null>(null)
   const [originOther, setOriginOther] = useState(false)
-  useEffect(() => { if (showCreate && items.length === 0) catalogApi.list({ status: 'active', per_page: 100 }).then((r) => setItems(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
+  const canCatalog = usePermission('catalog.view')   // the item picker is optional — a role without the catalog must still be able to add a lead
+  useEffect(() => { if (showCreate && canCatalog && items.length === 0) catalogApi.list({ status: 'active', per_page: 100 }).then((r) => setItems(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (showCreate && crmLabels.length === 0) labelApi.list().then((r) => setCrmLabels(r.data?.labels ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (showCreate && origins.length === 0) leadApi.origins().then((r) => setOrigins(r.data?.data ?? r.data?.origins ?? [])).catch(() => {}) }, [showCreate]) // eslint-disable-line react-hooks/exhaustive-deps
   const [categories, setCategories] = useState<string[]>([])

@@ -95,7 +95,7 @@ export function StaffMultiSelect({ value, onChange }: { value: number[]; onChang
   const [staff, setStaff] = useState<any[]>([])
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  useEffect(() => { api.get('/staff').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { api.get('/hr/staff-options').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {}) }, [])
 
   const selected = staff.filter(u => value.includes(u.id))
   const q = query.trim().toLowerCase()

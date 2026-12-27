@@ -298,8 +298,9 @@ export default function CompanyDetailPage() {
       <div className="card">
         <div className="card-header"><h3 className="card-title">Usage</h3></div>
         <div className="card-body grid grid-cols-1 sm:grid-cols-2 gap-5">
-          <UsageBar label="Storage" used={cfg.storage_used_bytes ?? 0} limit={cfg.storage_limit_bytes ?? 0} format={fmt.bytes} />
-          <UsageBar label="WA Chat media" used={cfg.waha_media_used_mb ?? 0} limit={cfg.waha_media_limit_mb ?? 0} format={(n) => `${fmt.number(n)} MB`} />
+          {/* the same figure the customer sees under Plans & Billing and in the Media Library */}
+          <UsageBar label={`Media storage${cfg.media_storage?.set_by_plan ? ' (from the plan)' : ''}`} used={cfg.media_storage?.used_mb ?? 0} limit={cfg.media_storage?.limit_mb ?? 0} format={(n) => `${fmt.number(n)} MB`} />
+          <UsageBar label="Flow attachments (separate cap)" used={cfg.storage_used_bytes ?? 0} limit={cfg.storage_limit_bytes ?? 0} format={fmt.bytes} />
         </div>
       </div>
 
@@ -333,9 +334,9 @@ export default function CompanyDetailPage() {
       </Section>
 
       {/* Storage */}
-      <Section title="Storage" desc="Media/flow-attachment storage cap for this company."
+      <Section title="Storage" desc="Cap for flow attachments only. The media storage the customer sees comes from the plan (or the company allowance under WA Chat) — see Usage above."
         footer={<Button size="sm" loading={savingSection === 'Storage'} onClick={saveStorage}>Save Storage</Button>}>
-        <Input label="Storage limit (MB)" type="number" min={0} value={form.storage_limit_mb} onChange={(e) => set('storage_limit_mb', e.target.value)} />
+        <Input label="Flow attachments limit (MB)" type="number" min={0} value={form.storage_limit_mb} onChange={(e) => set('storage_limit_mb', e.target.value)} />
         <div>
           <label className="label">Storage used</label>
           <p className="input bg-gray-50 text-gray-500">{fmt.bytes(cfg.storage_used_bytes ?? 0)}</p>
@@ -436,7 +437,7 @@ export default function CompanyDetailPage() {
         )}
         <Input label="Max sessions" type="number" min={0} value={form.waha_max_sessions} onChange={(e) => set('waha_max_sessions', e.target.value)} />
         <Input label="Max webhooks" type="number" min={0} value={form.waha_max_webhooks} onChange={(e) => set('waha_max_webhooks', e.target.value)} />
-        <Input label="Media limit (MB)" type="number" min={0} value={form.waha_media_limit_mb} onChange={(e) => set('waha_media_limit_mb', e.target.value)} />
+        <Input label="Media limit (MB) — used when the plan sets none" type="number" min={0} value={form.waha_media_limit_mb} onChange={(e) => set('waha_media_limit_mb', e.target.value)} />
         <div>
           <label className="label">Media used</label>
           <p className="input bg-gray-50 text-gray-500">{fmt.number(cfg.waha_media_used_mb ?? 0)} MB</p>

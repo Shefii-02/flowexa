@@ -42,10 +42,11 @@ export default function StickyNotes() {
     return () => { off = true; window.removeEventListener('resize', onResize); window.removeEventListener('sticky-settings-changed', onCfg) }
   }, [])
 
+  // (these two polls pass _quiet403: a refusal must never cover the page)
   // the ✅ circle's count: open to-dos, refreshed now and every 2 minutes (the open card keeps it exact while you tick things off)
   useEffect(() => {
     if (!settings.todo_enabled) return
-    const go = () => http.get('/crm/tasks', { params: { mine: 1, status: 'open', exclude_type: 'followup' } }).then(r => setTodoCount(Array.isArray(r.data?.data) ? r.data.data.length : 0)).catch(() => {})
+    const go = () => http.get('/crm/tasks', { params: { mine: 1, status: 'open', exclude_type: 'followup' }, _quiet403: true } as any).then(r => setTodoCount(Array.isArray(r.data?.data) ? r.data.data.length : 0)).catch(() => {})
     go(); const t = setInterval(() => { if (!document.hidden) go() }, 120000)
     return () => clearInterval(t)
   }, [settings.todo_enabled])
@@ -178,7 +179,7 @@ function FloatBubble({ icon, label, color, on, vp, x, y, badge, badgeTone, badge
   const shown = dragPos ?? pos
 
   return (
-    <div style={{ position: 'fixed', left: shown.x, top: shown.y, zIndex: 56, width: BUBBLE, height: BUBBLE, touchAction: 'none' }}>
+    <div className="sticky-fab" style={{ position: 'fixed', left: shown.x, top: shown.y, zIndex: 56, width: BUBBLE, height: BUBBLE, touchAction: 'none' }}>
       {children}
       <div role="button" tabIndex={0} aria-pressed={on} aria-label={`${label} — tap to show or hide, drag to move`} title={`${label} · tap to ${on ? 'hide' : 'show'} · drag to move`}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDragPos(null) }}
@@ -306,7 +307,7 @@ function TodoCard({ focusSignal, vp, x, y, color, onMove, onClose, onCount }: {
   useEffect(() => { if (!loading) onCount?.(items.length) }, [items.length, loading])   // keeps the ✅ circle's count exact while ticking off / adding
 
   const load = useCallback(() => {
-    http.get('/crm/tasks', { params: { mine: 1, status: 'open', exclude_type: 'followup' } })
+    http.get('/crm/tasks', { params: { mine: 1, status: 'open', exclude_type: 'followup' }, _quiet403: true } as any)
       .then(r => setItems(Array.isArray(r.data?.data) ? r.data.data : []))
       .catch(() => {}).finally(() => setLoading(false))
   }, [])

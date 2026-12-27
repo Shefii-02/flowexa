@@ -66,6 +66,15 @@ function ItemsView() {
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit item' : 'New item'} footer={<><Button variant="secondary" onClick={() => setForm(null)}>Cancel</Button><Button onClick={save} loading={saving}>Save</Button></>}>
         {form && (
           <div className="grid sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="label">What are you adding?</label>
+              <div className="inline-flex rounded-lg border border-gray-200 p-0.5 text-sm" role="group" aria-label="Product or service">
+                {([['product', 'Product (stock is counted)'], ['service', 'Service (no stock)']] as const).map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={(k === 'product') === !!form.track_stock} onClick={() => set('track_stock', k === 'product')}
+                    className={`rounded-md px-3 py-1.5 ${(k === 'product') === !!form.track_stock ? 'bg-brand-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>{l}</button>))}
+              </div>
+              {form.track_stock && <p className="mt-1 text-xs text-gray-500">A product can only be invoiced up to the stock you hold — enter an opening quantity below, or add stock by a purchase.</p>}
+            </div>
             <Input label="Name" value={form.name} onChange={e => set('name', e.target.value)} />
             <Input label="SKU / code" value={form.sku} onChange={e => set('sku', e.target.value)} />
             <Input label="HSN / SAC" value={form.hsn} onChange={e => set('hsn', e.target.value)} />
@@ -73,7 +82,6 @@ function ItemsView() {
             <Select label="GST %" value={String(form.gst_rate)} onChange={e => set('gst_rate', e.target.value)} options={GST_RATES.map(r => ({ value: String(r), label: `${r}%` }))} />
             <Input label="Sale rate" type="number" min="0" value={form.sale_rate} onChange={e => set('sale_rate', e.target.value)} />
             <Input label="Purchase rate" type="number" min="0" value={form.purchase_rate} onChange={e => set('purchase_rate', e.target.value)} />
-            <label className="flex items-center gap-2 text-sm mt-6"><input type="checkbox" checked={form.track_stock} onChange={e => set('track_stock', e.target.checked)} /> Track stock (untick for a service)</label>
             {form.track_stock && <>
               <Input label="Opening quantity" type="number" min="0" value={form.opening_qty} onChange={e => set('opening_qty', e.target.value)} />
               <Input label="Opening value (total cost)" type="number" min="0" value={form.opening_value} onChange={e => set('opening_value', e.target.value)} />

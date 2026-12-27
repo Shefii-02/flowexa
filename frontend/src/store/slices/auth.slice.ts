@@ -82,6 +82,11 @@ export const fetchMeThunk = createAsyncThunk('auth/me',
         }
     })
 
+/** "Login as" keeps the Super Admin's own token in the browser so they can switch back. Any logout or new sign-in must wipe it, or the next person on this browser inherits the banner (and the way back into Super Admin). */
+const endImpersonation = () => {
+    try { localStorage.removeItem('wa_original_token'); localStorage.removeItem('wa_impersonation') } catch { /* storage blocked */ }
+}
+
 export const logoutThunk = createAsyncThunk('auth/logout', async () => {
     try { await authApi.logout(forgetPushToken()) } catch { /* ignore */ }
 })
@@ -100,6 +105,7 @@ export const authSlice = createSlice({
         logout: (s) => {
             s.user = null; s.token = null; s.isAuthenticated = false
             localStorage.removeItem('wa_token')
+            endImpersonation()
             clearWaChatSession()
         },
         clearError: (s) => { s.error = null },
@@ -118,6 +124,7 @@ export const authSlice = createSlice({
                 state.isAuthenticated = true
                 state.error = null
 
+                endImpersonation()   // a fresh sign-in is never a "login as" session
                 localStorage.setItem('wa_token', action.payload.token)
                 syncWaChatSession(action.payload.user)
             })
@@ -140,11 +147,13 @@ export const authSlice = createSlice({
                     // (DashboardLayout is unmounted while this request is in flight).
                     s.user = null; s.isAuthenticated = false; s.token = null
                     localStorage.removeItem('wa_token')
+                    endImpersonation()
                     clearWaChatSession()
                 }
             })
             .addCase(logoutThunk.fulfilled, (s) => {
                 s.user = null; s.token = null; s.isAuthenticated = false; localStorage.removeItem('wa_token')
+                endImpersonation()
                 clearWaChatSession()
             })
     },

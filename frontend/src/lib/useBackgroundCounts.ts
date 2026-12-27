@@ -15,7 +15,7 @@ export function createBackgroundCounts<T extends object>(url: string) {
   const fetchNow = () => {
     if (inflight || document.hidden) return
     inflight = true
-    api.get(url).then(r => { shared = r.data ?? {}; listeners.forEach(l => l(shared)) }).catch(() => {}).finally(() => { inflight = false })
+    api.get(url, { _quiet403: true } as any).then(r => { shared = r.data ?? {}; listeners.forEach(l => l(shared)) }).catch(() => {}).finally(() => { inflight = false })
   }
   const onVisible = () => { if (!document.hidden) fetchNow() }
 

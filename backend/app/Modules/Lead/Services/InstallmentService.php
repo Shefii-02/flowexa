@@ -311,8 +311,11 @@ class InstallmentService
         $credit = round((float) $p->amount + ($s['late_fee_counts_for_target'] ? (float) $p->late_fee_amount : 0), 2);
         $toTarget = $this->qualifies($tb, $seq) ? $credit : 0.0;
         $toIncentive = $this->qualifies($ib, $seq) ? $credit : 0.0;
+        // the ledger line names the customer ("Installment payment — Asha"), so an incentive can be traced to a person without opening the lead
+        $who = $lead->contact_id ? trim((string) DB::table('contacts')->where('id', $lead->contact_id)->value('name')) : '';
+        $label = 'Installment payment' . ($who !== '' ? ' — ' . mb_substr($who, 0, 80) : '');
         $base = ['listing_id' => $lead->listing_id, 'lead_id' => $lead->id, 'contact_id' => $lead->contact_id, 'staff_id' => $lead->assigned_to,
-            'sold_at' => $p->paid_on, 'item_label' => 'Installment payment', 'note' => "Installment payment #{$p->id}", 'created_by' => $p->recorded_by];
+            'sold_at' => $p->paid_on, 'item_label' => $label, 'note' => "Installment payment #{$p->id}", 'created_by' => $p->recorded_by];
 
         if ($tb === $ib) {
             if ($toTarget > 0) {
@@ -326,7 +329,7 @@ class InstallmentService
             DB::table('lead_installment_payments')->where('id', $p->id)->update(['sale_id' => $sale->id]);
         }
         if ($toIncentive > 0) {
-            $this->sales->recordIncentive($cid, (int) $lead->assigned_to, $lead->listing_id ? (int) $lead->listing_id : null, $toIncentive, (string) $p->paid_on, 'Installment payment', 'inst_pay', (int) $p->id);
+            $this->sales->recordIncentive($cid, (int) $lead->assigned_to, $lead->listing_id ? (int) $lead->listing_id : null, $toIncentive, (string) $p->paid_on, $label, 'inst_pay', (int) $p->id);
         }
     }
 

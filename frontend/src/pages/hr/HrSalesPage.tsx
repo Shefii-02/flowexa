@@ -22,7 +22,7 @@ export default function HrSalesPage({ embedded = false }: { embedded?: boolean }
   }, [month])
   useEffect(() => { load() }, [load])
   useEffect(() => {
-    api.get('/staff').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {})
+    api.get('/hr/staff-options').then(r => setStaff(r.data?.data ?? r.data ?? [])).catch(() => {})
     api.get('/listings', { params: { status: 'active' } }).then(r => setListings(r.data?.data ?? r.data ?? [])).catch(() => {})
   }, [])
 
@@ -31,7 +31,7 @@ export default function HrSalesPage({ embedded = false }: { embedded?: boolean }
     if (!f.listing_id && !f.item_label.trim()) { toast.error('Pick a catalog item or type an item name'); return }
     setSaving(true)
     try {
-      await api.post('/hr/sales', {
+      const res = await api.post('/hr/sales', {
         listing_id: f.listing_id ? Number(f.listing_id) : null,
         staff_id: Number(f.staff_id),
         amount: Number(f.amount),
@@ -39,7 +39,9 @@ export default function HrSalesPage({ embedded = false }: { embedded?: boolean }
         item_label: f.item_label.trim() || undefined,
         note: f.note.trim() || undefined,
       })
-      toast.success('Sale recorded — incentive posted.')
+      const inc = res.data?.data?.incentive
+      if (inc && Number(inc.amount) > 0) toast.success('Sale recorded — incentive posted.')
+      else toast.success('Sale recorded. No incentive was posted — no incentive rule matched this sale.')
       setShowForm(false)
       setF({ listing_id: '', staff_id: '', amount: '', sold_at: todayLocal(), item_label: '', note: '' })
       load()

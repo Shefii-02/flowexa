@@ -17,7 +17,6 @@ import { registerWebPush, resyncWebPush, webPushSupport } from '@/lib/push'
 import { forgetPushToken } from '@/lib/pushToken'
 import type { Role } from '@/types'
 import WorkingHoursPanel from '@/components/leads/WorkingHoursPanel'
-import MobileAppTab from './MobileAppTab'
 import NotificationModes from './NotificationModes'
 import StaffFormDrawer from '../staff/StaffFormDrawer'
 import { pid } from '@/lib/publicId'
@@ -340,7 +339,7 @@ function DisplayTab() {
 /** How this user's sidebar looks: collapsible accordions or an always-open list, and which sections to show. */
 function SidebarMenuCard() {
   const [cfg, setCfg] = useState<{ accordion: boolean; hidden: string[] } | null>(null)
-  const [locked, setLocked] = useState<string[]>([])   // sections the platform / your company took off your menu
+  const [locked, setLocked] = useState<string[]>([])   // sections the platform took off your menu (set per company and workspace by the superadmin)
 
   useEffect(() => {
     api.get('/web-config').then(r => setLocked(r.data.hidden ?? [])).catch(() => {})
@@ -736,7 +735,6 @@ export default function SettingsPage() {
       {tab === 'permissions'  && <PermissionsTab />}
       {tab === 'hours'        && <WorkingHoursPanel />}
       {tab === 'push'         && <PushTab />}
-      {tab === 'mobile'       && <MobileAppTab />}
       {tab === 'data'         && <DataCleanupTab />}
       {tab === 'denied'       && <AccessDeniedTab />}
     </>
