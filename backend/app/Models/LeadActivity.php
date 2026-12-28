@@ -26,6 +26,25 @@ class LeadActivity extends Model
         'happened_at'       => 'datetime',
     ];
 
+    /** Set while a caller writes its own, richer line (e.g. a switch approval) so the plain "reassigned" one is not added twice. */
+    public static bool $quietMoves = false;
+
+    /** The lead's activity log gets a line when it changes hands: "Transferred: A → B — why (by C)" — a note, never counted as a contact. */
+    public static function logMove(int $companyId, int $leadId, string $headline, ?int $from, ?int $to, ?string $reason = null, ?int $by = null, ?string $extra = null): void
+    {
+        if (self::$quietMoves) { return; }
+        // a brand-new lead nobody has touched yet counts as "untouched" until it has an activity row — a move must not change that (the lead's event log still has it)
+        if (! static::where('lead_id', $leadId)->exists() && \Illuminate\Support\Facades\DB::table('leads')->where('id', $leadId)->value('stage') === 'new') { return; }
+        $ids = array_values(array_filter([$from, $to, $by]));
+        $names = $ids ? \Illuminate\Support\Facades\DB::table('users')->whereIn('id', $ids)->pluck('name', 'id') : collect();
+        $text = $headline . ': ' . ($from ? ($names[$from] ?? "#$from") : '—') . ' → ' . ($to ? ($names[$to] ?? "#$to") : '—')
+            . ($reason ? ' — ' . str_replace('_', ' ', $reason) : '') . ($extra ? " ({$extra})" : '') . ($by && $by !== $from ? ' · by ' . ($names[$by] ?? "#$by") : '') . '.';
+        $uid = $by ?: ($from ?: $to);
+        if (! $uid) { return; }
+        static::create(['company_id' => $companyId, 'lead_id' => $leadId, 'user_id' => $uid, 'kind' => 'note', 'direction' => 'outgoing', 'is_first_contact' => false,
+            'notes' => $text . ' (logged automatically)', 'happened_at' => now()]);
+    }
+
     public function lead(): BelongsTo { return $this->belongsTo(Lead::class); }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
 }

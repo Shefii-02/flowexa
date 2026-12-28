@@ -564,7 +564,7 @@ export interface HandoverItem {
   from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; tasks: number; starts_at: string | null; ends_at: string | null; ended_at: string | null
 }
 export interface TransferRow {
-  id: number; lead_id: number; lead_name: string; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null
+  id: number; key: string; source: 'handover' | 'assignment' | 'switch' | 'reassign'; lead_id: number; lead_name: string; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null
   from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; tasks: number
   created_at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; can_recall: boolean; can_rollback: boolean
 }

@@ -85,6 +85,8 @@ class LeadSwitchRequestController extends Controller
             'request' => $req->id, 'from' => (int) $req->requested_by, 'from_name' => $names[$req->requested_by] ?? null, 'to' => (int) $req->to_user_id, 'to_name' => $names[$req->to_user_id] ?? null,
             'reason' => $req->reason, 'by_name' => $names[auth()->id()] ?? null,
         ] + $extra]);
+        \App\Models\LeadActivity::logMove((int) $lead->company_id, (int) $lead->id, ['switch_requested' => 'Switch requested', 'switch_approved' => 'Switched', 'switch_rejected' => 'Switch rejected', 'switch_withdrawn' => 'Switch request withdrawn'][$event] ?? 'Switch',
+            (int) $req->requested_by, (int) $req->to_user_id, $req->reason, auth()->id(), ! empty($extra['note']) ? 'note: ' . $extra['note'] : null);
     }
 
     /** Moves the request's leads (still with the requester, still open) to $to, within $to's lead limit; logs each on the lead's timeline. @return int how many moved */
@@ -96,7 +98,8 @@ class LeadSwitchRequestController extends Controller
             foreach (Lead::where('company_id', $this->cid())->whereIn('id', $req->lead_ids)->where('assigned_to', $req->requested_by)->whereNotIn('stage', ['enrolled', 'lost'])->get() as $lead) {
                 if ($room <= 0) { continue; }   // the new owner's lead limit holds — the rest stay with the requester
                 $room--;
-                $repo->assign($lead, $to->id, $by);
+                \App\Models\LeadActivity::$quietMoves = true;   // the switch writes its own line below
+                try { $repo->assign($lead, $to->id, $by); } finally { \App\Models\LeadActivity::$quietMoves = false; }
                 \App\Models\CrmTask::where('company_id', $this->cid())->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $req->requested_by)->update(['assigned_to' => $to->id]);
                 $this->log($lead, 'switch_approved', $req, ['note' => $note]);
                 $moved++;

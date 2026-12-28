@@ -90,27 +90,63 @@ class LeadHandoverController extends Controller
         return response()->json(['handover' => $h, 'message' => $d['type'] === 'temporary' ? 'Lead covered until ' . $h->ends_at->format('d M') . '.' : 'Lead transferred.'], 201);
     }
 
-    /** GET /leads/handovers — the Transfer Leads list: every transfer / cover with who, to whom, why, when and its status. Managers see all; staff only those they sent, received or ordered. */
+    /**
+     * GET /leads/handovers — the Transfer Leads list: every way a lead changed hands, with who, to whom, why, when and its status.
+     * Sources: handovers (transfer / temporary cover), assignment-engine transfers, switch-request approvals, and plain reassignments from the lead's event log.
+     * Managers see all; staff only what they sent, received or ordered.
+     */
     public function list(Request $request): JsonResponse
     {
-        $u = auth()->user();
+        $u = auth()->user(); $cid = $this->cid();
         $all = $u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('leads.manage');
         $mine = $u->leadOwnerIds();
-        $rows = LeadHandover::where('company_id', $this->cid())
-            ->when(! $all, fn ($q) => $q->where(fn ($w) => $w->whereIn('from_user_id', $mine)->orWhereIn('to_user_id', $mine)->orWhereIn('created_by', $mine)))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->query('status')))
-            ->when($request->filled('type'), fn ($q) => $q->where('type', $request->query('type')))
-            ->orderByDesc('id')->limit(300)->get();
-        $names = DB::table('users')->whereIn('id', $rows->flatMap(fn ($h) => [$h->from_user_id, $h->to_user_id, $h->created_by, $h->ended_by])->filter()->unique())->pluck('name', 'id');
-        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id'))->get(['l.id', 'l.assigned_to', 'c.name'])->keyBy('id');
+        $rows = [];
+
+        foreach (LeadHandover::where('company_id', $cid)->orderByDesc('id')->limit(300)->get() as $h) {
+            $rows[] = ['key' => 'h' . $h->id, 'id' => $h->id, 'source' => 'handover', 'lead_id' => $h->lead_id, 'type' => $h->type, 'status' => $h->status, 'reason' => $h->reason, 'notes' => $h->notes,
+                'from' => $h->from_user_id, 'to' => $h->to_user_id, 'by' => $h->created_by, 'ended_by' => $h->ended_by, 'tasks' => count((array) $h->task_ids),
+                'created_at' => $h->created_at, 'starts_at' => $h->starts_at, 'ends_at' => $h->ends_at, 'ended_at' => $h->ended_at, 'at' => $h->starts_at ?? $h->created_at];
+        }
+        $assign = \App\Models\LeadAssignment::where('company_id', $cid)->whereNotNull('transferred_from')->whereNotNull('lead_id')->orderByDesc('id')->limit(300)->get();
+        foreach ($assign as $a) {
+            $rows[] = ['key' => 'a' . $a->id, 'id' => $a->id, 'source' => 'assignment', 'lead_id' => $a->lead_id, 'type' => 'permanent', 'status' => 'transferred', 'reason' => $a->transfer_reason, 'notes' => null,
+                'from' => $a->transferred_from, 'to' => $a->staff_id, 'by' => null, 'ended_by' => null, 'tasks' => 0, 'created_at' => $a->updated_at, 'starts_at' => $a->updated_at, 'ends_at' => null, 'ended_at' => null, 'at' => $a->updated_at];
+        }
+        $events = \App\Models\LeadEvent::where('company_id', $cid)->whereIn('event', ['switch_approved', 'assigned', 'reassigned_bulk'])->orderByDesc('id')->limit(900)->get()
+            ->filter(fn ($e) => is_numeric($e->payload['from'] ?? null) && is_numeric($e->payload['to'] ?? null));
+        $switched = $events->where('event', 'switch_approved');
+        $near = fn ($list, $e) => $list->contains(fn ($x) => (int) $x->lead_id === (int) $e->lead_id && abs($x->created_at->diffInSeconds($e->created_at)) <= 15);
+        $transferAt = collect($rows)->where('source', 'assignment');
+        foreach ($events as $e) {
+            $p = $e->payload; $isSwitch = $e->event === 'switch_approved';
+            if (! $isSwitch && ($near($switched, $e) || $transferAt->contains(fn ($r) => (int) $r['lead_id'] === (int) $e->lead_id && abs($r['at']->diffInSeconds($e->created_at)) <= 15))) { continue; }   // already listed as the switch / transfer that caused it
+            $rows[] = ['key' => 'e' . $e->id, 'id' => $e->id, 'source' => $isSwitch ? 'switch' : 'reassign', 'lead_id' => $e->lead_id, 'type' => 'permanent', 'status' => $isSwitch ? 'switched' : 'reassigned', 'reason' => $p['reason'] ?? null,
+                'notes' => $p['note'] ?? null, 'from' => (int) $p['from'], 'to' => (int) $p['to'], 'by' => $e->user_id, 'ended_by' => null, 'tasks' => 0, 'created_at' => $e->created_at, 'starts_at' => $e->created_at, 'ends_at' => null, 'ended_at' => null, 'at' => $e->created_at];
+        }
+
+        $rows = collect($rows)
+            ->filter(fn ($r) => $all || array_intersect([(int) $r['from'], (int) $r['to'], (int) $r['by']], $mine))
+            ->when($request->filled('type'), fn ($c) => $c->where('type', $request->query('type')))
+            ->when($request->filled('status'), fn ($c) => $c->where('status', $request->query('status')))
+            ->sortByDesc(fn ($r) => $r['at']?->getTimestamp() ?? 0)->take(300)->values();
+
+        $ids = $rows->flatMap(fn ($r) => [$r['from'], $r['to'], $r['by'], $r['ended_by']])->filter()->unique();
+        $names = DB::table('users')->whereIn('id', $ids)->pluck('name', 'id');
+        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'c.name'])->keyBy('id');
         $who = fn ($id) => $id ? ['id' => (int) $id, 'name' => $names[$id] ?? 'Unknown'] : null;
-        return response()->json(['can_act' => $all, 'data' => $rows->map(fn ($h) => [
-            'id' => $h->id, 'lead_id' => $h->lead_id, 'lead_name' => $leads[$h->lead_id]->name ?? 'Lead #' . $h->lead_id, 'type' => $h->type, 'status' => $h->status,
-            'reason' => $h->reason, 'notes' => $h->notes, 'from' => $who($h->from_user_id), 'to' => $who($h->to_user_id), 'by' => $who($h->created_by), 'ended_by' => $who($h->ended_by),
-            'tasks' => count((array) $h->task_ids), 'created_at' => $h->created_at?->toIso8601String(), 'starts_at' => $h->starts_at?->toIso8601String(), 'ends_at' => $h->ends_at?->toIso8601String(), 'ended_at' => $h->ended_at?->toIso8601String(),
-            'can_recall' => $all && $h->type === 'temporary' && $h->status === 'active',
-            'can_rollback' => $all && $h->type === 'permanent' && $h->status === 'permanent' && $h->from_user_id && (int) ($leads[$h->lead_id]->assigned_to ?? 0) === (int) $h->to_user_id,
-        ])->values()]);
+        $iso = fn ($d) => $d?->toIso8601String();
+
+        return response()->json(['can_act' => $all, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso) {
+            $holder = (int) ($leads[$r['lead_id']]->assigned_to ?? 0);
+            $r['lead_name'] = $leads[$r['lead_id']]->name ?? 'Lead #' . $r['lead_id'];
+            $r['from'] = $who($r['from']); $r['to'] = $who($r['to']); $r['by'] = $who($r['by']); $r['ended_by'] = $who($r['ended_by']);
+            foreach (['created_at', 'starts_at', 'ends_at', 'ended_at'] as $k) { $r[$k] = $iso($r[$k]); }
+            unset($r['at']);
+            $r['can_recall'] = $all && $r['source'] === 'handover' && $r['type'] === 'temporary' && $r['status'] === 'active';
+            $r['can_rollback'] = $all && $r['from'] && $holder === (int) ($r['to']['id'] ?? 0) && (
+                ($r['source'] === 'handover' && $r['type'] === 'permanent' && $r['status'] === 'permanent') || $r['source'] === 'assignment');
+            return $r;
+        })->all()]);
     }
 
     /** POST /leads/handovers/{id}/rollback { reason? } — undo a permanent transfer */

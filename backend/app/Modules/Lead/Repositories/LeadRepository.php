@@ -347,6 +347,9 @@ class LeadRepository implements LeadRepositoryInterface
             if (is_numeric($payload['to'] ?? null)) { $payload['to_name'] = $names[$payload['to']] ?? null; }
             if (auth()->id()) { $payload['by_name'] = $names[auth()->id()] ?? null; }
         }
+        if (in_array($event, ['assigned', 'reassigned_bulk'], true) && is_numeric($payload['from'] ?? null) && is_numeric($payload['to'] ?? null)) {   // a hand-over between people also lands in the activity log
+            \App\Models\LeadActivity::logMove((int) $lead->company_id, (int) $lead->id, $event === 'assigned' ? 'Reassigned' : 'Switched (bulk)', (int) $payload['from'], (int) $payload['to'], $payload['reason'] ?? null, auth()->id());
+        }
         return LeadEvent::create([
             'lead_id'    => $lead->id,
             'company_id' => $lead->company_id,

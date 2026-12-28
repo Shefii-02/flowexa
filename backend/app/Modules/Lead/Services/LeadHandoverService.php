@@ -409,6 +409,11 @@ class LeadHandoverService
         if (isset($payload['to']) && is_numeric($payload['to'])) { $payload['to_name'] = $names[$payload['to']] ?? null; }
         if ($by) { $payload['by_name'] = $names[$by] ?? null; }
         LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => $by, 'event' => $event, 'payload' => $payload]);
+        $head = ['handover_permanent' => 'Transferred', 'handover_temporary' => 'Temporary cover', 'handover_recalled' => 'Cover ended, handed back', 'handover_rolled_back' => 'Transfer rolled back'][$event] ?? null;
+        if ($head) {   // …and the lead's activity log
+            \App\Models\LeadActivity::logMove((int) $lead->company_id, (int) $lead->id, $head, isset($payload['from']) ? (int) $payload['from'] : null, isset($payload['to']) ? (int) $payload['to'] : null,
+                $payload['reason'] ?? null, $by, isset($payload['until']) ? 'until ' . $payload['until'] : (! empty($payload['auto']) ? 'automatically' : null));
+        }
     }
 
     /** @param int[] $ids */

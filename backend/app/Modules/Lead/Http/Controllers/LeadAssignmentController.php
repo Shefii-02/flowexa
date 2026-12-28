@@ -355,6 +355,7 @@ class LeadAssignmentController extends Controller
             $this->engine->assignToStaff($assignment, $back, $rule, 'restore');
             $assignment->update(['transferred_from' => null, 'transfer_reason' => null]);
             $this->activity->log($assignment, 'lead_assignment_restored', ['from' => 'transfer', 'to_staff_id' => $back->id, 'to_staff_name' => $back->name], $user->id);
+            if ($assignment->lead_id) { \App\Models\LeadActivity::logMove((int) $company->id, (int) $assignment->lead_id, 'Transfer rolled back', $current ? (int) $current : null, (int) $back->id, null, $user->id); }
         } else {
             abort(422, 'Nothing to restore.');
         }
@@ -401,6 +402,7 @@ class LeadAssignmentController extends Controller
             'to_staff_id'   => $newStaff->id, 'to_staff_name' => $newStaff->name,
             'reason'        => $request->reason,
         ], Auth::id());
+        if ($assignment->lead_id) { \App\Models\LeadActivity::logMove((int) $company->id, (int) $assignment->lead_id, 'Transferred', $oldStaffId ? (int) $oldStaffId : null, (int) $newStaff->id, $request->reason ?: 'manual transfer', Auth::id()); }
 
         return response()->json(['data' => $assignment->fresh(['contact', 'staff'])]);
     }
