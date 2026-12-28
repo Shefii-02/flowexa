@@ -80,6 +80,8 @@ export default function SalesMenu() {
           <QLink to="/crm/leads?card=new_pending" icon="🌱" label="Pending (New)" badge={lead.new_pending} badgeTone="sky" />
           <QLink to="/crm/leads?card=fu_today_pending" icon="🔁" label="Today's Follow-ups" badge={lead.followups_today} badgeTone="purple" />
           <QLink to="/crm/leads?card=fu_missed_pending" icon="⏰" label="Missed Follow-ups" badge={lead.followups_missed} badgeTone="red" />
+          <QLink to="/crm/leads?transferred=1" icon="🔀" label="Transfer Leads" />   {/* company admin: every transferred lead */}
+          <SubLink to="/crm/leads/switch-requests" icon="🔁" label="Switch Leads" badge={lead.switch_requests} />   {/* company admin: every staff member's switch requests */}
         </NestedAccordion>
 
         <SubLink to="/crm/leads/by-staff" icon="👤" label="Leads by Staff" />
