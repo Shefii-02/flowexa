@@ -40,6 +40,18 @@ class LeadRoleService
         });
     }
 
+    /** Make this person the primary holder of the role on the lead (the ★): the others keep the role. The original owner on the lead itself is untouched. */
+    public function makePrimary(LeadRole $r, int $by): LeadRole
+    {
+        if ($r->ended_at) { throw new LeadHandoverException('That person no longer holds this role.'); }
+        return DB::transaction(function () use ($r, $by) {
+            LeadRole::active()->where('lead_id', $r->lead_id)->where('role', $r->role)->update(['is_primary' => false]);
+            $r->update(['is_primary' => true]);
+            $this->event(Lead::findOrFail($r->lead_id), 'role_primary', ['role' => $r->role, 'user_id' => $r->user_id], $by);
+            return $r->fresh();
+        });
+    }
+
     public function reassign(LeadRole $r, int $toUserId, int $by, string $reason): LeadRole
     {
         $this->needReason($reason);

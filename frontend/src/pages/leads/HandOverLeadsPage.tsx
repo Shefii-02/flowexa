@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { leadSwitchApi, staffApi } from '@/api'
+import { leadSwitchApi } from '@/api'
 import { Button } from '@/components/ui'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { getError } from '@/utils'
@@ -9,7 +9,7 @@ export default function HandOverLeadsPage() {
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
   const [from, setFrom] = useState('')
   const [handing, setHanding] = useState(false)
-  useEffect(() => { staffApi.performance().then((r) => setStaff(r.data.performance ?? [])).catch(() => leadSwitchApi.targets().then((r) => setStaff(r.data.data ?? [])).catch(() => {})) }, [])
+  useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
 
   const handOver = async () => {
     const who = staff.find((s) => String(s.id) === from)?.name

@@ -1053,6 +1053,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('/quick-messages/{id}',   [\App\Modules\Lead\Http\Controllers\QuickMessageController::class, 'destroy'])->middleware('permission:leads.view')->whereNumber('id');
             Route::post('/{lead}/voice-notes',            [\App\Modules\Lead\Http\Controllers\LeadVoiceNoteController::class, 'store'])->middleware('permission:leads.view')->whereNumber('lead');
             Route::get('/{lead}/voice-notes/{event}',    [\App\Modules\Lead\Http\Controllers\LeadVoiceNoteController::class, 'show'])->middleware('permission:leads.view')->whereNumber(['lead', 'event']);
+            Route::get('/staff-options',            [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'staffOptions'])->middleware('permission:leads.view');
             Route::get('/switch-targets',           [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'targets'])->middleware('permission:leads.view');
             Route::get('/switch-requests',          [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'index'])->middleware('permission:leads.view');
             Route::post('/switch-requests',         [\App\Modules\Lead\Http\Controllers\LeadSwitchRequestController::class, 'store'])->middleware('permission:leads.view');
@@ -1112,6 +1113,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/{lead}/split/request', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'request'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             // who holds which role on a lead (owner / follow-up / closer / receiver)
             Route::post('/roles/{id}/reassign',    [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'reassign'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::post('/roles/{id}/primary',     [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'primary'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::delete('/roles/{id}',           [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'destroy'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::get('/{lead}/roles',            [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'index'])->middleware('permission:leads.view')->whereNumber('lead');
             Route::post('/{lead}/roles',           [\App\Modules\Lead\Http\Controllers\LeadRolesController::class, 'store'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');

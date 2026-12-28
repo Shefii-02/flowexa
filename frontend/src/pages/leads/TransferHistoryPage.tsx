@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { leadHandoverApi, leadSwitchApi, staffApi, type TransferRow } from '@/api'
+import { leadHandoverApi, leadSwitchApi, type TransferRow } from '@/api'
 import { useAppSelector } from '@/store'
 import { EmptyState, Spinner } from '@/components/ui'
 import { getError } from '@/utils'
@@ -19,7 +19,7 @@ export default function TransferHistoryPage() {
   const [canAct, setCanAct] = useState(false)
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => { staffApi.performance().then((r) => setStaff(r.data.performance ?? [])).catch(() => leadSwitchApi.targets().then((r) => setStaff(r.data.data ?? [])).catch(() => {})) }, [])
+  useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
   useEffect(() => { if (!uid && me?.id) setUid(String(me.id)) }, [me?.id, uid])
 
   const load = useCallback(() => {
@@ -51,7 +51,7 @@ export default function TransferHistoryPage() {
             <div key={r.key} className="card p-3 space-y-0.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`text-xs px-2 py-0.5 rounded-full ${k.c}`}>{k.t}</span>
-                <Link to={`/crm/leads/${r.lead_id}`} className="font-medium text-gray-900 hover:underline">{r.lead_name}</Link>
+                {r.can_open ? <Link to={`/crm/leads/${r.lead_id}`} className="font-medium text-gray-900 hover:underline">{r.lead_name}</Link> : <span className="font-medium text-gray-900">{r.lead_name}</span>}
                 <span className="text-xs text-gray-400">{KIND[r.source]} · {r.status.replace('_', ' ')}</span>
               </div>
               <div className="text-sm text-gray-700">{r.from?.name ?? '—'} → {r.to?.name ?? '—'}{r.by ? <span className="text-gray-500"> · by {r.by.name}</span> : null}</div>

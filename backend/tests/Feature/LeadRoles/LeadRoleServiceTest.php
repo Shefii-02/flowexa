@@ -66,6 +66,18 @@ class LeadRoleServiceTest extends ApprovalTestCase
         $this->assertSame([self::LEAD_BOSS], $svc->holders($lead, 'owner')->pluck('user_id')->map(fn ($v) => (int) $v)->all());   // the role itself moved
     }
 
+    public function test_making_someone_primary_moves_the_star_and_keeps_everyone_on_the_role(): void
+    {
+        $lead = $this->lead(false, 'new');
+        $svc = app(LeadRoleService::class);
+        $a = $svc->add($lead, 'follow_up', self::STAFF, self::LEAD_BOSS, null, true);
+        $b = $svc->add($lead, 'follow_up', 12, self::LEAD_BOSS, null);
+        $svc->makePrimary($b, self::LEAD_BOSS);
+        $this->assertSame([12, self::STAFF], $svc->holders($lead, 'follow_up')->pluck('user_id')->map(fn ($v) => (int) $v)->all());   // the primary lists first
+        $this->assertFalse((bool) $a->fresh()->is_primary);
+        $this->assertTrue((bool) $b->fresh()->is_primary);
+    }
+
     public function test_someone_from_another_company_cannot_be_added(): void
     {
         DB::table('users')->insert(['id' => 99, 'company_id' => 2, 'name' => 'Other', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);

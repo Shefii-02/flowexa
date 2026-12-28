@@ -49,6 +49,13 @@ class LeadRolesController extends Controller
         return response()->json(['role' => $this->shape($r)]);
     }
 
+    public function primary(int $id): JsonResponse
+    {
+        try { $r = $this->roles->makePrimary($this->role($id), (int) auth()->id()); }
+        catch (LeadHandoverException $e) { return response()->json(['message' => $e->getMessage()], 422); }
+        return response()->json(['role' => $this->shape($r)]);
+    }
+
     public function destroy(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['reason' => ['required', 'string', 'max:255']]);

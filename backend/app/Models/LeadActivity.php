@@ -43,7 +43,7 @@ class LeadActivity extends Model
         $ids = array_values(array_filter([$from, $to, $by]));
         $names = $ids ? \Illuminate\Support\Facades\DB::table('users')->whereIn('id', $ids)->pluck('name', 'id') : collect();
         $text = $headline . ': ' . ($from ? ($names[$from] ?? "#$from") : '—') . ' → ' . ($to ? ($names[$to] ?? "#$to") : '—')
-            . ($reason ? ' — ' . str_replace('_', ' ', $reason) : '') . ($extra ? " ({$extra})" : '') . ($by && $by !== $from ? ' · by ' . ($names[$by] ?? "#$by") : '') . '.';
+            . ($reason ? ' — ' . str_replace('_', ' ', $reason) : '') . ($extra ? " ({$extra})" : '') . ($by && $by !== $from ? ' · by ' . ($names[$by] ?? "#$by") : '') . ' · staff #' . ($from ?: '—') . ' → #' . ($to ?: '—') . ', ' . now()->format('j M Y, g:i A') . '.';
         $uid = $by ?: ($from ?: $to);
         if (! $uid) { return; }
         try {   // the move itself matters more than its log line: never let a logging problem undo a transfer

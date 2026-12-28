@@ -44,11 +44,14 @@ class LeadSwitchRequestController extends Controller
         $rows = $base()->with('requester:id,name', 'target:id,name', 'reviewer:id,name')->latest('id')
             ->when($r->filled('status'), fn ($q) => $q->where('status', $r->query('status')))->limit(300)->get();
         $names = DB::table('leads')->join('contacts', 'contacts.id', '=', 'leads.contact_id')->whereIn('leads.id', $rows->pluck('lead_ids')->flatten()->unique())->pluck('contacts.name', 'leads.id');
+        $mine = auth()->user()->leadOwnerIds();
+        $holders = DB::table('leads')->whereIn('id', $rows->pluck('lead_ids')->flatten()->unique())->pluck('assigned_to', 'id');
+        $canOpen = fn ($id) => $this->manager() || in_array((int) ($holders[$id] ?? 0), $mine, true);   // a lead that moved away no longer opens for its old holder
         return response()->json(['can_review' => $this->manager(), 'needs_approval' => \App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'required',
             'pending' => (int) ($counts['pending'] ?? 0), 'counts' => $counts,
             'data' => $rows->map(fn ($x) => $x->toArray() + ['auto' => $x->status === 'approved' && (int) $x->reviewed_by === (int) $x->requested_by,
                 'lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values(),
-                'leads' => collect($x->lead_ids)->take(100)->map(fn ($id) => ['id' => (int) $id, 'name' => $names[$id] ?? "Lead #$id"])->values()])]);
+                'leads' => collect($x->lead_ids)->take(100)->map(fn ($id) => ['id' => (int) $id, 'name' => $names[$id] ?? "Lead #$id", 'can_open' => $canOpen($id)])->values()])]);
     }
 
     // GET /leads/switch-targets — the colleagues leads can be switched to (active, role can open leads). Needs only leads.view, so people without
@@ -60,6 +63,15 @@ class LeadSwitchRequestController extends Controller
             ->filter(fn ($m) => $m->hasAnyPermission(['leads.view', 'leads.manage']))
             ->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'department' => $m->department ?? null])->values();
         return response()->json(['data' => $rows]);
+    }
+
+    // GET /leads/staff-options — the people the transfer / switch pages offer in their From / To / staff pickers. Needs only leads.view (no staff-list permission):
+    // a manager gets everyone active in the company, anyone else themselves and the staff under their "Accessible users".
+    public function staffOptions(): JsonResponse
+    {
+        $u = auth()->user();
+        $rows = User::where('company_id', $this->cid())->where('is_active', true)->when(! $this->manager(), fn ($q) => $q->whereIn('id', $u->leadOwnerIds()))->orderBy('name')->get(['id', 'name']);
+        return response()->json(['data' => $rows->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->values()]);
     }
 
     // POST /leads/switch-requests { lead_ids[], to_user_id, reason }

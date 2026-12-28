@@ -47,7 +47,11 @@ export function useWorkspace() {
   const perms: string[] = Array.isArray(user?.permissions) && user.permissions.length ? user.permissions : (user?.role?.permissions ?? [])
   // 1) the person's access sections  2) + workspaces their additional access opens  3) − workspaces the plan does not include
   const fromSections = ((user?.access_sections ?? []) as string[]).filter((k) => WORKSPACE_LABELS[k])
-  const fromAccess = Object.keys(WORKSPACE_ACCESS).filter((k) => WORKSPACE_ACCESS[k].some((p) => perms.includes(p)))
+  // Only permissions given to this one person ON TOP count — a Sales Team section already carries e.g. the message-sender permission, which must not open Marketing.
+  // A person with no access section at all keeps the old rule (every permission they hold).
+  const extra: string[] = Array.isArray(user?.extra_permissions) ? user.extra_permissions : []
+  const accessPerms = fromSections.length > 0 && Array.isArray(user?.extra_permissions) ? extra : perms
+  const fromAccess = Object.keys(WORKSPACE_ACCESS).filter((k) => WORKSPACE_ACCESS[k].some((p) => accessPerms.includes(p)))
   const list = [...new Set([...fromSections, ...fromAccess])].filter((k) => isSuper || planHas(user, k))
   // Opens on Company Admin when the person has it (the dashboard they already know), otherwise on their main section.
   const active = list.includes(saved ?? '') ? (saved as string) : list.includes('company_admin') ? 'company_admin' : list[0] ?? null

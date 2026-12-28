@@ -14,6 +14,9 @@ const STATUS: Record<HandoverItem['status'], { label: string; variant: 'green' |
   completed: { label: 'Lead closed', variant: 'gray' }, superseded: { label: 'Replaced', variant: 'yellow' }, permanent: { label: 'Permanent', variant: 'blue' },
 }
 const day = (iso: string | null) => (iso ? fmt.date(iso as any) : '—')
+/** Date AND time, with the year — a hand-over is a point in time, not just a day. */
+const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
+const who = (p?: { id: number; name: string } | null) => (p ? `${p.name} (staff #${p.id})` : '—')
 const inDays = (n: number, from?: string | null) => { const d = from ? new Date(from) : new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 type Staff = { id: number | string; name: string }
@@ -66,7 +69,7 @@ export default function LeadHandoverCard({ leadId, closed, canManage, staff, onC
 
       {a && (
         <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm space-y-2">
-          <p className="text-green-800"><b>{a.to?.name}</b> is covering until <b>{day(a.ends_at)}</b>{a.moved_lead ? '' : ' (follow-ups only — the lead stays with its owner)'}</p>
+          <p className="text-green-800"><b>{a.to?.name}</b> (staff #{a.to?.id}) is covering from <b>{at(a.starts_at)}</b> until <b>{at(a.ends_at)}</b>{a.moved_lead ? '' : ' (follow-ups only — the lead stays with its owner)'}</p>
           {canManage && (
             <div className="flex gap-2 flex-wrap">
               <Button size="sm" variant="secondary" loading={busy} onClick={recall}>Hand back now</Button>
@@ -91,9 +94,10 @@ export default function LeadHandoverCard({ leadId, closed, canManage, staff, onC
                 <span className="font-medium text-gray-800">{h.from?.name ?? '—'} → {h.to?.name}</span>
                 <Badge variant={STATUS[h.status].variant}>{STATUS[h.status].label}</Badge>
               </div>
-              <p>{h.type === 'temporary' ? `Temporary, ${day(h.starts_at)} → ${day(h.ends_at)}` : `Permanent, ${day(h.starts_at)}`}{h.reason ? ` · ${HANDOVER_REASONS[h.reason] ?? h.reason}` : ''}{h.tasks ? ` · ${h.tasks} follow-up${h.tasks === 1 ? '' : 's'}` : ''}</p>
+              <p>{h.type === 'temporary' ? `Temporary, ${at(h.starts_at)} → ${at(h.ends_at)}` : `Permanent, ${at(h.starts_at)}`}{h.reason ? ` · ${HANDOVER_REASONS[h.reason] ?? h.reason}` : ''}{h.tasks ? ` · ${h.tasks} follow-up${h.tasks === 1 ? '' : 's'}` : ''}</p>
+              <p className="text-gray-500">Staff changed: {who(h.from)} → {who(h.to)}{h.by ? ` · set by ${h.by.name}` : ''}</p>
               {h.notes && <p className="italic text-gray-500">“{h.notes}”</p>}
-              {h.ended_at && h.status !== 'permanent' && <p className="text-gray-400">ended {day(h.ended_at)}{h.by ? ` · set by ${h.by.name}` : ''}</p>}
+              {h.ended_at && h.status !== 'permanent' && <p className="text-gray-400">ended {at(h.ended_at)}</p>}
             </li>
           ))}
         </ol>

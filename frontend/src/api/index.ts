@@ -566,7 +566,7 @@ export interface HandoverItem {
 export interface TransferRow {
   id: number; key: string; source: 'handover' | 'assignment' | 'switch' | 'reassign'; lead_id: number; lead_name: string; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null
   from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; original_owner: HandoverPerson | null; current_owner: HandoverPerson | null; can_return_original: boolean; tasks: number
-  created_at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; can_recall: boolean; can_rollback: boolean
+  created_at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; can_recall: boolean; can_rollback: boolean; can_open: boolean
 }
 export interface HandoverHistory { original_owner: HandoverPerson | null; current_handler: HandoverPerson | null; active: HandoverItem | null; history: HandoverItem[] }
 export interface ActiveHandover { id: number; lead_id: number; lead_name: string; original_owner: HandoverPerson | null; to: HandoverPerson | null; reason: string | null; moved_lead: boolean; ends_at: string | null; due: boolean; tasks: number }
@@ -577,6 +577,7 @@ export const leadRolesApi = {
   add:      (leadId: number, d: { role: string; user_id: number; reason?: string }) => api.post(`/leads/${leadId}/roles`, d),
   reassign: (id: number, d: { user_id: number; reason: string }) => api.post(`/leads/roles/${id}/reassign`, d),
   remove:   (id: number, reason: string) => api.delete(`/leads/roles/${id}`, { data: { reason } }),
+  primary:  (id: number) => api.post(`/leads/roles/${id}/primary`),
 }
 export const leadHandoverApi = {
   history: (leadId: number) => api.get<HandoverHistory>(`/leads/${leadId}/handovers`),
@@ -1230,6 +1231,7 @@ export const expenseClaimApi = {
 export const leadSwitchApi = {
   targets: () => api.get('/leads/switch-targets'),
   list: (status?: string | { status?: string; q?: string; from_user?: number; to_user?: number; date_from?: string; date_to?: string }) => api.get('/leads/switch-requests', { params: typeof status === 'string' ? { status } : (status ?? {}) }),
+  staffOptions: () => api.get<{ data: { id: number; name: string }[] }>('/leads/staff-options'),
   request: (d: { lead_ids: number[]; to_user_id: number; reason: string }) => api.post('/leads/switch-requests', d),
   review: (id: number, decision: 'approved' | 'rejected', note?: string) => api.post(`/leads/switch-requests/${id}/review`, { decision, note }),
   cancel: (id: number) => api.delete(`/leads/switch-requests/${id}`),

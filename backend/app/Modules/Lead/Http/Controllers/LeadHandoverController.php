@@ -150,7 +150,7 @@ class LeadHandoverController extends Controller
         $iso = fn ($d) => $d?->toIso8601String();
 
         $seen = [];
-        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, &$seen) {
+        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, $mine, &$seen) {
             $holder = (int) ($leads[$r['lead_id']]->assigned_to ?? 0);
             $r['lead_name'] = $leads[$r['lead_id']]->name ?? 'Lead #' . $r['lead_id'];
             $r['original_owner'] = $who($leads[$r['lead_id']]->original_owner_id ?? null);
@@ -160,6 +160,7 @@ class LeadHandoverController extends Controller
             $r['from'] = $who($r['from']); $r['to'] = $who($r['to']); $r['by'] = $who($r['by']); $r['ended_by'] = $who($r['ended_by']);
             foreach (['created_at', 'starts_at', 'ends_at', 'ended_at'] as $k) { $r[$k] = $iso($r[$k]); }
             unset($r['at']);
+            $r['can_open'] = $all || in_array($holder, $mine, true);   // a lead moved to someone else no longer opens for the person who sent it away
             $r['can_recall'] = $all && $r['source'] === 'handover' && $r['type'] === 'temporary' && $r['status'] === 'active';
             $r['can_rollback'] = $all && $r['from'] && $holder === (int) ($r['to']['id'] ?? 0) && (
                 ($r['source'] === 'handover' && $r['type'] === 'permanent' && $r['status'] === 'permanent') || $r['source'] === 'assignment');

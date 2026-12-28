@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { leadSwitchApi, staffApi } from '@/api'
+import { leadSwitchApi } from '@/api'
 import { EmptyState, Spinner } from '@/components/ui'
 import { getError } from '@/utils'
 
 type Req = {
   id: number; status: string; lead_count: number; reason: string | null; review_note: string | null; moved_count: number | null; created_at: string; reviewed_at: string | null; auto?: boolean
-  leads: { id: number; name: string }[]; requester?: { name: string }; target?: { name: string }; reviewer?: { name: string } | null
+  leads: { id: number; name: string; can_open?: boolean }[]; requester?: { name: string }; target?: { name: string }; reviewer?: { name: string } | null
 }
 const when = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 const TONE: Record<string, string> = { pending: 'bg-amber-100 text-amber-700', approved: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700', cancelled: 'bg-gray-100 text-gray-500' }
@@ -28,7 +28,7 @@ export default function SwitchLeadsPage() {
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
   const [open, setOpen] = useState<number | null>(null)
 
-  useEffect(() => { staffApi.performance().then((r) => setStaff(r.data.performance ?? [])).catch(() => leadSwitchApi.targets().then((r) => setStaff(r.data.data ?? [])).catch(() => {})) }, [])
+  useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
   const load = useCallback(() => {
     setLoading(true)
     leadSwitchApi.list({ status: status || undefined, q: q.trim() || undefined, from_user: fromUser ? +fromUser : undefined, to_user: toUser ? +toUser : undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined })
@@ -71,7 +71,7 @@ export default function SwitchLeadsPage() {
               </div>
               <div className="text-sm text-gray-600">Why: {r.reason ? `“${r.reason}”` : '—'}</div>
               <div className="text-xs text-gray-400">Requested {when(r.created_at)}{r.status === 'approved' ? ` · last switched ${when(r.reviewed_at)}${r.reviewer ? ` by ${r.reviewer.name}` : ''} · ${r.moved_count ?? 0} of ${r.lead_count} moved` : r.reviewer ? ` · ${r.status} ${when(r.reviewed_at)} by ${r.reviewer.name}` : ''}{r.review_note ? ` — ${r.review_note}` : ''}</div>
-              {open === r.id && <div className="pt-1 flex flex-wrap gap-1.5">{r.leads.map((l) => <Link key={l.id} to={`/crm/leads/${l.id}`} className="text-xs px-2 py-0.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700">{l.name}</Link>)}</div>}
+              {open === r.id && <div className="pt-1 flex flex-wrap gap-1.5">{r.leads.map((l) => l.can_open ? <Link key={l.id} to={`/crm/leads/${l.id}`} className="text-xs px-2 py-0.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700">{l.name}</Link> : <span key={l.id} className="text-xs px-2 py-0.5 rounded-full bg-gray-50 text-gray-500">{l.name}</span>)}</div>}
             </div>
           ))}
         </div>

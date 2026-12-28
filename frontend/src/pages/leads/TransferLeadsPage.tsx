@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { leadAssignmentApi, leadHandoverApi, leadSwitchApi, staffApi, type TransferRow } from '@/api'
+import { leadAssignmentApi, leadHandoverApi, leadSwitchApi, type TransferRow } from '@/api'
 import { Button, EmptyState, Spinner } from '@/components/ui'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { getError } from '@/utils'
@@ -29,7 +29,7 @@ export default function TransferLeadsPage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
-  useEffect(() => { staffApi.performance().then((r) => setStaff(r.data.performance ?? [])).catch(() => leadSwitchApi.targets().then((r) => setStaff(r.data.data ?? [])).catch(() => {})) }, [])
+  useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
   const [busy, setBusy] = useState<number | null>(null)
 
   const load = useCallback(() => {
@@ -76,7 +76,7 @@ export default function TransferLeadsPage() {
           {rows.map((r) => { const st = STATUS[r.status] ?? { label: r.status, tone: 'bg-gray-100 text-gray-600' }; return (
             <div key={r.key} className="card p-4 flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <div className="font-medium text-gray-900"><Link to={`/crm/leads/${r.lead_id}`} className="hover:underline">{r.lead_name}</Link>
+                <div className="font-medium text-gray-900">{r.can_open ? <Link to={`/crm/leads/${r.lead_id}`} className="hover:underline">{r.lead_name}</Link> : r.lead_name}
                   <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${st.tone}`}>{st.label}</span>
                   <span className="ml-1 text-xs text-gray-400">{r.type === 'temporary' ? 'temporary cover' : r.source === 'switch' ? 'switch request' : r.source === 'reassign' ? 'reassignment' : 'transfer'}</span></div>
                 <div className="text-sm text-gray-700">From <b>{r.from?.name ?? '—'}</b> → To <b>{r.to?.name ?? '—'}</b>{r.by ? <span className="text-gray-500"> · ordered by {r.by.name}</span> : null}</div>

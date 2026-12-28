@@ -7,6 +7,7 @@ import { useNotificationCounts } from '@/lib/useNotificationCounts'
 import { SectionHeader, FlatLink, SubLink, NestedAccordion, Accordion, useEntitled } from './primitives'
 import { useAccordion } from './accordionContext'
 import { useSettingsTabs } from '@/lib/settingsTabs'
+import { api } from '@/api/client'
 
 // ── Sales team menu ───────────────────────────────────────────────────────────
 // Staff in the Sales section work from their assigned leads, so their menu is short and lead-first. Links may carry a
@@ -37,6 +38,36 @@ export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone 
   )
 }
 
+type DayItem = { kind: 'followup' | 'task' | 'event'; title: string; sub: string | null; at: string; link: string }
+const DAY_ICON = { followup: '🔁', task: '📋', event: '📅' } as const
+
+/** What the My Day badge counts, right under it: how many are overdue / today, and the first few tasks (follow-ups, tasks, bookings) with their time. */
+function MyDayPeek({ count }: { count: number }) {
+  const [d, setD] = useState<{ overdue: DayItem[]; today: DayItem[] } | null>(null)
+  const [open, setOpen] = useState(true)
+  useEffect(() => { if (count > 0) api.get('/hr/my-day').then((r) => setD(r.data)).catch(() => undefined) }, [count])
+  if (count <= 0 || !d || d.overdue.length + d.today.length === 0) return null
+  const items = [...d.overdue.map((x) => ({ ...x, late: true })), ...d.today.map((x) => ({ ...x, late: false }))]
+  const when = (x: DayItem & { late: boolean }) => { const t = new Date(x.at); const time = t.getHours() === 0 && t.getMinutes() === 0 ? '' : t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }); return x.late ? `${t.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} ${time}`.trim() : time }
+  return (
+    <div className="ml-7 mr-1 mb-1">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-1 text-[11px] text-gray-500 hover:text-gray-700">
+        <span>{open ? '▾' : '▸'}</span><span>{d.overdue.length > 0 && <span className="text-red-600 font-medium">{d.overdue.length} overdue</span>}{d.overdue.length > 0 && d.today.length > 0 && ' · '}{d.today.length > 0 && `${d.today.length} today`}</span>
+      </button>
+      {open && (
+        <ul className="mt-0.5 space-y-0.5 border-l border-gray-100 pl-2">
+          {items.slice(0, 4).map((x, i) => (
+            <li key={i}><NavLink to={x.link} className="flex items-center gap-1.5 rounded px-1 py-0.5 text-[11px] text-gray-600 hover:bg-gray-50" title={x.sub ? `${x.title} — ${x.sub}` : x.title}>
+              <span>{DAY_ICON[x.kind]}</span><span className="flex-1 truncate">{x.title}</span><span className={cn('shrink-0', x.late ? 'text-red-500' : 'text-gray-400')}>{when(x)}</span>
+            </NavLink></li>
+          ))}
+          {items.length > 4 && <li><NavLink to="/my-day" className="px-1 text-[11px] text-brand-600 hover:underline">+{items.length - 4} more →</NavLink></li>}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 /** Settings with one sub-link per tab the person can open inside Settings — the same list the Settings page shows (lib/settingsTabs.ts). */
 export function SettingsLinks({ id }: { id: string }) {
   const tabs = useSettingsTabs()
@@ -54,7 +85,8 @@ export function SalesNav() {
       <QLink top to="/dashboard" icon="🏠" label="Home" />
 
       <SectionHeader label="My work" />
-      <QLink top to="/my-day" icon="✅" label="My Day" badge={counts.my_day} badgeTone={counts.my_day_overdue > 0 ? 'red' : 'indigo'} />            {/* overdue · today · tomorrow in one list */}
+      <QLink top to="/my-day" icon="✅" label="My Day" badge={counts.my_day} badgeTone={counts.my_day_overdue > 0 ? 'red' : 'indigo'} />
+      <MyDayPeek count={counts.my_day} />            {/* overdue · today · tomorrow in one list */}
       <QLink top to="/crm/leads?mine=1" icon="🎯" label="My Leads" badge={counts.new_leads} badgeTone="amber" />          {/* New · Follow-up · Converted · Lost · Transferred are tabs inside the page */}
       <QLink top to="/crm/leads/transfers" icon="🔀" label="Transfer Leads" />   {/* only this staff member's own transferred leads (the server scopes the list) */}
       <QLink top personal to="/crm/leads/transfer-history" icon="🧾" label="Transfer History" />

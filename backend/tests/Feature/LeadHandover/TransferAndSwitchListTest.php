@@ -133,4 +133,13 @@ class TransferAndSwitchListTest extends HandoverTestCase
         $this->assertTrue($row['auto']);
         $this->assertFalse($this->getJson('/api/v1/leads/switch-requests')->json('needs_approval'));
     }
+
+    public function test_the_staff_pickers_need_only_lead_access_and_a_staff_member_gets_just_themselves(): void
+    {
+        $this->as(self::D);                                                                   // a sales agent: leads.view, no staff-list permission
+        $mine = $this->getJson('/api/v1/leads/staff-options')->assertOk()->json('data');
+        $this->assertSame(['Staff D'], array_column($mine, 'name'));
+        $this->as(self::C);                                                                   // the owner picks from everyone
+        $this->assertCount(4, $this->getJson('/api/v1/leads/staff-options')->json('data'));
+    }
 }
