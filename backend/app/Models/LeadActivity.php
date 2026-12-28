@@ -39,15 +39,17 @@ class LeadActivity extends Model
             "{$headline}: " . ($who[$from] ?? '—') . ' → ' . ($who[$to] ?? '—') . ($reason ? ' — ' . str_replace('_', ' ', $reason) : ''),
             ['lead_id' => $leadId, 'from' => $from, 'to' => $to, 'by' => $by, 'reason' => $reason, 'extra' => $extra], $companyId, $by);
         // a brand-new lead nobody has touched yet counts as "untouched" until it has an activity row — a move must not change that (the lead's event log still has it)
-        if (! static::where('lead_id', $leadId)->exists() && \Illuminate\Support\Facades\DB::table('leads')->where('id', $leadId)->value('stage') === 'new') { return; }
+        try { if (! static::where('lead_id', $leadId)->exists() && \Illuminate\Support\Facades\DB::table('leads')->where('id', $leadId)->value('stage') === 'new') { return; } } catch (\Throwable $e) { return; }
         $ids = array_values(array_filter([$from, $to, $by]));
         $names = $ids ? \Illuminate\Support\Facades\DB::table('users')->whereIn('id', $ids)->pluck('name', 'id') : collect();
         $text = $headline . ': ' . ($from ? ($names[$from] ?? "#$from") : '—') . ' → ' . ($to ? ($names[$to] ?? "#$to") : '—')
             . ($reason ? ' — ' . str_replace('_', ' ', $reason) : '') . ($extra ? " ({$extra})" : '') . ($by && $by !== $from ? ' · by ' . ($names[$by] ?? "#$by") : '') . '.';
         $uid = $by ?: ($from ?: $to);
         if (! $uid) { return; }
-        static::create(['company_id' => $companyId, 'lead_id' => $leadId, 'user_id' => $uid, 'kind' => 'note', 'direction' => 'outgoing', 'is_first_contact' => false,
-            'notes' => $text . ' (logged automatically)', 'happened_at' => now()]);
+        try {   // the move itself matters more than its log line: never let a logging problem undo a transfer
+            static::create(['company_id' => $companyId, 'lead_id' => $leadId, 'user_id' => $uid, 'kind' => 'note', 'direction' => 'outgoing', 'is_first_contact' => false,
+                'notes' => $text . ' (logged automatically)', 'happened_at' => now()]);
+        } catch (\Throwable $e) { report($e); }
     }
 
     public function lead(): BelongsTo { return $this->belongsTo(Lead::class); }

@@ -177,6 +177,8 @@ import LeadIgnoredNumbersPage from '@/pages/leads/LeadIgnoredNumbersPage'
 import LeadReviewShell from '@/pages/leads/components/LeadReviewShell'
 import LeadSettingsShell from '@/pages/leads/components/LeadSettingsShell'
 import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
+import TransferHistoryPage from '@/pages/leads/TransferHistoryPage'
+import SwitchLeadsPage from '@/pages/leads/SwitchLeadsPage'
 import HandOverLeadsPage from '@/pages/leads/HandOverLeadsPage'
 import TransferLeadsPage from '@/pages/leads/TransferLeadsPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
@@ -448,8 +450,10 @@ export default function App() {
               <Route path="crm/leads/settings/rules" element={<LeadSettingsShell><LeadRulesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/wa-reply" element={<LeadSettingsShell><LeadWaReplyPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/ignored-numbers" element={<LeadSettingsShell><LeadIgnoredNumbersPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/transfer-history" element={<TransferHistoryPage />} />
               <Route path="crm/leads/transfers" element={<TransferLeadsPage />} />
               <Route path="crm/leads/hand-over" element={<LeadReviewShell><HandOverLeadsPage /></LeadReviewShell>} />
+              <Route path="crm/leads/switch-leads" element={<SwitchLeadsPage />} />
               <Route path="crm/leads/switch-requests" element={<LeadReviewShell><SwitchRequestsPage /></LeadReviewShell>} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />

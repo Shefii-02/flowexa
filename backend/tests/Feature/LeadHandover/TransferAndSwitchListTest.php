@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature\LeadHandover;
+
+use App\Models\User;
+use App\Modules\Lead\Http\Controllers\LeadHandoverController;
+use App\Modules\Lead\Services\LeadHandoverService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/** The Transfer Leads list (+ filters, staff history) and the Switch Leads requests (approval setting, auto-approve, filters) over HTTP. */
+class TransferAndSwitchListTest extends HandoverTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Schema::create('roles', function (Blueprint $t) { $t->id(); $t->string('name'); $t->timestamps(); });
+        Schema::table('users', function (Blueprint $t) { $t->unsignedBigInteger('role_id')->nullable(); $t->json('extra_permissions')->nullable(); });
+        $owner = DB::table('roles')->insertGetId(['name' => 'owner', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('users')->where('id', self::C)->update(['role_id' => $owner]);
+        DB::table('users')->update(['max_leads' => 10]);   // 0 would mean "takes no leads"
+        DB::table('users')->whereIn('id', [self::A, self::B, self::D])->update(['extra_permissions' => json_encode(['leads.view'])]);   // staff can open leads, nothing more       // C is the company owner; A, B, D are staff
+        (require base_path('database/migrations/2026_10_23_000001_create_staff_access_sections.php'))->up();
+        Schema::table('contacts', fn (Blueprint $t) => $t->softDeletes());
+        Schema::create('lead_assignments', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('contact_id')->nullable(); $t->unsignedBigInteger('lead_id')->nullable(); $t->unsignedBigInteger('staff_id')->nullable();
+            $t->string('status')->default('assigned'); $t->unsignedBigInteger('transferred_from')->nullable(); $t->string('transfer_reason')->nullable(); $t->timestamps();
+        });
+        Schema::create('lead_switch_requests', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('requested_by'); $t->unsignedBigInteger('to_user_id'); $t->json('lead_ids'); $t->unsignedSmallInteger('lead_count');
+            $t->string('reason', 500)->nullable(); $t->string('status', 10)->default('pending'); $t->unsignedBigInteger('reviewed_by')->nullable(); $t->timestamp('reviewed_at')->nullable();
+            $t->string('review_note', 255)->nullable(); $t->unsignedSmallInteger('moved_count')->nullable(); $t->timestamps();
+        });
+        $this->withoutMiddleware();
+        $this->app->bind(LeadHandoverController::class, fn ($app) => new class($app->make(LeadHandoverService::class)) extends LeadHandoverController { protected function canOpenLeads(int $userId): bool { return true; } protected function assertCanTakeLead(int $userId, int $companyId): void {} });
+    }
+
+    private function as(int $id): void { $this->actingAs(User::find($id)); }
+    private function rules(array $r): void { DB::table('companies')->where('id', self::CO)->update(['settings' => json_encode(['lead_rules' => $r])]); }
+    private function named(string $name, int $owner = self::A)
+    {
+        $cid = DB::table('contacts')->insertGetId(['company_id' => self::CO, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+        $l = $this->lead($owner); $l->forceFill(['contact_id' => $cid])->save();
+        return $l;
+    }
+
+    public function test_the_list_shows_transfers_and_covers_with_original_and_current_owner_and_filters_work(): void
+    {
+        $svc = app(LeadHandoverService::class);
+        $ravi = $this->named('Ravi'); $mina = $this->named('Mina');
+        $svc->permanent($ravi, self::B, 'workload', null, self::C);
+        $svc->temporary($mina, self::D, now()->addDays(2), 'staff_on_leave', null, self::C);
+        $this->as(self::C);
+
+        $all = $this->getJson('/api/v1/leads/handovers')->assertOk()->json('data');
+        $this->assertCount(2, $all);
+        $perm = collect($all)->firstWhere('lead_name', 'Ravi');
+        $this->assertSame(['Staff A', 'Staff B', 'Staff A', 'Staff B'], [$perm['from']['name'], $perm['to']['name'], $perm['original_owner']['name'], $perm['current_owner']['name']]);
+        $this->assertTrue($perm['can_rollback'] && $perm['can_return_original']);
+
+        $this->assertCount(1, $this->getJson('/api/v1/leads/handovers?type=temporary')->json('data'));
+        $this->assertSame('Mina', $this->getJson('/api/v1/leads/handovers?type=temporary')->json('data.0.lead_name'));
+        $this->assertCount(1, $this->getJson('/api/v1/leads/handovers?q=rav')->json('data'));
+        $this->assertCount(1, $this->getJson('/api/v1/leads/handovers?to_user=' . self::D)->json('data'));
+        $this->assertCount(2, $this->getJson('/api/v1/leads/handovers?from_user=' . self::A)->json('data'));
+        $this->assertCount(1, $this->getJson('/api/v1/leads/handovers?reason=workload')->json('data'));
+        $this->assertCount(0, $this->getJson('/api/v1/leads/handovers?date_from=' . now()->addDay()->toDateString())->json('data'));
+
+        $h = $this->getJson('/api/v1/leads/handovers?user=' . self::A)->json();   // staff history: A sent both away
+        $this->assertSame(['sent_away' => 2, 'received' => 0, 'ordered' => 0], $h['summary']);
+        $this->assertSame(['sent_away' => 0, 'received' => 1, 'ordered' => 0], $this->getJson('/api/v1/leads/handovers?user=' . self::B)->json('summary'));
+    }
+
+    public function test_a_staff_member_only_sees_and_cannot_roll_back_their_own_moves(): void
+    {
+        $svc = app(LeadHandoverService::class);
+        $svc->permanent($this->named('Ravi'), self::B, 'workload', null, self::C);
+        $svc->permanent($this->named('Other', self::C), self::D, 'workload', null, self::C);
+        $this->as(self::B);
+        $rows = $this->getJson('/api/v1/leads/handovers')->assertOk()->json('data');
+        $this->assertSame(['Ravi'], array_column($rows, 'lead_name'));
+        $this->assertFalse($rows[0]['can_rollback'] || $rows[0]['can_return_original']);
+    }
+
+    public function test_back_to_original_owner_and_rollback_over_http(): void
+    {
+        $svc = app(LeadHandoverService::class);
+        $lead = $this->named('Ravi'); $svc->permanent($lead, self::B, 'workload', null, self::C);
+        $this->as(self::C);
+        $this->postJson('/api/v1/leads/handovers/return-to-original', ['lead_id' => $lead->id, 'reason' => 'wrong person'])->assertOk();
+        $this->assertSame(self::A, (int) $lead->fresh()->assigned_to);
+        $this->postJson('/api/v1/leads/handovers/return-to-original', ['lead_id' => $lead->id])->assertStatus(422);   // already with the original owner
+    }
+
+    public function test_switch_needing_approval_waits_then_a_manager_approves_and_the_lists_filter(): void
+    {
+        $a = $this->named('Ravi'); $this->as(self::A);
+        $r = $this->postJson('/api/v1/leads/switch-requests', ['lead_ids' => [$a->id], 'to_user_id' => self::B, 'reason' => 'going on leave'])->assertCreated();
+        $this->assertSame('pending', $r->json('data.status'));
+        $this->assertSame(self::A, (int) $a->fresh()->assigned_to);
+
+        $this->as(self::C);
+        $id = $r->json('data.id');
+        $list = $this->getJson('/api/v1/leads/switch-requests')->assertOk()->json();
+        $this->assertSame(1, $list['counts']['pending']);
+        $this->assertTrue($list['needs_approval']);
+        $this->assertSame('Ravi', $list['data'][0]['leads'][0]['name']);
+        $this->postJson("/api/v1/leads/switch-requests/{$id}/review", ['decision' => 'approved', 'note' => 'ok'])->assertOk();
+        $this->assertSame(self::B, (int) $a->fresh()->assigned_to);
+        $this->assertSame(self::A, (int) $a->fresh()->original_owner_id);   // the original owner stays
+
+        $after = $this->getJson('/api/v1/leads/switch-requests?status=approved&q=rav&from_user=' . self::A . '&to_user=' . self::B)->json();
+        $this->assertCount(1, $after['data']);
+        $this->assertSame(1, $after['counts']['approved']);
+        $this->assertCount(0, $this->getJson('/api/v1/leads/switch-requests?q=nobody')->json('data'));
+        $this->assertCount(0, $this->getJson('/api/v1/leads/switch-requests?status=rejected')->json('data'));
+        $this->assertNotNull($after['data'][0]['reviewed_at']);   // "last switched"
+
+        $this->as(self::D);
+        $this->assertCount(0, $this->getJson('/api/v1/leads/switch-requests')->json('data'));   // staff see only their own requests
+    }
+
+    public function test_with_no_approval_needed_the_switch_happens_at_once_and_is_marked_auto(): void
+    {
+        $this->rules(['switch_approval' => 'none']);
+        $a = $this->named('Ravi'); $this->as(self::A);
+        $r = $this->postJson('/api/v1/leads/switch-requests', ['lead_ids' => [$a->id], 'to_user_id' => self::B, 'reason' => 'workload'])->assertCreated();
+        $this->assertSame('approved', $r->json('data.status'));
+        $this->assertSame(self::B, (int) $a->fresh()->assigned_to);
+        $this->as(self::C);
+        $row = $this->getJson('/api/v1/leads/switch-requests')->json('data.0');
+        $this->assertTrue($row['auto']);
+        $this->assertFalse($this->getJson('/api/v1/leads/switch-requests')->json('needs_approval'));
+    }
+}

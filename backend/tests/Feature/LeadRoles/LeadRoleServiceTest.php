@@ -55,6 +55,17 @@ class LeadRoleServiceTest extends ApprovalTestCase
         $svc->remove($row, self::LEAD_BOSS, '  ');
     }
 
+    public function test_reassigning_the_owner_role_never_rewrites_the_original_owner(): void
+    {
+        $lead = $this->lead(false, 'new');
+        $lead->forceFill(['original_owner_id' => self::STAFF])->save();
+        $svc = app(LeadRoleService::class);
+        $owner = $svc->add($lead, 'owner', self::STAFF, self::LEAD_BOSS, null, true);
+        $svc->reassign($owner, self::LEAD_BOSS, self::LEAD_BOSS, 'owner is leaving');
+        $this->assertSame(self::STAFF, (int) $lead->fresh()->original_owner_id);                                  // who had it first stays on record
+        $this->assertSame([self::LEAD_BOSS], $svc->holders($lead, 'owner')->pluck('user_id')->map(fn ($v) => (int) $v)->all());   // the role itself moved
+    }
+
     public function test_someone_from_another_company_cannot_be_added(): void
     {
         DB::table('users')->insert(['id' => 99, 'company_id' => 2, 'name' => 'Other', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);

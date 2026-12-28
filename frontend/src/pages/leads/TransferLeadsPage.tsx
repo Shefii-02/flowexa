@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { leadAssignmentApi, leadHandoverApi, type TransferRow } from '@/api'
+import { leadAssignmentApi, leadHandoverApi, leadSwitchApi, staffApi, type TransferRow } from '@/api'
 import { Button, EmptyState, Spinner } from '@/components/ui'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { getError } from '@/utils'
@@ -22,12 +22,20 @@ export default function TransferLeadsPage() {
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState('')
   const [type, setType] = useState<'permanent' | 'temporary'>('permanent')
+  const [q, setQ] = useState('')
+  const [fromUser, setFromUser] = useState('')
+  const [toUser, setToUser] = useState('')
+  const [reason, setReason] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
+  useEffect(() => { staffApi.performance().then((r) => setStaff(r.data.performance ?? [])).catch(() => leadSwitchApi.targets().then((r) => setStaff(r.data.data ?? [])).catch(() => {})) }, [])
   const [busy, setBusy] = useState<number | null>(null)
 
   const load = useCallback(() => {
     setLoading(true)
-    leadHandoverApi.list({ status: status || undefined, type: type || undefined }).then((r) => { setRows(r.data.data); setCanAct(r.data.can_act) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
-  }, [status, type])
+    leadHandoverApi.list({ status: status || undefined, type, q: q.trim() || undefined, from_user: fromUser ? +fromUser : undefined, to_user: toUser ? +toUser : undefined, reason: reason || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined }).then((r) => { setRows(r.data.data); setCanAct(r.data.can_act) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
+  }, [status, type, q, fromUser, toUser, reason, dateFrom, dateTo])
   useEffect(() => { load() }, [load])
 
   const act = async (r: TransferRow, kind: 'recall' | 'rollback' | 'original') => {
@@ -53,6 +61,15 @@ export default function TransferLeadsPage() {
         {([['permanent', '🔀 Transfers'], ['temporary', '🕒 Temporary assignments']] as const).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={type === k} onClick={() => { setType(k); setStatus('') }}
             className={`px-3.5 py-1.5 rounded-full text-sm border ${type === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>{label}</button>))}
+      </div>
+      <div className="card p-3 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2">
+        <input className="input col-span-2 lg:col-span-1" placeholder="Search lead…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input" value={fromUser} onChange={(e) => setFromUser(e.target.value)}><option value="">From: anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <select className="input" value={toUser} onChange={(e) => setToUser(e.target.value)}><option value="">To: anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Any reason</option>{['staff_on_leave', 'staff_absent', 'staff_unavailable', 'workload', 'admin_decision', 'left_company', 'other'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}</select>
+        <input type="date" className="input" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From date" />
+        <input type="date" className="input" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To date" />
+        <button className="text-sm text-gray-500 hover:text-gray-800" onClick={() => { setQ(''); setFromUser(''); setToUser(''); setReason(''); setDateFrom(''); setDateTo(''); setStatus('') }}>Clear filters</button>
       </div>
       {loading ? <div className="flex justify-center py-12"><Spinner /></div> : rows.length === 0 ? <EmptyState icon="🔀" title={type === 'temporary' ? 'No temporary assignments' : 'No transfers yet'} /> : (
         <div className="space-y-3">

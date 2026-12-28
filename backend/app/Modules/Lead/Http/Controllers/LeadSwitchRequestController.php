@@ -23,18 +23,32 @@ class LeadSwitchRequestController extends Controller
     private function cid(): int { return (int) auth()->user()->company_id; }
     private function manager(): bool { $u = auth()->user(); return $u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('leads.manage'); }
 
-    // GET /leads/switch-requests?status=pending — managers see all, everyone else their own
+    // GET /leads/switch-requests?status=&q=&from_user=&to_user=&date_from=&date_to= — managers see all, everyone else their own; `counts` = per status under the same filters
     public function index(Request $r): JsonResponse
     {
-        $q = LeadSwitchRequest::where('company_id', $this->cid())->with('requester:id,name', 'target:id,name', 'reviewer:id,name')->latest('id')
+        $base = fn () => LeadSwitchRequest::where('company_id', $this->cid())
             ->when(! $this->manager(), fn ($q) => $q->where('requested_by', auth()->id()))
-            ->when($r->filled('status'), fn ($q) => $q->where('status', $r->query('status')));
-        $rows = $q->limit(200)->get();
-        $names = DB::table('leads')->join('contacts', 'contacts.id', '=', 'leads.contact_id')->whereIn('leads.id', $rows->pluck('lead_ids')->flatten()->unique())
-            ->pluck('contacts.name', 'leads.id');
-        return response()->json(['can_review' => $this->manager(), 'needs_approval' => \App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'required', 'pending' => LeadSwitchRequest::where('company_id', $this->cid())->where('status', 'pending')
-            ->when(! $this->manager(), fn ($q) => $q->where('requested_by', auth()->id()))->count(),
-            'data' => $rows->map(fn ($x) => $x->toArray() + ['auto' => $x->status === 'approved' && (int) $x->reviewed_by === (int) $x->requested_by, 'lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values()])]);
+            ->when($r->filled('from_user'), fn ($q) => $q->where('requested_by', (int) $r->query('from_user')))
+            ->when($r->filled('to_user'), fn ($q) => $q->where('to_user_id', (int) $r->query('to_user')))
+            ->when($r->filled('date_from'), fn ($q) => $q->whereDate('created_at', '>=', $r->query('date_from')))
+            ->when($r->filled('date_to'), fn ($q) => $q->whereDate('created_at', '<=', $r->query('date_to')))
+            ->when($r->filled('q'), function ($q) use ($r) {   // the reason, a staff name, or the name of a lead in the request
+                $t = trim((string) $r->query('q'));
+                $leadIds = DB::table('leads')->join('contacts', 'contacts.id', '=', 'leads.contact_id')->where('leads.company_id', $this->cid())->where('contacts.name', 'like', "%{$t}%")->limit(200)->pluck('leads.id');
+                $q->where(fn ($w) => $w->where('reason', 'like', "%{$t}%")
+                    ->orWhereIn('requested_by', User::where('company_id', $this->cid())->where('name', 'like', "%{$t}%")->pluck('id'))
+                    ->orWhereIn('to_user_id', User::where('company_id', $this->cid())->where('name', 'like', "%{$t}%")->pluck('id'))
+                    ->when($leadIds->isNotEmpty(), fn ($x) => $x->orWhere(fn ($y) => $leadIds->each(fn ($id) => $y->orWhereJsonContains('lead_ids', (int) $id)))));
+            });
+        $counts = $base()->selectRaw('status, count(*) c')->groupBy('status')->pluck('c', 'status');
+        $rows = $base()->with('requester:id,name', 'target:id,name', 'reviewer:id,name')->latest('id')
+            ->when($r->filled('status'), fn ($q) => $q->where('status', $r->query('status')))->limit(300)->get();
+        $names = DB::table('leads')->join('contacts', 'contacts.id', '=', 'leads.contact_id')->whereIn('leads.id', $rows->pluck('lead_ids')->flatten()->unique())->pluck('contacts.name', 'leads.id');
+        return response()->json(['can_review' => $this->manager(), 'needs_approval' => \App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'required',
+            'pending' => (int) ($counts['pending'] ?? 0), 'counts' => $counts,
+            'data' => $rows->map(fn ($x) => $x->toArray() + ['auto' => $x->status === 'approved' && (int) $x->reviewed_by === (int) $x->requested_by,
+                'lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values(),
+                'leads' => collect($x->lead_ids)->take(100)->map(fn ($id) => ['id' => (int) $id, 'name' => $names[$id] ?? "Lead #$id"])->values()])]);
     }
 
     // GET /leads/switch-targets — the colleagues leads can be switched to (active, role can open leads). Needs only leads.view, so people without
@@ -74,7 +88,7 @@ class LeadSwitchRequestController extends Controller
             StaffPush::toStaff($to->id, 'new_lead_alert', 'lead_assigned', 'Leads switched to you', "{$moved} lead(s) were switched to you by {$u->name}.", ['action' => 'open_leads']);
             return response()->json(['data' => $req->fresh(), 'message' => "{$moved} lead(s) switched to {$to->name}." . (count($ids) > $moved ? ' ' . (count($ids) - $moved) . ' stayed with you (their lead limit, or the lead had changed).' : '')], 201);
         }
-        return response()->json(['data' => $req, 'message' => count($ids) . ' lead(s) sent for approval.'], 201);
+        return response()->json(['data' => $req->fresh(), 'message' => count($ids) . ' lead(s) sent for approval.'], 201);
     }
 
     /** One timeline entry per lead: who asked, from whom, to whom, why — so the lead's activity tells the whole story. */

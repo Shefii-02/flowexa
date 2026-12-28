@@ -48,7 +48,7 @@ class LeadRoleService
             $primary = $r->is_primary;
             $r->update(['ended_at' => now(), 'ended_by' => $by, 'reason' => $reason, 'is_primary' => false]);
             $new = $this->add($lead, $r->role, $toUserId, $by, $reason, $primary);
-            if ($r->role === 'owner' && $primary) { $lead->forceFill(['original_owner_id' => $toUserId])->save(); }
+            // the "owner" ROLE can move to someone else, but leads.original_owner_id — who had the lead first — is never rewritten
             $this->event($lead, 'role_reassigned', ['role' => $r->role, 'from' => $r->user_id, 'to' => $toUserId, 'reason' => $reason], $by);
             return $new;
         });

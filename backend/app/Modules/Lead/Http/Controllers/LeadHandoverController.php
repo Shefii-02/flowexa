@@ -124,20 +124,33 @@ class LeadHandoverController extends Controller
                 'notes' => $p['note'] ?? null, 'from' => (int) $p['from'], 'to' => (int) $p['to'], 'by' => $e->user_id, 'ended_by' => null, 'tasks' => 0, 'created_at' => $e->created_at, 'starts_at' => $e->created_at, 'ends_at' => null, 'ended_at' => null, 'at' => $e->created_at];
         }
 
+        $uid = (int) $request->query('user');
         $rows = collect($rows)
             ->filter(fn ($r) => $all || array_intersect([(int) $r['from'], (int) $r['to'], (int) $r['by']], $mine))
+            ->when($request->filled('user'), fn ($c) => $c->filter(fn ($r) => in_array((int) $request->query('user'), [(int) $r['from'], (int) $r['to'], (int) $r['by']], true)))   // one person's history: sent away, received or ordered
             ->when($request->filled('type'), fn ($c) => $c->where('type', $request->query('type')))
             ->when($request->filled('status'), fn ($c) => $c->where('status', $request->query('status')))
-            ->sortByDesc(fn ($r) => $r['at']?->getTimestamp() ?? 0)->take(300)->values();
+            ->when($request->filled('from_user'), fn ($c) => $c->filter(fn ($r) => (int) $r['from'] === (int) $request->query('from_user')))
+            ->when($request->filled('to_user'), fn ($c) => $c->filter(fn ($r) => (int) $r['to'] === (int) $request->query('to_user')))
+            ->when($request->filled('reason'), fn ($c) => $c->filter(fn ($r) => stripos((string) $r['reason'], str_replace(' ', '_', (string) $request->query('reason'))) !== false))
+            ->when($request->filled('date_from'), fn ($c) => $c->filter(fn ($r) => $r['at'] && $r['at']->toDateString() >= $request->query('date_from')))
+            ->when($request->filled('date_to'), fn ($c) => $c->filter(fn ($r) => $r['at'] && $r['at']->toDateString() <= $request->query('date_to')))
+            ->sortByDesc(fn ($r) => $r['at']?->getTimestamp() ?? 0)->values();
+        $summary = $uid ? ['sent_away' => $rows->filter(fn ($r) => (int) $r['from'] === $uid)->count(), 'received' => $rows->filter(fn ($r) => (int) $r['to'] === $uid)->count(), 'ordered' => $rows->filter(fn ($r) => (int) $r['by'] === $uid)->count()] : null;
+        $rows = $rows->take(300)->values();
 
         $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'l.original_owner_id', 'c.name'])->keyBy('id');
+        if ($request->filled('q')) {   // search the lead's name
+            $needle = mb_strtolower(trim((string) $request->query('q')));
+            $rows = $rows->filter(fn ($r) => str_contains(mb_strtolower((string) ($leads[$r['lead_id']]->name ?? '')), $needle) || (string) $r['lead_id'] === $needle)->values();
+        }
         $ids = $rows->flatMap(fn ($r) => [$r['from'], $r['to'], $r['by'], $r['ended_by']])->merge($leads->pluck('original_owner_id'))->filter()->unique();
         $names = DB::table('users')->whereIn('id', $ids)->pluck('name', 'id');
         $who = fn ($id) => $id ? ['id' => (int) $id, 'name' => $names[$id] ?? 'Unknown'] : null;
         $iso = fn ($d) => $d?->toIso8601String();
 
         $seen = [];
-        return response()->json(['can_act' => $all, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, &$seen) {
+        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, &$seen) {
             $holder = (int) ($leads[$r['lead_id']]->assigned_to ?? 0);
             $r['lead_name'] = $leads[$r['lead_id']]->name ?? 'Lead #' . $r['lead_id'];
             $r['original_owner'] = $who($leads[$r['lead_id']]->original_owner_id ?? null);

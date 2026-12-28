@@ -582,7 +582,7 @@ export const leadHandoverApi = {
   history: (leadId: number) => api.get<HandoverHistory>(`/leads/${leadId}/handovers`),
   create:  (leadId: number, d: { type: 'temporary' | 'permanent'; to_user_id: number; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post(`/leads/${leadId}/handovers`, d),
   recall:  (id: number) => api.post(`/leads/handovers/${id}/recall`),
-  list:    (params?: { status?: string; type?: string }) => api.get<{ can_act: boolean; data: TransferRow[] }>('/leads/handovers', { params }),
+  list:    (params?: { user?: number; status?: string; type?: string; q?: string; from_user?: number; to_user?: number; reason?: string; date_from?: string; date_to?: string }) => api.get<{ can_act: boolean; summary: { sent_away: number; received: number; ordered: number } | null; data: TransferRow[] }>('/leads/handovers', { params }),
   returnToOriginal: (lead_id: number, reason?: string) => api.post('/leads/handovers/return-to-original', { lead_id, reason }),
   rollback: (id: number, reason?: string) => api.post(`/leads/handovers/${id}/rollback`, { reason }),
   extend:  (id: number, ends_on: string) => api.post(`/leads/handovers/${id}/extend`, { ends_on }),
@@ -1229,7 +1229,7 @@ export const expenseClaimApi = {
 }
 export const leadSwitchApi = {
   targets: () => api.get('/leads/switch-targets'),
-  list: (status?: string) => api.get('/leads/switch-requests', { params: status ? { status } : {} }),
+  list: (status?: string | { status?: string; q?: string; from_user?: number; to_user?: number; date_from?: string; date_to?: string }) => api.get('/leads/switch-requests', { params: typeof status === 'string' ? { status } : (status ?? {}) }),
   request: (d: { lead_ids: number[]; to_user_id: number; reason: string }) => api.post('/leads/switch-requests', d),
   review: (id: number, decision: 'approved' | 'rejected', note?: string) => api.post(`/leads/switch-requests/${id}/review`, { decision, note }),
   cancel: (id: number) => api.delete(`/leads/switch-requests/${id}`),
