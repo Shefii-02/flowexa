@@ -8,7 +8,7 @@ import { Spinner } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import { usePermission } from '@/store'
 
-type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' | 'approval'; recall_time: string; leave_new_leads: 'rules' | 'cover'; leave_extend_allowed: boolean; reassign_permission: 'manage' | 'admin'; handover_notify_admin: boolean; cover_approval: 'none' | 'required'; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
+type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' | 'approval'; recall_time: string; leave_new_leads: 'rules' | 'cover'; leave_extend_allowed: boolean; reassign_permission: 'manage' | 'admin'; handover_notify_admin: boolean; cover_approval: 'none' | 'required'; switch_approval: 'none' | 'required'; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
 
 export default function AdmissionHandoverSettings() {
   const canManage = usePermission('leads.manage')
@@ -26,7 +26,7 @@ export default function AdmissionHandoverSettings() {
   const load = useCallback(() => { setErr(''); api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => setErr(getError(e))) }, [])
   useEffect(load, [load])
 
-  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return' | 'recall_time' | 'leave_new_leads' | 'leave_extend_allowed' | 'reassign_permission' | 'handover_notify_admin' | 'cover_approval'>>) => {
+  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return' | 'recall_time' | 'leave_new_leads' | 'leave_extend_allowed' | 'reassign_permission' | 'handover_notify_admin' | 'cover_approval' | 'switch_approval'>>) => {
     setBusy(true)
     try { const x = await api.put('/leads/rules', patch); setR(x.data.data); toast.success('Saved') }
     catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
@@ -93,6 +93,11 @@ export default function AdmissionHandoverSettings() {
           <span className="text-lg w-6 text-center">📝</span>
           <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Temporary assignments need approval</span><span className="block text-xs text-gray-400">Required: when anyone but the company owner assigns or reassigns a lead temporarily, nothing moves until the owner approves it in <Link to="/crm/leads/temporary-assignments" className="text-brand-600 hover:underline">Temporary assignments</Link>. Automatic leave cover is not held up.</span></span>
           <select className="input w-44" disabled={!canManage || busy} value={r.cover_approval} onChange={(e) => void save({ cover_approval: e.target.value as Rules['cover_approval'] })}><option value="none">Not needed</option><option value="required">Owner approves</option></select>
+        </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">🔁</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Switch leads need approval</span><span className="block text-xs text-gray-400">Manager approves: a staff member's switch request waits in <Link to="/crm/leads/switch-requests" className="text-brand-600 hover:underline">Switch Requests</Link> until a manager approves it. Not needed: the leads move to the colleague at once (still logged on the lead, with the reason).</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.switch_approval} onChange={(e) => void save({ switch_approval: e.target.value as Rules['switch_approval'] })}><option value="required">Manager approves</option><option value="none">Not needed (auto)</option></select>
         </div>
         <div className="flex items-start gap-3 px-4 py-3">
           <span className="text-lg w-6 text-center">⏰</span>

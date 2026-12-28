@@ -32,9 +32,9 @@ class LeadSwitchRequestController extends Controller
         $rows = $q->limit(200)->get();
         $names = DB::table('leads')->join('contacts', 'contacts.id', '=', 'leads.contact_id')->whereIn('leads.id', $rows->pluck('lead_ids')->flatten()->unique())
             ->pluck('contacts.name', 'leads.id');
-        return response()->json(['can_review' => $this->manager(), 'pending' => LeadSwitchRequest::where('company_id', $this->cid())->where('status', 'pending')
+        return response()->json(['can_review' => $this->manager(), 'needs_approval' => \App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'required', 'pending' => LeadSwitchRequest::where('company_id', $this->cid())->where('status', 'pending')
             ->when(! $this->manager(), fn ($q) => $q->where('requested_by', auth()->id()))->count(),
-            'data' => $rows->map(fn ($x) => $x->toArray() + ['lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values()])]);
+            'data' => $rows->map(fn ($x) => $x->toArray() + ['auto' => $x->status === 'approved' && (int) $x->reviewed_by === (int) $x->requested_by, 'lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values()])]);
     }
 
     // GET /leads/switch-targets — the colleagues leads can be switched to (active, role can open leads). Needs only leads.view, so people without
@@ -64,8 +64,15 @@ class LeadSwitchRequestController extends Controller
 
         $req = LeadSwitchRequest::create(['company_id' => $this->cid(), 'requested_by' => $u->id, 'to_user_id' => $to->id, 'lead_ids' => $ids, 'lead_count' => count($ids), 'reason' => $d['reason']]);
         Lead::whereIn('id', $ids)->get()->each(fn ($l) => $this->log($l, 'switch_requested', $req));
-        foreach (User::where('company_id', $this->cid())->where('is_active', true)->get(['id', 'role_id', 'company_id'])->filter(fn ($m) => $m->id !== $u->id && ($m->isOwner() || $m->hasPermission('leads.manage'))) as $m) {
+        $needsApproval = \App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'required';
+        foreach (User::where('company_id', $this->cid())->where('is_active', true)->get(['id', 'role_id', 'company_id'])->filter(fn ($m) => $needsApproval && $m->id !== $u->id && ($m->isOwner() || $m->hasPermission('leads.manage'))) as $m) {
             StaffPush::toStaff($m->id, 'new_lead_alert', 'switch_request', 'Switch leads request', "{$u->name} asks to move " . count($ids) . " lead(s) to {$to->name}.", ['action' => 'open_switch_requests']);
+        }
+        if (\App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'none') {   // the company does not ask for approval: the leads move now
+            $moved = $this->move($req, $to, app(LeadRepository::class), $u->id);
+            $req->update(['status' => 'approved', 'reviewed_by' => $u->id, 'reviewed_at' => now(), 'review_note' => 'Auto-approved — no approval needed', 'moved_count' => $moved]);
+            StaffPush::toStaff($to->id, 'new_lead_alert', 'lead_assigned', 'Leads switched to you', "{$moved} lead(s) were switched to you by {$u->name}.", ['action' => 'open_leads']);
+            return response()->json(['data' => $req->fresh(), 'message' => "{$moved} lead(s) switched to {$to->name}." . (count($ids) > $moved ? ' ' . (count($ids) - $moved) . ' stayed with you (their lead limit, or the lead had changed).' : '')], 201);
         }
         return response()->json(['data' => $req, 'message' => count($ids) . ' lead(s) sent for approval.'], 201);
     }
@@ -78,6 +85,24 @@ class LeadSwitchRequestController extends Controller
             'request' => $req->id, 'from' => (int) $req->requested_by, 'from_name' => $names[$req->requested_by] ?? null, 'to' => (int) $req->to_user_id, 'to_name' => $names[$req->to_user_id] ?? null,
             'reason' => $req->reason, 'by_name' => $names[auth()->id()] ?? null,
         ] + $extra]);
+    }
+
+    /** Moves the request's leads (still with the requester, still open) to $to, within $to's lead limit; logs each on the lead's timeline. @return int how many moved */
+    private function move(LeadSwitchRequest $req, User $to, LeadRepository $repo, int $by, ?string $note = null): int
+    {
+        $moved = 0;
+        DB::transaction(function () use ($req, $to, $repo, $by, $note, &$moved) {
+            $room = max(0, (int) $to->max_leads - Lead::where('company_id', $this->cid())->where('assigned_to', $to->id)->whereNotIn('stage', ['enrolled', 'lost'])->count());
+            foreach (Lead::where('company_id', $this->cid())->whereIn('id', $req->lead_ids)->where('assigned_to', $req->requested_by)->whereNotIn('stage', ['enrolled', 'lost'])->get() as $lead) {
+                if ($room <= 0) { continue; }   // the new owner's lead limit holds — the rest stay with the requester
+                $room--;
+                $repo->assign($lead, $to->id, $by);
+                \App\Models\CrmTask::where('company_id', $this->cid())->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $req->requested_by)->update(['assigned_to' => $to->id]);
+                $this->log($lead, 'switch_approved', $req, ['note' => $note]);
+                $moved++;
+            }
+        });
+        return $moved;
     }
 
     /** @return int[] lead ids that sit in a pending request */
@@ -98,18 +123,7 @@ class LeadSwitchRequestController extends Controller
         if ($d['decision'] === 'approved') {
             $to = User::where('company_id', $this->cid())->where('is_active', true)->find($req->to_user_id);
             if (! $to) { throw ValidationException::withMessages(['decision' => 'The employee it was meant for is no longer active — reject it and ask for a new one.']); }
-            DB::transaction(function () use ($req, $to, $repo, &$moved) {
-                // only leads still with the requester and still open move — anything changed since is skipped
-                $room = max(0, (int) $to->max_leads - Lead::where('company_id', $this->cid())->where('assigned_to', $to->id)->whereNotIn('stage', ['enrolled', 'lost'])->count());
-                foreach (Lead::where('company_id', $this->cid())->whereIn('id', $req->lead_ids)->where('assigned_to', $req->requested_by)->whereNotIn('stage', ['enrolled', 'lost'])->get() as $lead) {
-                    if ($room <= 0) { continue; }   // the new owner's lead limit holds — the rest stay with the requester
-                    $room--;
-                    $repo->assign($lead, $to->id, (int) auth()->id());
-                    \App\Models\CrmTask::where('company_id', $this->cid())->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $req->requested_by)->update(['assigned_to' => $to->id]);
-                    $this->log($lead, 'switch_approved', $req, ['note' => $d['note'] ?? null]);
-                    $moved++;
-                }
-            });
+            $moved = $this->move($req, $to, $repo, (int) auth()->id(), $d['note'] ?? null);
             StaffPush::toStaff($to->id, 'new_lead_alert', 'lead_assigned', 'Leads switched to you', "{$moved} lead(s) were switched to you.", ['action' => 'open_leads']);
         }
         if ($d['decision'] === 'rejected') { Lead::whereIn('id', $req->lead_ids)->get()->each(fn ($l) => $this->log($l, 'switch_rejected', $req, ['note' => $d['note'] ?? null])); }
