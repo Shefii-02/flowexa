@@ -56,4 +56,37 @@ class TransferRollbackTest extends HandoverTestCase
         $this->assertSame(self::A, (int) $lead->fresh()->original_owner_id);
         $this->assertSame(2, LeadHandover::where('lead_id', $lead->id)->count());
     }
+
+    public function test_someone_holding_the_follow_up_or_the_original_ownership_can_open_the_lead_but_a_stranger_cannot(): void
+    {
+        $lead = $this->lead(self::A); $this->task($lead, self::B);                       // B holds the follow-up, the lead stays with A
+        $this->assertTrue($lead->involves([self::B]));                                   // the follow-up holder
+        $this->assertFalse($lead->involves([self::D]));                                  // a stranger
+
+        $moved = $this->lead(self::A); $this->svc()->permanent($moved, self::C, 'workload', null, self::C);   // A had it first, C holds it now
+        $this->assertTrue($moved->fresh()->involves([self::A]));                         // the original owner can still open it
+        $this->assertFalse($moved->fresh()->involves([self::D]));
+    }
+
+    public function test_a_plain_reassignment_takes_the_open_follow_ups_with_it(): void
+    {
+        $lead = $this->lead(self::A); $open = $this->task($lead, self::A); $done = $this->task($lead, self::A, 'done');
+        $lead->forceFill(['assigned_to' => self::B])->save();                              // any route that only changes the owner
+        $this->assertSame(self::B, (int) $open->fresh()->assigned_to);                     // no longer overdue in A's My Day
+        $this->assertSame(self::A, (int) $done->fresh()->assigned_to);                     // finished work stays where it was done
+    }
+
+    public function test_the_cleanup_command_moves_old_stale_follow_ups_but_leaves_a_running_cover_alone(): void
+    {
+        $stale = $this->lead(self::A); $t1 = $this->task($stale, self::A);
+        DB::table('leads')->where('id', $stale->id)->update(['assigned_to' => self::B]);   // moved long ago without its follow-up
+        $covered = $this->lead(self::A); $t2 = $this->task($covered, self::A);
+        $this->svc()->temporary($covered, self::D, now()->addDays(2), 'staff_on_leave', null, self::C, false);   // follow-ups only: the lead stays with A, D covers
+
+        $this->artisan('leads:move-stale-followups')->assertSuccessful();
+        $this->assertSame(self::A, (int) $t1->fresh()->assigned_to);                        // dry run changes nothing
+        $this->artisan('leads:move-stale-followups', ['--apply' => true])->assertSuccessful();
+        $this->assertSame(self::B, (int) $t1->fresh()->assigned_to);
+        $this->assertSame(self::D, (int) $t2->fresh()->assigned_to);                        // the cover keeps what it was given
+    }
 }

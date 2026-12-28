@@ -229,6 +229,22 @@ class Lead extends Model
         return in_array($this->origin_id, $scopedOriginAccess[$this->origin_type], true);
     }
 
+    /**
+     * Is one of these people working on this lead without being its current owner? — they hold its open follow-up (a cover moved the task but left the lead),
+     * hold a role on it (original owner, follow-up, closer, receiver), or are on either side of a running temporary cover. Such a person must be able to open it.
+     */
+    public function involves(array $userIds): bool
+    {
+        $ids = array_values(array_unique(array_map('intval', $userIds)));
+        if (! $ids) { return false; }
+        if ($this->original_owner_id && in_array((int) $this->original_owner_id, $ids, true)) { return true; }
+        $S = \Illuminate\Support\Facades\Schema::class; $DB = \Illuminate\Support\Facades\DB::class;
+        if ($DB::table('crm_tasks')->where('lead_id', $this->id)->where('status', 'open')->whereIn('assigned_to', $ids)->exists()) { return true; }
+        if (static::rolesAvailable() && $DB::table('lead_roles')->where('lead_id', $this->id)->whereNull('ended_at')->whereIn('user_id', $ids)->exists()) { return true; }
+        if ($S::hasTable('lead_handovers') && $DB::table('lead_handovers')->where('lead_id', $this->id)->where('status', 'active')->where(fn ($q) => $q->whereIn('to_user_id', $ids)->orWhereIn('from_user_id', $ids))->exists()) { return true; }
+        return false;
+    }
+
     /** The original owner is set once — to whoever holds the lead when it first changes hands — and no transfer, switch or reassignment changes it afterwards. */
     public function fixOriginalOwner(): void
     {

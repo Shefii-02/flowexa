@@ -160,7 +160,7 @@ class LeadHandoverController extends Controller
             $r['from'] = $who($r['from']); $r['to'] = $who($r['to']); $r['by'] = $who($r['by']); $r['ended_by'] = $who($r['ended_by']);
             foreach (['created_at', 'starts_at', 'ends_at', 'ended_at'] as $k) { $r[$k] = $iso($r[$k]); }
             unset($r['at']);
-            $r['can_open'] = $all || in_array($holder, $mine, true);   // a lead moved to someone else no longer opens for the person who sent it away
+            $r['can_open'] = $all || in_array($holder, $mine, true) || in_array((int) ($leads[$r['lead_id']]->original_owner_id ?? 0), $mine, true);   // a lead moved to someone else no longer opens for the person who sent it away
             $r['can_recall'] = $all && $r['source'] === 'handover' && $r['type'] === 'temporary' && $r['status'] === 'active';
             $r['can_rollback'] = $all && $r['from'] && $holder === (int) ($r['to']['id'] ?? 0) && (
                 ($r['source'] === 'handover' && $r['type'] === 'permanent' && $r['status'] === 'permanent') || $r['source'] === 'assignment');

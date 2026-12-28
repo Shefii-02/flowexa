@@ -43,7 +43,7 @@ class LeadService
         $owners = $user ? array_map('intval', $user->leadOwnerIds()) : [$userId];
         if (!$viewAll && !in_array((int) $lead->assigned_to, $owners, true)) {
             $scopedOrigin = $user ? Lead::scopedOriginAccessFor($user) : [];
-            if (!$lead->isVisibleByOrigin($scopedOrigin)) {
+            if (!$lead->isVisibleByOrigin($scopedOrigin) && !$lead->involves($owners)) {   // …or they hold its follow-up / a role / a running cover
                 throw LeadException::forbidden();
             }
         }
