@@ -25,11 +25,11 @@ export default function TeamAdmissions({ month }: { month?: string }) {
           <tbody>{d.rows.map(r => (
             <tr key={r.user_id}>
               <td className="font-medium text-sm">{r.name}</td>
-              <td className="text-right text-green-700">{r.approved}</td>
-              <td className="text-right">{r.awaiting > 0 ? <Link to="/crm/leads/verification" className="text-amber-700 font-semibold hover:underline">{r.awaiting}</Link> : 0}</td>
-              <td className="text-right text-red-600">{r.rejected}</td>
-              <td className="text-right text-sm">{r.target > 0 ? inr(r.target) : '—'}</td>
-              <td className="text-right text-sm">{inr(r.achieved)}{r.incentive_waiting > 0 && <span className="block text-[10px] text-amber-600">+{inr(r.incentive_waiting)} incentive waiting</span>}</td>
+              <td className=" text-green-700">{r.approved}</td>
+              <td className="">{r.awaiting > 0 ? <Link to="/crm/leads/verification" className="text-amber-700 font-semibold hover:underline">{r.awaiting}</Link> : 0}</td>
+              <td className=" text-red-600">{r.rejected}</td>
+              <td className=" text-sm">{r.target > 0 ? inr(r.target) : '—'}</td>
+              <td className=" text-sm">{inr(r.achieved)}{r.incentive_waiting > 0 && <span className="block text-[10px] text-amber-600">+{inr(r.incentive_waiting)} incentive waiting</span>}</td>
               <td className="w-40">{r.progress == null ? <span className="text-gray-300">—</span> : <div className="h-2 rounded bg-gray-100"><div className="h-2 rounded bg-brand-500" style={{ width: `${Math.min(100, r.progress)}%` }} /></div>}</td>
             </tr>))}
           </tbody>
