@@ -4,6 +4,7 @@ namespace App\Modules\Lead\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Lead;
+use App\Models\LeadEvent;
 use App\Models\LeadSwitchRequest;
 use App\Models\User;
 use App\Modules\Lead\Repositories\LeadRepository;
@@ -62,10 +63,21 @@ class LeadSwitchRequestController extends Controller
         if ((int) $to->id === (int) $u->id) { throw ValidationException::withMessages(['to_user_id' => 'Pick someone else.']); }
 
         $req = LeadSwitchRequest::create(['company_id' => $this->cid(), 'requested_by' => $u->id, 'to_user_id' => $to->id, 'lead_ids' => $ids, 'lead_count' => count($ids), 'reason' => $d['reason']]);
+        Lead::whereIn('id', $ids)->get()->each(fn ($l) => $this->log($l, 'switch_requested', $req));
         foreach (User::where('company_id', $this->cid())->where('is_active', true)->get(['id', 'role_id', 'company_id'])->filter(fn ($m) => $m->id !== $u->id && ($m->isOwner() || $m->hasPermission('leads.manage'))) as $m) {
             StaffPush::toStaff($m->id, 'new_lead_alert', 'switch_request', 'Switch leads request', "{$u->name} asks to move " . count($ids) . " lead(s) to {$to->name}.", ['action' => 'open_switch_requests']);
         }
         return response()->json(['data' => $req, 'message' => count($ids) . ' lead(s) sent for approval.'], 201);
+    }
+
+    /** One timeline entry per lead: who asked, from whom, to whom, why — so the lead's activity tells the whole story. */
+    private function log(Lead $lead, string $event, LeadSwitchRequest $req, array $extra = []): void
+    {
+        $names = User::whereIn('id', array_filter([$req->requested_by, $req->to_user_id, auth()->id()]))->pluck('name', 'id');
+        LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => auth()->id(), 'event' => $event, 'payload' => [
+            'request' => $req->id, 'from' => (int) $req->requested_by, 'from_name' => $names[$req->requested_by] ?? null, 'to' => (int) $req->to_user_id, 'to_name' => $names[$req->to_user_id] ?? null,
+            'reason' => $req->reason, 'by_name' => $names[auth()->id()] ?? null,
+        ] + $extra]);
     }
 
     /** @return int[] lead ids that sit in a pending request */
@@ -94,11 +106,13 @@ class LeadSwitchRequestController extends Controller
                     $room--;
                     $repo->assign($lead, $to->id, (int) auth()->id());
                     \App\Models\CrmTask::where('company_id', $this->cid())->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $req->requested_by)->update(['assigned_to' => $to->id]);
+                    $this->log($lead, 'switch_approved', $req, ['note' => $d['note'] ?? null]);
                     $moved++;
                 }
             });
             StaffPush::toStaff($to->id, 'new_lead_alert', 'lead_assigned', 'Leads switched to you', "{$moved} lead(s) were switched to you.", ['action' => 'open_leads']);
         }
+        if ($d['decision'] === 'rejected') { Lead::whereIn('id', $req->lead_ids)->get()->each(fn ($l) => $this->log($l, 'switch_rejected', $req, ['note' => $d['note'] ?? null])); }
         $req->update(['status' => $d['decision'], 'reviewed_by' => auth()->id(), 'reviewed_at' => now(), 'review_note' => $d['note'] ?? null, 'moved_count' => $moved]);
         StaffPush::toStaff((int) $req->requested_by, 'new_lead_alert', 'switch_request', $d['decision'] === 'approved' ? 'Switch request approved' : 'Switch request rejected',
             $d['decision'] === 'approved' ? "{$moved} lead(s) were moved." : ($d['note'] ?: 'Your switch request was not approved.'), ['action' => 'open_leads']);
@@ -111,6 +125,7 @@ class LeadSwitchRequestController extends Controller
     {
         $req = LeadSwitchRequest::where('company_id', $this->cid())->where('requested_by', auth()->id())->where('status', 'pending')->findOrFail($id);
         $req->update(['status' => 'cancelled']);
+        Lead::whereIn('id', $req->lead_ids)->get()->each(fn ($l) => $this->log($l, 'switch_withdrawn', $req));
         return response()->json(['message' => 'Request withdrawn.']);
     }
 

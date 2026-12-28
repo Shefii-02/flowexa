@@ -3,10 +3,12 @@ import { confirmDialog } from '@/lib/confirmDialog'
 import toast from 'react-hot-toast'
 import { leadSwitchApi, staffApi } from '@/api'
 import { Button, EmptyState, Modal, Spinner } from '@/components/ui'
-import { fmt, getError } from '@/utils'
+import { getError } from '@/utils'
+
+const when = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 
 type Req = {
-  id: number; status: string; lead_count: number; lead_ids: number[]; lead_names: string[]; reason: string | null; review_note: string | null; moved_count: number | null; created_at: string
+  id: number; status: string; lead_count: number; lead_ids: number[]; lead_names: string[]; reason: string | null; review_note: string | null; moved_count: number | null; created_at: string; reviewed_at: string | null
   requester?: { name: string }; target?: { name: string }; reviewer?: { name: string } | null
 }
 const TONE: Record<string, string> = { pending: 'bg-amber-100 text-amber-700', approved: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700', cancelled: 'bg-gray-100 text-gray-500' }
@@ -64,8 +66,8 @@ export default function SwitchRequestsPage() {
                 <div className="font-medium text-gray-900">{r.requester?.name} → {r.target?.name} <span className="text-gray-400 font-normal">· {r.lead_count} lead(s)</span>
                   <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${TONE[r.status] ?? ''}`}>{r.status}</span></div>
                 <div className="text-sm text-gray-600">{r.lead_names.join(', ')}{r.lead_count > r.lead_names.length ? ` +${r.lead_count - r.lead_names.length} more` : ''}</div>
-                {r.reason && <div className="text-sm text-gray-500">“{r.reason}”</div>}
-                <div className="text-xs text-gray-400">{fmt.date(r.created_at)}{r.reviewer ? ` · ${r.reviewer.name}${r.status === 'approved' ? ` moved ${r.moved_count}` : ''}${r.review_note ? ` — ${r.review_note}` : ''}` : ''}</div>
+                <div className="text-sm text-gray-600">Why: {r.reason ? `“${r.reason}”` : '—'}</div>
+                <div className="text-xs text-gray-400">Requested {when(r.created_at)}{r.status === 'approved' ? ` · last switched ${when(r.reviewed_at)}${r.reviewer ? ` by ${r.reviewer.name}` : ''} · ${r.moved_count ?? 0} moved` : r.reviewer ? ` · ${r.status} ${when(r.reviewed_at)} by ${r.reviewer.name}` : ''}{r.review_note ? ` — ${r.review_note}` : ''}</div>
               </div>
               <div className="flex gap-2 shrink-0">
                 {r.status === 'pending' && canReview && <><Button size="sm" onClick={() => setDeciding({ req: r, decision: 'approved' })}>Approve</Button><Button size="sm" variant="danger" onClick={() => setDeciding({ req: r, decision: 'rejected' })}>Reject</Button></>}

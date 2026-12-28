@@ -177,6 +177,7 @@ import LeadIgnoredNumbersPage from '@/pages/leads/LeadIgnoredNumbersPage'
 import LeadReviewShell from '@/pages/leads/components/LeadReviewShell'
 import LeadSettingsShell from '@/pages/leads/components/LeadSettingsShell'
 import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
+import TransferLeadsPage from '@/pages/leads/TransferLeadsPage'
 import StaffWorkPage from '@/pages/leads/StaffWorkPage'
 import InstallmentRulesPage from '@/pages/hr/InstallmentRulesPage'
 import { TasksDashboardPage, MetaAdsDashboardPage, InstagramDashboardPage, MessengerDashboardPage, AiAgentDashboardPage, CrmDashboardPage, LeadsDashboardPage, HrDashboardPage } from '@/pages/section-dashboards'
@@ -446,6 +447,7 @@ export default function App() {
               <Route path="crm/leads/settings/rules" element={<LeadSettingsShell><LeadRulesPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/wa-reply" element={<LeadSettingsShell><LeadWaReplyPage /></LeadSettingsShell>} />
               <Route path="crm/leads/settings/ignored-numbers" element={<LeadSettingsShell><LeadIgnoredNumbersPage /></LeadSettingsShell>} />
+              <Route path="crm/leads/transfers" element={<TransferLeadsPage />} />
               <Route path="crm/leads/switch-requests" element={<LeadReviewShell><SwitchRequestsPage /></LeadReviewShell>} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />

@@ -340,6 +340,13 @@ class LeadRepository implements LeadRepositoryInterface
 
     public function logEvent(Lead $lead, string $event, array $payload): LeadEvent
     {
+        if (in_array($event, ['assigned', 'reassigned_bulk'], true)) {   // the timeline says "from X to Y" — keep the names with the ids
+            $ids = array_values(array_filter([$payload['from'] ?? null, $payload['to'] ?? null, auth()->id()], 'is_numeric'));
+            $names = $ids ? \Illuminate\Support\Facades\DB::table('users')->whereIn('id', $ids)->pluck('name', 'id') : collect();
+            if (is_numeric($payload['from'] ?? null)) { $payload['from_name'] = $names[$payload['from']] ?? null; }
+            if (is_numeric($payload['to'] ?? null)) { $payload['to_name'] = $names[$payload['to']] ?? null; }
+            if (auth()->id()) { $payload['by_name'] = $names[auth()->id()] ?? null; }
+        }
         return LeadEvent::create([
             'lead_id'    => $lead->id,
             'company_id' => $lead->company_id,

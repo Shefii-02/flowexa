@@ -52,6 +52,8 @@ import { useLeadStages } from '@/hooks/useLeadStages'
 import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
 import WaLabelsCard from './components/WaLabelsCard'
 
+const moveLine = (p: any) => `${p?.from_name ?? (p?.from ? `#${p.from}` : '—')} → ${p?.to_name ?? (p?.to ? `#${p.to}` : '—')}${p?.reason ? ` — ${String(p.reason).replace(/_/g, ' ')}` : ''}${p?.by_name ? ` (by ${p.by_name})` : ''}`
+
 export default function LeadDetailPage() {
   const { keys: STAGES, stages: STAGE_ROWS } = useLeadStages()
   // stages of the "lost" kind (the built-in Lost plus any custom one) sit outside the forward pipeline
@@ -345,11 +347,16 @@ export default function LeadDetailPage() {
       case 'voice_note':      return <VoicePlayer leadId={lead!.id} eventId={e.id} seconds={Number(e.payload?.seconds) || undefined} />
       case 'note_added':      return String(e.payload?.content ?? '')
       case 'stage_changed':   return `Stage: ${stageConfig[e.payload?.from as LeadStage]?.label ?? e.payload?.from} → ${stageConfig[e.payload?.to as LeadStage]?.label ?? e.payload?.to}`
-      case 'assigned':        return `Assigned${e.payload?.to ? '' : ' (unassigned)'}`
+      case 'assigned':        return e.payload?.to ? `Assigned ${moveLine(e.payload)}` : 'Assigned (unassigned)'
+      case 'switch_requested': return `Switch requested ${moveLine(e.payload)}`
+      case 'switch_approved':  return `Switched ${moveLine(e.payload)}${e.payload?.note ? ` · note: ${e.payload.note}` : ''}`
+      case 'switch_rejected':  return `Switch rejected ${moveLine(e.payload)}${e.payload?.note ? ` · note: ${e.payload.note}` : ''}`
+      case 'switch_withdrawn': return `Switch request withdrawn ${moveLine(e.payload)}`
+      case 'handover_rolled_back': return `Transfer rolled back ${moveLine(e.payload)}`
       case 'reassigned_bulk': return 'Switched to another employee (bulk)'
       case 'handover_temporary': return `Covered temporarily until ${e.payload?.until ?? '—'}${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
-      case 'handover_permanent': return `Transferred for good${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
-      case 'handover_recalled':  return `Cover ended — handed back to the original owner${e.payload?.auto ? ' (automatically)' : ''}`
+      case 'handover_permanent': return `Transferred ${moveLine(e.payload)}${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
+      case 'handover_recalled':  return `Cover ended — handed back ${moveLine(e.payload)}${e.payload?.auto ? ' (automatically)' : ''}`
       case 'handover_extended':  return `Cover extended until ${e.payload?.until ?? '—'}`
       case 'handover_ended':     return `Cover ended — ${e.payload?.result ?? 'nothing to hand back'}`
       // Assignment engine — routing, accept/decline, timeout, transfer, AI hand-off.

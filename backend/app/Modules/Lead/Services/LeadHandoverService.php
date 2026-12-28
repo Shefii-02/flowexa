@@ -115,6 +115,29 @@ class LeadHandoverService
         });
     }
 
+    /** Undo a permanent transfer: the lead (and its open follow-ups) go back to who sent it, if it is still with the receiver and still open. */
+    public function rollback(LeadHandover $h, ?int $by = null, ?string $why = null): LeadHandover
+    {
+        return DB::transaction(function () use ($h, $by, $why) {
+            $lead = Lead::whereKey($h->lead_id)->lockForUpdate()->first();
+            $h = LeadHandover::whereKey($h->id)->lockForUpdate()->firstOrFail();
+            if ($h->type !== 'permanent' || $h->status !== 'permanent') { throw new LeadHandoverException('Only a transfer that is still in force can be rolled back.'); }
+            if (!$lead) { throw new LeadHandoverException('This lead no longer exists.'); }
+            $back = (int) $h->from_user_id;
+            if (!$back || !DB::table('users')->where('id', $back)->where('company_id', $lead->company_id)->where('is_active', true)->exists()) { throw new LeadHandoverException('The person who sent it is not active, so it cannot go back. Transfer it to someone instead.'); }
+            if ((int) $lead->assigned_to !== (int) $h->to_user_id) { throw new LeadHandoverException('The lead has been moved again since this transfer, so this one cannot be rolled back.'); }
+            $closed = array_merge(LeadStageService::keysOfType($lead->company_id, 'won'), LeadStageService::keysOfType($lead->company_id, 'lost'));
+            if (in_array($lead->stage, $closed, true)) { throw new LeadHandoverException('The lead is already closed, so it stays where it is.'); }
+
+            $moved = $this->returnOpenFollowUps($lead, (int) $h->to_user_id, $back);
+            $lead->forceFill(['assigned_to' => $back, 'assigned_by' => $by, 'assigned_at' => now()])->save();
+            $h->update(['status' => 'rolled_back', 'ended_at' => now(), 'ended_by' => $by, 'notes' => trim(($h->notes ? $h->notes . "\n" : '') . ($why ? "Rolled back: {$why}" : ''))]);
+            $this->event($lead, 'handover_rolled_back', ['handover' => $h->id, 'from' => (int) $h->to_user_id, 'to' => $back, 'tasks' => $moved, 'reason' => $why], $by);
+            $this->notify([$back, (int) $h->to_user_id], $lead, 'Transfer rolled back', 'went back to the previous owner.', $back);
+            return $h;
+        });
+    }
+
     /** The cover ended and the company keeps the work with the cover: follow-ups stay, the original owner is untouched. */
     public function keep(LeadHandover $h, ?int $by): LeadHandover
     {
@@ -379,6 +402,12 @@ class LeadHandoverService
 
     private function event(Lead $lead, string $event, array $payload, ?int $by): void
     {
+        // the timeline reads "from X to Y — why": carry the names, not just ids
+        $ids = array_values(array_filter([$payload['from'] ?? null, $payload['to'] ?? null, $by], 'is_numeric'));
+        $names = $ids ? DB::table('users')->whereIn('id', $ids)->pluck('name', 'id') : collect();
+        if (isset($payload['from']) && is_numeric($payload['from'])) { $payload['from_name'] = $names[$payload['from']] ?? null; }
+        if (isset($payload['to']) && is_numeric($payload['to'])) { $payload['to_name'] = $names[$payload['to']] ?? null; }
+        if ($by) { $payload['by_name'] = $names[$by] ?? null; }
         LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => $by, 'event' => $event, 'payload' => $payload]);
     }
 

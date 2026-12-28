@@ -90,6 +90,38 @@ class LeadHandoverController extends Controller
         return response()->json(['handover' => $h, 'message' => $d['type'] === 'temporary' ? 'Lead covered until ' . $h->ends_at->format('d M') . '.' : 'Lead transferred.'], 201);
     }
 
+    /** GET /leads/handovers — the Transfer Leads list: every transfer / cover with who, to whom, why, when and its status. Managers see all; staff only those they sent, received or ordered. */
+    public function list(Request $request): JsonResponse
+    {
+        $u = auth()->user();
+        $all = $u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('leads.manage');
+        $mine = $u->leadOwnerIds();
+        $rows = LeadHandover::where('company_id', $this->cid())
+            ->when(! $all, fn ($q) => $q->where(fn ($w) => $w->whereIn('from_user_id', $mine)->orWhereIn('to_user_id', $mine)->orWhereIn('created_by', $mine)))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->query('status')))
+            ->when($request->filled('type'), fn ($q) => $q->where('type', $request->query('type')))
+            ->orderByDesc('id')->limit(300)->get();
+        $names = DB::table('users')->whereIn('id', $rows->flatMap(fn ($h) => [$h->from_user_id, $h->to_user_id, $h->created_by, $h->ended_by])->filter()->unique())->pluck('name', 'id');
+        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id'))->get(['l.id', 'l.assigned_to', 'c.name'])->keyBy('id');
+        $who = fn ($id) => $id ? ['id' => (int) $id, 'name' => $names[$id] ?? 'Unknown'] : null;
+        return response()->json(['can_act' => $all, 'data' => $rows->map(fn ($h) => [
+            'id' => $h->id, 'lead_id' => $h->lead_id, 'lead_name' => $leads[$h->lead_id]->name ?? 'Lead #' . $h->lead_id, 'type' => $h->type, 'status' => $h->status,
+            'reason' => $h->reason, 'notes' => $h->notes, 'from' => $who($h->from_user_id), 'to' => $who($h->to_user_id), 'by' => $who($h->created_by), 'ended_by' => $who($h->ended_by),
+            'tasks' => count((array) $h->task_ids), 'created_at' => $h->created_at?->toIso8601String(), 'starts_at' => $h->starts_at?->toIso8601String(), 'ends_at' => $h->ends_at?->toIso8601String(), 'ended_at' => $h->ended_at?->toIso8601String(),
+            'can_recall' => $all && $h->type === 'temporary' && $h->status === 'active',
+            'can_rollback' => $all && $h->type === 'permanent' && $h->status === 'permanent' && $h->from_user_id && (int) ($leads[$h->lead_id]->assigned_to ?? 0) === (int) $h->to_user_id,
+        ])->values()]);
+    }
+
+    /** POST /leads/handovers/{id}/rollback { reason? } — undo a permanent transfer */
+    public function rollback(Request $request, int $id): JsonResponse
+    {
+        $d = $request->validate(['reason' => ['nullable', 'string', 'max:255']]);
+        try { $h = $this->handovers->rollback($this->handover($id), auth()->id(), $d['reason'] ?? null); }
+        catch (LeadHandoverException $e) { return response()->json(['message' => $e->getMessage()], 422); }
+        return response()->json(['handover' => $h, 'message' => 'Transfer rolled back — the lead is with the previous owner again.']);
+    }
+
     /** POST /leads/handovers/{id}/recall */
     public function recall(int $id): JsonResponse
     {
