@@ -1079,6 +1079,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/cover-requests/{id}/approve', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'approve'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::post('/cover-requests/{id}/reject', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'reject'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::get('/handovers',                [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'list'])->middleware('permission:leads.view');
+            Route::post('/handovers/return-to-original', [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'returnToOriginal'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/{id}/rollback', [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'rollback'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::get('/handovers/active',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'active'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/cover-user',    [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'coverUser'])->middleware(['permission:leads.manage', 'company.wide']);

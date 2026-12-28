@@ -565,7 +565,7 @@ export interface HandoverItem {
 }
 export interface TransferRow {
   id: number; key: string; source: 'handover' | 'assignment' | 'switch' | 'reassign'; lead_id: number; lead_name: string; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null
-  from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; tasks: number
+  from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; original_owner: HandoverPerson | null; current_owner: HandoverPerson | null; can_return_original: boolean; tasks: number
   created_at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; can_recall: boolean; can_rollback: boolean
 }
 export interface HandoverHistory { original_owner: HandoverPerson | null; current_handler: HandoverPerson | null; active: HandoverItem | null; history: HandoverItem[] }
@@ -583,6 +583,7 @@ export const leadHandoverApi = {
   create:  (leadId: number, d: { type: 'temporary' | 'permanent'; to_user_id: number; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post(`/leads/${leadId}/handovers`, d),
   recall:  (id: number) => api.post(`/leads/handovers/${id}/recall`),
   list:    (params?: { status?: string; type?: string }) => api.get<{ can_act: boolean; data: TransferRow[] }>('/leads/handovers', { params }),
+  returnToOriginal: (lead_id: number, reason?: string) => api.post('/leads/handovers/return-to-original', { lead_id, reason }),
   rollback: (id: number, reason?: string) => api.post(`/leads/handovers/${id}/rollback`, { reason }),
   extend:  (id: number, ends_on: string) => api.post(`/leads/handovers/${id}/extend`, { ends_on }),
   active:  (params?: { user_id?: number; status?: 'to_decide' }) => api.get<{ handovers: ActiveHandover[] }>('/leads/handovers/active', { params }),

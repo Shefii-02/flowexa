@@ -21,7 +21,7 @@ export default function TransferLeadsPage() {
   const [canAct, setCanAct] = useState(false)
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState('')
-  const [type, setType] = useState('')
+  const [type, setType] = useState<'permanent' | 'temporary'>('permanent')
   const [busy, setBusy] = useState<number | null>(null)
 
   const load = useCallback(() => {
@@ -30,10 +30,10 @@ export default function TransferLeadsPage() {
   }, [status, type])
   useEffect(() => { load() }, [load])
 
-  const act = async (r: TransferRow, kind: 'recall' | 'rollback') => {
-    if (!(await confirmDialog(kind === 'recall' ? `End the cover and hand ${r.lead_name} back to ${r.from?.name ?? 'the owner'}?` : `Roll back this transfer? ${r.lead_name} goes back to ${r.from?.name}.`))) return
+  const act = async (r: TransferRow, kind: 'recall' | 'rollback' | 'original') => {
+    if (!(await confirmDialog(kind === 'original' ? `Send ${r.lead_name} (and its open follow-ups) back to ${r.original_owner?.name}, the original owner?` : kind === 'recall' ? `End the cover and hand ${r.lead_name} back to ${r.from?.name ?? 'the owner'}?` : `Roll back this transfer? ${r.lead_name} goes back to ${r.from?.name}.`))) return
     setBusy(r.id)
-    try { const { data } = await (kind === 'recall' ? leadHandoverApi.recall(r.id) : r.source === 'assignment' ? leadAssignmentApi.restore(r.id).then(() => ({ data: { message: 'Transfer rolled back.' } })) : leadHandoverApi.rollback(r.id)); toast.success(data.message); load() }
+    try { const { data } = await (kind === 'original' ? leadHandoverApi.returnToOriginal(r.lead_id) : kind === 'recall' ? leadHandoverApi.recall(r.id) : r.source === 'assignment' ? leadAssignmentApi.restore(r.id).then(() => ({ data: { message: 'Transfer rolled back.' } })) : leadHandoverApi.rollback(r.id)); toast.success(data.message); load() }
     catch (e) { toast.error(getError(e)) } finally { setBusy(null) }
   }
 
@@ -42,12 +42,19 @@ export default function TransferLeadsPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div><h1 className="text-xl font-bold text-gray-900">Transfer leads</h1>
           <p className="text-sm text-gray-500">{canAct ? 'Every transfer and cover in the company.' : 'Transfers you sent, received or ordered.'}</p></div>
-        <div className="flex gap-2">
-          <select className="input w-40" value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option><option value="permanent">Transfer</option><option value="temporary">Temporary cover</option></select>
-          <select className="input w-40" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option><option value="permanent">Transferred</option><option value="transferred">Transferred (assignment)</option><option value="switched">Switched</option><option value="reassigned">Reassigned</option><option value="active">Covering now</option><option value="recalled">Recalled</option><option value="rolled_back">Rolled back</option></select>
-        </div>
+        <select className="input w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">All statuses</option>
+          {type === 'temporary'
+            ? <><option value="active">Covering now</option><option value="to_decide">Needs decision</option><option value="recalled">Recalled</option><option value="handed_on">Handed on</option><option value="completed">Completed</option></>
+            : <><option value="permanent">Transferred</option><option value="transferred">Transferred (assignment)</option><option value="switched">Switched</option><option value="reassigned">Reassigned</option><option value="rolled_back">Rolled back</option></>}
+        </select>
       </div>
-      {loading ? <div className="flex justify-center py-12"><Spinner /></div> : rows.length === 0 ? <EmptyState icon="🔀" title="No transfers yet" /> : (
+      <div className="flex gap-2" role="tablist">
+        {([['permanent', '🔀 Transfers'], ['temporary', '🕒 Temporary assignments']] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={type === k} onClick={() => { setType(k); setStatus('') }}
+            className={`px-3.5 py-1.5 rounded-full text-sm border ${type === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>{label}</button>))}
+      </div>
+      {loading ? <div className="flex justify-center py-12"><Spinner /></div> : rows.length === 0 ? <EmptyState icon="🔀" title={type === 'temporary' ? 'No temporary assignments' : 'No transfers yet'} /> : (
         <div className="space-y-3">
           {rows.map((r) => { const st = STATUS[r.status] ?? { label: r.status, tone: 'bg-gray-100 text-gray-600' }; return (
             <div key={r.key} className="card p-4 flex flex-wrap items-start justify-between gap-3">
@@ -56,11 +63,13 @@ export default function TransferLeadsPage() {
                   <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${st.tone}`}>{st.label}</span>
                   <span className="ml-1 text-xs text-gray-400">{r.type === 'temporary' ? 'temporary cover' : r.source === 'switch' ? 'switch request' : r.source === 'reassign' ? 'reassignment' : 'transfer'}</span></div>
                 <div className="text-sm text-gray-700">From <b>{r.from?.name ?? '—'}</b> → To <b>{r.to?.name ?? '—'}</b>{r.by ? <span className="text-gray-500"> · ordered by {r.by.name}</span> : null}</div>
+                <div className="text-xs text-gray-500">Original owner: <b>{r.original_owner?.name ?? '—'}</b> <span className="text-gray-400">(never changes)</span> · Current owner: <b>{r.current_owner?.name ?? '—'}</b></div>
                 <div className="text-sm text-gray-500">Why: {r.reason ? r.reason.replace(/_/g, ' ') : '—'}{r.notes ? ` — ${r.notes}` : ''}{r.tasks ? ` · ${r.tasks} follow-up(s) moved` : ''}</div>
                 <div className="text-xs text-gray-400">Transferred {when(r.starts_at ?? r.created_at)}{r.ends_at ? ` · cover until ${when(r.ends_at)}` : ''}{r.ended_at ? ` · ended ${when(r.ended_at)}${r.ended_by ? ` by ${r.ended_by.name}` : ''}` : ''}</div>
               </div>
               <div className="flex gap-2 shrink-0">
-                {r.can_recall && <Button size="sm" variant="secondary" loading={busy === r.id} onClick={() => act(r, 'recall')}>Recall</Button>}
+                {r.can_recall && <Button size="sm" variant="secondary" loading={busy === r.id} onClick={() => act(r, 'recall')}>Recall (roll back)</Button>}
+                {r.can_return_original && <Button size="sm" variant="secondary" loading={busy === r.id} onClick={() => act(r, 'original')}>Back to original owner</Button>}
                 {r.can_rollback && <Button size="sm" variant="secondary" loading={busy === r.id} onClick={() => act(r, 'rollback')}>Roll back</Button>}
               </div>
             </div>) })}

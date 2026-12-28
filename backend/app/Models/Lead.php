@@ -226,6 +226,10 @@ class Lead extends Model
         }
         return in_array($this->origin_id, $scopedOriginAccess[$this->origin_type], true);
     }
+
+    /** The original owner is set once — to whoever holds the lead when it first changes hands — and no transfer, switch or reassignment changes it afterwards. */
+    public function fixOriginalOwner(): void
+    {
+        if (! $this->original_owner_id && $this->assigned_to) { $this->forceFill(['original_owner_id' => $this->assigned_to])->save(); }
+    }
 }
-
-

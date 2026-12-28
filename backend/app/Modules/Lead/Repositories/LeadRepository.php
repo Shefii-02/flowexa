@@ -289,6 +289,7 @@ class LeadRepository implements LeadRepositoryInterface
     public function assign(Lead $lead, int $assignedTo, int $assignedBy): Lead
     {
         $oldAssignee = $lead->assigned_to;
+        $lead->fixOriginalOwner();
         $lead->update([
             'assigned_to' => $assignedTo,
             'assigned_by' => $assignedBy,
@@ -319,6 +320,7 @@ class LeadRepository implements LeadRepositoryInterface
             $open = !in_array($lead->stage, ['enrolled', 'lost'], true);
             if ($open && $room !== null && $room <= 0) { $left++; continue; }   // the new owner is at their lead limit
             if ($open && $room !== null) { $room--; }
+            $lead->fixOriginalOwner();
             $lead->update(['assigned_to' => $toUserId, 'assigned_by' => $assignedBy, 'assigned_at' => now()]);
             $this->logEvent($lead, 'reassigned_bulk', ['from' => $fromUserId, 'to' => $toUserId]);
             $moved++;

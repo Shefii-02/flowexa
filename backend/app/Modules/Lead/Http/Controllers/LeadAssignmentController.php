@@ -378,6 +378,7 @@ class LeadAssignmentController extends Controller
         $newStaff   = User::where('company_id', $company->id)->findOrFail($request->to_staff_id);
         $rule       = LeadAssignmentRule::where('company_id', $company->id)->firstOrNew();
 
+        $assignment->lead?->fixOriginalOwner();   // whoever had it first stays on record as the original owner
         $oldStaffId = $assignment->staff_id;
         $oldStaffName = $oldStaffId ? User::find($oldStaffId)?->name : null;
         $assignment->update([

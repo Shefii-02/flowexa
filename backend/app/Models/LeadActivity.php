@@ -33,6 +33,11 @@ class LeadActivity extends Model
     public static function logMove(int $companyId, int $leadId, string $headline, ?int $from, ?int $to, ?string $reason = null, ?int $by = null, ?string $extra = null): void
     {
         if (self::$quietMoves) { return; }
+        // the company's audit history keeps every move too (who, from whom, to whom, why) — even when the lead's own activity table skips it
+        $who = \Illuminate\Support\Facades\DB::table('users')->whereIn('id', array_values(array_filter([$from, $to, $by])))->pluck('name', 'id');
+        \App\Support\AuditLog::record('leads', stripos($headline, 'switch') !== false ? 'switch' : 'transfer',
+            "{$headline}: " . ($who[$from] ?? '—') . ' → ' . ($who[$to] ?? '—') . ($reason ? ' — ' . str_replace('_', ' ', $reason) : ''),
+            ['lead_id' => $leadId, 'from' => $from, 'to' => $to, 'by' => $by, 'reason' => $reason, 'extra' => $extra], $companyId, $by);
         // a brand-new lead nobody has touched yet counts as "untouched" until it has an activity row — a move must not change that (the lead's event log still has it)
         if (! static::where('lead_id', $leadId)->exists() && \Illuminate\Support\Facades\DB::table('leads')->where('id', $leadId)->value('stage') === 'new') { return; }
         $ids = array_values(array_filter([$from, $to, $by]));

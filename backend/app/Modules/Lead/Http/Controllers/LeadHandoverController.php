@@ -130,15 +130,20 @@ class LeadHandoverController extends Controller
             ->when($request->filled('status'), fn ($c) => $c->where('status', $request->query('status')))
             ->sortByDesc(fn ($r) => $r['at']?->getTimestamp() ?? 0)->take(300)->values();
 
-        $ids = $rows->flatMap(fn ($r) => [$r['from'], $r['to'], $r['by'], $r['ended_by']])->filter()->unique();
+        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'l.original_owner_id', 'c.name'])->keyBy('id');
+        $ids = $rows->flatMap(fn ($r) => [$r['from'], $r['to'], $r['by'], $r['ended_by']])->merge($leads->pluck('original_owner_id'))->filter()->unique();
         $names = DB::table('users')->whereIn('id', $ids)->pluck('name', 'id');
-        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'c.name'])->keyBy('id');
         $who = fn ($id) => $id ? ['id' => (int) $id, 'name' => $names[$id] ?? 'Unknown'] : null;
         $iso = fn ($d) => $d?->toIso8601String();
 
-        return response()->json(['can_act' => $all, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso) {
+        $seen = [];
+        return response()->json(['can_act' => $all, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, &$seen) {
             $holder = (int) ($leads[$r['lead_id']]->assigned_to ?? 0);
             $r['lead_name'] = $leads[$r['lead_id']]->name ?? 'Lead #' . $r['lead_id'];
+            $r['original_owner'] = $who($leads[$r['lead_id']]->original_owner_id ?? null);
+            $r['current_owner'] = $who($holder ?: null);
+            $first = ! isset($seen[$r['lead_id']]); $seen[$r['lead_id']] = true;   // one "back to the original owner" button per lead — on its newest row
+            $r['can_return_original'] = $all && $first && $holder && ($leads[$r['lead_id']]->original_owner_id ?? 0) && $holder !== (int) $leads[$r['lead_id']]->original_owner_id;
             $r['from'] = $who($r['from']); $r['to'] = $who($r['to']); $r['by'] = $who($r['by']); $r['ended_by'] = $who($r['ended_by']);
             foreach (['created_at', 'starts_at', 'ends_at', 'ended_at'] as $k) { $r[$k] = $iso($r[$k]); }
             unset($r['at']);
@@ -147,6 +152,22 @@ class LeadHandoverController extends Controller
                 ($r['source'] === 'handover' && $r['type'] === 'permanent' && $r['status'] === 'permanent') || $r['source'] === 'assignment');
             return $r;
         })->all()]);
+    }
+
+    /** POST /leads/handovers/return-to-original { lead_id, reason? } — the admin sends a lead (and its open follow-ups) back to its original owner, whoever has it now */
+    public function returnToOriginal(Request $request): JsonResponse
+    {
+        $d = $request->validate(['lead_id' => ['required', 'integer'], 'reason' => ['nullable', 'string', 'max:255']]);
+        $lead = $this->lead((int) $d['lead_id']);
+        $orig = (int) $lead->original_owner_id;
+        if (! $orig) { return response()->json(['message' => 'This lead has no original owner on record.'], 422); }
+        if ((int) $lead->assigned_to === $orig) { return response()->json(['message' => 'It is already with its original owner.'], 422); }
+        try {
+            $this->assertCanTakeLead($orig, $this->cid());
+            $h = $this->handovers->permanent($lead, $orig, 'admin_decision', 'Rolled back to the original owner' . (! empty($d['reason']) ? ': ' . $d['reason'] : ''), auth()->id());
+        } catch (LeadHandoverException | LeadException $e) { return response()->json(['message' => $e->getMessage()], 422); }
+        $this->afterPermanent($lead);
+        return response()->json(['handover' => $h, 'message' => 'Lead is back with its original owner.']);
     }
 
     /** POST /leads/handovers/{id}/rollback { reason? } — undo a permanent transfer */
