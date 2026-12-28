@@ -77,6 +77,9 @@ class LeadResource extends JsonResource
                 'email'      => $this->assignedTo->email,
                 'department' => $this->assignedTo->department,
             ] : null),
+            // original owner (fixed) · current owner (assigned_to above) · who holds the open follow-up — three different people after a transfer, switch or cover
+            'original_owner' => $this->whenLoaded('originalOwner', fn () => ($o = $this->originalOwner ?: $this->assignedTo) ? ['id' => $o->id, 'name' => $o->name] : null),
+            'follow_up_user' => $this->when(isset($this->follow_up_user_id), fn () => $this->follow_up_user_id ? ['id' => (int) $this->follow_up_user_id, 'name' => $this->follow_up_user_name] : null),
             // who holds each role: lists show the original owner, follow-up staff and closer side by side
             'roles' => $this->whenLoaded('activeRoles', fn () => collect(['owner', 'follow_up', 'closer', 'receiver'])->mapWithKeys(fn ($r) => [$r => $this->activeRoles->where('role', $r)->map(fn ($x) => ['id' => $x->user_id, 'name' => $x->user?->name])->values()])),
             'assigned_by' => $this->whenLoaded('assignedBy', fn() => $this->assignedBy?->name),

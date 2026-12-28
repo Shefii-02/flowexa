@@ -58,6 +58,8 @@ class Lead extends Model
     /** Current role holders (owner / follow-up / closer / receiver); empty until the lead_roles migration is run. */
     public function activeRoles(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(\App\Modules\Lead\Models\LeadRole::class)->whereNull('ended_at')->orderByDesc('is_primary')->orderBy('id'); }
     public static function rolesAvailable(): bool { static $ok; return $ok ??= \Illuminate\Support\Facades\Schema::hasTable('lead_roles'); }
+    /** Who had the lead first — set once, never changed by a transfer, switch or reassignment. */
+    public function originalOwner(): BelongsTo { return $this->belongsTo(User::class, 'original_owner_id'); }
     public function assignedBy(): BelongsTo { return $this->belongsTo(User::class, 'assigned_by'); }
     public function flowNode(): BelongsTo   { return $this->belongsTo(FlowNode::class, 'flow_node_id'); }
     public function campaign(): BelongsTo   { return $this->belongsTo(Campaign::class); }

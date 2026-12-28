@@ -251,6 +251,8 @@ export interface Lead {
     phone_is_real?: boolean   // false = an @lid WhatsApp id, not a dialable number
     labels: ContactLabel[]
   }
+  original_owner?: { id: number; name: string } | null    // who had the lead first — never changes
+  follow_up_user?: { id: number; name: string } | null    // who holds its open follow-up task
   assigned_to: {
     id: number
     name: string

@@ -30,11 +30,14 @@ class LeadRepository implements LeadRepositoryInterface
         $owners = ($user ?? null) ? $user->leadOwnerIds() : [$userId];
 
         return $this->applyFilters(
-            Lead::with(['contact:id,name,phone,email,wa_id', 'assignedTo:id,name,email,department', 'categoryLinks'])
+            Lead::with(['contact:id,name,phone,email,wa_id', 'assignedTo:id,name,email,department', 'originalOwner:id,name', 'categoryLinks'])
                 ->when(Lead::rolesAvailable(), fn ($q) => $q->with('activeRoles.user'))
                 ->withMax('events as last_event_at', 'created_at')   // last activity = the latest thing logged on the lead
                 ->addSelect([   // for the list's Stage cell: when it was last contacted, and its next follow-up date
                     'last_contact_at'   => DB::table('lead_activities')->select('happened_at')->whereColumn('lead_activities.lead_id', 'leads.id')->orderByDesc('happened_at')->limit(1),
+                    // who holds the lead's live follow-up (its open task) — can be someone other than the lead's current owner, and is who the staff filter on a follow-up card matches
+                    'follow_up_user_id'   => DB::table('crm_tasks')->select('assigned_to')->whereColumn('crm_tasks.lead_id', 'leads.id')->where('type', 'followup')->where('status', 'open')->orderBy('due_at')->limit(1),
+                    'follow_up_user_name' => DB::table('crm_tasks')->join('users as fu', 'fu.id', '=', 'crm_tasks.assigned_to')->select('fu.name')->whereColumn('crm_tasks.lead_id', 'leads.id')->where('crm_tasks.type', 'followup')->where('crm_tasks.status', 'open')->orderBy('crm_tasks.due_at')->limit(1),
                     'next_follow_up_at' => DB::table('crm_tasks')->select('due_at')->whereColumn('crm_tasks.lead_id', 'leads.id')->where('type', 'followup')->where('status', 'open')->orderBy('due_at')->limit(1),
                 ])
                 ->withCount('siblings as contact_leads_count')
