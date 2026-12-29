@@ -51,6 +51,42 @@ class DayReportController extends Controller
         return response()->json(['date' => $day->toDateString(), 'rows' => $people->map(fn ($p) => $this->row($p, $reps->get($p->id)))->values()]);
     }
 
+    /**
+     * GET /hr/day-summary?date= — the HR day report: for each person I oversee, how the day went on the attendance side — in / out, late, hours, breaks, overtime, leave —
+     * with the counts across the team. (The sales numbers of the day are on the Sales day report.)
+     */
+    public function hrSummary(Request $r): JsonResponse
+    {
+        $u = auth()->user();
+        abort_unless($u->isOwner() || $u->isSuperAdmin() || $u->hasAnyPermission(['hr.manage', 'staff.view']) || count((array) $u->accessible_user_ids) > 0, 403, 'No permission.');
+        $day = $this->day($r); $cid = (int) $u->company_id;
+        $visible = $u->hrScopeIds() ?? (($u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('hr.manage')) ? null : $u->leadOwnerIds());
+        $ownerRoleIds = \Illuminate\Support\Facades\DB::table('roles')->where('company_id', $cid)->where('name', 'owner')->pluck('id')->all();
+        $people = User::where('company_id', $cid)->where('is_active', true)->when($ownerRoleIds, fn ($q) => $q->where(fn ($w) => $w->whereNull('role_id')->orWhereNotIn('role_id', $ownerRoleIds)))
+            ->when($visible, fn ($q) => $q->whereIn('id', $visible))->orderBy('name')->get(['id', 'name', 'designation']);
+        $att = \App\Modules\Hr\Models\HrAttendance::where('company_id', $cid)->whereDate('work_date', $day)->whereIn('user_id', $people->pluck('id'))->get()->keyBy('user_id');
+        $leave = Schema::hasTable('hr_leave_requests')
+            ? \App\Modules\Hr\Models\HrLeaveRequest::with('leaveType:id,name')->where('company_id', $cid)->where('status', 'approved')->whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day)->whereIn('user_id', $people->pluck('id'))->get()->keyBy('user_id')
+            : collect();
+        $reports = Schema::hasTable('daily_reports') ? DailyReport::where('company_id', $cid)->whereDate('report_date', $day)->pluck('sent_at', 'user_id') : collect();
+
+        $rows = $people->map(function ($p) use ($att, $leave, $reports) {
+            $a = $att->get($p->id); $l = $leave->get($p->id);
+            $state = $a?->clock_in_at ? ($a->clock_out_at ? 'done' : 'working') : ($l ? 'leave' : 'absent');
+            return ['id' => $p->id, 'name' => $p->name, 'designation' => $p->designation, 'state' => $state,
+                'clock_in_at' => $a?->clock_in_at?->toIso8601String(), 'clock_out_at' => $a?->clock_out_at?->toIso8601String(), 'auto_clock_out' => (bool) ($a?->clock_out_auto ?? false),
+                'late_minutes' => (int) ($a?->late_minutes ?? 0), 'early_leave_minutes' => (int) ($a?->early_leave_minutes ?? 0), 'overtime_minutes' => (int) ($a?->overtime_minutes ?? 0),
+                'break_minutes' => (int) ($a?->break_minutes ?? 0), 'worked_minutes' => (int) ($a?->worked_minutes ?? 0), 'work_mode' => $a?->work_mode,
+                'leave' => $l ? ($l->leaveType?->name ?? 'Leave') . ($l->half_day ? ' (half day)' : '') : null, 'reopen_status' => $a?->reopen_status,
+                'report_sent' => $reports->has($p->id)];
+        })->values();
+        $on = fn ($state) => $rows->where('state', $state)->count();
+        $summary = ['total' => $rows->count(), 'present' => $rows->whereIn('state', ['done', 'working'])->count(), 'working' => $on('working'), 'absent' => $on('absent'), 'on_leave' => $on('leave'),
+            'late' => $rows->where('late_minutes', '>', 0)->count(), 'early_leave' => $rows->where('early_leave_minutes', '>', 0)->count(), 'overtime' => $rows->where('overtime_minutes', '>', 0)->count(),
+            'avg_worked_minutes' => (int) round($rows->whereIn('state', ['done', 'working'])->avg('worked_minutes') ?? 0), 'reports_sent' => $rows->where('report_sent', true)->count()];
+        return response()->json(['date' => $day->toDateString(), 'summary' => $summary, 'rows' => $rows]);
+    }
+
     /** One person's line on the team page; $rep is null when they have not sent a report. */
     private function row(User $p, ?DailyReport $rep): array
     {

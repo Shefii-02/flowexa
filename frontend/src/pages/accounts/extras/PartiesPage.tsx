@@ -5,6 +5,7 @@ import { Button, Input, Modal, Select, Spinner } from '@/components/ui'
 import { accountsApi } from '@/api'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import LeadDuesPanel from '../leadsales/LeadDuesPanel'
 import AccountsPageFrame from '../components/AccountsPageFrame'
 import { inr, GST_STATES, useCanManage } from '../shared'
 import { cls, day, Empty } from './shared'
@@ -77,5 +78,5 @@ function PartiesView({ kind }: { kind: 'customer' | 'supplier' }) {
     </div>
   )
 }
-export const CustomersPage = () => <AccountsPageFrame path="customers"><PartiesView kind="customer" /></AccountsPageFrame>
+export const CustomersPage = () => <AccountsPageFrame path="customers"><div className="space-y-8"><LeadDuesPanel title="Installments & follow-ups — customers who converted" /><PartiesView kind="customer" /></div></AccountsPageFrame>
 export const SuppliersPage = () => <AccountsPageFrame path="suppliers"><PartiesView kind="supplier" /></AccountsPageFrame>

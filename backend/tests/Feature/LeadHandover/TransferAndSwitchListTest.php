@@ -197,10 +197,10 @@ class TransferAndSwitchListTest extends HandoverTestCase
     public function test_the_new_conversion_rules_default_on_and_can_be_switched_off_in_the_rules(): void
     {
         $r = \App\Modules\Lead\Services\LeadRules::get(self::CO);
-        $this->assertTrue($r['show_lead_cost'] && $r['require_item_on_enroll']);
-        $this->rules(['show_lead_cost' => false, 'require_item_on_enroll' => false]);
+        $this->assertTrue($r['show_lead_cost'] && $r['require_item_on_enroll'] && $r['show_deal_value'] && $r['show_purchase_amount']);
+        $this->rules(['show_lead_cost' => false, 'require_item_on_enroll' => false, 'show_deal_value' => false, 'show_purchase_amount' => false]);
         $r = \App\Modules\Lead\Services\LeadRules::get(self::CO);
-        $this->assertFalse($r['show_lead_cost'] || $r['require_item_on_enroll']);
+        $this->assertFalse($r['show_lead_cost'] || $r['require_item_on_enroll'] || $r['show_deal_value'] || $r['show_purchase_amount']);
         $this->as(self::C);
         $this->putJson('/api/v1/leads/rules', ['show_lead_cost' => true])->assertOk()->assertJsonPath('data.show_lead_cost', true);
         $this->assertFalse(\App\Modules\Lead\Services\LeadRules::get(self::CO)['require_item_on_enroll']);   // only what was sent changes
@@ -308,5 +308,23 @@ class TransferAndSwitchListTest extends HandoverTestCase
         $this->assertFalse($rows[0]['can_return_original']);                                              // an enrolled lead stays with who converted it
         DB::table('leads')->where('id', $l->id)->update(['verified_at' => now()]);
         $this->assertSame('approved', $this->getJson('/api/v1/leads/handovers?lead_stage=enrolled')->json('data.0.admission_status'));
+    }
+
+    public function test_the_converted_split_list_names_everyone_who_handled_the_lead(): void
+    {
+        $l = $this->named('Ravi');
+        $svc = app(LeadHandoverService::class);
+        $svc->permanent($l, self::B, 'workload', null, self::C);                                         // A → B
+        $svc->permanent($l->fresh(), self::D, 'workload', null, self::C);                                // B → D
+        DB::table('leads')->where('id', $l->id)->update(['stage' => 'enrolled', 'sale_value' => 12000, 'enrolled_at' => now()]);
+        $this->as(self::C);
+        $res = $this->getJson('/api/v1/leads/transferred-converted')->assertOk()->json();
+        $this->assertTrue($res['can_split']);
+        $this->assertCount(1, $res['data']);
+        $row = $res['data'][0];
+        $this->assertSame(3, $row['handled_count']);                                                      // A, B and D all handled it
+        $this->assertEqualsCanonicalizing(['Staff A', 'Staff B', 'Staff D'], array_column($row['handled'], 'name'));
+        $this->assertEquals(12000, $row['sale_value']);
+        $this->assertSame('suggested', $row['split']['status']);                                          // nothing approved yet
     }
 }

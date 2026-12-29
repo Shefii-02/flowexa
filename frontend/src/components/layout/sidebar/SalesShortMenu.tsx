@@ -112,7 +112,7 @@ export function SalesNav() {
         {/* the company admin gets every team link with no permission to set up (personal = no page-permission check; the server still scopes the data); a leader / head sees the ones their role allows */}
         <QLink top personal={!!counts.team_admin} to="/crm/leads" icon="🧲" label="Team Leads" />
         <QLink top personal={!!counts.team_admin} to="/crm/leads/reports" icon="📈" label="Lead Reports" />
-        <QLink top personal to="/hr/admin/day-reports" icon="📝" label="Day Reports" />
+        <QLink top personal to="/hr/sales-day-reports" icon="📝" label="Day Reports" />
         <QLink top personal={!!counts.team_admin} to="/hr/admin/attendance-register" icon="📋" label="Attendance Register" />
       </>}
 

@@ -1337,7 +1337,7 @@ class AttendanceController extends Controller
         }
         $row->update(['status' => $d['decision'], 'reviewed_by' => auth()->id(), 'reviewed_at' => now(), 'review_note' => $d['note'] ?? null, 'attendance_id' => $attId]);
         $this->notifier->notify([(int) $row->user_id], 'hr_regularization', $d['decision'] === 'approved' ? '✅ Attendance corrected' : '❌ Correction not approved',
-            'Your correction for ' . $row->work_date->format('d M') . ' was ' . $d['decision'] . (!empty($d['note']) ? ': ' . $d['note'] : '.'), ['regularization_id' => $row->id]);
+            'Your correction for ' . $row->work_date->format('d M') . ' was ' . $d['decision'] . (!empty($d['note']) ? ': ' . $d['note'] : '.'), ['regularization_id' => $row->id, 'action' => 'open_attendance']);   // the person's own attendance, not the manager's register
         return response()->json(['data' => $row->fresh('user:id,name')]);
     }
 

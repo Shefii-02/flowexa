@@ -88,6 +88,21 @@ class LeadAssignmentEngine
             $onlyStaffIds = $this->pools->gate((int) $company->id, $onlyStaffIds ?: null);
         }
 
+        // A customer whose earlier lead was marked Lost (it may have been a doubt or a technical slip) and who comes back: the same staff member gets it again —
+        // none of the routing rules, pool, working hours or lead limits are asked. A manual "Auto assign" click (strategyOverride) still means what it says.
+        if (! $strategyOverride && $lead && ($returning = $this->returningStaffFor($company, $contact, $lead))) {
+            return DB::transaction(function () use ($company, $contact, $campaignId, $sourceType, $sourceRef, $rule, $lead, $returning) {
+                $assignment = LeadAssignment::create([
+                    'company_id' => $company->id, 'contact_id' => $contact->id, 'lead_id' => $lead->id, 'campaign_id' => $campaignId, 'source_type' => LeadAssignment::mapLeadSource($sourceType), 'source_ref' => $sourceRef,
+                    'status' => 'pending', 'assignment_type' => 'auto', 'priority' => $this->calculatePriority($contact, ['is_duplicate' => true, 'recommended_action' => 'assign_same_staff']), 'response_sla_minutes' => $rule->sla_minutes, 'routing_strategy' => $rule->strategy,
+                    'notes' => 'Returning customer — their earlier lead was marked lost, so it goes back to the same staff member.',
+                ]);
+                $contact->increment('total_leads_count', 1, ['current_assignment_id' => $assignment->id, 'last_lead_at' => now()] + ($contact->first_lead_at ? [] : ['first_lead_at' => now()]));
+                $this->assignToStaff($assignment, $returning, $rule, 'returning_customer');
+                return $assignment;
+            });
+        }
+
         $dupCheck = $this->detector->check($company, $contact, $campaignId, $lead);
 
         // Handle duplicate according to rule
@@ -275,6 +290,22 @@ class LeadAssignmentEngine
                 AiAgentSession::find($assignment->ai_agent_session_id)?->update(['status' => 'handed_off']);
             }
         });
+    }
+
+    /**
+     * Who had this customer's LAST lead — when that lead ended Lost and the person is still active and can open leads. Null when the company switched this off, the last lead
+     * was not lost, or that person is gone (the normal rules then pick someone).
+     */
+    public function returningStaffFor(Company $company, Contact $contact, Lead $lead): ?User
+    {
+        if (! \App\Modules\Lead\Services\LeadRules::get((int) $company->id)['lost_returns_to_same_staff']) { return null; }
+        $lost = array_unique(array_merge(['lost'], \App\Modules\Lead\Services\LeadStageService::keysOfType((int) $company->id, 'lost')));
+        // only the customer's LAST lead counts (one customer = one contact = one number): if it ended Lost, its staff member gets the new one; if it was won / enrolled / is
+        // still open — or an older lead was lost but a later one was not — the normal rules decide
+        $prev = Lead::where('company_id', $company->id)->where('contact_id', $contact->id)->where('id', '!=', $lead->id)->orderByDesc('id')->first();
+        if (! $prev || ! in_array($prev->stage, $lost, true) || ! $prev->assigned_to) { return null; }
+        $u = User::where('company_id', $company->id)->where('is_active', true)->find($prev->assigned_to);
+        return $u && $u->hasAnyPermission(['leads.view', 'leads.manage']) ? $u : null;
     }
 
     public function assignToStaff(LeadAssignment $assignment, User $staff, LeadAssignmentRule $rule, ?string $method = null): void

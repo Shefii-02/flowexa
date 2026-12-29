@@ -282,6 +282,53 @@ class LeadHandoverController extends Controller
         return response()->json(['handover' => $h, 'message' => 'Lead is back with its original owner.']);
     }
 
+    /**
+     * GET /leads/transferred-converted — enrolled leads that changed hands, one row each: who handled it (everyone who had it, closed it or followed it up),
+     * and the admission split as it stands (approved percentages per person, or the suggested ones). Scoped exactly like the Transfer Leads list.
+     */
+    public function convertedSplits(Request $request): JsonResponse
+    {
+        $request->query->set('lead_stage', 'enrolled');   // the list reads its filters from the query string
+        $res = $this->list($request)->getData(true);
+        $per = collect($res['data'])->groupBy('lead_id');
+        $leads = Lead::where('company_id', $this->cid())->whereIn('id', $per->keys())->get()->keyBy('id');
+        $contrib = app(\App\Modules\Lead\Services\ContributionService::class);
+        $roles = \Illuminate\Support\Facades\Schema::hasTable('lead_roles')
+            ? DB::table('lead_roles')->whereNull('ended_at')->whereIn('lead_id', $per->keys())->get(['lead_id', 'user_id', 'role'])->groupBy('lead_id') : collect();
+        $moves = LeadHandover::whereIn('lead_id', $per->keys())->get(['lead_id', 'from_user_id', 'to_user_id'])->groupBy('lead_id');
+
+        $data = []; $userIds = collect();
+        foreach ($per as $leadId => $moveRows) {
+            $lead = $leads[$leadId] ?? null; if (! $lead) { continue; }
+            $latest = $moveRows->first();                                   // the list is newest first
+            $people = collect([$lead->original_owner_id, $lead->assigned_to])
+                ->merge($moveRows->flatMap(fn ($r) => [$r['from']['id'] ?? null, $r['to']['id'] ?? null]))
+                ->merge(($moves[$leadId] ?? collect())->flatMap(fn ($m) => [$m->from_user_id, $m->to_user_id]))
+                ->merge(($roles[$leadId] ?? collect())->pluck('user_id'))->filter()->map(fn ($v) => (int) $v)->unique()->values();
+            $snap = null; $latestSplit = null; $hasSplits = \Illuminate\Support\Facades\Schema::hasTable('admission_splits') && \Illuminate\Support\Facades\Schema::hasTable('admission_snapshots');   // payout tables may not be migrated yet
+            if ($hasSplits) { try { $snap = $contrib->current($lead); } catch (\Throwable $e) { $snap = null; } }
+            try { $base = $snap ? $snap->contributions()->get()->map(fn ($c) => ['user_id' => (int) $c->user_id, 'role' => $c->role, 'target' => (float) ($c->target_percent ?? $c->share_percent), 'points' => (float) ($c->points_percent ?? $c->share_percent), 'commission' => (float) ($c->commission_percent ?? $c->share_percent)])->all()
+                                  : array_map(fn ($r) => ['user_id' => (int) $r['user_id'], 'role' => $r['role'], 'target' => (float) $r['percent'], 'points' => (float) $r['percent'], 'commission' => (float) $r['percent']], $contrib->proposed($lead)); }
+            catch (\Throwable $e) { $base = []; }
+            if ($hasSplits) { $latestSplit = DB::table('admission_splits')->where('lead_id', $leadId)->orderByDesc('id')->first(); }
+            $userIds = $userIds->merge($people)->merge(array_column($base, 'user_id'));
+            $data[] = ['lead_id' => (int) $leadId, 'latest' => $latest, 'moves' => $moveRows->map(fn ($r) => ['source' => $r['source'], 'type' => $r['type']])->values()->all(), 'people' => $people->all(), 'sale_value' => $lead->sale_value,
+                'split' => ['status' => $latestSplit?->status === 'pending' ? 'pending' : ($hasSplits && $snap && DB::table('admission_splits')->where('lead_id', $leadId)->where('status', 'approved')->exists() ? 'approved' : 'suggested'),
+                            'version' => $snap?->version, 'rows' => $base]];
+        }
+        $names = DB::table('users')->whereIn('id', $userIds->unique()->filter())->pluck('name', 'id');
+        $roleOf = fn ($leadId, $uid) => ($roles[$leadId] ?? collect())->where('user_id', $uid)->pluck('role')->unique()->values()->all();
+        foreach ($data as &$d) {
+            $d['handled'] = array_map(fn ($uid) => ['id' => $uid, 'name' => $names[$uid] ?? 'Unknown', 'roles' => $roleOf($d['lead_id'], $uid)], $d['people']);
+            $d['handled_count'] = count($d['handled']);
+            $d['split']['rows'] = array_map(fn ($r) => $r + ['name' => $names[$r['user_id']] ?? 'Unknown'], $d['split']['rows']);
+            unset($d['people']);
+        }
+        unset($d);
+        $u = auth()->user();
+        return response()->json(['can_split' => $u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('leads.manage'), 'data' => $data]);
+    }
+
     /** POST /leads/handovers/return-to-original-bulk { lead_ids[], reason? } — several leads back to their original owners at once */
     public function returnToOriginalBulk(Request $request): JsonResponse
     {

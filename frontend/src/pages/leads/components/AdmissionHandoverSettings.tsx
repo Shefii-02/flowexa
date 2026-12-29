@@ -9,7 +9,7 @@ import { fmt, getError } from '@/utils'
 import { usePermission } from '@/store'
 import { reloadLeadRules } from '@/lib/useLeadRules'
 
-type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' | 'approval'; recall_time: string; leave_new_leads: 'rules' | 'cover'; leave_extend_allowed: boolean; reassign_permission: 'manage' | 'admin'; handover_notify_admin: boolean; cover_approval: 'none' | 'required'; switch_approval: 'none' | 'required'; show_lead_cost: boolean; require_item_on_enroll: boolean; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
+type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' | 'approval'; recall_time: string; leave_new_leads: 'rules' | 'cover'; leave_extend_allowed: boolean; reassign_permission: 'manage' | 'admin'; handover_notify_admin: boolean; cover_approval: 'none' | 'required'; switch_approval: 'none' | 'required'; show_lead_cost: boolean; show_deal_value: boolean; show_purchase_amount: boolean; lost_returns_to_same_staff: boolean; require_item_on_enroll: boolean; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
 
 export default function AdmissionHandoverSettings() {
   const canManage = usePermission('leads.manage')
@@ -27,7 +27,7 @@ export default function AdmissionHandoverSettings() {
   const load = useCallback(() => { setErr(''); api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => setErr(getError(e))) }, [])
   useEffect(load, [load])
 
-  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return' | 'recall_time' | 'leave_new_leads' | 'leave_extend_allowed' | 'reassign_permission' | 'handover_notify_admin' | 'cover_approval' | 'switch_approval' | 'show_lead_cost' | 'require_item_on_enroll'>>) => {
+  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return' | 'recall_time' | 'leave_new_leads' | 'leave_extend_allowed' | 'reassign_permission' | 'handover_notify_admin' | 'cover_approval' | 'switch_approval' | 'show_lead_cost' | 'show_deal_value' | 'show_purchase_amount' | 'lost_returns_to_same_staff' | 'require_item_on_enroll'>>) => {
     setBusy(true)
     try { const x = await api.put('/leads/rules', patch); setR(x.data.data); void reloadLeadRules(); toast.success('Saved') }
     catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
@@ -104,6 +104,21 @@ export default function AdmissionHandoverSettings() {
           <span className="text-lg w-6 text-center">🎓</span>
           <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Product / service required to convert</span><span className="block text-xs text-gray-400">On: a lead cannot be enrolled until its product / service is chosen (the deal value then starts from the listed price). Off: it can be enrolled without one.</span></span>
           <select className="input w-44" disabled={!canManage || busy} value={r.require_item_on_enroll ? 'on' : 'off'} onChange={(e) => void save({ require_item_on_enroll: e.target.value === 'on' })}><option value="on">Required</option><option value="off">Optional</option></select>
+        </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">↩️</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Returning customer after a lost lead</span><span className="block text-xs text-gray-400">When a customer whose earlier lead was marked <b>Lost</b> (a doubt, a slip) comes back, the new lead goes straight to the <b>same staff member</b> — no routing rules, staff pool, working hours or lead limit are asked. Off: the normal assignment rules pick someone. If that person has left, the rules pick as usual.</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.lost_returns_to_same_staff ? 'same' : 'rules'} onChange={(e) => void save({ lost_returns_to_same_staff: e.target.value === 'same' })}><option value="same">Same staff member</option><option value="rules">Follow the rules</option></select>
+        </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">🏷️</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Deal value field</span><span className="block text-xs text-gray-400">The product / service cost — it starts from the listed price at conversion. Show it on conversion, lead edit and the sales lists, or hide it (the listed price is then used as the deal value).</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.show_deal_value ? 'show' : 'hide'} onChange={(e) => void save({ show_deal_value: e.target.value === 'show' })}><option value="show">Show</option><option value="hide">Hide</option></select>
+        </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">🧾</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Purchase amount field</span><span className="block text-xs text-gray-400">What the customer pays: the whole price for a one-time purchase, the <b>first payment</b> for installments (it marks installment #1 as paid). Show it at conversion and on the lead and sales lists, or hide it.</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.show_purchase_amount ? 'show' : 'hide'} onChange={(e) => void save({ show_purchase_amount: e.target.value === 'show' })}><option value="show">Show</option><option value="hide">Hide</option></select>
         </div>
         <div className="flex items-start gap-3 px-4 py-3">
           <span className="text-lg w-6 text-center">💸</span>

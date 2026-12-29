@@ -64,7 +64,10 @@ export default function LeadDetailPage() {
   const [params, setParams] = useSearchParams()   // the open tab lives in the URL (?tab=activity) so refresh, links and Back all work
 
   const canManage = usePermission('leads.manage')
+  const me = useCurrentUser() as any
+  const isAdminUser = canManage || ['owner', 'company_admin'].includes(me?.role?.name) || (me?.access_sections ?? []).includes('company_admin')   // may still change a CONFIRMED admission
   const [lead, setLead] = useState<Lead | null>(null)
+  const [purchaseAmount, setPurchaseAmount] = useState<number | null>(null)   // what the customer paid at purchase (the first payment for installments)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -119,6 +122,7 @@ export default function LeadDetailPage() {
     leadApi.show(+id)
       .then((r) => {
         setLead(r.data.lead)
+        setPurchaseAmount(r.data.purchase_amount ?? null)
         setEditForm({
           priority: r.data.lead.priority, category: r.data.lead.category ?? '', notes: r.data.lead.notes ?? '',
           listing_id: r.data.lead.listing_id ? String(r.data.lead.listing_id) : '',
@@ -145,6 +149,8 @@ export default function LeadDetailPage() {
   const [editCats, setEditCats] = useState<string[]>([])
   const [editCost, setEditCost] = useState('')
   const rules = useLeadRules()
+  const confirmedLock = !!lead && lead.stage === 'enrolled' && !!lead.verified_at && !isAdminUser   // confirmed: only an admin edits the conversion details
+  const canEditConversion = !!lead && lead.stage === 'enrolled' && !confirmedLock
   const [fuTick, setFuTick] = useState(0)   // bumps when a call is logged, so the follow-up list re-reads
   const [moveTo, setMoveTo] = useState<LeadStage | null>(null)   // a tapped pipeline step: opens the popup to log the move
   const user = useCurrentUser()
@@ -606,7 +612,15 @@ export default function LeadDetailPage() {
               <Field label="Assigned to">{lead.assigned_to?.name || 'Unassigned'}</Field>
               <Field label="Created">{fmt.date(lead.created_at)}</Field>
               <Field label="Product / service">{lead.listing?.title || '—'}</Field>
-              <Field label="Deal value">{lead.sale_value != null ? fmt.currency(lead.sale_value) : '—'}</Field>
+              {rules.show_deal_value && <Field label="Deal value (product cost)">{lead.sale_value != null ? fmt.currency(lead.sale_value) : '—'}</Field>}
+              {lead.stage === 'enrolled' && rules.show_purchase_amount && <Field label="Purchase amount (paid at purchase)">{purchaseAmount != null ? fmt.currency(purchaseAmount) : <span className="text-gray-400">nothing paid yet</span>}</Field>}
+              {lead.stage === 'enrolled' && (
+                <Field label="Conversion" wide>
+                  {canEditConversion
+                    ? <button type="button" className="text-sm text-brand-600 hover:underline" onClick={() => setConv({ sale_value: lead.sale_value != null ? String(lead.sale_value) : '', cost: (lead as any).cost != null ? String((lead as any).cost) : '' })}>✏️ Edit conversion details{lead.verified_at ? ' (admin)' : ' — while confirmation is pending'}</button>
+                    : <span className="text-xs text-gray-500">🔒 Confirmed — only an admin can edit the product, deal value or lead cost.</span>}
+                </Field>
+              )}
               {lead.sale && <Field label="Sale recorded" wide><span className="text-green-600">✓ {fmt.currency(lead.sale.amount)} on {lead.sale.sold_at ? fmt.date(lead.sale.sold_at) : '—'}</span></Field>}
               {lead.notes && <Field label="Notes" wide><span className="text-gray-600 whitespace-pre-wrap">{lead.notes}</span></Field>}
             </div>
@@ -828,22 +842,22 @@ export default function LeadDetailPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <span className="label">Product / service</span>
-              <select className="select w-full mt-1" value={editForm.listing_id} onChange={(e) => setEditForm((f) => ({ ...f, listing_id: e.target.value }))}>
+              <select className="select w-full mt-1" disabled={confirmedLock} title={confirmedLock ? 'Confirmed — only an admin can change this' : undefined} value={editForm.listing_id} onChange={(e) => setEditForm((f) => ({ ...f, listing_id: e.target.value }))}>
                 <option value="">{lead.stage === 'enrolled' && rules.require_item_on_enroll ? '— Select product / service —' : '— None —'}</option>
                 {listings.map((it) => <option key={it.id} value={it.id}>{it.title}{it.price ? ` (${fmt.currency(it.price)})` : ''}</option>)}
               </select>
             </div>
-            <div>
+            {rules.show_deal_value && <div>
               <span className="label">{lead.stage === 'enrolled' ? 'Deal value (₹)' : 'Expected deal value (₹)'}</span>
-              <input type="number" min="0" className="input w-full mt-1" value={editForm.sale_value}
+              <input type="number" min="0" className="input w-full mt-1" disabled={confirmedLock} title={confirmedLock ? 'Confirmed — only an admin can change this' : undefined} value={editForm.sale_value}
                 onChange={(e) => setEditForm((f) => ({ ...f, sale_value: e.target.value }))} placeholder="₹" />
-            </div>
+            </div>}
           </div>
           {lead.stage === 'enrolled' && (
             <div className="rounded-xl border border-green-200 bg-green-50/50 p-3 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-green-800">Converted — deal &amp; payment</p>
               {rules.show_lead_cost && <label className="block"><span className="label">Lead cost (₹)</span>
-                <input type="number" min="0" className="input w-full mt-1" value={editCost} onChange={(e) => setEditCost(e.target.value)} placeholder="What this lead cost to get — optional" /></label>}
+                <input type="number" min="0" className="input w-full mt-1" disabled={confirmedLock} value={editCost} onChange={(e) => setEditCost(e.target.value)} placeholder="What this lead cost to get — optional" /></label>}
               <div className="flex items-center justify-between gap-3 text-xs text-gray-600">
                 <span>Collecting in parts? Set the dates and amounts on the Installments tab.</span>
                 <button type="button" className="whitespace-nowrap font-medium text-brand-600 hover:underline disabled:opacity-40" disabled={!editForm.sale_value}

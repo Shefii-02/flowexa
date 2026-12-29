@@ -49,6 +49,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   }, [open, lead?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const item = listings.find((l) => String(l.id) === listingId)
+  const dealVisible = rules.show_deal_value || !item?.price   // hidden: the listed price is the deal value — unless the product has none, then it must be asked
   const pickItem = (id: string) => {
     setListingId(id)
     const p = listings.find((l) => String(l.id) === id)?.price
@@ -66,6 +67,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
     setRows(out)
   }, [pay, count, every, first, total])
   const sum = useMemo(() => r2(rows.reduce((a, r) => a + (+r.amount || 0), 0)), [rows])
+  useEffect(() => { if (rules.show_purchase_amount && pay === 'installments') setPaidNow(+pf.amount > 0) }, [pf.amount, pay, rules.show_purchase_amount])   // a purchase amount IS the first payment
   const firstAmt = +rows[0]?.amount || 0
   const payAmt = pf.amount === '' ? firstAmt : +pf.amount
   const paidOk = !paidNow || (payAmt > 0 && payAmt <= firstAmt + 0.009 && !!pf.paid_on && !!pf.method)
@@ -115,7 +117,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="block"><span className="label">Deal value (₹)</span>
+          {dealVisible && <label className="block"><span className="label">Deal value (₹) <span className="font-normal text-gray-400">— product / service cost</span></span>
             <input type="number" min={0} className="input w-full mt-1" placeholder="Total amount for this sale" value={sale} onChange={(e) => setSale(e.target.value)} />
             {item?.price ? (
               <span className="mt-1 block text-xs text-gray-400">
@@ -123,7 +125,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
                 {sale !== '' && Number(sale) < Number(item.price) && <span className="text-amber-600"> · discount {fmt.currency(Number(item.price) - Number(sale))} ({Math.round((1 - Number(sale) / Number(item.price)) * 100)}%)</span>}
                 {sale !== '' && Number(sale) > Number(item.price) && <span className="text-sky-600"> · {fmt.currency(Number(sale) - Number(item.price))} above the listed price</span>}
               </span>
-            ) : null}</label>
+            ) : null}</label>}
           {canCost && (
             <label className="block"><span className="label">Lead cost (₹)</span>
               <input type="number" min={0} className="input w-full mt-1" placeholder="What this lead cost to get — ad spend etc. (optional)" value={cost} onChange={(e) => setCost(e.target.value)} />
@@ -132,11 +134,12 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
         </div>
 
         <div>
-          <span className="label">Payment</span>
+          <span className="label">Payment type</span>
           <div className="mt-1 flex gap-4">
-            <label className="flex items-center gap-1.5"><input type="radio" checked={pay === 'full'} onChange={() => setPay('full')} /> Paid in full</label>
-            {hasInstallments && <label className="flex items-center gap-1.5"><input type="radio" checked={pay === 'installments'} onChange={() => setPay('installments')} /> In installments</label>}
+            <label className="flex items-center gap-1.5"><input type="radio" checked={pay === 'full'} onChange={() => setPay('full')} /> One-time</label>
+            {hasInstallments && <label className="flex items-center gap-1.5"><input type="radio" checked={pay === 'installments'} onChange={() => setPay('installments')} /> Installments</label>}
           </div>
+          {pay === 'full' && rules.show_purchase_amount && <p className="mt-1.5 text-xs text-gray-500">Purchase amount: <b>{fmt.currency(total)}</b> — a one-time purchase pays the whole deal value.</p>}
         </div>
 
         {pay === 'installments' && (
@@ -163,15 +166,27 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
             <p className={`text-xs ${Math.abs(sum - total) <= 0.009 ? 'text-gray-500' : 'text-red-600'}`}>
               Total of installments {fmt.currency(sum)} · deal value {fmt.currency(total)}{Math.abs(sum - total) > 0.009 ? ' — they must match' : ' ✓'}
             </p>
-            <label className="flex items-center gap-2 font-medium text-gray-700">
-              <input type="checkbox" checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} /> First installment is already paid — mark it as paid
-            </label>
+            {rules.show_purchase_amount ? (
+              <div>
+                <label className="block"><span className="label">Purchase amount (₹) <span className="font-normal text-gray-400">— the first payment, paid now</span></span>
+                  <input type="number" min={0} step="0.01" className="input w-full mt-1" placeholder={`Paid now — e.g. ${firstAmt}`} value={pf.amount} onChange={(e) => setPf({ ...pf, amount: e.target.value })} data-testid="conv-purchase" /></label>
+                <div className="mt-1 flex items-center gap-3 text-xs text-gray-500">
+                  <span>{!paidNow ? 'Leave empty if nothing has been paid yet.' : payAmt > firstAmt + 0.009 ? <span className="text-red-600">More than installment #1 ({fmt.currency(firstAmt)})</span> : payAmt < firstAmt - 0.009 ? `Part payment — ${fmt.currency(firstAmt - payAmt)} of installment #1 stays due.` : 'Installment #1 is marked paid.'}</span>
+                  {firstAmt > 0 && <button type="button" className="text-brand-600 hover:underline" onClick={() => setPf({ ...pf, amount: String(firstAmt) })}>Use installment #1 ({fmt.currency(firstAmt)})</button>}
+                  {pf.amount !== '' && <button type="button" className="text-gray-500 hover:underline" onClick={() => setPf({ ...pf, amount: '' })}>Clear</button>}
+                </div>
+              </div>
+            ) : (
+              <label className="flex items-center gap-2 font-medium text-gray-700">
+                <input type="checkbox" checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} /> First installment is already paid — mark it as paid
+              </label>
+            )}
             {paidNow && (
               <div className="grid grid-cols-2 gap-3 rounded-md bg-green-50 border border-green-200 p-3" data-testid="conv-first-paid">
-                <label className="block"><span className="label">Amount paid (₹)</span>
+                {!rules.show_purchase_amount && <label className="block"><span className="label">Amount paid (₹)</span>
                   <input type="number" min={0} step="0.01" className="input w-full mt-1" placeholder={String(firstAmt)} value={pf.amount} onChange={(e) => setPf({ ...pf, amount: e.target.value })} />
                   {payAmt > firstAmt + 0.009 && <span className="text-xs text-red-600">More than installment #1 ({fmt.currency(firstAmt)})</span>}
-                  {payAmt > 0 && payAmt < firstAmt - 0.009 && <span className="text-xs text-gray-500">Part payment — {fmt.currency(firstAmt - payAmt)} stays due.</span>}</label>
+                  {payAmt > 0 && payAmt < firstAmt - 0.009 && <span className="text-xs text-gray-500">Part payment — {fmt.currency(firstAmt - payAmt)} stays due.</span>}</label>}
                 <label className="block"><span className="label">Paid on</span>
                   <input type="date" className="input w-full mt-1" value={pf.paid_on} max={ymd(new Date())} onChange={(e) => setPf({ ...pf, paid_on: e.target.value })} /></label>
                 <label className="block"><span className="label">Method</span>

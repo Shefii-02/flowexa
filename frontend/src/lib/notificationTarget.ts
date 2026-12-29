@@ -2,17 +2,52 @@
 // the in-app push toast and — through /go — a tapped browser push.
 import { pid } from '@/lib/publicId'
 
+/** Where a notification of this TYPE leads when it carries no (or an unknown) `action` — older notifications already in the bell, and any new type that forgets one. */
+const TYPE_TARGET: Record<string, string> = {
+  hr_late_clock_in: '/hr/admin/attendance-register', hr_late_clock_out: '/hr/admin/attendance-register', hr_early_clock_out: '/hr/admin/attendance-register',
+  hr_break_overrun: '/hr/admin/attendance-register', hr_reopen_request: '/hr/admin/attendance-register', hr_reopen_auto_approved: '/hr/admin/attendance-register',
+  hr_regularization: '/hr/admin/attendance-register', hr_leave_request: '/hr/admin/leave', hr_missing_punch: '/hr/attendance', leave_applied: '/hr/attendance?tab=leave',
+  instagram: '/instagram/accounts', day_digest: '/crm/team-day', day_report: '/hr/sales-day-reports', day_start: '/my-day', task_reminder: '/tasks',
+  expense_claim: '/hr/expense-claims', team_chat_message: '/team-chat', team_chat_mention: '/team-chat', team_chat_report: '/team-chat',
+  low_balance: '/plan-purchase?section=wallet', campaign_complete: '/wa-cloud/campaigns', live_chat: '/website-widget/chats', review_received: '/reviews', review_low: '/reviews',
+  wa_session_inactive: '/wa-chat', wa_session_restored: '/wa-chat', wa_cloud_handover: '/inbox', switch_request: '/crm/leads/switch-requests',
+  admission_split: '/crm/leads', lead_verified: '/crm/leads', service_request: '/superadmin/service-requests',
+}
+
 export function notificationTarget(d: Record<string, any> | null | undefined): string | null {
   const x = d ?? {}
-  switch (x.action) {
-    case 'open_lead': return x.lead_id ? `/crm/leads/${pid(x.lead_id)}` : '/crm/leads?mine=1'
-    case 'open_leads': case 'lead_offer': case 'ai_handoff_offer': return '/crm/leads?mine=1'
-    case 'open_widget_chat': return x.widget_conversation_id ? `/website-widget/chats?c=${pid(x.widget_conversation_id)}` : '/website-widget/chats'
-    case 'open_team_chat': return '/team-chat'
-    case 'open_wallet': return '/plan-purchase?section=wallet'
-    case 'open_campaign': return '/wa-cloud/campaigns'
-    default: return null
-  }
+  // the notification may carry the page itself: action: '/reviews' · url: '/instagram/accounts'
+  if (typeof x.action === 'string' && x.action.startsWith('/')) return x.action
+  const byAction = (() => {
+    switch (x.action) {
+      case 'open_lead': case 'lead': return x.lead_id ? `/crm/leads/${pid(x.lead_id)}` : '/crm/leads?mine=1'
+      case 'ai_handoff_offer':   // the AI is on a website chat or a lead: land where the person can take over
+        return x.widget_conversation_id ? `/website-widget/chats?c=${pid(x.widget_conversation_id)}` : x.lead_id ? `/crm/leads/${pid(x.lead_id)}` : '/crm/leads?mine=1'
+      case 'open_leads': case 'lead_offer': return '/crm/leads?mine=1'
+      case 'open_widget_chat': return x.widget_conversation_id ? `/website-widget/chats?c=${pid(x.widget_conversation_id)}` : '/website-widget/chats'
+      case 'open_team_chat': case 'open_team_chat_reports': return '/team-chat'
+      case 'open_wallet': return '/plan-purchase?section=wallet'
+      case 'open_campaign': return '/wa-cloud/campaigns'
+      case 'open_team_day': return '/crm/team-day'                  // the manager's end-of-day digest ("📊 Day sales summary")
+      case 'open_my_day': return '/my-day'                          // the morning reminder
+      case 'open_tasks': return '/tasks'
+      case 'open_day_reports': return '/hr/sales-day-reports'   // the sales end-of-day reports
+      case 'open_switch_requests': return '/crm/leads/switch-requests'
+      case 'open_leave': return '/hr/attendance?tab=leave'
+      case 'open_leave_requests': return '/hr/admin/leave'
+      case 'open_attendance': return '/hr/attendance'
+      case 'open_attendance_register': return '/hr/admin/attendance-register'   // late clock-in / clock-out, break overrun, reopen & correction requests
+      case 'open_expense_claims': return '/hr/expense-claims'
+      case 'open_instagram_accounts': return '/instagram/accounts'
+      case 'open_wa_cloud_inbox': return '/inbox'
+      case 'open_wa_session': return '/wa-chat'
+      default: return null
+    }
+  })()
+  if (byAction) return byAction
+  if (typeof x.url === 'string' && x.url.startsWith('/')) return x.url
+  if (x.type === 'lead_verification_rejected' || (x.lead_id && typeof x.type === 'string' && x.type.startsWith('lead'))) return `/crm/leads/${pid(x.lead_id)}`
+  return TYPE_TARGET[String(x.type ?? '')] ?? null
 }
 
 /** Go to a page from outside React (a toast created in plain code): same as a router navigation, without a reload. */

@@ -137,7 +137,7 @@ class LeadVerificationController extends Controller
             if ($l->assigned_to && (int) $l->assigned_to !== (int) $me->id) {
                 try {   // the owner hears about it straight away
                     app(\App\Services\FirebasePushService::class)->sendToUser((int) $l->assigned_to, 'lead_verification_rejected', 'Lead sent back',
-                        ($l->contact?->name ?: $l->contact?->phone ?: 'A lead') . ' was not verified and is back in ' . ($labels[$to] ?? $to) . ': ' . $d['reason'], ['lead_id' => $l->id]);
+                        ($l->contact?->name ?: $l->contact?->phone ?: 'A lead') . ' was not verified and is back in ' . ($labels[$to] ?? $to) . ': ' . $d['reason'], ['lead_id' => $l->id, 'action' => 'open_lead']);
                 } catch (\Throwable) { /* a failed push must not undo the rejection */ }
             }
             $moved++;

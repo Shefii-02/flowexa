@@ -58,6 +58,9 @@ import MyEarningsPage from '@/pages/hr/MyEarningsPage'
 import DayReportPage from '@/pages/hr/DayReportPage'
 import FieldVisitsPage from '@/pages/hr/FieldVisitsPage'
 import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
+import LeadSalesReportPage from '@/pages/accounts/leadsales/LeadSalesReportPage'
+import AdmissionConfirmationsPage from '@/pages/accounts/leadsales/AdmissionConfirmationsPage'
+import HrDayReportsPage from '@/pages/hr/HrDayReportsPage'
 import DayReportsTeamPage from '@/pages/hr/DayReportsTeamPage'
 import HrAttendanceRegisterPage from '@/pages/hr/HrAttendanceRegisterPage'
 import HrPayrollPage from '@/pages/hr/HrPayrollPage'
@@ -543,6 +546,9 @@ export default function App() {
                 <Route path="opening-balances" element={<OpeningBalancesPage />} />
                 <Route path="returns-calendar" element={<ReturnsCalendarPage />} />
                 <Route path="customers" element={<CustomersPage />} />
+                <Route path="lead-sales" element={<LeadSalesReportPage />} />
+                <Route path="lead-sales/staff/:staffId" element={<LeadSalesReportPage />} />
+                <Route path="confirmations" element={<AdmissionConfirmationsPage />} />
                 <Route path="suppliers" element={<SuppliersPage />} />
                 <Route path="cheques" element={<ChequesPage />} />
                 <Route path="approvals" element={<ApprovalsPage />} />
@@ -614,7 +620,8 @@ export default function App() {
               <Route path="hr/earnings" element={<MyEarningsPage />} />
               <Route path="hr/day-report" element={<DayReportPage />} />
               <Route path="hr/visits" element={<FieldVisitsPage />} />
-              <Route path="hr/admin/day-reports" element={<DayReportsTeamPage />} />
+              <Route path="hr/admin/day-reports" element={<HrDayReportsPage />} />
+              <Route path="hr/sales-day-reports" element={<DayReportsTeamPage />} />
               <Route path="hr/admin" element={<Navigate to="/hr/admin/attendance" replace />} />
               <Route path="hr/admin/attendance" element={<HrAttendanceAdminPage />} />
               <Route path="hr/admin/attendance-register" element={<HrAttendanceRegisterPage />} />

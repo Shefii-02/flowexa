@@ -114,6 +114,11 @@ class LeadService
     public function update(int $id, int $companyId, int $userId, bool $viewAll, UpdateLeadDTO $dto): Lead
     {
         $lead = $this->show($id, $companyId, $userId, $viewAll);
+        // conversion details (product, deal value) can be corrected while the admission is waiting for confirmation; once it is confirmed only an admin may
+        $changesDeal = ($dto->listingId !== null && (int) $dto->listingId !== (int) $lead->listing_id) || ($dto->saleValue !== null && abs((float) $dto->saleValue - (float) $lead->sale_value) > 0.004);
+        if ($lead->stage === 'enrolled' && $lead->verified_at && $changesDeal && !self::mayEditConfirmed(\App\Models\User::find($userId))) {
+            throw LeadException::confirmedLocked();
+        }
         if ($dto->stage !== null) {
             self::assertStageNote($lead->stage, $dto->stage, $dto->reason);
         }
@@ -155,6 +160,12 @@ class LeadService
         $when = $other->enrolled_at ? ' on ' . \Illuminate\Support\Carbon::parse($other->enrolled_at)->format('j M Y') : '';
         $state = $other->verified_at ? 'approved' : ($other->verification_rejected_at ? 'approval rejected' : 'confirmation pending');   // an enrolment waiting for review still counts: it holds the place
         throw LeadException::alreadyEnrolled("This customer is already enrolled for {$name} (lead #{$other->id}, {$by}{$when} — {$state}). The same customer can't be enrolled twice for the same product.");
+    }
+
+    /** Who may still change the conversion details of a CONFIRMED admission: the company owner, a company admin, or anyone who manages leads. */
+    public static function mayEditConfirmed(?\App\Models\User $u): bool
+    {
+        return (bool) $u && ($u->isSuperAdmin() || $u->isOwner() || in_array('company_admin', $u->accessSectionKeys(), true) || $u->hasPermission('leads.manage'));
     }
 
     private const CLOSED_STAGES = ['enrolled', 'lost'];

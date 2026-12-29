@@ -56,6 +56,28 @@ class SplitApprovalService
         });
     }
 
+    /**
+     * The company admin sets each person's share of an enrolled lead — target credit, incentive points and commission — and approves it in one step, whether or not a
+     * split request was open and whether or not credits were already posted. What was posted before is reversed in full (so the earlier holder's target credit
+     * goes DOWN) and everything is posted again under the new percentages, including the payments already collected.
+     * @param array<int, array{user_id:int, role:string, target:float, points:float, commission:float}> $rows
+     */
+    public function apply(Lead $lead, array $rows, ?string $note, ?int $by): object
+    {
+        return DB::transaction(function () use ($lead, $rows, $note, $by) {
+            Lead::whereKey($lead->id)->lockForUpdate()->first();
+            $ledger = app(LedgerService::class);
+            if (Schema::hasTable('staff_ledger')) {
+                $why = 'Split changed' . ($note ? ': ' . $note : '');
+                foreach (\App\Modules\Lead\Models\StaffLedger::where('lead_id', $lead->id)->where('txn_type', 'credit')->whereNotNull('policy_id')->orderBy('id')->get() as $credit) {
+                    try { $ledger->reverse($credit, (int) $by, $why); } catch (ValidationException $e) { /* nothing left on it: already reversed */ }
+                }
+            }
+            $open = DB::table('admission_splits')->where('lead_id', $lead->id)->where('status', 'pending')->orderByDesc('id')->first() ?: $this->request($lead, $by);
+            return $this->approve((int) $open->id, $rows, $note, $by);
+        });
+    }
+
     public function reject(int $splitId, string $note, ?int $by): object
     {
         if (trim($note) === '') { throw ValidationException::withMessages(['note' => 'Please say why the split is rejected.']); }

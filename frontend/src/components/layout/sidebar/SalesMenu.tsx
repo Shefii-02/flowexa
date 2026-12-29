@@ -120,9 +120,10 @@ export default function SalesMenu() {
       </NestedAccordion>
       <FlatLink to="/crm/catalog" icon="📦" label="Catalog" section="catalog" />
       {/* ── SALES PERFORMANCE (moved here from HR) ── */}
-      <NestedAccordion id="sales-perf" icon="🎯" label="Sales performance" basePaths={['/hr/target', '/hr/sales-activity', '/hr/admin/sales', '/hr/admin/incentives', '/hr/admin/installment-rules']}>
+      <NestedAccordion id="sales-perf" icon="🎯" label="Sales performance" basePaths={['/hr/target', '/hr/sales-activity', '/hr/sales-day-reports', '/hr/admin/sales', '/hr/admin/incentives', '/hr/admin/installment-rules']}>
         <SubLink to="/hr/target" icon="🎯" label="My Target" />
         <SubLink to="/hr/sales-activity" icon="📞" label="Sales Activity" />
+        <SubLink to="/hr/sales-day-reports" icon="📝" label="Sales Day Reports" />
         <SubLink to="/hr/admin/sales" icon="🧾" label="Sales" />
         <SubLink to="/hr/admin/incentives" icon="🎁" label="Incentives" />
         <SubLink to="/hr/admin/installment-rules" icon="📑" label="Installment Rules" />

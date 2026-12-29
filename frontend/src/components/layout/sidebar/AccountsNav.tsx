@@ -13,8 +13,10 @@ export function AccountsNav() {
       <QLink top to="/dashboard" icon="🏠" label="Finance Home" />
 
       <SectionHeader label="Sales" />
-      <NestedAccordion id="ac-sales" icon="💼" label="Sales" basePaths={['/accounts/sales', '/accounts/payments/customer-advances', '/accounts/customers', '/accounts/recurring', '/accounts/reminders']}>
+      <NestedAccordion id="ac-sales" icon="💼" label="Sales" basePaths={['/accounts/sales', '/accounts/lead-sales', '/accounts/confirmations', '/accounts/payments/customer-advances', '/accounts/customers', '/accounts/recurring', '/accounts/reminders']}>
         <QLink to="/accounts/customers" icon="🧑‍💼" label="Customers" />
+        <QLink to="/accounts/lead-sales" icon="🎓" label="Lead sales" />
+        <QLink to="/accounts/confirmations" icon="✅" label="Admission confirmations" />
         <QLink to="/accounts/sales/quotations" icon="📝" label="Quotations" />
         <QLink to="/accounts/sales/invoices" icon="🧾" label="Invoices" />
         <QLink to="/accounts/sales/credit" icon="🏦" label="Customer credit & notes" />

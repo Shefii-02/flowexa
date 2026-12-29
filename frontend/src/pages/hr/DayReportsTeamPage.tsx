@@ -1,5 +1,7 @@
-// HR Admin → Day Reports: every staff member's end-of-day report for one day (and who has not sent one).
+// Sales performance → Sales Day Reports: every staff member's end-of-day SALES report for one day (calls, follow-ups, new, converted, sales) and who has not sent one.
+// (The HR day report — attendance, lateness, hours, leave — is HrDayReportsPage at /hr/admin/day-reports.)
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
@@ -13,7 +15,7 @@ export default function DayReportsTeamPage() {
   return (
     <div className="space-y-4 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="page-title">📝 Day Reports</h1><p className="page-sub">Each person's end-of-day report — {fmt.date(date)}</p></div>
+        <div><h1 className="page-title">📝 Sales Day Reports</h1><p className="page-sub">Each person's end-of-day sales report — {fmt.date(date)}. <Link to="/hr/admin/day-reports" className="text-brand-600 hover:underline">HR day report →</Link></p></div>
         <input type="date" className="input" max={todayLocal()} value={date} onChange={e => setDate(e.target.value)} />
       </div>
       {!d ? <div className="flex justify-center py-12"><Spinner /></div> : (

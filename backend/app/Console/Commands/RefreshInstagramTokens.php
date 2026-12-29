@@ -37,7 +37,7 @@ class RefreshInstagramTokens extends Command
             \App\Models\User::where('company_id', $a->company_id)
                 ->whereHas('role', fn ($q) => $q->whereIn('name', ['owner', 'admin']))->pluck('id')
                 ->each(fn ($id) => $push->sendToUser((int) $id, 'instagram', 'Instagram connection expired',
-                    "Reconnect @{$a->username} to resume your AutoDMs.", ['url' => '/instagram/autodm']));
+                    "Reconnect @{$a->username} to resume your AutoDMs.", ['url' => '/instagram/accounts', 'action' => 'open_instagram_accounts']));
         } catch (\Throwable $e) {
             Log::warning('Instagram token-expiry notification failed: ' . $e->getMessage());
         }

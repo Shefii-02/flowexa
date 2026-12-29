@@ -40,7 +40,7 @@ class SalesController extends Controller
         $this->guard();
 
         $q = ListingSale::where('company_id', $this->companyId())
-            ->with(['staff:id,name', 'listing:id,title,type', 'contact:id,name,phone,email', 'incentive:id,amount,status', 'lead:id,created_at,enrolled_at,sale_value,cost,stage,category,source'])
+            ->with(['staff:id,name', 'listing:id,title,type', 'contact:id,name,phone,email', 'incentive:id,amount,status', 'lead:id,created_at,enrolled_at,sale_value,cost,stage,category,source,verified_at,verification_rejected_at'])
             ->when($request->filled('staff_id'), fn ($x) => $x->where('staff_id', $request->integer('staff_id')))
             ->when($request->filled('listing_id'), fn ($x) => $x->where('listing_id', $request->integer('listing_id')))
             ->when($request->filled('from'), fn ($x) => $x->whereDate('sold_at', '>=', $request->date('from')))
@@ -77,6 +77,8 @@ class SalesController extends Controller
                 'deal_value' => $r->lead?->sale_value !== null ? (float) $r->lead->sale_value : null,
                 'lead_value' => $r->lead?->cost !== null ? (float) $r->lead->cost : null,
                 'category' => $r->lead?->category, 'source' => $r->lead?->source,
+                'lead_id' => $r->lead_id, 'stage' => $r->lead?->stage, 'purchase_amount' => $r->lead && $r->lead->stage === 'enrolled' ? $r->lead->purchaseAmount() : null,
+                'approval' => $r->lead ? ($r->lead->verified_at ? 'approved' : ($r->lead->verification_rejected_at ? 'rejected' : ($r->lead->stage === 'enrolled' ? 'pending' : null))) : null,   // confirmation pending / approved
                 'admission'  => $r->lead_id ? ($plan ? 'installment' : 'full') : null,
                 'installment' => $plan ? ['total' => $total, 'paid' => $got, 'balance' => max(0, round($total - $got, 2)), 'status' => $plan->status, 'incentive_on' => $basisLabel[$basis] ?? $basis] : null,
             ]);
@@ -114,6 +116,53 @@ class SalesController extends Controller
             'message' => 'Sale recorded.',
             'data'    => $sale->load(['staff:id,name', 'listing:id,title', 'incentive:id,amount,status']),
         ], 201);
+    }
+
+    /**
+     * PATCH /hr/sales/{id} { amount?, sold_at?, deal_value?, lead_value?, enrolled_at? } — an admin corrects a sale:
+     *   amount      what this row credits to the target (re-issues the sale: incentive and commission follow)
+     *   sold_at     the day it counts for (so the right month's target)
+     *   deal_value  the lead's deal value; when the admission already has credits posted they are reversed and posted again under the same split
+     *   lead_value  what the lead cost
+     *   enrolled_at when the lead was enrolled
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $this->guard();
+        $d = $request->validate(['amount' => ['nullable', 'numeric', 'min:0'], 'sold_at' => ['nullable', 'date'], 'deal_value' => ['nullable', 'numeric', 'min:0'], 'lead_value' => ['nullable', 'numeric', 'min:0'], 'enrolled_at' => ['nullable', 'date']]);
+        $cid = $this->companyId();
+        $sale = ListingSale::where('company_id', $cid)->findOrFail($id);
+        $lead = $sale->lead_id ? \App\Models\Lead::where('company_id', $cid)->find($sale->lead_id) : null;
+
+        $saleChanged = (array_key_exists('amount', $d) && $d['amount'] !== null && abs((float) $d['amount'] - (float) $sale->amount) > 0.004) || (!empty($d['sold_at']) && substr((string) $d['sold_at'], 0, 10) !== $sale->sold_at->toDateString());
+        if ($saleChanged && str_starts_with((string) $sale->note, 'Installment payment')) {
+            return response()->json(['message' => 'This row is an installment payment — change it from the lead\'s Installments tab.'], 422);
+        }
+        if (!$lead && (array_key_exists('deal_value', $d) || array_key_exists('lead_value', $d) || !empty($d['enrolled_at']))) {
+            return response()->json(['message' => 'This sale is not linked to a lead, so it has no deal value, lead cost or enrolled date to change.'], 422);
+        }
+
+        $out = \Illuminate\Support\Facades\DB::transaction(function () use ($d, $sale, $lead, $saleChanged) {
+            $dealChanged = false;
+            if ($lead) {
+                $patch = [];
+                if (array_key_exists('deal_value', $d) && $d['deal_value'] !== null && abs((float) $d['deal_value'] - (float) $lead->sale_value) > 0.004) { $patch['sale_value'] = $d['deal_value']; $dealChanged = true; }
+                if (array_key_exists('lead_value', $d) && $d['lead_value'] !== null) { $patch['cost'] = $d['lead_value']; }
+                if (!empty($d['enrolled_at'])) { $patch['enrolled_at'] = \Illuminate\Support\Carbon::parse($d['enrolled_at']); }
+                if ($patch) {
+                    $lead->forceFill($patch)->save();
+                    \App\Models\LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => auth()->id(), 'event' => 'conversion_edited', 'payload' => ['by_name' => auth()->user()->name, 'changes' => $patch]]);
+                }
+                // credits already posted for this admission use the deal value: post them again, with the same split, on the new figure
+                if ($dealChanged && \Illuminate\Support\Facades\Schema::hasTable('admission_snapshots') && ($snap = app(\App\Modules\Lead\Services\ContributionService::class)->current($lead))) {
+                    $rows = $snap->contributions()->get()->map(fn ($c) => ['user_id' => (int) $c->user_id, 'role' => $c->role, 'target' => (float) ($c->target_percent ?? $c->share_percent), 'points' => (float) ($c->points_percent ?? $c->share_percent), 'commission' => (float) ($c->commission_percent ?? $c->share_percent)])->all();
+                    if ($rows) { app(\App\Modules\Lead\Services\SplitApprovalService::class)->apply($lead->fresh(), $rows, 'Deal value corrected', (int) auth()->id()); }
+                }
+            }
+            return $saleChanged ? $this->sales->reissue($sale, array_filter(['amount' => $d['amount'] ?? null, 'sold_at' => $d['sold_at'] ?? null], fn ($v) => $v !== null)) : $sale;
+        });
+
+        return response()->json(['message' => 'Sale updated.', 'data' => $out->fresh(['staff:id,name', 'listing:id,title', 'incentive:id,amount,status'])]);
     }
 
     // DELETE /hr/sales/{id} — void a sale (removes its unpaid incentive).

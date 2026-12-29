@@ -15,7 +15,7 @@ export const ACCOUNTS_NAV: AccountsNavItem[] = [
 
   { path: 'vouchers', icon: '🧾', label: 'Vouchers', desc: 'Every sales, purchase, receipt, payment and journal entry.' },
 
-  { path: 'payments/receivable',         group: 'Payments', groupIcon: '💳', icon: '📥', label: 'Receivable',          desc: 'Invoices customers still owe you.' },
+  { path: 'payments/receivable',         group: 'Payments', groupIcon: '💳', icon: '📥', label: 'Receivable',          desc: 'Invoices customers still owe you — and the installments customers pay on admissions: what is overdue, due today and coming up.' },
   { path: 'payments/receivable-ageing',  group: 'Payments', groupIcon: '💳', icon: '⏳', label: 'Receivable ageing',   desc: 'Customer dues by how overdue they are.' },
   { path: 'payments/payable',            group: 'Payments', groupIcon: '💳', icon: '📤', label: 'Payable',             desc: 'Bills you still owe suppliers.' },
   { path: 'payments/payable-ageing',     group: 'Payments', groupIcon: '💳', icon: '⌛', label: 'Payable ageing',      desc: 'Supplier dues by how overdue they are.' },
@@ -23,7 +23,10 @@ export const ACCOUNTS_NAV: AccountsNavItem[] = [
   { path: 'payments/supplier-advances',  group: 'Payments', groupIcon: '💳', icon: '🤝', label: 'Supplier advances',   desc: 'Money paid before a bill arrived.' },
   { path: 'payments/report',             group: 'Payments', groupIcon: '💳', icon: '📑', label: 'Payment report',      desc: 'Receipts and payments over a period.' },
 
-  { path: 'customers', icon: '🧑‍💼', label: 'Customers', desc: 'Who owes you, what is overdue and their credit terms.' },
+  { path: 'lead-sales',     group: 'Sales', groupIcon: '💼', icon: '🎓', label: 'Lead sales',               desc: 'What the sales team converted — per staff member: collected, still owed, overdue and confirmed.' },
+  { path: 'confirmations',  group: 'Sales', groupIcon: '💼', icon: '✅', label: 'Admission confirmations',  desc: 'Converted leads waiting to be confirmed, with what the customer has paid so far.' },
+
+  { path: 'customers', icon: '🧑‍💼', label: 'Customers', desc: 'Who owes you, what is overdue and their credit terms — plus customers paying in installments, with dues and follow-ups.' },
   { path: 'suppliers', icon: '🏭', label: 'Suppliers', desc: 'Who you owe, what is overdue and their terms.' },
   { path: 'purchases/purchase-orders', icon: '📋', label: 'Purchase orders', desc: 'Orders to suppliers — receive one as a bill.' },
   { path: 'purchases/bills', icon: '🛒', label: 'Bills', desc: 'Purchase bills from suppliers.' },

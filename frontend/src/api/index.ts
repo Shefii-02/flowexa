@@ -564,6 +564,12 @@ export interface HandoverItem {
   from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; tasks: number; starts_at: string | null; ends_at: string | null; ended_at: string | null
 }
 export interface HandoverCandidate { id: number; name: string; phone: string | null; stage: string; open_tasks: number; next_follow_up_at: string | null; created_at: string }
+export interface SplitRow { user_id: number; role: string; target: number; points: number; commission: number; name?: string }
+export interface ConvertedRow {
+  lead_id: number; latest: TransferRow; moves: { source: string; type: string }[]; sale_value: number | string | null
+  handled: { id: number; name: string; roles: string[] }[]; handled_count: number
+  split: { status: 'suggested' | 'pending' | 'approved'; version: number | null; rows: SplitRow[] }
+}
 export interface TransferRow {
   id: number; key: string; source: 'handover' | 'assignment' | 'switch' | 'reassign'; lead_id: number; lead_name: string; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null
   from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; original_owner: HandoverPerson | null; current_owner: HandoverPerson | null; lead_stage: string | null; sale_value: number | string | null; enrolled_at: string | null; admission_status: 'pending' | 'approved' | 'rejected' | null; closer: string | null; lead_phone: string | null; lead_created_at: string | null; next_follow_up_at: string | null; last_active_at: string | null; can_return_original: boolean; tasks: number
@@ -580,6 +586,9 @@ export const leadRolesApi = {
   remove:   (id: number, reason: string) => api.delete(`/leads/roles/${id}`, { data: { reason } }),
   primary:  (id: number) => api.post(`/leads/roles/${id}/primary`),
 }
+export const leadSplitApi = {
+  apply: (leadId: number, rows: SplitRow[], note?: string) => api.post(`/leads/${leadId}/split/apply`, { rows: rows.map((r) => ({ user_id: r.user_id, role: r.role, target: r.target, points: r.points, commission: r.commission })), note }),
+}
 export const leadHandoverApi = {
   history: (leadId: number) => api.get<HandoverHistory>(`/leads/${leadId}/handovers`),
   create:  (leadId: number, d: { type: 'temporary' | 'permanent'; to_user_id: number; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post(`/leads/${leadId}/handovers`, d),
@@ -588,6 +597,7 @@ export const leadHandoverApi = {
   candidates: (p: { from_user_id: number; stage?: string; q?: string; sort?: string; dir?: string }) => api.get<{ count: number; open_tasks: number; by_stage: Record<string, number>; data: HandoverCandidate[] }>('/leads/handover-candidates', { params: p }),
   bulk: (d: { lead_ids: number[]; to_user_id: number; type: 'temporary' | 'permanent'; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post<{ done: number; requested: number; tasks: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handover-bulk', d),
   bulkUndo: (ids: number[], reason?: string) => api.post<{ undone: number; skipped: { id: number; why: string }[]; message: string }>('/leads/handovers/bulk-undo', { ids, reason }),
+  convertedSplits: (params?: { q?: string; user?: number; date_from?: string; date_to?: string }) => api.get<{ can_split: boolean; data: ConvertedRow[] }>('/leads/transferred-converted', { params }),
   returnToOriginalBulk: (lead_ids: number[], reason?: string) => api.post<{ done: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handovers/return-to-original-bulk', { lead_ids, reason }),
   returnToOriginal: (lead_id: number, reason?: string) => api.post('/leads/handovers/return-to-original', { lead_id, reason }),
   rollback: (id: number, reason?: string) => api.post(`/leads/handovers/${id}/rollback`, { reason }),
@@ -1447,4 +1457,22 @@ export const serviceRequestApi = {
   list:    (params: Record<string, unknown>) => api.get('/superadmin/service-requests', { params }),
   update:  (id: number, d: Record<string, unknown>) => api.put(`/superadmin/service-requests/${id}`, d),
   remove:  (id: number) => api.delete(`/superadmin/service-requests/${id}`),
+}
+
+// ── Accounts: what the sales team converted, and what customers still owe on it ─
+export interface DueInstallment { seq: number; due_date: string; amount: number; balance: number; status: string; overdue: boolean; promised_on: string | null; last_followup_at: string | null }
+export interface CustomerDue {
+  lead_id: number; customer: string | null; phone: string | null; product: string | null; staff: string | null; enrolled_at: string | null; deal_value: number; plan_total: number; paid: number; balance: number
+  overdue_amount: number; days_overdue: number; next_due: { date: string; amount: number; seq: number } | null; installments: DueInstallment[]; promised_on: string | null
+  last_followup_at: string | null; next_followup_at: string | null; confirmation: 'pending' | 'approved' | 'rejected'
+}
+export interface LeadSaleRow {
+  lead_id: number; customer: string | null; phone: string | null; product: string | null; staff_id: number | null; staff: string | null; enrolled_at: string | null; deal_value: number; lead_cost: number | null
+  mode: 'full' | 'installment'; collected: number; balance: number; overdue: number; next_due: { date: string; amount: number; seq: number } | null; next_followup_at: string | null; last_followup_at: string | null
+  confirmation: 'pending' | 'approved' | 'rejected'
+}
+export interface StaffSales { staff_id: number | null; staff: string; admissions: number; deal_value: number; collected: number; balance: number; overdue: number; pending: number; approved: number }
+export const accountsLeadSalesApi = {
+  report: (p?: { from?: string; to?: string; staff_id?: number; status?: string }) => api.get<{ from: string; to: string; totals: Record<string, number>; by_staff: StaffSales[]; data: LeadSaleRow[] }>('/accounts/lead-sales', { params: p }),
+  dues: (p?: { view?: string; staff_id?: number }) => api.get<{ summary: Record<string, number>; view: string; data: CustomerDue[] }>('/accounts/customer-dues', { params: p }),
 }

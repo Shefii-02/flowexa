@@ -63,7 +63,7 @@ class LeadController extends Controller
     public function show(int $lead): JsonResponse
     {
         $l = $this->leadService->show($lead, auth()->user()->company_id, auth()->id(), $this->canViewAll());
-        return response()->json(['lead' => new LeadResource($l)]);
+        return response()->json(['lead' => new LeadResource($l), 'purchase_amount' => $l->stage === 'enrolled' ? $l->purchaseAmount() : null]);   // what the customer paid at purchase (first payment for installments)
     }
 
     public function store(CreateLeadRequest $request): JsonResponse

@@ -136,8 +136,14 @@ class PayoutService
     private function emit(Lead $lead, array $policy, $snap, $r, string $ref, string $kind, float $points, float $amount, ?int $by, float $base = 0.0, bool $approvedNow = false, float $target = 0.0): void
     {
         if (($kind === 'points' ? $points : ($kind === 'target' ? $target : $amount)) == 0.0) { return; }
+        // already posted — unless that credit has since been reversed in full (a changed split reverses and re-posts; a part-refund still counts as posted)
         $dup = StaffLedger::where('lead_id', $lead->id)->where('payment_ref', $ref)->where('user_id', $r->user_id)->where('role', $r->role)->where('txn_type', 'credit')
-            ->when($kind === 'points', fn ($q) => $q->where('points', '>', 0), fn ($q) => $kind === 'target' ? $q->where('target_credit', '>', 0) : $q->where('amount', '>', 0))->exists();
+            ->when($kind === 'points', fn ($q) => $q->where('points', '>', 0), fn ($q) => $kind === 'target' ? $q->where('target_credit', '>', 0) : $q->where('amount', '>', 0))->get()
+            ->contains(function ($c) use ($kind) {
+                $done = StaffLedger::where('reverses_id', $c->id)->get();
+                $left = $kind === 'points' ? (float) $c->points + $done->sum('points') : ($kind === 'target' ? (float) $c->target_credit + $done->sum('target_credit') : (float) $c->amount + $done->sum('amount'));
+                return $left > 0.004;
+            });
         if ($dup) { return; }
         $held = !$approvedNow && LeadRules::countApprovedOnly((int) $lead->company_id) && !$lead->verified_at;
         $status = in_array($kind, ['points', 'target'], true) ? 'approved' : ($held ? 'pending' : ($policy['approval']['commission_required'] ? 'earned' : 'approved'));

@@ -845,6 +845,7 @@ Route::prefix('v1')->group(function () {
             Route::post('checklists/{id}/settlement', [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'settlement'])->whereNumber('id');
             Route::get('overview',    [\App\Modules\Hr\Http\Controllers\HrOverviewController::class, 'show']);   // HR Home in one call
             Route::get('day-reports', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'team']);
+            Route::get('day-summary', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'hrSummary']);   // the HR (attendance) day report
             Route::get('my-day', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'myDay']);   // overdue + today + tomorrow in one list
             Route::get('dashboard/sales-me', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'me']);   // a sales person's own overview
 
@@ -929,6 +930,7 @@ Route::prefix('v1')->group(function () {
                 Route::put('sales/targets',  [\App\Modules\Hr\Http\Controllers\SalesController::class, 'targetsSave']);
                 Route::delete('sales/targets', [\App\Modules\Hr\Http\Controllers\SalesController::class, 'targetsClear']);
                 Route::post('sales',         [\App\Modules\Hr\Http\Controllers\SalesController::class, 'store']);
+                Route::patch('sales/{id}',   [\App\Modules\Hr\Http\Controllers\SalesController::class, 'update'])->whereNumber('id');
                 Route::delete('sales/{id}',  [\App\Modules\Hr\Http\Controllers\SalesController::class, 'destroy']);
             });
 
@@ -1079,6 +1081,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/temporary-assignments', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'index'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/cover-requests/{id}/approve', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'approve'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::post('/cover-requests/{id}/reject', [\App\Modules\Lead\Http\Controllers\CoverRequestController::class, 'reject'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
+            Route::get('/transferred-converted',    [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'convertedSplits'])->middleware('permission:leads.view');
             Route::get('/handovers',                [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'list'])->middleware('permission:leads.view');
             Route::get('/handover-candidates',      [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'candidates'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handover-bulk',           [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'bulk'])->middleware(['permission:leads.manage', 'company.wide']);
@@ -1113,6 +1116,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/payout/splits', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'queue'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::get('/{lead}/journey', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'show'])->middleware('permission:leads.view')->whereNumber('lead');
             Route::post('/{lead}/split/approve', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'approve'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
+            Route::post('/{lead}/split/apply',  [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'apply'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             Route::post('/{lead}/split/reject', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'reject'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             Route::post('/{lead}/split/request', [\App\Modules\Lead\Http\Controllers\LeadJourneyController::class, 'request'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('lead');
             // who holds which role on a lead (owner / follow-up / closer / receiver)
@@ -1322,6 +1326,8 @@ Route::prefix('v1')->group(function () {
             Route::put('settings',  [AccountsController::class, 'saveSettings'])->middleware($manage);
             Route::get('dashboard', [AccountsController::class, 'dashboard'])->middleware($read);
             Route::get('home',      \App\Modules\Accounts\Http\Controllers\AccountsHomeController::class)->middleware($read);
+            Route::get('lead-sales',    [\App\Modules\Accounts\Http\Controllers\LeadSalesController::class, 'index'])->middleware($read);      // what the sales team converted: collected, owed, due, confirmed
+            Route::get('customer-dues', [\App\Modules\Accounts\Http\Controllers\LeadSalesController::class, 'dues'])->middleware($read);   // customers paying in installments: overdue, upcoming, follow-ups
             Route::get('gst-calendar',          [\App\Modules\Accounts\Http\Controllers\GstFilingController::class, 'calendar'])->middleware($read);
             Route::post('gst-filings',          [\App\Modules\Accounts\Http\Controllers\GstFilingController::class, 'file'])->middleware($manage);
             Route::delete('gst-filings/{id}',   [\App\Modules\Accounts\Http\Controllers\GstFilingController::class, 'unfile'])->whereNumber('id')->middleware($manage);

@@ -65,7 +65,7 @@ export const PAGE_SECTIONS: PageSection[] = [
   ] },
   { section: 'Accounts', pages: [
     p('/accounts', 'Dashboard', 'accounts.read'), p('/accounts/sales/quotations', 'Quotations', 'accounts.read'), p('/accounts/sales/invoices', 'Invoices', 'accounts.read'),
-    p('/accounts/sales/credit', 'Customer credit', 'accounts.read'), p('/accounts/vouchers', 'Vouchers', 'accounts.read'), p('/accounts/payments/receivable', 'Receivable', 'accounts.read'),
+    p('/accounts/sales/credit', 'Customer credit', 'accounts.read'), p('/accounts/vouchers', 'Vouchers', 'accounts.read'), p('/accounts/lead-sales', 'Lead sales', 'accounts.read'), p('/accounts/confirmations', 'Admission confirmations', 'accounts.read'), p('/accounts/payments/receivable', 'Receivable', 'accounts.read'),
     p('/accounts/payments/receivable-ageing', 'Receivable ageing', 'accounts.read'), p('/accounts/payments/payable', 'Payable', 'accounts.read'),
     p('/accounts/payments/payable-ageing', 'Payable ageing', 'accounts.read'), p('/accounts/payments/customer-advances', 'Customer advances', 'accounts.read'),
     p('/accounts/payments/supplier-advances', 'Supplier advances', 'accounts.read'), p('/accounts/payments/report', 'Payment report', 'accounts.read'),

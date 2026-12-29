@@ -257,6 +257,27 @@ class Lead extends Model
         return false;
     }
 
+    /**
+     * The purchase amount: what the customer paid when they bought — the whole price for a one-time purchase, the FIRST payment for an installment plan. Null while nothing has been paid.
+     */
+    public function purchaseAmount(): ?float
+    {
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('lead_installment_plans')) {
+                $plan = \Illuminate\Support\Facades\DB::table('lead_installment_plans')->where('lead_id', $this->id)->where('status', '!=', 'cancelled')->orderByDesc('id')->first();
+                if ($plan) {
+                    $first = \Illuminate\Support\Facades\DB::table('lead_installment_payments as p')->join('lead_installments as i', 'i.id', '=', 'p.installment_id')->where('i.plan_id', $plan->id)->whereNull('p.reversed_at')->orderBy('p.paid_on')->orderBy('p.id')->value('p.amount');
+                    return $first !== null ? (float) $first : null;
+                }
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('listing_sales')) {
+                $sale = \Illuminate\Support\Facades\DB::table('listing_sales')->where('lead_id', $this->id)->whereNull('deleted_at')->orderBy('id')->value('amount');
+                if ($sale !== null) { return (float) $sale; }
+            }
+        } catch (\Throwable $e) { /* tables not there yet */ }
+        return null;
+    }
+
     /** Stores the original owner without a second model event; quietly does nothing where the column is not there yet (migration not run). */
     private static function recordOriginalOwner(Lead $lead, int $userId): void
     {

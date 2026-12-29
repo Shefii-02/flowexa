@@ -187,6 +187,23 @@ class SalesService
         foreach ($rows as $inc) { $inc->delete(); }
     }
 
+    /**
+     * Correct a recorded sale's amount or date: the old sale is voided (its unpaid incentive and the commission it earned are taken back) and the corrected one is
+     * recorded in its place, so the incentive, the target credit and the commission all follow the new figures. A sale whose incentive was already paid out stays.
+     */
+    public function reissue(ListingSale $sale, array $changes): ListingSale
+    {
+        $data = [
+            'listing_id' => $sale->listing_id, 'lead_id' => $sale->lead_id, 'contact_id' => $sale->contact_id, 'staff_id' => $sale->staff_id,
+            'item_label' => $sale->item_label, 'amount' => $changes['amount'] ?? (float) $sale->amount, 'currency' => $sale->currency,
+            'sold_at' => $changes['sold_at'] ?? $sale->sold_at->toDateString(), 'note' => $sale->note, 'created_by' => $sale->created_by,
+        ];
+        return DB::transaction(function () use ($sale, $data) {
+            $this->void($sale);
+            return $this->record((int) $sale->company_id, $data);
+        });
+    }
+
     /** Reverse a sale — removes its incentive unless already paid. */
     public function void(ListingSale $sale): void
     {

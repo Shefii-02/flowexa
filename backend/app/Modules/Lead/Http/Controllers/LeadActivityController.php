@@ -166,6 +166,7 @@ class LeadActivityController extends Controller
     {
         $d = $request->validate(['cost' => ['nullable', 'numeric', 'min:0', 'max:99999999']]);
         $l = $this->lead($lead);
+        if ($l->stage === 'enrolled' && $l->verified_at && (float) ($d['cost'] ?? 0) !== (float) $l->cost && !\App\Modules\Lead\Services\LeadService::mayEditConfirmed(auth()->user())) { throw \App\Modules\Lead\Exceptions\LeadException::confirmedLocked(); }
         $l->update(['cost' => $d['cost'] ?? null]);
         return response()->json(['message' => 'Lead cost saved.', 'cost' => $l->fresh()->cost]);
     }
