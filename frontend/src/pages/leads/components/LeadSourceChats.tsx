@@ -1,5 +1,5 @@
-// The lead's Chat tab: a SEPARATE card per channel — WhatsApp Chat · WhatsApp Cloud · Instagram · Website chat · Messenger (Meta) · Other — the lead's own source first.
-// Each card shows the latest messages and its own "Open chat" opens that channel's conversation in a right-hand drawer.
+// The lead's Chat tab: an inner tab per AVAILABLE source — WhatsApp Chat · WhatsApp Cloud · Website chat · Instagram · Messenger (Meta) · Other — opening on the lead's own source.
+// Clicking a tab shows that channel's card (its latest messages); its "Open chat" opens the whole conversation in a right-hand drawer.
 //   WhatsApp Chat / WhatsApp Cloud  → the chat card + drawer from LeadChat, passed in as `nodes`
 //   Instagram · Website chat        → shown when the customer has conversations there (or the lead came from there)
 //   Messenger (Meta ads / Facebook) → a note card: Messenger chats are not stored in Teamzo
@@ -96,17 +96,8 @@ const LOGGED_KINDS = ['message', 'whatsapp', 'email', 'other']
 const KIND_LABEL: Record<string, string> = { message: 'Message', whatsapp: 'WhatsApp', email: 'E-mail', other: 'Note' }
 
 /** "Other": the conversations staff wrote down by hand — messages, WhatsApp, e-mails, other notes. */
-function OtherCard({ leadId, primary, source, onLoaded }: { leadId: number; primary: boolean; source?: string | null; onLoaded: (n: number) => void }) {
-  const [rows, setRows] = useState<Logged[] | null>(null)
+function OtherCard({ rows, primary, source }: { rows: Logged[]; primary: boolean; source?: string | null }) {
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    let off = false
-    leadActivityApi.list(leadId).then((r) => { if (off) return; const list = ((r.data?.data ?? []) as Logged[]).filter((a) => LOGGED_KINDS.includes(a.kind) && a.notes && !/\(logged automatically\)$/.test(a.notes)); setRows(list); onLoaded(list.length) })
-      .catch(() => { if (!off) setRows([]) })
-    return () => { off = true }
-  }, [leadId]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (rows === null) return null
-  if (rows.length === 0 && !primary) return null
   const List = ({ items }: { items: Logged[] }) => (
     <div className="space-y-2">
       {items.map((a) => (
@@ -129,29 +120,52 @@ function OtherCard({ leadId, primary, source, onLoaded }: { leadId: number; prim
   )
 }
 
+const TAB_LABEL: Record<Group, { icon: string; label: string }> = {
+  wa_chat: { icon: '💬', label: 'WhatsApp Chat' }, wa_cloud: { icon: '📥', label: 'WhatsApp Cloud' }, website: { icon: '🌐', label: 'Website widget' },
+  instagram: { icon: '📸', label: 'Instagram' }, messenger: { icon: '💬', label: 'Messenger' }, other: { icon: '✉️', label: 'Other' },
+}
+const ORDER: Group[] = ['wa_chat', 'wa_cloud', 'website', 'instagram', 'messenger', 'other']
+
 export default function LeadSourceChats({ leadId, source, nodes }: { leadId: number; source?: string | null; nodes: { wa_chat?: ReactNode; wa_cloud?: ReactNode } }) {
   const [sum, setSum] = useState<Summary | null>(null)
+  const [logged, setLogged] = useState<Logged[] | null>(null)
+  const [active, setActive] = useState<Group | null>(null)
   useEffect(() => {
     let off = false
-    leadApi.chats(leadId).then((r) => { if (!off) setSum(r.data) }).catch(() => { /* the channel cards just stay out */ })
+    leadApi.chats(leadId).then((r) => { if (!off) setSum(r.data) }).catch(() => { /* the channel tabs just stay out */ })
+    leadActivityApi.list(leadId).then((r) => { if (!off) setLogged(((r.data?.data ?? []) as Logged[]).filter((a) => LOGGED_KINDS.includes(a.kind) && a.notes && !/\(logged automatically\)$/.test(a.notes))) }).catch(() => { if (!off) setLogged([]) })
     return () => { off = true }
   }, [leadId])
 
   const group = sourceGroup(source)
-  const cards: { key: Group; node: ReactNode }[] = []
-  if (nodes.wa_chat) cards.push({ key: 'wa_chat', node: nodes.wa_chat })
-  if (nodes.wa_cloud) cards.push({ key: 'wa_cloud', node: nodes.wa_cloud })
+  // the AVAILABLE sources: the channels this customer has, plus the one the lead came from
+  const available: { key: Group; count: number | null; node: ReactNode }[] = []
+  const add = (key: Group, count: number | null, node: ReactNode) => available.push({ key, count, node })
+  if (nodes.wa_chat) add('wa_chat', null, nodes.wa_chat)
+  if (nodes.wa_cloud) add('wa_cloud', null, nodes.wa_cloud)
   if (sum) {
-    for (const ch of ['instagram', 'website'] as const) {
-      const threads = sum.channels[ch].list ?? []
-      if (sum.channels[ch].available || group === ch) cards.push({ key: ch, node: <ChannelCard leadId={leadId} channel={ch} threads={threads} primary={group === ch} /> })
-    }
-    if (group === 'messenger') cards.push({ key: 'messenger', node: (
+    const web = sum.channels.website.list ?? [], ig = sum.channels.instagram.list ?? []
+    if (sum.channels.website.available || group === 'website') add('website', web.length, <ChannelCard leadId={leadId} channel="website" threads={web} primary={group === 'website'} />)
+    if (sum.channels.instagram.available || group === 'instagram') add('instagram', ig.length, <ChannelCard leadId={leadId} channel="instagram" threads={ig} primary={group === 'instagram'} />)
+    if (group === 'messenger') add('messenger', null, (
       <div className="card p-5" data-testid="chat-card-messenger"><p className="mb-2 text-sm font-semibold text-gray-800">💬 Messenger <span className="ml-1 rounded-full bg-brand-100 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700">came from here</span></p>
-        <p className="rounded-md border border-gray-200 bg-gray-50 px-2 py-1.5 text-[12px] text-gray-600">{sum.channels.facebook.note}</p></div>) })
+        <p className="rounded-md border border-gray-200 bg-gray-50 px-2 py-1.5 text-[12px] text-gray-600">{sum.channels.facebook.note}</p></div>))
   }
-  cards.push({ key: 'other', node: <OtherCard leadId={leadId} primary={group === 'other'} source={source} onLoaded={() => undefined} /> })
-  // the lead's own channel first
-  cards.sort((a, b) => Number(b.key === group) - Number(a.key === group))
-  return <>{cards.map((c) => <div key={c.key}>{c.node}</div>)}</>
+  if (logged && (logged.length > 0 || group === 'other')) add('other', logged.length, <OtherCard rows={logged} primary={group === 'other'} source={source} />)
+  available.sort((x, y) => ORDER.indexOf(x.key) - ORDER.indexOf(y.key))
+
+  if (available.length === 0) return null
+  const current = available.find((x) => x.key === active) ?? available.find((x) => x.key === group) ?? available[0]   // opens on the lead's own source
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Chat source">
+        {available.map((x) => (
+          <button key={x.key} role="tab" aria-selected={current.key === x.key} onClick={() => setActive(x.key)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium ${current.key === x.key ? 'border-brand-600 bg-brand-600 text-white' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>
+            {TAB_LABEL[x.key].icon} {TAB_LABEL[x.key].label}{x.count !== null && <span className="ml-1 opacity-70">({x.count})</span>}{x.key === group && <span className="ml-1 opacity-70" title="The lead came from here">●</span>}
+          </button>))}
+      </div>
+      <div key={current.key}>{current.node}</div>
+    </div>
+  )
 }
