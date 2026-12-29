@@ -363,6 +363,21 @@ class LeadAssignmentController extends Controller
         return response()->json(['data' => $assignment->fresh(['contact', 'staff', 'lead:id,source,category,origin_label,created_at'])]);
     }
 
+    // POST /api/v1/lead-assignments/transfer-bulk { lead_ids[], to_staff_id, reason? } — transfer several leads' open assignments to one staff member
+    public function transferBulk(Request $request): JsonResponse
+    {
+        $d = $request->validate(['lead_ids' => 'required|array|min:1|max:500', 'lead_ids.*' => 'integer', 'to_staff_id' => 'required|integer', 'reason' => 'nullable|string|max:500']);
+        $done = 0; $skipped = [];
+        foreach (array_unique($d['lead_ids']) as $leadId) {
+            $a = LeadAssignment::where('company_id', Auth::user()->company_id)->where('lead_id', $leadId)->whereNotIn('status', ['completed', 'dropped'])->latest('id')->first();
+            if (! $a) { $skipped[] = ['lead_id' => (int) $leadId, 'why' => 'No open assignment on this lead — use Transfer for good.']; continue; }
+            if ((int) $a->staff_id === (int) $d['to_staff_id']) { $skipped[] = ['lead_id' => (int) $leadId, 'why' => 'Already with that person.']; continue; }
+            try { $this->transfer(new Request(['to_staff_id' => $d['to_staff_id'], 'reason' => $d['reason'] ?? null]), (int) $a->id); $done++; }
+            catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Validation\ValidationException $e) { $skipped[] = ['lead_id' => (int) $leadId, 'why' => $e->getMessage() ?: 'Not allowed.']; }
+        }
+        return response()->json(['done' => $done, 'skipped' => $skipped, 'message' => "{$done} lead(s) transferred." . ($skipped ? ' ' . count($skipped) . ' skipped.' : '')]);
+    }
+
     // POST /api/v1/lead-assignments/{id}/transfer
     public function transfer(Request $request, int $id): JsonResponse
     {

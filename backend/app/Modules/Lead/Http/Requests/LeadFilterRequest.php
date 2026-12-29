@@ -14,6 +14,7 @@ class LeadFilterRequest extends FormRequest
     public function rules(): array {
         return [
             'stage'       => ['nullable', \Illuminate\Validation\Rule::in(\App\Modules\Lead\Services\LeadStageService::keys((int) auth()->user()?->company_id))],
+            'stages'      => ['nullable', 'string', 'max:200'],   // comma-separated stage keys; unknown ones simply match nothing
             'priority'    => ['nullable', \Illuminate\Validation\Rule::in(array_merge(\App\Modules\Lead\Services\LeadPriorityService::keys((int) auth()->user()?->company_id)))],
             'category'    => ['nullable', 'string', 'max:100'],
             'assigned_to' => ['nullable', 'integer'],

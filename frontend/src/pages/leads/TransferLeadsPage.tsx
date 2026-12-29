@@ -5,6 +5,9 @@ import { leadAssignmentApi, leadHandoverApi, leadSwitchApi, type TransferRow } f
 import { Button, EmptyState, Spinner } from '@/components/ui'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { getError, stageConfig } from '@/utils'
+import DateRangePicker from '@/components/ui/DateRangePicker'
+import { useLeadStages } from '@/hooks/useLeadStages'
+import TransferActionDrawer, { type TransferMode } from './components/TransferActionDrawer'
 import TransferHowItWorks from './components/TransferHowItWorks'
 import { TRANSFER_SECTIONS } from './components/transferSections'
 
@@ -39,18 +42,21 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
   const [fromUser, setFromUser] = useState('')
   const [toUser, setToUser] = useState('')
   const [reason, setReason] = useState('')
+  const [leadStage, setLeadStage] = useState('')
+  const { stages } = useLeadStages()
+  const [drawer, setDrawer] = useState(false)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
-  useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { leadSwitchApi.staffOptions(true).then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
   const [busy, setBusy] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())   // selected rows (by row key) for the bulk roll-back
   const [bulkBusy, setBulkBusy] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
-    leadHandoverApi.list({ status: status || undefined, q: q.trim() || undefined, from_user: fromUser ? +fromUser : undefined, to_user: toUser ? +toUser : undefined, reason: reason || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined }).then((r) => { setRows(r.data.data); setCanAct(r.data.can_act); setPicked((p) => new Set([...p].filter((k) => r.data.data.some((x) => x.key === k)))) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
-  }, [status, q, fromUser, toUser, reason, dateFrom, dateTo])
+    leadHandoverApi.list({ status: status || undefined, q: q.trim() || undefined, from_user: fromUser ? +fromUser : undefined, to_user: toUser ? +toUser : undefined, reason: reason || undefined, lead_stage: leadStage || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined }).then((r) => { setRows(r.data.data); setCanAct(r.data.can_act); setPicked((p) => new Set([...p].filter((k) => r.data.data.some((x) => x.key === k)))) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
+  }, [status, q, fromUser, toUser, reason, leadStage, dateFrom, dateTo])
   useEffect(() => { load() }, [load])
 
   const act = async (r: TransferRow, kind: 'recall' | 'rollback' | 'original') => {
@@ -103,7 +109,7 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
           <div className="space-y-1 min-w-0 flex-1">
             <div className="font-medium text-gray-900">{r.can_open ? <Link to={`/crm/leads/${r.lead_id}`} className="hover:underline">{r.lead_name}</Link> : r.lead_name}
               <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${st.tone}`}>{st.label}</span>
-              {r.lead_stage && <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600" title="The lead's status now">Lead: {stageConfig[r.lead_stage]?.label ?? r.lead_stage}</span>}</div>
+              {r.lead_stage && <span className={`ml-1 badge ${stageConfig[r.lead_stage]?.badge ?? 'badge-gray'}`} title="The lead's status now">Lead: {stageConfig[r.lead_stage]?.label ?? r.lead_stage}</span>}</div>
             <div className="text-xs text-gray-600">{r.lead_phone ? <>📞 {r.lead_phone}</> : <span className="text-gray-300">No number</span>}
               <span className="text-gray-400"> · created {shortDate(r.lead_created_at)} · last active {shortDate(r.last_active_at)}</span>
               {r.next_follow_up_at ? <span className={`ml-1 rounded-full px-1.5 py-0.5 font-medium ${followTone(r.next_follow_up_at)}`}>next follow-up {when(r.next_follow_up_at)}</span> : <span className="text-gray-300"> · no follow-up set</span>}</div>
@@ -127,19 +133,22 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div><h1 className="text-xl font-bold text-gray-900">{single ? `${single.icon} ${single.title}` : 'Transfer leads'}{single && <span className="ml-2 align-middle"><TransferHowItWorks kind={single.key} /></span>}</h1>
           <p className="text-sm text-gray-500">{single ? single.hint : canAct ? 'Every transfer and cover in the company.' : 'Transfers you sent, received or ordered.'}</p></div>
+        {single && canAct && single.key !== 'switch' && <Button onClick={() => setDrawer(true)}>➕ {single.key === 'temporary' ? 'New temporary assignment' : single.key === 'reassign' ? 'Reassign leads' : single.key === 'assignment' ? 'Transfer leads' : 'Transfer for good'}</Button>}
         <select className="input w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           {Object.entries(STATUS).filter(([k]) => k !== 'superseded').map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </select>
       </div>
-      <div className="card p-3 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2">
-        <input className="input col-span-2 lg:col-span-1" placeholder="Search lead…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" value={fromUser} onChange={(e) => setFromUser(e.target.value)}><option value="">From: anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <select className="input" value={toUser} onChange={(e) => setToUser(e.target.value)}><option value="">To: anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Any reason</option>{['staff_on_leave', 'staff_absent', 'staff_unavailable', 'workload', 'admin_decision', 'left_company', 'other'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}</select>
-        <input type="date" className="input" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From date" />
-        <input type="date" className="input" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To date" />
-        <button className="text-sm text-gray-500 hover:text-gray-800" onClick={() => { setQ(''); setFromUser(''); setToUser(''); setReason(''); setDateFrom(''); setDateTo(''); setStatus('') }}>Clear filters</button>
+      <div className="card p-3 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 items-end">
+        <label className="block text-xs text-gray-500 col-span-2 md:col-span-1">Search lead<input className="input mt-1 w-full" placeholder="Name / mobile…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="block text-xs text-gray-500">From staff<select className="input mt-1 w-full" value={fromUser} onChange={(e) => setFromUser(e.target.value)}><option value="">Anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="block text-xs text-gray-500">To staff<select className="input mt-1 w-full" value={toUser} onChange={(e) => setToUser(e.target.value)}><option value="">Anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="block text-xs text-gray-500">Lead status<select className="input mt-1 w-full" value={leadStage} onChange={(e) => setLeadStage(e.target.value)}><option value="">All statuses</option>{(stages ?? []).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select></label>
+        <label className="block text-xs text-gray-500">Reason<select className="input mt-1 w-full" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Any reason</option>{['staff_on_leave', 'staff_absent', 'staff_unavailable', 'workload', 'admin_decision', 'left_company', 'other'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}</select></label>
+        <div className="col-span-2 md:col-span-2 lg:col-span-1">
+          <DateRangePicker label="Moved between" from={dateFrom} to={dateTo} onChange={(f, t) => { setDateFrom(f); setDateTo(t) }} />
+        </div>
+        <button className="text-sm text-gray-500 hover:text-gray-800 text-left pb-2" onClick={() => { setQ(''); setFromUser(''); setToUser(''); setReason(''); setLeadStage(''); setDateFrom(''); setDateTo(''); setStatus('') }}>Clear filters</button>
       </div>
       {loading ? <div className="flex justify-center py-12"><Spinner /></div> : single ? (
         rows.filter(single.match).length === 0 ? <EmptyState icon={single.icon} title={`No ${single.title.toLowerCase()} yet`} /> : <div className="card overflow-hidden"><RowList list={rows.filter(single.match)} /></div>
@@ -166,6 +175,7 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
           })}
         </div>
       )}
+      {single && canAct && single.key !== 'switch' && <TransferActionDrawer mode={single.key as TransferMode} open={drawer} onClose={() => setDrawer(false)} onDone={load} />}
     </div>
   )
 }

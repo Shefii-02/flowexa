@@ -246,6 +246,27 @@ class Lead extends Model
         return false;
     }
 
+    /**
+     * Who had this lead first. The stored original owner when there is one; for older leads that were moved before it was recorded, the person it came
+     * FROM in its earliest move (or, when that move gave it its first owner, the person it went to). Null when nothing tells.
+     */
+    public function resolveOriginalOwnerId(): ?int
+    {
+        if ($this->original_owner_id) { return (int) $this->original_owner_id; }
+        $e = LeadEvent::where('lead_id', $this->id)->whereIn('event', ['assigned', 'reassigned_bulk', 'handover_permanent', 'handover_temporary', 'handed_over'])->orderBy('id')->get()
+            ->first(fn ($x) => is_numeric($x->payload['from'] ?? null) || is_numeric($x->payload['to'] ?? null));
+        if ($e) { return (int) (is_numeric($e->payload['from'] ?? null) ? $e->payload['from'] : $e->payload['to']); }
+        return $this->assigned_to ? (int) $this->assigned_to : null;
+    }
+
+    /** Writes the resolved original owner onto an older lead that never had one (never overwrites an existing one). */
+    public function backfillOriginalOwner(): ?int
+    {
+        $id = $this->resolveOriginalOwnerId();
+        if (! $this->original_owner_id && $id) { $this->forceFill(['original_owner_id' => $id])->save(); }
+        return $id;
+    }
+
     /** The original owner is set once — to whoever holds the lead when it first changes hands — and no transfer, switch or reassignment changes it afterwards. */
     public function fixOriginalOwner(): void
     {

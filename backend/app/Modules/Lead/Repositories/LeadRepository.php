@@ -91,6 +91,7 @@ class LeadRepository implements LeadRepositoryInterface
     {
         return $query
             ->when($filter->stage,      fn($q) => $q->where('stage', $filter->stage))
+            ->when($filter->stages,     fn($q) => $q->whereIn('stage', array_values(array_filter(array_map('trim', explode(',', $filter->stages))))))
             ->when($filter->priority,   fn($q) => $q->where('priority', $filter->priority))
             ->when($filter->category,   fn($q) => $q->where(fn ($w) => $w->where('leads.category', $filter->category)->orWhere(fn ($x) => $x->inCategory($filter->category))))   // any of its categories, not just the primary
             ->when($filter->assignedTo && !$filter->followup && !$filter->contactFrom && !$filter->contactTo && !$filter->dueFrom && !$filter->dueTo, fn($q) => $q->where('assigned_to', $filter->assignedTo))
@@ -471,8 +472,8 @@ class LeadRepository implements LeadRepositoryInterface
             'lost_unowned'    => $head['lost_unowned'],
             'starred'         => $userId ? (clone $leads)->whereHas('stars', fn ($s) => $s->where('user_id', $userId))->count() : 0,   // the leads I starred
             'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->where('stage', '!=', 'lost')->count(),
-                                      // the card's parts: where today's new leads stand now
-                                      'new' => $newToday()->where('stage', 'new')->count(), 'follow_up' => $newToday()->where('stage', 'follow_up')->count(), 'converted' => $newToday()->where('stage', 'enrolled')->count()],
+                                      // the card's parts: where today's new leads stand now (Follow-ups = contacted + follow up: worked on, not yet converted)
+                                      'new' => $newToday()->where('stage', 'new')->count(), 'follow_up' => $newToday()->whereIn('stage', ['contacted', 'follow_up'])->count(), 'converted' => $newToday()->where('stage', 'enrolled')->count()],
             'contacts_today'  => ['total' => $newTotal, 'completed' => $newContacted, 'pending' => $newTotal - $newContacted],   // today's new leads: contacted vs still waiting
             'followups_today' => ['total' => $tasks('today_all'), 'pending' => $tasks('today_pending'), 'completed' => $tasks('today_done')],
             'followups_missed' => ['total' => $tasks('missed_all'), 'pending' => $tasks('missed_pending'), 'completed' => $tasks('missed_done')]

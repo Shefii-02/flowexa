@@ -75,11 +75,14 @@ class LeadSwitchRequestController extends Controller
 
     // GET /leads/staff-options — the people the transfer / switch pages offer in their From / To / staff pickers. Needs only leads.view (no staff-list permission):
     // a manager gets everyone active in the company, anyone else themselves and the staff under their "Accessible users".
-    public function staffOptions(): JsonResponse
+    public function staffOptions(Request $request): JsonResponse
     {
         $u = auth()->user();
-        $rows = User::where('company_id', $this->cid())->where('is_active', true)->when(! $this->manager(), fn ($q) => $q->whereIn('id', $u->leadOwnerIds()))->orderBy('name')->get(['id', 'name']);
-        return response()->json(['data' => $rows->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->values()]);
+        // ?with_inactive=1 (managers): also people who have left or been deactivated — their transfers and switches still belong in the history pickers
+        $withInactive = $request->boolean('with_inactive') && $this->manager();
+        $rows = User::where('company_id', $this->cid())->when(! $withInactive, fn ($q) => $q->where('is_active', true))
+            ->when(! $this->manager(), fn ($q) => $q->whereIn('id', $u->leadOwnerIds()))->orderByDesc('is_active')->orderBy('name')->get(['id', 'name', 'is_active']);
+        return response()->json(['data' => $rows->map(fn ($m) => ['id' => $m->id, 'name' => $m->name . ($m->is_active ? '' : ' (inactive)'), 'active' => (bool) $m->is_active])->values()]);
     }
 
     // POST /leads/switch-requests { lead_ids[], to_user_id, reason }

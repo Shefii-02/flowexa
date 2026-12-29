@@ -4,6 +4,9 @@ import toast from 'react-hot-toast'
 import { leadSwitchApi } from '@/api'
 import { EmptyState, Spinner } from '@/components/ui'
 import { getError, stageConfig } from '@/utils'
+import DateRangePicker from '@/components/ui/DateRangePicker'
+import { Button } from '@/components/ui'
+import TransferActionDrawer from './components/TransferActionDrawer'
 import TransferHowItWorks from './components/TransferHowItWorks'
 
 type Req = {
@@ -30,8 +33,9 @@ export default function SwitchLeadsPage() {
   const [dateTo, setDateTo] = useState('')
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
   const [open, setOpen] = useState<number | null>(null)
+  const [drawer, setDrawer] = useState(false)
 
-  useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { leadSwitchApi.staffOptions(true).then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
   const load = useCallback(() => {
     setLoading(true)
     leadSwitchApi.list({ status: status || undefined, q: q.trim() || undefined, from_user: fromUser ? +fromUser : undefined, to_user: toUser ? +toUser : undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined })
@@ -45,6 +49,7 @@ export default function SwitchLeadsPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div><h1 className="text-xl font-bold text-gray-900">Switch leads <span className="ml-1 align-middle"><TransferHowItWorks kind="switch" /></span></h1>
           <p className="text-sm text-gray-500">{canReview ? 'Every switch request in the company.' : 'The switch requests you sent.'}</p></div>
+        <Button onClick={() => setDrawer(true)}>➕ New switch</Button>
         {canReview && (counts.pending ?? 0) > 0 && <Link to="/crm/leads/switch-requests" className="text-sm text-brand-600 hover:underline">{counts.pending} waiting for approval → Review &amp; Approvals</Link>}
       </div>
 
@@ -54,15 +59,13 @@ export default function SwitchLeadsPage() {
             className={`px-3.5 py-1.5 rounded-full text-sm border ${status === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>{label} <span className="opacity-70">{k ? (counts[k] ?? 0) : total}</span></button>))}
       </div>
 
-      <div className="card p-3 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
-        <input className="input col-span-2 lg:col-span-1" placeholder="Search lead, staff, reason…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" value={fromUser} onChange={(e) => setFromUser(e.target.value)}><option value="">From: anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <select className="input" value={toUser} onChange={(e) => setToUser(e.target.value)}><option value="">To: anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <input type="date" className="input" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="Requested from" />
-        <input type="date" className="input" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="Requested to" />
-        <button className="text-sm text-gray-500 hover:text-gray-800" onClick={() => { setQ(''); setFromUser(''); setToUser(''); setDateFrom(''); setDateTo(''); setStatus('') }}>Clear filters</button>
+      <div className="card p-3 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 items-end">
+        <label className="block text-xs text-gray-500 col-span-2 lg:col-span-1">Search<input className="input mt-1 w-full" placeholder="Lead, staff, reason…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="block text-xs text-gray-500">From staff<select className="input mt-1 w-full" value={fromUser} onChange={(e) => setFromUser(e.target.value)}><option value="">Anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="block text-xs text-gray-500">To staff<select className="input mt-1 w-full" value={toUser} onChange={(e) => setToUser(e.target.value)}><option value="">Anyone</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <div><DateRangePicker label="Requested between" from={dateFrom} to={dateTo} onChange={(f, t) => { setDateFrom(f); setDateTo(t) }} /></div>
+        <button className="text-sm text-gray-500 hover:text-gray-800 text-left pb-2" onClick={() => { setQ(''); setFromUser(''); setToUser(''); setDateFrom(''); setDateTo(''); setStatus('') }}>Clear filters</button>
       </div>
-
       {loading ? <div className="flex justify-center py-12"><Spinner /></div> : rows.length === 0 ? <EmptyState icon="🔁" title="No switch requests" /> : (
         <div className="space-y-3">
           {rows.map((r) => (
@@ -97,6 +100,7 @@ export default function SwitchLeadsPage() {
           ))}
         </div>
       )}
+      <TransferActionDrawer mode="switch" open={drawer} onClose={() => setDrawer(false)} onDone={load} />
     </div>
   )
 }

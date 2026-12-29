@@ -192,7 +192,7 @@ export default function LeadsPage() {
       case 'new_assigned': return { ...t, assigned: 1 }
       case 'new_unassigned': return { ...t, unassigned: 1 }
       case 'new_stage_new': return { ...t, stage: 'new' }                 // today's new leads by where they stand now
-      case 'new_stage_follow_up': return { ...t, stage: 'follow_up' }
+      case 'new_stage_follow_up': return { ...t, stages: 'contacted,follow_up' }   // worked on, not yet converted
       case 'new_stage_enrolled': return { ...t, stage: 'enrolled' }
       case 'contacts': return t
       case 'contacts_pending': return { ...t, contacted: 0 }

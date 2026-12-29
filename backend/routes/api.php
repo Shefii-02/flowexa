@@ -1255,6 +1255,7 @@ Route::prefix('v1')->group(function () {
         Route::prefix('lead-assignments')->name('lead-assignments.')->middleware('permission:leads.view')->group(function () {
             Route::get('/',          [LeadAssignmentController::class, 'index'])->name('index');
             Route::get('/stats',     [LeadAssignmentController::class, 'stats'])->name('stats');
+            Route::post('/transfer-bulk', [LeadAssignmentController::class, 'transferBulk'])->name('transfer-bulk');   // before the /{id} routes
             Route::get('/{id}',      [LeadAssignmentController::class, 'show'])->name('show');
             Route::post('/',         [LeadAssignmentController::class, 'store'])->name('store');
             Route::put('/{id}',      [LeadAssignmentController::class, 'update'])->name('update');

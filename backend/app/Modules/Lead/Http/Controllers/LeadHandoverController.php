@@ -140,11 +140,25 @@ class LeadHandoverController extends Controller
         $rows = $rows->take(300)->values();
 
         $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'l.original_owner_id', 'l.stage', 'l.created_at', 'c.name', 'c.phone'])->keyBy('id');
+        if ($request->filled('lead_stage')) {   // the lead's status now
+            $rows = $rows->filter(fn ($r) => ($leads[$r['lead_id']]->stage ?? null) === $request->query('lead_stage'))->values();
+        }
         if ($request->filled('q')) {   // search the lead's name
             $needle = mb_strtolower(trim((string) $request->query('q')));
             $rows = $rows->filter(fn ($r) => str_contains(mb_strtolower((string) ($leads[$r['lead_id']]->name ?? '')), $needle) || (string) $r['lead_id'] === $needle)->values();
         }
-        $ids = $rows->flatMap(fn ($r) => [$r['from'], $r['to'], $r['by'], $r['ended_by']])->merge($leads->pluck('original_owner_id'))->filter()->unique();
+        $derived = [];   // older leads moved before the original owner was recorded: the person they first came from
+        $noOrig = $rows->pluck('lead_id')->unique()->filter(fn ($id) => ! ($leads[$id]->original_owner_id ?? null))->all();
+        if ($noOrig) {
+            foreach (DB::table('lead_events')->whereIn('lead_id', $noOrig)->whereIn('event', ['assigned', 'reassigned_bulk', 'handover_permanent', 'handover_temporary', 'handed_over'])->orderBy('id')->get(['lead_id', 'payload']) as $ev) {
+                if (isset($derived[$ev->lead_id])) { continue; }
+                $pl = json_decode($ev->payload, true) ?: [];
+                $v = is_numeric($pl['from'] ?? null) ? $pl['from'] : (is_numeric($pl['to'] ?? null) ? $pl['to'] : null);
+                if ($v) { $derived[$ev->lead_id] = (int) $v; }
+            }
+        }
+        $origOf = fn ($leadId) => (int) (($leads[$leadId]->original_owner_id ?? null) ?: ($derived[$leadId] ?? 0));
+        $ids = $rows->flatMap(fn ($r) => [$r['from'], $r['to'], $r['by'], $r['ended_by']])->merge($leads->pluck('original_owner_id'))->merge(array_values($derived))->filter()->unique();
         $names = DB::table('users')->whereIn('id', $ids)->pluck('name', 'id');
         $leadIds = $rows->pluck('lead_id')->unique();
         $nextFu = DB::table('crm_tasks')->where('type', 'followup')->where('status', 'open')->whereIn('lead_id', $leadIds)->selectRaw('lead_id, min(due_at) d')->groupBy('lead_id')->pluck('d', 'lead_id');   // each lead's next follow-up
@@ -154,10 +168,10 @@ class LeadHandoverController extends Controller
         $iso = fn ($d) => $d?->toIso8601String();
 
         $seen = [];
-        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, $mine, $stamp, $nextFu, $lastAct, &$seen) {
+        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, $mine, $stamp, $nextFu, $lastAct, $origOf, &$seen) {
             $holder = (int) ($leads[$r['lead_id']]->assigned_to ?? 0);
             $r['lead_name'] = $leads[$r['lead_id']]->name ?? 'Lead #' . $r['lead_id'];
-            $r['original_owner'] = $who($leads[$r['lead_id']]->original_owner_id ?? null);
+            $r['original_owner'] = $who($origOf($r['lead_id']) ?: null);
             $r['lead_stage'] = $leads[$r['lead_id']]->stage ?? null;   // where the lead stands now
             $r['lead_phone'] = $leads[$r['lead_id']]->phone ?? null;
             $r['lead_created_at'] = $stamp($leads[$r['lead_id']]->created_at ?? null);
@@ -165,7 +179,7 @@ class LeadHandoverController extends Controller
             $r['last_active_at'] = $stamp($lastAct[$r['lead_id']] ?? null);
             $r['current_owner'] = $who($holder ?: null);
             $first = ! isset($seen[$r['lead_id']]); $seen[$r['lead_id']] = true;   // one "back to the original owner" button per lead — on its newest row
-            $r['can_return_original'] = $all && $first && $holder && ($leads[$r['lead_id']]->original_owner_id ?? 0) && $holder !== (int) $leads[$r['lead_id']]->original_owner_id;
+            $r['can_return_original'] = $all && $first && $holder && $origOf($r['lead_id']) && $holder !== $origOf($r['lead_id']) && ($leads[$r['lead_id']]->stage ?? null) !== 'enrolled';   // an enrolled lead stays with who converted it
             $r['from'] = $who($r['from']); $r['to'] = $who($r['to']); $r['by'] = $who($r['by']); $r['ended_by'] = $who($r['ended_by']);
             foreach (['created_at', 'starts_at', 'ends_at', 'ended_at'] as $k) { $r[$k] = $iso($r[$k]); }
             unset($r['at']);
@@ -248,7 +262,8 @@ class LeadHandoverController extends Controller
     {
         $d = $request->validate(['lead_id' => ['required', 'integer'], 'reason' => ['nullable', 'string', 'max:255']]);
         $lead = $this->lead((int) $d['lead_id']);
-        $orig = (int) $lead->original_owner_id;
+        if ($lead->stage === 'enrolled') { return response()->json(['message' => 'An enrolled lead stays with the person who converted it.'], 422); }
+        $orig = (int) $lead->backfillOriginalOwner();   // older leads: worked out from who it first came from
         if (! $orig) { return response()->json(['message' => 'This lead has no original owner on record.'], 422); }
         if ((int) $lead->assigned_to === $orig) { return response()->json(['message' => 'It is already with its original owner.'], 422); }
         try {
@@ -265,8 +280,9 @@ class LeadHandoverController extends Controller
         $d = $request->validate(['lead_ids' => ['required', 'array', 'min:1', 'max:500'], 'lead_ids.*' => ['integer'], 'reason' => ['nullable', 'string', 'max:255']]);
         $done = 0; $skipped = [];
         foreach (Lead::where('company_id', $this->cid())->whereIn('id', $d['lead_ids'])->orderBy('id')->get() as $lead) {
-            $orig = (int) $lead->original_owner_id;
             try {
+                if ($lead->stage === 'enrolled') { $skipped[] = ['lead_id' => $lead->id, 'why' => 'Enrolled — it stays with the person who converted it.']; continue; }
+                $orig = (int) $lead->backfillOriginalOwner();
                 if (! $orig) { $skipped[] = ['lead_id' => $lead->id, 'why' => 'No original owner on record.']; continue; }
                 if ((int) $lead->assigned_to === $orig) { $skipped[] = ['lead_id' => $lead->id, 'why' => 'Already with its original owner.']; continue; }
                 $this->assertCanTakeLead($orig, $this->cid());

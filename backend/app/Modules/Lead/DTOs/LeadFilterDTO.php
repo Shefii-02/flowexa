@@ -39,6 +39,8 @@ readonly class LeadFilterDTO
         public int     $page       = 1,
         // Only leads with no owner at all, closed ones included (the "Lost, no owner" part of the All leads tile)
         public bool    $noOwner    = false,
+        // several stages at once, comma-separated ("contacted,follow_up") — the New today card's Follow-ups part
+        public ?string $stages     = null,
     ) {}
 
     public static function fromRequest(array $data): self
@@ -69,6 +71,7 @@ readonly class LeadFilterDTO
             perPage:     (int) ($data['per_page'] ?? 20),
             page:        (int) ($data['page']     ?? 1),
             noOwner:     (bool) ($data['no_owner'] ?? false),
+            stages:      isset($data['stages']) ? (string) $data['stages'] : null,
         );
     }
 }

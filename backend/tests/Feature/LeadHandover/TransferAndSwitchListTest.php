@@ -231,4 +231,50 @@ class TransferAndSwitchListTest extends HandoverTestCase
         $this->assertSame(0, $again['done']);
         $this->assertCount(1, $again['skipped']);                                                       // already home
     }
+
+    public function test_an_older_reassigned_lead_with_no_recorded_original_owner_can_still_go_back_but_an_enrolled_one_cannot(): void
+    {
+        $old = $this->named('Ravi'); $enr = $this->named('Mina'); $enr->forceFill(['stage' => 'enrolled'])->save();
+        foreach ([$old, $enr] as $l) {                                                                  // moved by hand before the original owner was recorded
+            DB::table('lead_events')->insert(['lead_id' => $l->id, 'company_id' => self::CO, 'user_id' => self::C, 'event' => 'assigned', 'payload' => json_encode(['from' => self::A, 'to' => self::B]), 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('leads')->where('id', $l->id)->update(['assigned_to' => self::B, 'original_owner_id' => null]);
+        }
+        $this->as(self::C);
+
+        $rows = collect($this->getJson('/api/v1/leads/handovers')->json('data'));
+        $r = $rows->firstWhere('lead_name', 'Ravi');
+        $this->assertSame('Staff A', $r['original_owner']['name']);                                      // worked out from who it first came from
+        $this->assertTrue($r['can_return_original']);
+        $this->assertFalse($rows->firstWhere('lead_name', 'Mina')['can_return_original']);               // enrolled: stays with whoever converted it
+        $this->assertSame(1, collect($this->getJson('/api/v1/leads/handovers?lead_stage=enrolled')->json('data'))->count());   // the lead-status filter
+
+        $res = $this->postJson('/api/v1/leads/handovers/return-to-original-bulk', ['lead_ids' => [$old->id, $enr->id]])->assertOk()->json();
+        $this->assertSame(1, $res['done']);
+        $this->assertSame(self::A, (int) $old->fresh()->assigned_to);
+        $this->assertSame(self::A, (int) $old->fresh()->original_owner_id);                              // written for next time
+        $this->assertSame(self::B, (int) $enr->fresh()->assigned_to);
+    }
+
+    public function test_the_backfill_command_reports_then_writes_the_original_owner_of_older_leads(): void
+    {
+        $l = $this->named('Ravi');
+        DB::table('lead_events')->insert(['lead_id' => $l->id, 'company_id' => self::CO, 'user_id' => self::C, 'event' => 'assigned', 'payload' => json_encode(['from' => self::A, 'to' => self::B]), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('leads')->where('id', $l->id)->update(['assigned_to' => self::B, 'original_owner_id' => null]);
+        $this->artisan('leads:backfill-original-owner')->assertSuccessful();
+        $this->assertNull($l->fresh()->original_owner_id);
+        $this->artisan('leads:backfill-original-owner', ['--apply' => true])->assertSuccessful();
+        $this->assertSame(self::A, (int) $l->fresh()->original_owner_id);
+    }
+
+    public function test_the_history_pickers_can_include_people_who_have_left_for_managers_only(): void
+    {
+        DB::table('users')->where('id', self::D)->update(['is_active' => false]);
+        $this->as(self::C);
+        $this->assertCount(3, $this->getJson('/api/v1/leads/staff-options')->json('data'));                       // active people only by default
+        $all = $this->getJson('/api/v1/leads/staff-options?with_inactive=1')->json('data');
+        $this->assertCount(4, $all);
+        $this->assertContains('Staff D (inactive)', array_column($all, 'name'));
+        $this->as(self::B);                                                                                      // a staff member never gets more than themselves
+        $this->assertSame(['Staff B'], array_column($this->getJson('/api/v1/leads/staff-options?with_inactive=1')->json('data'), 'name'));
+    }
 }

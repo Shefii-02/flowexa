@@ -19,17 +19,17 @@ export default function TransferHistoryPage() {
   const [canAct, setCanAct] = useState(false)
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { leadSwitchApi.staffOptions(true).then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
   useEffect(() => { if (!uid && me?.id) setUid(String(me.id)) }, [me?.id, uid])
 
   const load = useCallback(() => {
     if (!uid) return
     setLoading(true)
-    leadHandoverApi.list({ user: +uid }).then((r) => { setRows(r.data.data); setSummary(r.data.summary); setCanAct(r.data.can_act) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
+    leadHandoverApi.list({ user: uid === 'all' ? undefined : +uid }).then((r) => { setRows(r.data.data); setSummary(r.data.summary); setCanAct(r.data.can_act) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
   }, [uid])
   useEffect(() => { load() }, [load])
 
-  const role = (r: TransferRow) => +uid === r.from?.id ? { t: 'Sent away', c: 'bg-amber-100 text-amber-700' } : +uid === r.to?.id ? { t: 'Received', c: 'bg-green-100 text-green-700' } : { t: 'Ordered', c: 'bg-gray-100 text-gray-600' }
+  const role = (r: TransferRow) => uid === 'all' ? { t: 'Moved', c: 'bg-indigo-100 text-indigo-700' } : +uid === r.from?.id ? { t: 'Sent away', c: 'bg-amber-100 text-amber-700' } : +uid === r.to?.id ? { t: 'Received', c: 'bg-green-100 text-green-700' } : { t: 'Ordered', c: 'bg-gray-100 text-gray-600' }
   const options = staff.some((s) => String(s.id) === uid) || !me ? staff : [{ id: me.id, name: me.name }, ...staff]
 
   return (
@@ -37,7 +37,7 @@ export default function TransferHistoryPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div><h1 className="text-xl font-bold text-gray-900">Transfer &amp; switch history</h1>
           <p className="text-sm text-gray-500">Leads moved away from, to, or by one person.</p></div>
-        {(canAct || staff.length > 1) && <select className="input w-56" value={uid} onChange={(e) => setUid(e.target.value)}>{options.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+        {(canAct || staff.length > 1) && <select className="input w-64" value={uid} onChange={(e) => setUid(e.target.value)} aria-label="Staff">{canAct && <option value="all">All staff</option>}{options.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
       </div>
       {summary && (
         <div className="grid grid-cols-3 gap-3">
