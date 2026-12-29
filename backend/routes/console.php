@@ -68,4 +68,5 @@ Schedule::command('mcp:prune')->dailyAt('03:45')->withoutOverlapping();
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('scheduler_runs')->where('started_at', '<', now()->subDays(30))->delete())->dailyAt('04:00')->name('scheduler-history:prune');
 
 // A temporary lead cover ends by itself the day after its end date (companies set to "manual recall" press Recall instead).
+Schedule::command('leads:close-stale-followups')->dailyAt('02:30')->withoutOverlapping();   // safety net: follow-ups still open on enrolled / lost leads are cancelled (the lists also ignore them meanwhile)
 Schedule::command('leads:recall-handovers')->hourly()->withoutOverlapping();

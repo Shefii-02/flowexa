@@ -353,6 +353,7 @@ export default function LeadDetailPage() {
       case 'switch_rejected':  return `Switch rejected ${moveLine(e.payload)}${e.payload?.note ? ` · note: ${e.payload.note}` : ''}`
       case 'switch_withdrawn': return `Switch request withdrawn ${moveLine(e.payload)}`
       case 'handover_rolled_back': return `Transfer rolled back ${moveLine(e.payload)}`
+      case 'repeat_enquiry':  return `New request from the same customer via ${e.payload?.where ?? e.payload?.channel ?? 'another channel'}${e.payload?.first_source ? ` (first came via ${String(e.payload.first_source).replace(/_/g, ' ')})` : ''} — kept on this lead`
       case 'reassigned_bulk': return 'Switched to another employee (bulk)'
       case 'handover_temporary': return `Covered temporarily until ${e.payload?.until ?? '—'}${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
       case 'handover_permanent': return `Transferred ${moveLine(e.payload)}${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`

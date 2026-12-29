@@ -30,7 +30,7 @@ class LeadRepository implements LeadRepositoryInterface
         $owners = ($user ?? null) ? $user->leadOwnerIds() : [$userId];
 
         return $this->applyFilters(
-            Lead::with(['contact:id,name,phone,email,wa_id', 'assignedTo:id,name,email,department', 'originalOwner:id,name', 'categoryLinks'])
+            Lead::with(['contact:id,name,phone,email,wa_id', 'assignedTo:id,name,email,department', 'originalOwner:id,name', 'listing:id,title,price', 'categoryLinks'])   // listing = the Product / service column
                 ->when(Lead::rolesAvailable(), fn ($q) => $q->with('activeRoles.user'))
                 ->withMax('events as last_event_at', 'created_at')   // last activity = the latest thing logged on the lead
                 ->addSelect([   // for the list's Stage cell: when it was last contacted, and its next follow-up date
@@ -166,7 +166,7 @@ class LeadRepository implements LeadRepositoryInterface
     public function findOpenForItem(int $contactId, int $companyId, ?int $listingId, ?int $exceptLeadId = null): ?Lead
     {
         return Lead::where('contact_id', $contactId)->where('company_id', $companyId)
-            ->whereNotIn('stage', ['enrolled', 'lost'])
+            ->whereNotIn('stage', \App\Modules\Lead\Services\LeadFollowUpService::closedStages($companyId))   // enrolled / lost and the company's own won / lost stages
             ->when($listingId, fn ($q) => $q->where('listing_id', $listingId))
             ->when($exceptLeadId, fn ($q) => $q->where('id', '!=', $exceptLeadId))
             ->orderByDesc('id')->first();

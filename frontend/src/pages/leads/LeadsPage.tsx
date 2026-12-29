@@ -963,6 +963,11 @@ export default function LeadsPage() {
                             <td>
                               {/* the stage is read-only here — it is moved from the lead's own page (tap a pipeline step) */}
                               <span className={`badge ${stageConfig[l.stage].badge}`} data-testid="lead-stage-badge">{stageConfig[l.stage].label}</span>
+                              {(l.stage === 'enrolled' || l.stage === 'lost') && (l.verified_at
+                                ? <span className="ml-1 rounded-full bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-700" title="Approved">✓ Approved</span>
+                                : l.verification_rejected_at
+                                  ? <span className="ml-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700" title="Approval rejected">✕ Rejected</span>
+                                  : <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700" title="Waiting for review and approval">⏳ Confirmation pending</span>)}
                               {/* when it was last contacted, and when the next follow-up is due (red once it is overdue) */}
                               {l.stage === 'enrolled' || l.stage === 'lost' ? (
                                 // closed: when it closed, and an ⓘ that opens the reason it was given

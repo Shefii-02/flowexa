@@ -51,11 +51,19 @@ class LeadService
         return $lead;
     }
 
+    /** The same customer reached us again while a lead for them is open: no second lead, but the new request (and its channel) is kept on the existing one. */
+    private function noteNewRequest(Lead $existing, CreateLeadDTO $dto): void
+    {
+        try { \App\Services\OpenLeadResolver::noteRepeat($existing, (string) ($dto->source ?: 'unknown'), ['origin' => $dto->originLabel, 'note' => $dto->notes ? mb_substr($dto->notes, 0, 120) : null]); }
+        catch (\Throwable $e) { report($e); }
+    }
+
     public function create(int $companyId, CreateLeadDTO $dto): Lead
     {
         // Prevent duplicate lead for same contact
         // a duplicate = the same customer, the same item (or both without one), still open. Another item is a new lead.
-        if ($this->leadRepository->findOpenForItem($dto->contactId, $companyId, $dto->listingId)) {
+        if ($existing = $this->leadRepository->findOpenForItem($dto->contactId, $companyId, $dto->listingId)) {
+            $this->noteNewRequest($existing, $dto);   // the customer asked again, maybe through another channel: keep that on the lead they already have
             throw LeadException::duplicateLead();
         }
 
@@ -125,7 +133,8 @@ class LeadService
         $name = \Illuminate\Support\Facades\DB::table('listings')->where('id', $item)->value('title') ?? 'this product';
         $by = $other->assignedTo?->name ?? 'another staff member';
         $when = $other->enrolled_at ? ' on ' . \Illuminate\Support\Carbon::parse($other->enrolled_at)->format('j M Y') : '';
-        throw LeadException::alreadyEnrolled("This customer is already enrolled for {$name} (lead #{$other->id}, {$by}{$when}). The same customer can't be enrolled twice for the same product.");
+        $state = $other->verified_at ? 'approved' : ($other->verification_rejected_at ? 'approval rejected' : 'confirmation pending');   // an enrolment waiting for review still counts: it holds the place
+        throw LeadException::alreadyEnrolled("This customer is already enrolled for {$name} (lead #{$other->id}, {$by}{$when} — {$state}). The same customer can't be enrolled twice for the same product.");
     }
 
     private const CLOSED_STAGES = ['enrolled', 'lost'];

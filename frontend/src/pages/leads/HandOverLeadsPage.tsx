@@ -13,6 +13,15 @@ const day = (d?: string | null) => d ? new Date(d).toLocaleDateString('en-IN', {
 const todayStr = () => new Date().toISOString().slice(0, 10)
 type Staff = { id: number; name: string }
 
+/** Follow-up colour by day: earlier than today = red (overdue), today = green, tomorrow or later = blue. */
+const followTone = (iso: string): { cls: string; label: string } => {
+  const d = new Date(iso); const t = new Date()
+  const key = (x: Date) => x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate()
+  if (key(d) < key(t)) return { cls: 'bg-red-100 text-red-700', label: 'Overdue' }
+  if (key(d) === key(t)) return { cls: 'bg-green-100 text-green-700', label: 'Today' }
+  return { cls: 'bg-blue-100 text-blue-700', label: 'Upcoming' }
+}
+
 /** Hand Over Leads: 1) pick a person, filter their leads by status and tick the ones to move, 2) say to whom / how / why and confirm, 3) later recall or roll back — one at a time or several. */
 export default function HandOverLeadsPage() {
   const { stages } = useLeadStages()
@@ -140,6 +149,7 @@ export default function HandOverLeadsPage() {
               <span className="text-gray-500">{cands.length} lead(s) · {openTasks} open follow-up(s)/task(s)</span>
               <span className="font-medium text-indigo-700">{picked.size} selected{picked.size ? ` · ${pickedTasks} follow-up(s)/task(s) will move` : ''}</span>
               {picked.size > 0 && <button className="text-xs text-gray-500 hover:underline" onClick={() => setPicked(new Set())}>Clear selection</button>}
+              <span className="ml-auto flex items-center gap-1.5 text-[11px]"><span className="rounded-full bg-red-100 px-2 py-0.5 text-red-700">Overdue</span><span className="rounded-full bg-green-100 px-2 py-0.5 text-green-700">Today</span><span className="rounded-full bg-blue-100 px-2 py-0.5 text-blue-700">Tomorrow +</span></span>
             </div>
             <div className="max-h-96 overflow-auto rounded-lg border border-gray-100">
               <table className="w-full text-sm">
@@ -150,7 +160,7 @@ export default function HandOverLeadsPage() {
                       <td className="p-2"><input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} onClick={(e) => e.stopPropagation()} /></td>
                       <td className="p-2"><span className="font-medium text-gray-900">{c.name}</span>{c.phone && <span className="ml-2 text-xs text-gray-400">{c.phone}</span>}</td>
                       <td className="p-2 text-xs text-gray-600">{stageLabel(c.stage)}</td>
-                      <td className="p-2 text-xs text-gray-600">{c.next_follow_up_at ? when(c.next_follow_up_at) : '—'}</td>
+                      <td className="p-2 text-xs">{c.next_follow_up_at ? <span title={followTone(c.next_follow_up_at).label} className={`inline-block rounded-full px-2 py-0.5 font-medium ${followTone(c.next_follow_up_at).cls}`}>{when(c.next_follow_up_at)}</span> : <span className="text-gray-300">—</span>}</td>
                       <td className="p-2 text-right text-xs text-gray-600">{c.open_tasks}</td>
                       <td className="p-2 text-xs text-gray-400">{day(c.created_at)}</td>
                     </tr>))}

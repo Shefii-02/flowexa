@@ -13,7 +13,7 @@ const EVENT_LABEL: Record<string, string> = {
   stage_changed: 'Stage changed',
   assigned: 'Assigned',
   reassigned_bulk: 'Switched (bulk)',
-  switch_requested: 'Switch requested', switch_approved: 'Switched', switch_rejected: 'Switch rejected', switch_withdrawn: 'Switch withdrawn',
+  repeat_enquiry: 'New request (same customer)', switch_requested: 'Switch requested', switch_approved: 'Switched', switch_rejected: 'Switch rejected', switch_withdrawn: 'Switch withdrawn',
   handover_temporary: 'Covered', handover_permanent: 'Transferred', handover_recalled: 'Cover ended', handover_rolled_back: 'Transfer rolled back',
   lead_assigned: 'Routed to staff',
   lead_assignment_accepted: 'Accepted',
@@ -31,7 +31,7 @@ const EVENT_LABEL: Record<string, string> = {
 }
 
 const EVENT_ICON: Record<string, string> = {
-  note_added: '📝', stage_changed: '🔀', assigned: '👤', reassigned_bulk: '⇄', switch_requested: '🔁', switch_approved: '🔁', switch_rejected: '🚫', switch_withdrawn: '↩', handover_permanent: '🔀', handover_temporary: '🕒', handover_recalled: '↩', handover_rolled_back: '↩',
+  note_added: '📝', stage_changed: '🔀', assigned: '👤', reassigned_bulk: '⇄', repeat_enquiry: '🔔', switch_requested: '🔁', switch_approved: '🔁', switch_rejected: '🚫', switch_withdrawn: '↩', handover_permanent: '🔀', handover_temporary: '🕒', handover_recalled: '↩', handover_rolled_back: '↩',
   lead_assigned: '📨', lead_assignment_accepted: '✅', lead_assignment_declined: '❌',
   lead_assignment_timeout: '⏱️', lead_assignment_transferred: '🔁', lead_assignment_completed: '🏁', lead_assignment_restored: '↩️', lead_recalled: '↩', category_changed: '📂', call_logged: '📞', message_logged: '💬', whatsapp_logged: '🟢', email_logged: '✉️', note_logged: '🗒️', meeting_logged: '🤝', visit_logged: '🏢', other_logged: '📝', lead_verified: '✅', lead_verification_revoked: '↺',
   lead_ai_handoff: '🤖', lead_sla_breached: '⚠️', lead_review_approved: '🛂', lead_review_held: '⏸',
@@ -59,6 +59,7 @@ function describe(row: LogRow): string {
   switch (row.event) {
     case 'note_added':      return String(p.content ?? '')
     case 'stage_changed':   return `${stageConfig[p.from as keyof typeof stageConfig]?.label ?? p.from} → ${stageConfig[p.to as keyof typeof stageConfig]?.label ?? p.to}`
+    case 'repeat_enquiry':  return `via ${p.where ?? p.channel ?? 'another channel'}${p.first_source ? ` · first came via ${String(p.first_source).replace(/_/g, ' ')}` : ''}`
     case 'assigned':        return p.to ? `Assigned ${moveLine(p)}` : 'Unassigned'
     case 'switch_requested': case 'switch_approved': case 'switch_rejected': case 'switch_withdrawn': case 'handover_permanent': case 'handover_temporary': case 'handover_recalled': case 'handover_rolled_back': return moveLine(p)
     case 'reassigned_bulk': return `From #${p.from ?? '—'} to #${p.to ?? '—'}`

@@ -20,7 +20,7 @@ class OpenLeadResolver
     public static function open(int $companyId, int $contactId): ?Lead
     {
         return Lead::where('company_id', $companyId)->where('contact_id', $contactId)
-            ->whereNotIn('stage', self::CLOSED)
+            ->whereNotIn('stage', array_values(array_unique(array_merge(self::CLOSED, \App\Modules\Lead\Services\LeadFollowUpService::closedStages($companyId)))))   // incl. the company's own won / lost stages
             ->orderByDesc('id')->first();
     }
 
@@ -49,16 +49,30 @@ class OpenLeadResolver
         }
     }
 
-    /** Record on the lead's timeline that the customer came in again (flow click, campaign reply …). Same staff keeps it. */
+    /**
+     * The customer came in again (another number, the website, an ad form, a flow click …) while their lead is still open. Same staff keeps it, no second lead —
+     * but the new request is recorded: a timeline event, and a line in the lead's activity table saying which channel it came through (and which one the lead
+     * first came through). The same channel + detail repeating within ten minutes is recorded once.
+     */
     public static function noteRepeat(Lead $lead, string $channel, array $payload = []): void
     {
+        $detail = collect($payload)->only(['origin', 'campaign', 'form', 'node', 'category', 'note'])->filter()->map(fn ($v) => is_scalar($v) ? (string) $v : null)->filter()->values()->all();
+        $where = trim(str_replace('_', ' ', $channel)) . ($detail ? ' (' . implode(' · ', array_slice($detail, 0, 3)) . ')' : '');
+        $recent = LeadEvent::where('lead_id', $lead->id)->where('event', 'repeat_enquiry')->where('created_at', '>=', now()->subMinutes(10))->get()
+            ->contains(fn ($e) => ($e->payload['where'] ?? null) === $where);
+        if ($recent) { return; }
+
         LeadEvent::create([
             'lead_id'    => $lead->id,
             'company_id' => $lead->company_id,
             'user_id'    => null,
             'event'      => 'repeat_enquiry',
-            'payload'    => ['channel' => $channel] + $payload,
+            'payload'    => ['channel' => $channel, 'where' => $where, 'first_source' => $lead->source] + $payload,
         ]);
+        $first = str_replace('_', ' ', (string) $lead->source);
+        $differs = $lead->source && trim(str_replace('_', ' ', $channel)) !== $first;
+        \App\Models\LeadActivity::logNote((int) $lead->company_id, (int) $lead->id, $lead->assigned_to ? (int) $lead->assigned_to : null,
+            "New request from the same customer via {$where}" . ($differs ? " — the lead first came in via {$first}" : '') . '. Kept on this lead, no second lead created.');
         $lead->touch();
     }
 }

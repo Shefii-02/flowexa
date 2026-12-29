@@ -29,6 +29,17 @@ class LeadActivity extends Model
     /** Set while a caller writes its own, richer line (e.g. a switch approval) so the plain "reassigned" one is not added twice. */
     public static bool $quietMoves = false;
 
+    /** A plain automatic note on the lead's activity table (never counted as a contact). Skipped for a brand-new untouched lead, which must keep counting as untouched. */
+    public static function logNote(int $companyId, int $leadId, ?int $userId, string $text): void
+    {
+        if (! $userId) { return; }
+        try {
+            if (! static::where('lead_id', $leadId)->exists() && \Illuminate\Support\Facades\DB::table('leads')->where('id', $leadId)->value('stage') === 'new') { return; }
+            static::create(['company_id' => $companyId, 'lead_id' => $leadId, 'user_id' => $userId, 'kind' => 'note', 'direction' => 'incoming', 'is_first_contact' => false,
+                'notes' => $text . ' (logged automatically)', 'happened_at' => now()]);
+        } catch (\Throwable $e) { report($e); }
+    }
+
     /** The lead's activity log gets a line when it changes hands: "Transferred: A → B — why (by C)" — a note, never counted as a contact. */
     public static function logMove(int $companyId, int $leadId, string $headline, ?int $from, ?int $to, ?string $reason = null, ?int $by = null, ?string $extra = null): void
     {

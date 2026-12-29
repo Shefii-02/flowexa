@@ -64,6 +64,7 @@ class SalesStaffDashboardController extends Controller
         $todayStart = today()->startOfDay(); $tomorrowEnd = today()->addDay()->endOfDay();
         $rows = [];
         $tasks = CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'open')->whereNotNull('due_at')->where('due_at', '<=', $tomorrowEnd)
+            ->where(fn ($q) => $q->whereNull('lead_id')->orWhereNotExists(fn ($c) => $c->selectRaw('1')->from('leads as cl')->whereColumn('cl.id', 'crm_tasks.lead_id')->whereIn('cl.stage', \App\Modules\Lead\Services\LeadFollowUpService::closedStages($cid))))   // nothing left to do on an enrolled / lost lead
             ->with(['lead:id,stage,priority', 'lead.contact:id,name,phone', 'contact:id,name,phone'])->orderBy('due_at')->limit(200)->get();
         foreach ($tasks as $t) {
             $c = $t->lead?->contact ?? $t->contact;

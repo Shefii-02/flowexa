@@ -18,6 +18,17 @@ class LeadFollowUpService
     /** A missed follow-up is forgiven when the lead was called again within this many days after the day it was due. */
     public const GRACE_DAYS = 2;
 
+    /** Stage keys that close a lead: the built-in two plus any company-defined won / lost stage. */
+    public static function closedStages(?int $companyId = null): array
+    {
+        $keys = ['enrolled', 'lost'];
+        try {
+            $cid = $companyId ?? (int) auth()->user()?->company_id;
+            if ($cid) { $keys = array_merge($keys, LeadStageService::keysOfType($cid, 'won'), LeadStageService::keysOfType($cid, 'lost')); }
+        } catch (\Throwable $e) { /* stage table not there: the built-ins are enough */ }
+        return array_values(array_unique($keys));
+    }
+
     /**
      * Narrows a query on `crm_tasks as t` to one follow-up bucket (and, with $staffId, to the follow-ups assigned to that staff member):
      *  today_*  — follow-ups due today (pending = still open, done = completed; cancelled ones never count)
@@ -29,6 +40,7 @@ class LeadFollowUpService
     {
         $start = now()->startOfDay(); $end = now()->endOfDay(); $now = now();
         $q->where('t.type', 'followup')->whereNotNull('t.lead_id')->when($staffId, fn ($x) => $x->where('t.assigned_to', $staffId));
+        $q->whereNotExists(fn ($c) => $c->selectRaw('1')->from('leads as cl')->whereColumn('cl.id', 't.lead_id')->whereIn('cl.stage', self::closedStages()));   // an enrolled / lost lead has nothing left to follow up
         [$when, $kind] = explode('_', $bucket) + [1 => 'all'];
         $g = (int) self::GRACE_DAYS + 1;   // the due day + GRACE_DAYS more
         $calledInTime = fn ($e) => $e->selectRaw('1')->from('lead_activities as la')->whereColumn('la.lead_id', 't.lead_id')

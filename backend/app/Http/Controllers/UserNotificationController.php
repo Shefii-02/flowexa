@@ -73,7 +73,9 @@ class UserNotificationController extends Controller
         $u = auth()->user();
         try {
             $uid = (int) $u->id; $cid = (int) $u->company_id;
-            $tasks = fn () => \App\Models\CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'open');
+            $closed = \App\Modules\Lead\Services\LeadFollowUpService::closedStages($cid);
+            $tasks = fn () => \App\Models\CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('status', 'open')
+                ->where(fn ($q) => $q->whereNull('lead_id')->orWhereNotExists(fn ($c) => $c->selectRaw('1')->from('leads as cl')->whereColumn('cl.id', 'crm_tasks.lead_id')->whereIn('cl.stage', $closed)));   // not the follow-ups of enrolled / lost leads
             return [
                 'my_day' => (int) $tasks()->where('due_at', '<=', now()->endOfDay())->count(),                                       // overdue + due today (follow-ups and tasks)
                 'my_day_overdue' => (int) $tasks()->where('due_at', '<', now()->startOfDay())->count(),
