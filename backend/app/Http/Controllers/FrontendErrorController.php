@@ -41,6 +41,8 @@ class FrontendErrorController extends Controller
             'user_id'         => $user?->id,
             'actor_role'      => $user?->role?->name,
             'source'          => ErrorLog::SOURCE_FRONTEND,
+            'client'          => 'portal',   // the React app is the website
+            'user_agent'      => mb_substr((string) $request->userAgent(), 0, 255),
             'exception_class' => 'ReactError',
             'message'         => $data['message'],
             'url'             => $data['url'] ?? null,

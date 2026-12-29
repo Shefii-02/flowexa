@@ -15,6 +15,7 @@ import ContactInfoDrawer from './ContactInfoDrawer'
 import NewChatModal from './NewChatModal'
 import { messageLabel } from '@/components/chat/MessageBody'
 import { MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
+import Ticks from '@/components/chat/Ticks'
 import ReplyTemplateModal from './ReplyTemplateModal'
 import { avatarColor, initials } from './avatar'
 import './inbox.css'
@@ -115,15 +116,6 @@ function ThreadSkeleton() {
       ))}
     </div>
   )
-}
-
-function Ticks({ status }: { status: string }) {
-  if (status === 'failed') return <AlertTriangle size={12} className="wa-tick failed" />
-  if (status === 'queued') return <Clock size={11} className="wa-tick" />
-  if (status === 'sent') return <Check size={13} className="wa-tick" />
-  if (status === 'read') return <CheckCheck size={13} className="wa-tick read" />
-  if (status === 'delivered') return <CheckCheck size={13} className="wa-tick" />
-  return null
 }
 
 export default function InboxPage() {
@@ -472,7 +464,7 @@ export default function InboxPage() {
               : <span>{body}</span>}
           <span className="wa-bubble__meta">
             {clockTime(m.created_at)}
-            {out && <Ticks status={m.status} />}
+            {out && <Ticks status={m.status} reason={m.failure_reason} />}
           </span>
           {mine && <span style={{ position: 'absolute', bottom: -14, right: 8, background: '#fff', border: '1px solid #e9edef', borderRadius: 999, padding: '0 4px', fontSize: 14, lineHeight: '20px', boxShadow: '0 1px 1px rgba(0,0,0,.1)' }}>{mine}</span>}
         </div>

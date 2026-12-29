@@ -259,8 +259,12 @@ class ConversationController extends Controller
         ]);
         broadcast(new WaMessageReceived($message->fresh(['conversation', 'sentBy'])));
 
-        $payload = ['messaging_product' => 'whatsapp', 'to' => $conversation->phone, 'type' => $type,
-            $type => array_filter(['link' => $url, 'caption' => $type === 'audio' ? null : ($caption ?: null), 'filename' => $type === 'document' ? $name : null])] + $this->replyContext($conversation->id, $d['reply_to'] ?? null);
+        // A voice note is uploaded to WhatsApp first and sent by its media id: with a plain link Meta accepts the message ("sent") and only then fetches the
+        // file itself — and when that fetch gets the wrong content type (an .ogg served as application/ogg …) the note never arrives. Any other failure here
+        // falls back to the link, so nothing that worked before stops working.
+        $mediaId = $type === 'audio' ? $this->uploadAudioToMeta($company->decrypt_wa_access_token, $number->phone_number_id, $url, $mime, $name) : null;
+        $ref = $mediaId ? ['id' => $mediaId] : array_filter(['link' => $url, 'caption' => $type === 'audio' ? null : ($caption ?: null), 'filename' => $type === 'document' ? $name : null]);
+        $payload = ['messaging_product' => 'whatsapp', 'to' => $conversation->phone, 'type' => $type, $type => $ref] + $this->replyContext($conversation->id, $d['reply_to'] ?? null);
         try {
             $response = Http::withToken($company->decrypt_wa_access_token)->timeout(30)->post("https://graph.facebook.com/v21.0/{$number->phone_number_id}/messages", $payload);
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
@@ -281,6 +285,26 @@ class ConversationController extends Controller
         broadcast(new WaMessageReceived($message->fresh(['conversation', 'sentBy'])));
 
         return response()->json(['message' => $message->fresh()]);
+    }
+
+    /** Puts an audio file on WhatsApp's own media store and returns its id (null when that did not work — the caller then sends by link). */
+    private function uploadAudioToMeta(string $token, string $phoneNumberId, string $url, string $mime, string $name): ?string
+    {
+        try {
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            $disk = \Illuminate\Support\Facades\Storage::disk('public');
+            $rel  = preg_match('#^/storage/(.+)$#', $path, $m) ? rawurldecode($m[1]) : null;
+            if (!$rel || str_contains($rel, '..') || !$disk->exists($rel)) { return null; }
+            $type = str_contains($mime, 'ogg') ? 'audio/ogg; codecs=opus' : $mime;   // Meta wants the codec spelled out for a voice note
+            $r = Http::withToken($token)->timeout(40)->attach('file', $disk->get($rel), $name, ['Content-Type' => $type])
+                ->post("https://graph.facebook.com/v21.0/{$phoneNumberId}/media", ['messaging_product' => 'whatsapp', 'type' => $type]);
+            if ($r->successful() && $r->json('id')) { return (string) $r->json('id'); }
+            \Illuminate\Support\Facades\Log::warning('WA Cloud audio upload refused — sending by link instead', ['status' => $r->status(), 'body' => mb_substr((string) $r->body(), 0, 300), 'mime' => $mime]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('WA Cloud audio upload failed — sending by link instead: ' . $e->getMessage());
+        }
+
+        return null;
     }
 
     /** Meta's `context` block for a reply: the WhatsApp id of the message being answered (only a message of this very conversation counts). */

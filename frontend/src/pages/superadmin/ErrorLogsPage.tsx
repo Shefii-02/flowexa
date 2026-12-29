@@ -41,6 +41,7 @@ export default function ErrorLogsPage() {
 
   const [exceptionFilter, setExceptionFilter] = useState('')
   const [search, setSearch] = useState('')
+  const [client, setClient] = useState('')   // '' = everywhere · app = the phone app · portal = the website
   const [status, setStatus] = useState('')   // permission denials: pending | solved
 
   const [detailId, setDetailId] = useState<number | null>(null)
@@ -64,6 +65,7 @@ export default function ErrorLogsPage() {
       company_id: companyId || undefined,
       exception: !isNode && !isPerm && exceptionFilter ? exceptionFilter : undefined,
       search: !isNode && search ? search : undefined,
+      client: !isNode && !isPerm && client ? client : undefined,
       status: isPerm && status ? status : undefined,
       page,
       per_page: 30,
@@ -71,7 +73,7 @@ export default function ErrorLogsPage() {
       setRows(r.data.data ?? [])
       setTotal(r.data.total ?? 0)
     }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
-  }, [source, isNode, isPerm, companyId, exceptionFilter, search, status, page])
+  }, [source, isNode, isPerm, companyId, exceptionFilter, search, status, client, page])
 
   useEffect(() => { load() }, [load])
   useEffect(() => { setPage(1) }, [source])
@@ -133,6 +135,7 @@ export default function ErrorLogsPage() {
                 <option value="">All companies</option>
                 {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
+              {!isPerm && <select className="select max-w-[170px]" value={client} onChange={(e) => { setClient(e.target.value); setPage(1) }} aria-label="Where it came from"><option value="">App + website</option><option value="app">📱 Phone app</option><option value="portal">🖥 Website</option></select>}
               {!isPerm && <input className="input max-w-xs" placeholder="Exception class..." value={exceptionFilter} onChange={(e) => { setExceptionFilter(e.target.value); setPage(1) }} />}
               {isPerm && <select className="select max-w-[160px]" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">Pending + solved</option><option value="pending">Pending</option><option value="solved">Solved</option></select>}
               <input className="input max-w-xs" placeholder={isPerm ? 'Search person, call or permission…' : 'Search message...'} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
@@ -148,7 +151,7 @@ export default function ErrorLogsPage() {
               <table className="table">
                 <thead>{isPerm
                   ? <tr><th>Last hit</th><th>Company</th><th>Who</th><th>Call refused</th><th>Needs</th><th>Hits</th><th>Status</th></tr>
-                  : <tr><th>Time</th>{!isNode && <th>Company</th>}{!isNode && <th>Staff</th>}<th>{isNode ? 'Action' : 'Exception'}</th><th>Message</th><th>Where</th></tr>}</thead>
+                  : <tr><th>Time</th>{!isNode && <th>From</th>}{!isNode && <th>Company</th>}{!isNode && <th>Staff</th>}<th>{isNode ? 'Action' : 'Exception'}</th><th>Message</th><th>Where</th></tr>}</thead>
                 <tbody>
                   {rows.map((r) => isPerm ? (
                     <tr key={r.id} className="cursor-pointer" onClick={() => setDetailId(r.id)}>
@@ -163,6 +166,7 @@ export default function ErrorLogsPage() {
                   ) : (
                     <tr key={r.id} className="cursor-pointer" onClick={() => setDetailId(r.id)}>
                       <td className="text-xs text-gray-500 whitespace-nowrap">{r.created_at ? fmt.datetime(r.created_at) : '—'}</td>
+                      {!isNode && <td className="text-xs whitespace-nowrap">{r.client === 'app' ? <Badge variant="blue">📱 App</Badge> : r.client === 'portal' ? <Badge variant="gray">🖥 Web</Badge> : <span className="text-gray-300" title="A command, a queue job, or logged before this was recorded">—</span>}</td>}
                       {!isNode && <td className="text-xs">{r.company?.name ?? '—'}</td>}
                       {!isNode && <td className="text-xs">{r.user?.name ?? <span className="text-gray-300">—</span>}{r.actor_role ? <span className="block text-gray-400">{r.actor_role}</span> : null}</td>}
                       <td><Badge variant="red">{(r.exception_class ?? '—').split('\\').pop()}</Badge></td>
@@ -186,6 +190,7 @@ export default function ErrorLogsPage() {
               <p><span className="text-gray-400">Company:</span> {detail.company?.name ?? '—'} · <span className="text-gray-400">User:</span> {detail.user?.name ?? '—'} {detail.actor_role ? `(${detail.actor_role})` : ''}</p>
             )}
             {(detail.method || detail.url) && <p><span className="text-gray-400">Request:</span> {detail.method} {detail.url}</p>}
+            {!isNode && !isPerm && (detail.client || detail.user_agent) && <p><span className="text-gray-400">From:</span> {detail.client === 'app' ? '📱 Phone app' : detail.client === 'portal' ? '🖥 Website' : '—'}{detail.user_agent ? <span className="block text-xs text-gray-400 break-all">{detail.user_agent}</span> : null}</p>}
             {isPerm && (
               <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
                 <p><span className="text-gray-400">Needs:</span> {detail.required_permission ? detail.required_permission.split(',').map((p: string) => <Badge key={p} variant="yellow">{p.trim()}</Badge>) : '—'} <span className="text-xs text-gray-400">(any one opens it)</span></p>

@@ -302,6 +302,7 @@ class LeadWaChatController extends Controller
                 'type'       => $type,
                 'content'    => $content,
                 'created_at' => $m['createdAt'] ?? (isset($m['timestamp']) ? \Illuminate\Support\Carbon::createFromTimestamp((int) $m['timestamp'])->toIso8601String() : null),
+                'status'     => ($m['direction'] ?? '') === 'outgoing' ? ($m['status'] ?? $m['ack'] ?? $m['ackStatus'] ?? null) : null,   // sent · delivered · read … when the gateway says (drawn as ticks)
                 'origin'     => $m['origin'] ?? null,        // ai | manual | chatbot — for outgoing messages
                 'sent_by'    => !empty($m['origin']) && $m['origin'] !== 'manual' ? ['name' => $m['origin'] === 'ai' ? 'AI agent' : 'Chatbot'] : null,
             ];

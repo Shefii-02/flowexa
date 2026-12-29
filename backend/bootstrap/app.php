@@ -151,6 +151,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     'company_id'      => $user?->company_id,
                     'user_id'         => $user?->id,
                     'actor_role'      => $user?->role?->name,
+                    'client'          => \App\Models\ErrorLog::clientOf($request),
+                    'user_agent'      => $request ? mb_substr((string) $request->userAgent(), 0, 255) : null,
                     'exception_class' => get_class($e),
                     'message'         => mb_substr($e->getMessage(), 0, 2000),
                     'file'            => $e->getFile(),

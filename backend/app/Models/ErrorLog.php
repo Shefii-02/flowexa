@@ -18,9 +18,17 @@ class ErrorLog extends Model
     const SOURCE_LARAVEL  = 'laravel';
     const SOURCE_FRONTEND = 'frontend';
 
+    /** Which client made the failing request: the phone app sends `X-Client: mobile`, anything else on the API is the website. Null for commands and queue jobs. */
+    public static function clientOf(?\Illuminate\Http\Request $request): ?string
+    {
+        if (!$request || (app()->runningInConsole() && !app()->runningUnitTests())) { return null; }
+
+        return strtolower((string) $request->header('X-Client')) === 'mobile' ? 'app' : 'portal';
+    }
+
     protected $fillable = [
-        'company_id', 'user_id', 'actor_role', 'source', 'exception_class', 'message',
-        'file', 'line', 'trace', 'method', 'url', 'status_code', 'created_at',
+        'company_id', 'user_id', 'actor_role', 'source', 'client', 'exception_class', 'message',
+        'file', 'line', 'trace', 'method', 'url', 'user_agent', 'status_code', 'created_at',
     ];
 
     protected $casts = [

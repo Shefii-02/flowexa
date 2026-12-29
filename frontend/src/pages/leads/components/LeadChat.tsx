@@ -5,6 +5,7 @@ import { conversationApi, leadApi, phoneApi, templateApi } from '@/api'
 import { getError, formatPhone } from '@/utils'
 import { usePermission } from '@/store'
 import MessageBody, { messageLabel } from '@/components/chat/MessageBody'
+import Ticks from '@/components/chat/Ticks'
 import { AttachButton, EmojiButton, MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
 
 // Chat on a lead's page: a small preview card (latest messages) and a drawer with the contact's chats listing + the thread.
@@ -34,7 +35,7 @@ function Bubble({ m, actions, loadMedia }: { m: any; actions?: Actions; loadMedi
         </div>
       )}
       <div className="break-words"><MessageBody message={m} loadMedia={loadMedia} /></div>
-      <div className="text-[10px] text-gray-500 text-right">{fmt(m.created_at)}</div>
+      <div className="flex items-center justify-end gap-1 text-[10px] text-gray-500">{fmt(m.created_at)}{out && <Ticks status={m.status} reason={m.failure_reason} />}</div>
       {mine && <span className="absolute -bottom-3 right-2 rounded-full border border-gray-200 bg-white px-1 text-sm leading-5 shadow-sm">{mine}</span>}
     </div>
   )

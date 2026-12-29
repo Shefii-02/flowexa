@@ -98,9 +98,9 @@ class WaChatDashboardController extends Controller
         DB::table('openwa_message_logs')->where('company_id', $cid)->where('status', 'failed')->orderByDesc('id')->limit(6)
             ->get(['recipient_phone', 'campaign_name', 'error_message', 'updated_at'])
             ->each(fn ($r) => $activity->push(['kind' => 'failed_send', 'text' => 'Send to ' . $r->recipient_phone . ' failed' . ($r->error_message ? ': ' . mb_strimwidth($r->error_message, 0, 80, '…') : ''), 'at' => $r->updated_at]));
-        DB::table('openwa_sessions')->where('company_id', $cid)->whereNotIn('status', ['ready', 'READY'])->orderByDesc('updated_at')->limit(5)
-            ->get(['display_name', 'session_name', 'phone', 'status', 'updated_at'])
-            ->each(fn ($s) => $activity->push(['kind' => 'session', 'text' => $s->shownName() . ' is ' . str_replace('_', ' ', (string) $s->status), 'at' => $s->updated_at]));
+        \App\Modules\WaChat\Models\WahaSession::where('company_id', $cid)->whereNotIn('status', ['ready', 'READY'])->orderByDesc('updated_at')->limit(5)
+            ->get(['display_name', 'session_name', 'phone', 'status', 'updated_at'])   // the model, not a bare row: shownName() lives on it
+            ->each(fn ($s) => $activity->push(['kind' => 'session', 'text' => $s->shownName() . ' is ' . str_replace('_', ' ', (string) $s->status), 'at' => (string) $s->updated_at]));
         DB::table('openwa_message_sender_jobs')->where('company_id', $cid)->whereIn('status', ['done', 'stopped', 'paused'])->orderByDesc('updated_at')->limit(5)
             ->get(['campaign_name', 'id', 'status', 'sent', 'total', 'updated_at'])
             ->each(fn ($j) => $activity->push(['kind' => 'campaign', 'text' => ($j->campaign_name ?: "Campaign #{$j->id}") . " {$j->status} ({$j->sent}/{$j->total} sent)", 'at' => $j->updated_at]));

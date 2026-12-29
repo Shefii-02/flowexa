@@ -336,6 +336,7 @@ class SuperAdminService
         return ErrorLog::with(['company:id,name', 'user:id,name'])
             ->where('source', $filters['source'] ?? ErrorLog::SOURCE_LARAVEL)
             ->when($filters['company_id'] ?? null, fn ($q, $c) => $q->where('company_id', $c))
+            ->when(in_array($filters['client'] ?? null, ['app', 'portal'], true), fn ($q) => $q->where('client', $filters['client']))
             ->when($filters['exception'] ?? null, fn ($q, $e) => $q->where('exception_class', 'like', "%{$e}%"))
             ->when($filters['search'] ?? null, fn ($q, $s) => $q->where('message', 'like', "%{$s}%"))
             ->when($filters['from'] ?? null, fn ($q, $f) => $q->whereDate('created_at', '>=', $f))

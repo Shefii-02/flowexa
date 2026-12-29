@@ -475,7 +475,10 @@ export default function LeadDetailPage() {
               <div className="max-w-3xl">
                 {/* Lead information (read-only — "Edit lead" opens the drawer) */}
                 <div className="card p-5">
-
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm font-semibold text-gray-800">Lead information</p>
+                    <button className="text-xs text-brand-600 hover:underline" onClick={() => setEditing(true)}>Edit</button>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
                     {lead.contact && (
                       <div className="sm:col-span-2 rounded-lg bg-gray-50 p-3">
