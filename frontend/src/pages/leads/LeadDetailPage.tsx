@@ -7,7 +7,7 @@ import LeadFollowUps from './components/LeadFollowUps'
 import LeadTimeline, { ViewToggle, useTimelineMode } from './components/LeadTimeline'
 import ConversionModal from './components/ConversionModal'
 import ContactMergePanel from './components/ContactMergePanel'
-import LeadChannelChats from './components/LeadChannelChats'
+import LeadSourceChats from './components/LeadSourceChats'
 import LeadReferrer from './components/LeadReferrer'
 import LeadHandoverCard from './components/LeadHandoverCard'
 import LeadReviewCard from '@/pages/reviews/LeadReviewCard'
@@ -400,7 +400,7 @@ export default function LeadDetailPage() {
   const showInstallments = lead.stage === 'enrolled' || !!lead.sale_value
   const detailTabs = [
     { id: 'pipeline', icon: '👤', label: 'Contact & pipeline' },
-    { id: 'info', icon: '📋', label: 'Lead information' },
+    // { id: 'info', icon: '📋', label: 'Lead information' },
     { id: 'chat', icon: '💬', label: 'Chat' },
     { id: 'referred', icon: '🤝', label: 'Referred by' },
     { id: 'staff', icon: '🧑‍💼', label: 'Assigned staff' },
@@ -462,23 +462,20 @@ export default function LeadDetailPage() {
       {tab === 'pipeline' && (
         <div className="space-y-5">
           {/* inner tabs — the first tab held too much at once */}
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Contact and pipeline">
+          {/* <div className="flex flex-wrap gap-2" role="tablist" aria-label="Contact and pipeline">
             {([['main', '👤 Contact, pipeline & follow-ups'], ['activity', `📝 Lead activities${(lead.events?.length ?? 0) > 0 ? ` (${lead.events!.filter((e) => eventLine(e) !== null).length})` : ''}`]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)}
                 className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${sub === k ? 'border-brand-600 font-semibold text-gray-900' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}
                 style={sub === k ? { borderWidth: 1.5 } : undefined}>{label}</button>
             ))}
-          </div>
-          {sub === 'main' && (<>
+          </div> */}
+          {/* {sub === 'main' && (<> */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
               <div className="card p-5">
                 <div className="max-w-3xl">
                   {/* Lead information (read-only — "Edit lead" opens the drawer) */}
                   <div className="card p-5">
-                    <div className="flex items-center justify-between mb-3">
-                      <p className="text-sm font-semibold text-gray-800">Lead information</p>
-                      <button className="text-xs text-brand-600 hover:underline" onClick={() => setEditing(true)}>Edit</button>
-                    </div>
+                    
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
                       {lead.contact && (
                         <div className="sm:col-span-2 rounded-lg bg-gray-50 p-3">
@@ -487,7 +484,7 @@ export default function LeadDetailPage() {
                             <button className="text-xs text-brand-600 hover:underline"
                               onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>Edit</button>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="grid1 grid-cols-1 sm:grid-cols-3 gap-3">
                             <Field label="Name">{lead.contact.name || '—'}</Field>
                             <Field label="Phone"><span className="font-mono">{phoneLabel(lead.contact)}</span></Field>
                             <Field label="Email">{lead.contact.email || '—'}</Field>
@@ -620,27 +617,26 @@ export default function LeadDetailPage() {
             </div>
             {/* the lead's follow-up beneath */}
             <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} closed={['enrolled', 'lost'].includes(lead.stage)} reloadKey={fuTick} onChanged={() => void load()} />
-          </>)}
-          {sub === 'activity' && (
+          {/* </>)} */}
+          {/* {sub === 'activity' && (
             <div className="max-w-3xl">
 
             </div>
-          )}
+          )} */}
         </div>
       )}
 
-      {tab === 'info' && (
+      {/* {tab === 'info' && (
         <></>
-      )}
+      )} */}
 
       {tab === 'chat' && (
         <div className="max-w-4xl space-y-5">
-          {/* Chat preview */}
-          {lead.contact?.phone && (
-            <LeadChatCard contactId={lead.contact.id} phone={lead.contact.phone} name={lead.contact.name} onOpen={() => setChatMode('auto')} leadId={lead.id} waFirst={waFirst} onNumberFound={fillRealNumber} onReviewConflict={(id) => setMergeOther(id)} />
-          )}
-
-          <LeadChannelChats leadId={lead.id} source={lead.source} />
+          {/* one card per channel, the lead's own source first; each opens its conversation in a drawer (WhatsApp → the WhatsApp chat drawer below) */}
+          <LeadSourceChats leadId={lead.id} source={lead.source} nodes={lead.contact?.phone ? {
+            wa_chat: <LeadChatCard mode="wachat" primary={lead.source === 'wa_chat'} contactId={lead.contact.id} phone={lead.contact.phone} name={lead.contact.name} onOpen={() => setChatMode('wachat')} leadId={lead.id} waFirst={waFirst} onNumberFound={fillRealNumber} onReviewConflict={(id) => setMergeOther(id)} />,
+            wa_cloud: hasWaCloud ? <LeadChatCard mode="inbox" primary={lead.source === 'whatsapp_cloud'} contactId={lead.contact.id} phone={lead.contact.phone} name={lead.contact.name} onOpen={() => setChatMode('inbox')} leadId={lead.id} waFirst={false} /> : undefined,
+          } : {}} />
         </div>
       )}
 

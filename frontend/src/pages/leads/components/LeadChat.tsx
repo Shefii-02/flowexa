@@ -93,39 +93,48 @@ export function useWaChat(leadId: number | undefined, enabled: boolean, limit = 
 }
 
 /** The inline preview on the lead page. */
-export function LeadChatCard({ contactId, phone, name, onOpen, leadId, waFirst = false, onNumberFound, onReviewConflict }: {
+export function LeadChatCard({ contactId, phone, name, onOpen, leadId, waFirst = false, mode = 'auto', primary = false, onNumberFound, onReviewConflict }: {
   contactId?: number; phone: string; name?: string | null; onOpen: () => void
   leadId?: number; waFirst?: boolean; onNumberFound?: (phone: string, merged?: boolean) => void; onReviewConflict?: (otherContactId: number) => void
+  /** 'wachat' = only the WhatsApp Chat (open-wa) thread · 'inbox' = only the WhatsApp Cloud shared inbox · 'auto' = whichever the lead uses (the old single card). */
+  mode?: 'auto' | 'wachat' | 'inbox'
+  /** this is the channel the lead came in through */
+  primary?: boolean
 }) {
-  const wa = useWaChat(leadId, waFirst, 100, onNumberFound)
-  const chats = useChats(contactId, phone)
+  const wantWa = mode === 'wachat' || (mode === 'auto' && waFirst)
+  const waOnly = mode === 'wachat'      // never fall back to the shared inbox's conversations
+  const inboxOnly = mode === 'inbox'    // never ask the WhatsApp Chat gateway
+  const wa = useWaChat(leadId, wantWa, 100, onNumberFound)
+  const chats = useChats(waOnly ? undefined : contactId, waOnly ? '__closed__' : phone)   // the WhatsApp Chat card never asks the shared inbox
   const [msgs, setMsgs] = useState<any[] | null>(null)
   const first = chats.convs[0]
-  const useWa = waFirst && !!wa.data?.available
+  const useWa = wantWa && !!wa.data?.available
 
   useEffect(() => {
-    if (useWa) return
+    if (useWa || waOnly) return
     if (!first) { setMsgs(chats.loading ? null : []); return }
     let off = false
     conversationApi.messages(first.id, { limit: 20, peek: 1 })
       .then(r => { if (!off) setMsgs((r.data?.messages ?? []).slice(-6)) })
       .catch(() => { if (!off) setMsgs([]) })
     return () => { off = true }
-  }, [first?.id, chats.loading, useWa])
+  }, [first?.id, chats.loading, useWa, waOnly])
 
-  const shown = useWa ? wa.data!.messages.slice(-6) : msgs
-  const unread = useWa ? 0 : chats.convs.reduce((n, c) => n + (c.unread_count || 0), 0)
-  const loading = waFirst && wa.loading ? true : (!useWa && (chats.loading || msgs === null))
+  const shown = useWa ? wa.data!.messages.slice(-6) : waOnly ? [] : msgs
+  const unread = useWa || waOnly ? 0 : chats.convs.reduce((n, c) => n + (c.unread_count || 0), 0)
+  const loading = wantWa && wa.loading ? true : (!waOnly && !useWa && (chats.loading || msgs === null))
+  const title = mode === 'wachat' ? '💬 WhatsApp Chat' : mode === 'inbox' ? '📥 WhatsApp Cloud' : 'Chat'
   const label = name || phone
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm font-semibold text-gray-800">
-          Chat {useWa && <span className="text-xs font-normal text-gray-400">· WhatsApp Chat{wa.data?.session ? ` · ${wa.data.session.name}` : ''}</span>}
-          {!useWa && chats.convs.length > 0 && <span className="text-xs font-normal text-gray-400">· {chats.convs.length} chat{chats.convs.length > 1 ? 's' : ''}</span>}
+          {title} {useWa && <span className="text-xs font-normal text-gray-400">· {mode === 'auto' ? 'WhatsApp Chat' : 'open-wa'}{wa.data?.session ? ` · ${wa.data.session.name}` : ''}</span>}
+          {!useWa && !waOnly && chats.convs.length > 0 && <span className="text-xs font-normal text-gray-400">· {chats.convs.length} chat{chats.convs.length > 1 ? 's' : ''}</span>}
+          {primary && <span className="ml-2 rounded-full bg-brand-100 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700">came from here</span>}
           {unread > 0 && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-green-500 text-white text-[10px] font-bold">{unread} unread</span>}
         </p>
-        <button className="text-xs text-brand-600 hover:underline" onClick={onOpen} disabled={!useWa && chats.convs.length === 0}>Open chats ›</button>
+        <button className="text-xs text-brand-600 hover:underline" onClick={onOpen} disabled={!useWa && (waOnly || chats.convs.length === 0)}>Open chat ›</button>
       </div>
       {wa.data?.phone_conflict && (
         <p className="mb-2 rounded-md bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-800">
@@ -135,7 +144,7 @@ export function LeadChatCard({ contactId, phone, name, onOpen, leadId, waFirst =
       )}
       {chats.error && !useWa ? <p className="text-xs text-red-500">{chats.error}</p>
         : loading || shown === null ? <p className="text-xs text-gray-400">Loading…</p>
-        : shown.length === 0 ? <p className="text-xs text-gray-400">No chat with {label} yet.</p>
+        : shown.length === 0 ? <p className="text-xs text-gray-400">{waOnly ? `No WhatsApp Chat conversation with ${label} yet.` : inboxOnly ? `No WhatsApp Cloud conversation with ${label} yet.` : `No chat with ${label} yet.`}</p>
         : (
           <button onClick={onOpen} className="w-full text-left rounded-lg p-2 flex flex-col gap-1.5" style={{ background: '#efeae2' }} title="Open the chats">
             {shown.map((m: any) => <Bubble key={m.id} m={m} />)}
