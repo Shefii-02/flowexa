@@ -183,12 +183,23 @@ class LeadWaChatController extends Controller
             // a recording that is Ogg/Opus goes out as a real voice message (mic bubble); an MP4/AAC one (Safari) as an audio file
             $this->sender->sendMedia($u->company, $session, $data['chat_id'], $type, $url, $caption, $name, $data['reply_to'] ?? null, $request->boolean('voice') && str_ends_with((string) $name, '.ogg'));
         } catch (WaChatGatewayException $e) {
+            $this->logMediaFailure($request, $lead, $e);
             return response()->json(['message' => $e->getMessage()], $e->status);
         } catch (\RuntimeException $e) {
+            $this->logMediaFailure($request, $lead, $e);
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         return response()->json(['message' => 'Sent.']);
+    }
+
+    /** A file that would not send leaves a line in the log with what was uploaded, so "voice note not sending" can be traced (ffmpeg missing, gateway refusing the type …). */
+    private function logMediaFailure(Request $request, int $lead, \Throwable $e): void
+    {
+        $f = $request->file('file');
+        \Illuminate\Support\Facades\Log::warning('WA Chat send-media failed: ' . $e->getMessage(), [
+            'lead' => $lead, 'voice' => $request->boolean('voice'), 'client_mime' => $f?->getClientMimeType(), 'size' => $f?->getSize(), 'ffmpeg' => (string) env('FFMPEG_PATH', 'ffmpeg'),
+        ]);
     }
 
     /**
