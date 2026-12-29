@@ -50,6 +50,7 @@ class WaMessageReceived implements ShouldBroadcastNow
                 'type'            => $this->message->type,
                 'content'         => $this->message->content,
                 'status'          => $this->message->status,
+                'failure_reason'  => $this->message->failure_reason,   // why it was not delivered, shown on the ⚠ tick
                 'created_at'      => $this->message->created_at->toIso8601String(),
             ],
             'conversation' => [
