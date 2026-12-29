@@ -648,8 +648,8 @@ export default function LeadDetailPage() {
       )}
 
       {tab === 'staff' && (
-        <div className="max-w-xl">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="max-w-5xl">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
             {/* Assigned staff */}
             <div className="card p-5">
               <p className="text-sm font-semibold text-gray-800 mb-3">Assigned staff</p>
@@ -669,13 +669,15 @@ export default function LeadDetailPage() {
             <LeadJourneyCard leadId={lead.id} canManage={canManage && canSeeStaff} refreshKey={lead.assigned_to?.id} onChanged={load} />
             {lead.stage === 'enrolled' && <LeadReviewCard leadId={lead.id} />}
             <LeadHandoverCard leadId={lead.id} closed={['enrolled', 'lost'].includes(lead.stage)} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
-            <StaffRolesCard leadId={lead.id} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
+            <div className="md:col-span-2">
+              <StaffRolesCard leadId={lead.id} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
+            </div>
           </div>
         </div>
       )}
 
       {tab === 'organize' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
           {/* Lead category — pick one */}
           <div className="card p-5">
             <div className="flex items-center justify-between mb-1">
