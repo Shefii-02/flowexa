@@ -69,7 +69,7 @@ export default function StaffRolesCard({ leadId, canManage, staff, onChanged }: 
   return (
     <div className="card p-4 space-y-3">
       <p className="text-sm font-semibold text-gray-800">Staff &amp; roles</p>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3">   {/* one per row: this card sits in a half-width column */}
         {ROLES.map((r) => {
           const holders = data.roles[r.key]
           return (

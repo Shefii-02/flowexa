@@ -650,8 +650,8 @@ export default function LeadDetailPage() {
       {tab === 'staff' && (
         <div className="max-w-5xl">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-            {/* Assigned staff */}
-            <div>
+            {/* left column: Assigned staff · review · hand-over */}
+            <div className="space-y-3 min-w-0">
               <div className="card p-5">
                 <p className="text-sm font-semibold text-gray-800 mb-3">Assigned staff</p>
                 {lead.assigned_to?.name ? (
@@ -669,15 +669,11 @@ export default function LeadDetailPage() {
               <LeadHandoverCard leadId={lead.id} closed={['enrolled', 'lost'].includes(lead.stage)} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
             </div>
 
-            <div>
-
+            {/* right column: the journey · staff & roles */}
+            <div className="space-y-3 min-w-0">
               {/* Who owned it, who has it now, and every cover / transfer */}
               <LeadJourneyCard leadId={lead.id} canManage={canManage && canSeeStaff} refreshKey={lead.assigned_to?.id} onChanged={load} />
-
-              <div className="card p-5">
-                <StaffRolesCard leadId={lead.id} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
-              </div>
-
+              <StaffRolesCard leadId={lead.id} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
             </div>
           </div>
         </div>
