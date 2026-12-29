@@ -651,26 +651,33 @@ export default function LeadDetailPage() {
         <div className="max-w-5xl">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
             {/* Assigned staff */}
-            <div className="card p-5">
-              <p className="text-sm font-semibold text-gray-800 mb-3">Assigned staff</p>
-              {lead.assigned_to?.name ? (
-                <div className="flex items-center gap-3 mb-3">
-                  <span className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-sm font-semibold">{lead.assigned_to.name.trim().charAt(0).toUpperCase()}</span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-gray-900 truncate">{lead.assigned_to.name}</span>
-                    {lead.assigned_at && <span className="block text-[11px] text-gray-400">since {fmt.date(lead.assigned_at as any)}</span>}
-                  </span>
-                </div>
-              ) : <p className="text-sm text-gray-400 mb-3">Not assigned to anyone yet</p>}
-              <Button variant="secondary" className="w-full justify-center" onClick={() => setAssignOpen(true)}>{lead.assigned_to?.name ? 'Switch to another staff' : 'Assign staff'}</Button>
+            <div>
+              <div className="card p-5">
+                <p className="text-sm font-semibold text-gray-800 mb-3">Assigned staff</p>
+                {lead.assigned_to?.name ? (
+                  <div className="flex items-center gap-3 mb-3">
+                    <span className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-sm font-semibold">{lead.assigned_to.name.trim().charAt(0).toUpperCase()}</span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-gray-900 truncate">{lead.assigned_to.name}</span>
+                      {lead.assigned_at && <span className="block text-[11px] text-gray-400">since {fmt.date(lead.assigned_at as any)}</span>}
+                    </span>
+                  </div>
+                ) : <p className="text-sm text-gray-400 mb-3">Not assigned to anyone yet</p>}
+                <Button variant="secondary" className="w-full justify-center" onClick={() => setAssignOpen(true)}>{lead.assigned_to?.name ? 'Switch to another staff' : 'Assign staff'}</Button>
+              </div>
+              {lead.stage === 'enrolled' && <LeadReviewCard leadId={lead.id} />}
+              <LeadHandoverCard leadId={lead.id} closed={['enrolled', 'lost'].includes(lead.stage)} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
             </div>
 
-            {/* Who owned it, who has it now, and every cover / transfer */}
-            <LeadJourneyCard leadId={lead.id} canManage={canManage && canSeeStaff} refreshKey={lead.assigned_to?.id} onChanged={load} />
-            {lead.stage === 'enrolled' && <LeadReviewCard leadId={lead.id} />}
-            <LeadHandoverCard leadId={lead.id} closed={['enrolled', 'lost'].includes(lead.stage)} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
-            <div className="card p-5">
-              <StaffRolesCard leadId={lead.id} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
+            <div>
+
+              {/* Who owned it, who has it now, and every cover / transfer */}
+              <LeadJourneyCard leadId={lead.id} canManage={canManage && canSeeStaff} refreshKey={lead.assigned_to?.id} onChanged={load} />
+
+              <div className="card p-5">
+                <StaffRolesCard leadId={lead.id} canManage={canManage && canSeeStaff} staff={counsellors} onChanged={load} />
+              </div>
+
             </div>
           </div>
         </div>
