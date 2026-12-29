@@ -566,7 +566,7 @@ export interface HandoverItem {
 export interface HandoverCandidate { id: number; name: string; phone: string | null; stage: string; open_tasks: number; next_follow_up_at: string | null; created_at: string }
 export interface TransferRow {
   id: number; key: string; source: 'handover' | 'assignment' | 'switch' | 'reassign'; lead_id: number; lead_name: string; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null
-  from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; original_owner: HandoverPerson | null; current_owner: HandoverPerson | null; lead_stage: string | null; lead_phone: string | null; lead_created_at: string | null; next_follow_up_at: string | null; last_active_at: string | null; can_return_original: boolean; tasks: number
+  from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; original_owner: HandoverPerson | null; current_owner: HandoverPerson | null; lead_stage: string | null; sale_value: number | string | null; enrolled_at: string | null; admission_status: 'pending' | 'approved' | 'rejected' | null; closer: string | null; lead_phone: string | null; lead_created_at: string | null; next_follow_up_at: string | null; last_active_at: string | null; can_return_original: boolean; tasks: number
   created_at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; can_recall: boolean; can_rollback: boolean; can_open: boolean
 }
 export interface HandoverHistory { original_owner: HandoverPerson | null; current_handler: HandoverPerson | null; active: HandoverItem | null; history: HandoverItem[] }
@@ -1238,7 +1238,7 @@ export const leadSwitchApi = {
   targets: () => api.get('/leads/switch-targets'),
   list: (status?: string | { status?: string; q?: string; from_user?: number; to_user?: number; date_from?: string; date_to?: string }) => api.get('/leads/switch-requests', { params: typeof status === 'string' ? { status } : (status ?? {}) }),
   staffOptions: (withInactive = false) => api.get<{ data: { id: number; name: string; active?: boolean }[] }>('/leads/staff-options', { params: withInactive ? { with_inactive: 1 } : {} }),
-  request: (d: { lead_ids: number[]; to_user_id: number; reason: string }) => api.post('/leads/switch-requests', d),
+  request: (d: { lead_ids: number[]; to_user_id: number; reason: string; from_user_id?: number }) => api.post('/leads/switch-requests', d),
   review: (id: number, decision: 'approved' | 'rejected', note?: string) => api.post(`/leads/switch-requests/${id}/review`, { decision, note }),
   cancel: (id: number) => api.delete(`/leads/switch-requests/${id}`),
   rebalance: (user_id: number) => api.post('/leads/rebalance', { user_id }),

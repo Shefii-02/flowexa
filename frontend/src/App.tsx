@@ -178,6 +178,7 @@ import LeadReviewShell from '@/pages/leads/components/LeadReviewShell'
 import LeadSettingsShell from '@/pages/leads/components/LeadSettingsShell'
 import SwitchRequestsPage from '@/pages/leads/SwitchRequestsPage'
 import TransferHistoryPage from '@/pages/leads/TransferHistoryPage'
+import TransferredConvertedPage from '@/pages/leads/TransferredConvertedPage'
 import SwitchLeadsPage from '@/pages/leads/SwitchLeadsPage'
 import HandOverLeadsPage from '@/pages/leads/HandOverLeadsPage'
 import TransferLeadsPage from '@/pages/leads/TransferLeadsPage'
@@ -458,6 +459,7 @@ export default function App() {
               <Route path="crm/leads/transfers/reassign" element={<TransferLeadsPage kind="reassign" />} />
               <Route path="crm/leads/hand-over" element={<LeadReviewShell><HandOverLeadsPage /></LeadReviewShell>} />
               <Route path="crm/leads/switch-leads" element={<SwitchLeadsPage />} />
+              <Route path="crm/leads/transferred-converted" element={<LeadReviewShell><TransferredConvertedPage /></LeadReviewShell>} />
               <Route path="crm/leads/switch-requests" element={<LeadReviewShell><SwitchRequestsPage /></LeadReviewShell>} />
               <Route path="hr/dashboard" element={<HrDashboardPage />} />
               <Route path="crm/contacts" element={<ContactsPage />} />

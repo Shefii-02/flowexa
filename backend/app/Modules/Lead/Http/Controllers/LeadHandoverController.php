@@ -139,7 +139,7 @@ class LeadHandoverController extends Controller
         $summary = $uid ? ['sent_away' => $rows->filter(fn ($r) => (int) $r['from'] === $uid)->count(), 'received' => $rows->filter(fn ($r) => (int) $r['to'] === $uid)->count(), 'ordered' => $rows->filter(fn ($r) => (int) $r['by'] === $uid)->count()] : null;
         $rows = $rows->take(300)->values();
 
-        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'l.original_owner_id', 'l.stage', 'l.created_at', 'c.name', 'c.phone'])->keyBy('id');
+        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'l.original_owner_id', 'l.stage', 'l.created_at', 'l.sale_value', 'l.enrolled_at', 'l.verified_at', 'l.verification_rejected_at', 'c.name', 'c.phone'])->keyBy('id');
         if ($request->filled('lead_stage')) {   // the lead's status now
             $rows = $rows->filter(fn ($r) => ($leads[$r['lead_id']]->stage ?? null) === $request->query('lead_stage'))->values();
         }
@@ -164,16 +164,24 @@ class LeadHandoverController extends Controller
         $nextFu = DB::table('crm_tasks')->where('type', 'followup')->where('status', 'open')->whereIn('lead_id', $leadIds)->selectRaw('lead_id, min(due_at) d')->groupBy('lead_id')->pluck('d', 'lead_id');   // each lead's next follow-up
         $lastAct = DB::table('lead_events')->whereIn('lead_id', $leadIds)->selectRaw('lead_id, max(created_at) d')->groupBy('lead_id')->pluck('d', 'lead_id');                                           // …and when anything last happened on it
         $stamp = fn ($v) => $v ? Carbon::parse($v)->toIso8601String() : null;
+        // who completed each admission (the closer role), for the converted-and-transferred review list
+        $closers = (\Illuminate\Support\Facades\Schema::hasTable('lead_roles'))
+            ? DB::table('lead_roles as r')->join('users as u', 'u.id', '=', 'r.user_id')->where('r.role', 'closer')->whereNull('r.ended_at')->whereIn('r.lead_id', $leadIds)->orderByDesc('r.is_primary')->get(['r.lead_id', 'u.name'])->unique('lead_id')->pluck('name', 'lead_id')
+            : collect();
         $who = fn ($id) => $id ? ['id' => (int) $id, 'name' => $names[$id] ?? 'Unknown'] : null;
         $iso = fn ($d) => $d?->toIso8601String();
 
         $seen = [];
-        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, $mine, $stamp, $nextFu, $lastAct, $origOf, &$seen) {
+        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, $mine, $stamp, $nextFu, $lastAct, $origOf, $closers, &$seen) {
             $holder = (int) ($leads[$r['lead_id']]->assigned_to ?? 0);
             $r['lead_name'] = $leads[$r['lead_id']]->name ?? 'Lead #' . $r['lead_id'];
             $r['original_owner'] = $who($origOf($r['lead_id']) ?: null);
             $r['lead_stage'] = $leads[$r['lead_id']]->stage ?? null;   // where the lead stands now
             $r['lead_phone'] = $leads[$r['lead_id']]->phone ?? null;
+            $lx = $leads[$r['lead_id']] ?? null;
+            $r['sale_value'] = $lx?->sale_value; $r['enrolled_at'] = $stamp($lx?->enrolled_at);
+            $r['admission_status'] = ($lx?->stage === 'enrolled') ? ($lx->verified_at ? 'approved' : ($lx->verification_rejected_at ? 'rejected' : 'pending')) : null;   // confirmation pending / approved / rejected
+            $r['closer'] = $closers[$r['lead_id']] ?? null;
             $r['lead_created_at'] = $stamp($leads[$r['lead_id']]->created_at ?? null);
             $r['next_follow_up_at'] = $stamp($nextFu[$r['lead_id']] ?? null);
             $r['last_active_at'] = $stamp($lastAct[$r['lead_id']] ?? null);

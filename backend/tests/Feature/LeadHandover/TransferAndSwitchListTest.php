@@ -23,6 +23,7 @@ class TransferAndSwitchListTest extends HandoverTestCase
         DB::table('users')->whereIn('id', [self::A, self::B, self::D])->update(['extra_permissions' => json_encode(['leads.view'])]);   // staff can open leads, nothing more       // C is the company owner; A, B, D are staff
         (require base_path('database/migrations/2026_10_23_000001_create_staff_access_sections.php'))->up();
         Schema::table('contacts', fn (Blueprint $t) => $t->softDeletes());
+        Schema::table('leads', function (Blueprint $t) { $t->decimal('sale_value', 12, 2)->nullable(); $t->timestamp('verified_at')->nullable(); $t->timestamp('verification_rejected_at')->nullable(); });   // enrolled_at is already there
         Schema::create('lead_assignments', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('contact_id')->nullable(); $t->unsignedBigInteger('lead_id')->nullable(); $t->unsignedBigInteger('staff_id')->nullable();
             $t->string('status')->default('assigned'); $t->unsignedBigInteger('transferred_from')->nullable(); $t->string('transfer_reason')->nullable(); $t->timestamps();
@@ -276,5 +277,36 @@ class TransferAndSwitchListTest extends HandoverTestCase
         $this->assertContains('Staff D (inactive)', array_column($all, 'name'));
         $this->as(self::B);                                                                                      // a staff member never gets more than themselves
         $this->assertSame(['Staff B'], array_column($this->getJson('/api/v1/leads/staff-options?with_inactive=1')->json('data'), 'name'));
+    }
+
+    public function test_a_manager_can_switch_anyones_leads_at_once_but_a_staff_member_only_their_own(): void
+    {
+        $a = $this->named('Ravi');                                                                       // with Staff A
+        $this->as(self::C);                                                                              // the owner picks A as the "from"
+        $r = $this->postJson('/api/v1/leads/switch-requests', ['lead_ids' => [$a->id], 'from_user_id' => self::A, 'to_user_id' => self::B, 'reason' => 'balancing'])->assertCreated();
+        $this->assertSame('approved', $r->json('data.status'));
+        $this->assertSame(self::B, (int) $a->fresh()->assigned_to);                                       // moved now — the manager is the approver
+        $this->assertSame(self::A, (int) $r->json('data.requested_by'));                                  // recorded as A's leads that moved
+        $this->assertStringContainsString('manager', $r->json('data.review_note'));
+
+        $b = $this->named('Mina');
+        $this->as(self::D);                                                                              // a staff member cannot do that for someone else
+        $this->postJson('/api/v1/leads/switch-requests', ['lead_ids' => [$b->id], 'from_user_id' => self::A, 'to_user_id' => self::B, 'reason' => 'x'])->assertStatus(403);
+    }
+
+    public function test_the_converted_and_transferred_list_gets_the_admission_details(): void
+    {
+        $l = $this->named('Ravi');
+        app(LeadHandoverService::class)->permanent($l, self::B, 'workload', null, self::C);
+        DB::table('leads')->where('id', $l->id)->update(['stage' => 'enrolled', 'sale_value' => 4999, 'enrolled_at' => now()]);
+        $this->as(self::C);
+        $rows = $this->getJson('/api/v1/leads/handovers?lead_stage=enrolled')->assertOk()->json('data');
+        $this->assertCount(1, $rows);
+        $this->assertSame('pending', $rows[0]['admission_status']);                                       // confirmation pending
+        $this->assertEquals(4999, $rows[0]['sale_value']);
+        $this->assertNotNull($rows[0]['enrolled_at']);
+        $this->assertFalse($rows[0]['can_return_original']);                                              // an enrolled lead stays with who converted it
+        DB::table('leads')->where('id', $l->id)->update(['verified_at' => now()]);
+        $this->assertSame('approved', $this->getJson('/api/v1/leads/handovers?lead_stage=enrolled')->json('data.0.admission_status'));
     }
 }

@@ -5,7 +5,7 @@ import { useLeadSidebarCounts } from '@/lib/useLeadSidebarCounts'
 import { CountBadge } from '@/components/layout/sidebar/primitives'
 
 /** The review pages in one place: the sidebar has a single "Review & Approvals" item, and this vertical list switches between the pages. */
-export const REVIEW_PATHS = ['/crm/leads/verification', '/crm/leads/held', '/crm/leads/deleted', '/crm/leads/follow-up-cover', '/crm/leads/temporary-assignments', '/crm/leads/switch-requests', '/crm/leads/hand-over']
+export const REVIEW_PATHS = ['/crm/leads/verification', '/crm/leads/held', '/crm/leads/deleted', '/crm/leads/follow-up-cover', '/crm/leads/temporary-assignments', '/crm/leads/switch-requests', '/crm/leads/transferred-converted', '/crm/leads/hand-over']
 
 export default function LeadReviewShell({ children }: { children: ReactNode }) {
   const canVerify = usePermission('leads.verify')
@@ -18,6 +18,7 @@ export default function LeadReviewShell({ children }: { children: ReactNode }) {
     { to: '/crm/leads/follow-up-cover', label: 'Follow-up Cover', icon: '🔄', show: canManage },
     { to: '/crm/leads/temporary-assignments', label: 'Temporary assignments', icon: '🕒', show: canManage },
     { to: '/crm/leads/hand-over', label: 'Hand Over Leads', icon: '🤝', show: canManage },
+    { to: '/crm/leads/transferred-converted', label: 'Transferred & Converted', icon: '🎓', show: true },
     { to: '/crm/leads/switch-requests', label: 'Switch Requests', icon: '🔁', show: true, badge: lead.switch_requests, tone: 'bg-rose-600' },
   ]
   return (

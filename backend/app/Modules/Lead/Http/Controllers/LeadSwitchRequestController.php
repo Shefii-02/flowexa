@@ -88,28 +88,40 @@ class LeadSwitchRequestController extends Controller
     // POST /leads/switch-requests { lead_ids[], to_user_id, reason }
     public function store(Request $r): JsonResponse
     {
-        $d = $r->validate(['lead_ids' => 'required|array|min:1|max:500', 'lead_ids.*' => 'integer', 'to_user_id' => 'required|integer', 'reason' => 'required|string|max:500']);
+        $d = $r->validate(['lead_ids' => 'required|array|min:1|max:500', 'lead_ids.*' => 'integer', 'to_user_id' => 'required|integer', 'reason' => 'required|string|max:500', 'from_user_id' => 'nullable|integer']);
         $u = auth()->user();
         $to = User::where('company_id', $this->cid())->where('is_active', true)->find($d['to_user_id']);
         if (! $to) { throw ValidationException::withMessages(['to_user_id' => 'Pick an active employee.']); }
         if (! $to->loadMissing('role')->hasAnyPermission(['leads.view', 'leads.manage'])) { throw ValidationException::withMessages(['to_user_id' => "{$to->name}'s role cannot open leads."]); }
-        $ids = Lead::where('company_id', $this->cid())->whereIn('id', $d['lead_ids'])->whereIn('assigned_to', $u->leadOwnerIds())->pluck('id')->all();
-        if (! $ids) { throw ValidationException::withMessages(['lead_ids' => 'You can only ask to switch leads that are assigned to you.']); }
+
+        // a manager can switch ANYONE's leads (they approve it themselves); everyone else switches their own
+        $fromId = (int) ($d['from_user_id'] ?? $u->id);
+        $onBehalf = $fromId !== (int) $u->id;
+        if ($onBehalf) {
+            abort_unless($this->manager(), 403, "Only a lead manager can switch another person's leads.");
+            $from = User::where('company_id', $this->cid())->find($fromId);
+            if (! $from) { throw ValidationException::withMessages(['from_user_id' => 'Pick an employee of this company.']); }
+        } else { $from = $u; }
+
+        $ids = Lead::where('company_id', $this->cid())->whereIn('id', $d['lead_ids'])
+            ->when($onBehalf, fn ($q) => $q->where('assigned_to', $fromId), fn ($q) => $q->whereIn('assigned_to', $u->leadOwnerIds()))->pluck('id')->all();
+        if (! $ids) { throw ValidationException::withMessages(['lead_ids' => $onBehalf ? "None of those leads is with {$from->name}." : 'You can only ask to switch leads that are assigned to you.']); }
         $ids = array_values(array_diff($ids, $this->alreadyPending()));
         if (! $ids) { throw ValidationException::withMessages(['lead_ids' => 'Those leads already have a switch request waiting for approval.']); }
-        if ((int) $to->id === (int) $u->id) { throw ValidationException::withMessages(['to_user_id' => 'Pick someone else.']); }
+        if ((int) $to->id === $fromId) { throw ValidationException::withMessages(['to_user_id' => 'Pick someone else.']); }
 
-        $req = LeadSwitchRequest::create(['company_id' => $this->cid(), 'requested_by' => $u->id, 'to_user_id' => $to->id, 'lead_ids' => $ids, 'lead_count' => count($ids), 'reason' => $d['reason']]);
+        $req = LeadSwitchRequest::create(['company_id' => $this->cid(), 'requested_by' => $fromId, 'to_user_id' => $to->id, 'lead_ids' => $ids, 'lead_count' => count($ids), 'reason' => $d['reason']]);
         Lead::whereIn('id', $ids)->get()->each(fn ($l) => $this->log($l, 'switch_requested', $req));
         $needsApproval = \App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'required';
-        foreach (User::where('company_id', $this->cid())->where('is_active', true)->get(['id', 'role_id', 'company_id'])->filter(fn ($m) => $needsApproval && $m->id !== $u->id && ($m->isOwner() || $m->hasPermission('leads.manage'))) as $m) {
+        foreach (User::where('company_id', $this->cid())->where('is_active', true)->get(['id', 'role_id', 'company_id'])->filter(fn ($m) => ! $onBehalf && $needsApproval && $m->id !== $u->id && ($m->isOwner() || $m->hasPermission('leads.manage'))) as $m) {
             StaffPush::toStaff($m->id, 'new_lead_alert', 'switch_request', 'Switch leads request', "{$u->name} asks to move " . count($ids) . " lead(s) to {$to->name}.", ['action' => 'open_switch_requests']);
         }
-        if (\App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'none') {   // the company does not ask for approval: the leads move now
+        if ($onBehalf || ! $needsApproval) {   // a manager's own switch, or a company that asks for no approval: the leads move now
             $moved = $this->move($req, $to, app(LeadRepository::class), $u->id);
-            $req->update(['status' => 'approved', 'reviewed_by' => $u->id, 'reviewed_at' => now(), 'review_note' => 'Auto-approved — no approval needed', 'moved_count' => $moved]);
+            $req->update(['status' => 'approved', 'reviewed_by' => $u->id, 'reviewed_at' => now(), 'review_note' => $onBehalf ? "Switched by {$u->name} (manager)" : 'Auto-approved — no approval needed', 'moved_count' => $moved]);
             StaffPush::toStaff($to->id, 'new_lead_alert', 'lead_assigned', 'Leads switched to you', "{$moved} lead(s) were switched to you by {$u->name}.", ['action' => 'open_leads']);
-            return response()->json(['data' => $req->fresh(), 'message' => "{$moved} lead(s) switched to {$to->name}." . (count($ids) > $moved ? ' ' . (count($ids) - $moved) . ' stayed with you (their lead limit, or the lead had changed).' : '')], 201);
+            if ($onBehalf) { StaffPush::toStaff($fromId, 'new_lead_alert', 'switch_request', 'Leads switched', "{$u->name} moved {$moved} of your lead(s) to {$to->name}.", ['action' => 'open_leads']); }
+            return response()->json(['data' => $req->fresh(), 'message' => "{$moved} lead(s) switched from {$from->name} to {$to->name}." . (count($ids) > $moved ? ' ' . (count($ids) - $moved) . " stayed with {$from->name} (the new owner is at their lead limit, or the lead had changed)." : '')], 201);
         }
         return response()->json(['data' => $req->fresh(), 'message' => count($ids) . ' lead(s) sent for approval.'], 201);
     }

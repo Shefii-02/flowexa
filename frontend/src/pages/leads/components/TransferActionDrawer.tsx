@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { leadApi, leadAssignmentApi, leadHandoverApi, leadSwitchApi, type HandoverCandidate } from '@/api'
-import { useAppSelector } from '@/store'
+import { useAppSelector, usePermission } from '@/store'
 import { Button, Drawer, EmptyState, Spinner } from '@/components/ui'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { useLeadStages } from '@/hooks/useLeadStages'
@@ -16,7 +16,7 @@ const COPY: Record<TransferMode, { title: string; verb: string; hint: string }> 
   temporary: { title: 'Temporary assignment', verb: 'Cover', hint: 'The new person covers the chosen leads until the end date, then they go back (or wait for a person, per Leads Settings).' },
   assignment: { title: 'Assignment transfer', verb: 'Transfer', hint: 'Transfers each lead’s open assignment to the new person — this is what counts as “Transferred away” on a staff member.' },
   reassign: { title: 'Reassign', verb: 'Reassign', hint: 'Plain re-assignment: the lead and its open follow-ups go to the new person, within their lead limit.' },
-  switch: { title: 'Switch leads', verb: 'Send request', hint: 'Ask to move some of your leads to a colleague. A manager approves it — or it happens at once if approval is not required.' },
+  switch: { title: 'Switch leads', verb: 'Switch', hint: 'Move leads to a colleague. Staff send a request (a manager approves it, or it happens at once when approval is not required); a manager can pick anyone’s leads and the switch happens now.' },
 }
 const when = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
 const followTone = (iso: string) => { const k = (x: Date) => x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); const a = k(new Date(iso)), b = k(new Date()); return a < b ? 'bg-red-100 text-red-700' : a === b ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700' }
@@ -30,6 +30,8 @@ export default function TransferActionDrawer({ mode, open, onClose, onDone }: { 
   const me = useAppSelector((s: any) => s.auth?.user)
   const copy = COPY[mode]
   const isSwitch = mode === 'switch'
+  const isManager = usePermission('leads.manage') || ['owner', 'company_admin'].includes(me?.role?.name)   // a manager picks ANY staff member in Switch too and it happens at once
+  const fixedFrom = isSwitch && !isManager   // everyone else switches only their own leads
   const { stages } = useLeadStages()
   const openStages = (stages ?? []).filter((s) => s.type === 'open')
 
@@ -53,9 +55,10 @@ export default function TransferActionDrawer({ mode, open, onClose, onDone }: { 
     if (!open) return
     leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {})
     leadSwitchApi.targets().then((r) => setTargets(r.data.data ?? [])).catch(() => {})
-    if (isSwitch && me?.id) setFrom(String(me.id))
+    if (fixedFrom && me?.id) setFrom(String(me.id))
+    if (isSwitch && isManager && me?.id) setFrom((f) => f || String(me.id))
     setPicked(new Set()); setResult(null); setTo(''); setStage('all'); setQ('')
-  }, [open, isSwitch, me?.id])
+  }, [open, isSwitch, fixedFrom, isManager, me?.id])
 
   const loadLeads = useCallback(() => {
     if (!open || !from) { setCands([]); setByStage({}); return }
@@ -71,7 +74,7 @@ export default function TransferActionDrawer({ mode, open, onClose, onDone }: { 
   }, [open, from, stage, q, isSwitch])
   useEffect(() => { loadLeads() }, [loadLeads])
 
-  const toOptions = useMemo(() => (isSwitch ? targets : staff).filter((s) => String(s.id) !== from), [isSwitch, targets, staff, from])
+  const toOptions = useMemo(() => (isSwitch && !isManager ? targets : staff).filter((s) => String(s.id) !== from), [isSwitch, isManager, targets, staff, from])
   const allPicked = cands.length > 0 && cands.every((c) => picked.has(c.id))
   const toggle = (id: number) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
   const nameOf = (id: string, list = staff) => list.find((s) => String(s.id) === id)?.name ?? '—'
@@ -81,7 +84,7 @@ export default function TransferActionDrawer({ mode, open, onClose, onDone }: { 
   const run = async () => {
     if (!ready) return
     const ids = [...picked]
-    const what = mode === 'temporary' ? `temporarily until ${endsOn}${moveLead ? '' : ' (follow-ups only)'}` : mode === 'switch' ? 'as a switch request' : 'now'
+    const what = mode === 'temporary' ? `temporarily until ${endsOn}${moveLead ? '' : ' (follow-ups only)'}` : mode === 'switch' ? (isManager && me?.id && +from !== me.id ? 'now (you approve it as a manager)' : 'as a switch request') : 'now'
     if (!(await confirmDialog(`${copy.verb} ${ids.length} lead(s) from ${nameOf(from)} to ${nameOf(to, isSwitch ? targets : staff)} ${what}?${mode === 'switch' ? '' : `\n\n${tasks} open follow-up(s) / task(s) move with them and leave ${nameOf(from)}'s My Day.`}`))) return
     setBusy(true); setResult(null)
     try {
@@ -94,7 +97,7 @@ export default function TransferActionDrawer({ mode, open, onClose, onDone }: { 
       } else if (mode === 'reassign') {
         const { data } = await leadApi.bulkAssign(ids, [+to]); message = data.message
       } else {
-        const { data } = await leadSwitchApi.request({ lead_ids: ids, to_user_id: +to, reason: reason.trim() }); message = data.message
+        const { data } = await leadSwitchApi.request({ lead_ids: ids, to_user_id: +to, reason: reason.trim(), ...(me?.id && +from !== me.id ? { from_user_id: +from } : {}) }); message = data.message
       }
       toast.success(message); setResult({ message, skipped }); setPicked(new Set()); loadLeads(); onDone()
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
@@ -108,7 +111,7 @@ export default function TransferActionDrawer({ mode, open, onClose, onDone }: { 
         <section className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">1 · From — pick the leads</h3>
           <div className="grid grid-cols-2 gap-2">
-            {isSwitch
+            {fixedFrom
               ? <div className="input flex items-center bg-gray-50 text-gray-700">{me?.name ?? 'You'} <span className="ml-1 text-xs text-gray-400">(your leads)</span></div>
               : <select className="input" value={from} onChange={(e) => { setFrom(e.target.value); setStage('all'); setPicked(new Set()) }}><option value="">From staff…</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
             <select className="input" value={stage} onChange={(e) => setStage(e.target.value)} disabled={!from}>
