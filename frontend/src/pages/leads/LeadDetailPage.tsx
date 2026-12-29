@@ -649,7 +649,7 @@ export default function LeadDetailPage() {
 
       {tab === 'staff' && (
         <div className="max-w-5xl">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
             {/* Assigned staff */}
             <div>
               <div className="card p-5">
