@@ -97,4 +97,20 @@ class TransferRollbackTest extends HandoverTestCase
         $lead->forceFill(['verification_rejected_at' => now()])->save();
         $this->assertInstanceOf(\Illuminate\Support\Carbon::class, \App\Models\Lead::find($lead->id)->verification_rejected_at);   // the verification list calls ->toIso8601String() on it
     }
+
+    public function test_the_original_owner_is_recorded_at_the_first_assignment_whichever_path_makes_it(): void
+    {
+        $fresh = new \App\Models\Lead(); $fresh->forceFill(['company_id' => self::CO, 'assigned_to' => self::A, 'stage' => 'new'])->save();   // created already assigned
+        $this->assertSame(self::A, (int) $fresh->fresh()->original_owner_id);
+
+        $unowned = new \App\Models\Lead(); $unowned->forceFill(['company_id' => self::CO, 'stage' => 'new'])->save();
+        $unowned->forceFill(['assigned_to' => self::A])->save();                                      // first given to A …
+        $unowned->forceFill(['assigned_to' => self::B])->save();                                      // … and moved to B a second later by a path that never asks about owners
+        $this->assertSame(self::A, (int) $unowned->fresh()->original_owner_id);                         // A had it first — not B
+
+        $legacy = new \App\Models\Lead(); $legacy->forceFill(['company_id' => self::CO, 'assigned_to' => self::C, 'stage' => 'new'])->save();
+        DB::table('leads')->where('id', $legacy->id)->update(['original_owner_id' => null]);
+        $legacy->refresh()->forceFill(['assigned_to' => self::D])->save();                            // an older lead with none recorded, moved C → D
+        $this->assertSame(self::C, (int) $legacy->fresh()->original_owner_id);
+    }
 }

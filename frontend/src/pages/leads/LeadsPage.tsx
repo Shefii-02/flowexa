@@ -536,7 +536,7 @@ export default function LeadsPage() {
   const doRecall = async (ids?: number[]) => {
     setRecalling(true)
     try {
-      const { data } = await leadApi.recall(ids ? { lead_ids: ids, only_untouched: false } : recallParams())
+      const { data } = await leadApi.recall(ids ? { lead_ids: ids, only_untouched: false } : { ...recallParams(), confirm_all: !recallStaff && !recallHours })   // the modal already showed the count and asked
       toast.success(data.message ?? 'Leads recalled.')
       setShowRecall(false); setShowRecallSelected(false); setSelectedIds(new Set()); load()
     } catch (e) { toast.error(getError(e)) }

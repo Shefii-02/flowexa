@@ -113,6 +113,11 @@ class ScheduledAutoAssigner
                         if (!$manual && !$this->engine->hasCandidate($company, $lead)) { $waiting++; continue; }
                         $this->engine->releaseAiHold($stuck);   // accept / decline modes: close the AI hold, then notify staff afresh below
                     }
+                    // already tried before and nobody can take it now (offline, at their lead limit, outside the chosen staff …): wait — another sweep would only
+                    // pile up one more pending assignment row for the same lead every few minutes. A person pressing Run now (manual) always tries.
+                    if (!$manual && $lead->assignments()->exists() && !$this->engine->hasCandidate($company, $lead)) { $waiting++; continue; }
+                    // a retry replaces the earlier attempts that never reached anyone, instead of stacking beside them
+                    $lead->assignments()->whereNull('staff_id')->whereIn('status', ['pending', 'notified'])->update(['status' => 'dropped']);
                     $a = $this->engine->assign($company, $lead->contact, $lead->source ?: 'organic', $lead->campaign_id, null, 'auto', $lead, null, null, false, null, $manual);
                     $a->status === 'ai_handling' ? $waiting++ : $routed++;   // handed to the AI agent = nobody could take it yet
                 } catch (\Throwable $e) {

@@ -188,10 +188,10 @@ class LeadHandoverServiceTest extends HandoverTestCase
         $this->assertSame(['handed_on', 'active'], array_column($h['history'], 'status'));
     }
 
-    public function test_the_original_owner_is_filled_in_from_the_current_owner_the_first_time(): void
+    public function test_the_original_owner_is_recorded_when_the_lead_is_first_given_and_a_cover_does_not_change_it(): void
     {
         $lead = $this->lead(self::A);
-        $this->assertNull($lead->fresh()->original_owner_id);
+        $this->assertSame(self::A, (int) $lead->fresh()->original_owner_id);   // set at the first assignment (it used to wait for the first hand-over)
         $this->svc()->temporary($lead, self::B, $this->end(), 'staff_on_leave', null, self::D);
         $this->assertSame(self::A, (int) $lead->fresh()->original_owner_id);
     }

@@ -212,8 +212,13 @@ class LeadController extends Controller
             'staff_id'         => ['nullable', 'integer'],
             'older_than_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
             'preview'          => ['nullable', 'boolean'],
+            'confirm_all'      => ['nullable', 'boolean'],   // recalling every untouched assigned lead in the company must be said out loud
         ]);
         $ids = $d['lead_ids'] ?? [];
+        // an unscoped recall takes back EVERY untouched assigned lead — never by accident: pick leads / a person / an age, or confirm_all (preview only counts, so it is always fine)
+        if (! ($d['preview'] ?? false) && ! $ids && empty($d['staff_id']) && empty($d['older_than_hours']) && ! ($d['confirm_all'] ?? false)) {
+            return response()->json(['message' => 'Choose which leads to recall — pick leads, a staff member or an age — or send confirm_all=true to recall every untouched assigned lead. Use preview=true to see the count first.', 'error_code' => 'recall_scope_required'], 422);
+        }
         $r = $this->leadService->recall(
             auth()->user()->company_id, $ids, (bool) ($d['only_untouched'] ?? !$ids),
             $d['staff_id'] ?? null, $d['older_than_hours'] ?? null, (bool) ($d['preview'] ?? false),

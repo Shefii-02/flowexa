@@ -115,6 +115,17 @@ class Lead extends Model
      */
     protected static function booted(): void
     {
+        // the original owner is whoever the lead is FIRST given to — recorded right then, whichever path assigns it (auto-assign, manual, import …), so a
+        // later move can never make the current holder look like the original one
+        static::created(function (Lead $lead) {
+            if ($lead->assigned_to && ! $lead->original_owner_id) { static::recordOriginalOwner($lead, (int) $lead->assigned_to); }
+        });
+        static::updated(function (Lead $lead) {
+            if (! $lead->wasChanged('assigned_to') || $lead->original_owner_id) { return; }
+            $first = $lead->getOriginal('assigned_to') ?: $lead->assigned_to;   // handed over from someone → they had it first; given an owner for the first time → that owner
+            if ($first) { static::recordOriginalOwner($lead, (int) $first); }
+        });
+
         // a contact remembers the channel it first came in through: the first lead's source fills it in, once
         static::created(function (Lead $lead) {
             if ($lead->source && $lead->contact_id && Contact::sourceAvailable()) {
@@ -246,17 +257,26 @@ class Lead extends Model
         return false;
     }
 
+    /** Stores the original owner without a second model event; quietly does nothing where the column is not there yet (migration not run). */
+    private static function recordOriginalOwner(Lead $lead, int $userId): void
+    {
+        try {
+            \Illuminate\Support\Facades\DB::table('leads')->where('id', $lead->id)->update(['original_owner_id' => $userId]);
+            $lead->setAttribute('original_owner_id', $userId); $lead->syncOriginalAttribute('original_owner_id');
+        } catch (\Throwable) { /* no such column yet: the feature is simply off until its migration runs */ }
+    }
+
     /**
      * Who had this lead first. The stored original owner when there is one; for older leads that were moved before it was recorded, the person it came
      * FROM in its earliest move (or, when that move gave it its first owner, the person it went to). Null when nothing tells.
      */
-    public function resolveOriginalOwnerId(): ?int
+    public function resolveOriginalOwnerId(bool $fromHistoryOnly = false): ?int
     {
-        if ($this->original_owner_id) { return (int) $this->original_owner_id; }
+        if ($this->original_owner_id && ! $fromHistoryOnly) { return (int) $this->original_owner_id; }
         $e = LeadEvent::where('lead_id', $this->id)->whereIn('event', ['assigned', 'reassigned_bulk', 'handover_permanent', 'handover_temporary', 'handed_over'])->orderBy('id')->get()
             ->first(fn ($x) => is_numeric($x->payload['from'] ?? null) || is_numeric($x->payload['to'] ?? null));
         if ($e) { return (int) (is_numeric($e->payload['from'] ?? null) ? $e->payload['from'] : $e->payload['to']); }
-        return $this->assigned_to ? (int) $this->assigned_to : null;
+        return $fromHistoryOnly ? null : ($this->assigned_to ? (int) $this->assigned_to : null);
     }
 
     /** Writes the resolved original owner onto an older lead that never had one (never overwrites an existing one). */

@@ -361,7 +361,7 @@ export const leadApi = {
   bulkAssign: (leadIds: number[], userIds: number[]) => api.post('/leads/bulk-assign', { lead_ids: leadIds, user_ids: userIds, mode: 'round_robin' }),
   autoAssign: (strategy: 'algorithm' | 'round_robin', leadIds: number[] = [], pool?: { staff_scope: string; staff_ids: number[] }, notify?: boolean) =>
     api.post('/leads/auto-assign', { strategy, lead_ids: leadIds, ...(pool ?? {}), ...(notify === undefined ? {} : { notify }) }),
-  recall: (p: { lead_ids?: number[]; only_untouched?: boolean; staff_id?: number | null; older_than_hours?: number | null; preview?: boolean }) =>
+  recall: (p: { lead_ids?: number[]; only_untouched?: boolean; staff_id?: number | null; older_than_hours?: number | null; preview?: boolean; confirm_all?: boolean }) =>
     api.post('/leads/recall', p),
   bulkReassign: (fromUserId: number, toUserId: number, includeClosed = false) =>
     api.post('/leads/bulk-reassign', { from_user_id: fromUserId, to_user_id: toUserId, include_closed: includeClosed }),
