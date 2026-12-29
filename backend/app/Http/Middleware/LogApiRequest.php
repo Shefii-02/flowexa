@@ -133,7 +133,7 @@ class LogApiRequest
     private function safeUser(): ?User
     {
         try {
-            return auth('api')->user();
+            return \App\Support\ErrorActor::user();
         } catch (Throwable) {
             return null;
         }

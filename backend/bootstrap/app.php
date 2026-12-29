@@ -143,12 +143,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             try {
                 $request = request();
-                $user = null;
-                try {
-                    $user = auth('api')->user();
-                } catch (\Throwable) {
-                    // no authenticated actor for this request
-                }
+                $user = \App\Support\ErrorActor::user();   // the company and staff member who hit it (null only for a signed-out request)
 
                 \App\Models\ErrorLog::create([
                     'company_id'      => $user?->company_id,

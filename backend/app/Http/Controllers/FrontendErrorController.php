@@ -26,7 +26,7 @@ class FrontendErrorController extends Controller
 
         $user = null;
         try {
-            $user = auth('api')->user();
+            $user = \App\Support\ErrorActor::user();
         } catch (\Throwable) {
             // no valid token — record the crash anonymously rather than dropping it
         }

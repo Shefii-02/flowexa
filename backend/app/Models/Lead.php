@@ -29,6 +29,7 @@ class Lead extends Model
         'assigned_at'    => 'datetime',
         'verified_at'    => 'datetime',
         'deleted_verified_at' => 'datetime',
+        'verification_rejected_at' => 'datetime',   // a rejected lead's date was a plain string: the verification list and the lead resource called ->toIso8601String() on it
         'sale_value'     => 'decimal:2',
     ];
 

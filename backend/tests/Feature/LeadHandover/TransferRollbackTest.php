@@ -89,4 +89,12 @@ class TransferRollbackTest extends HandoverTestCase
         $this->assertSame(self::B, (int) $t1->fresh()->assigned_to);
         $this->assertSame(self::D, (int) $t2->fresh()->assigned_to);                        // the cover keeps what it was given
     }
+
+    public function test_a_rejected_leads_rejection_date_is_a_date_not_a_string(): void
+    {
+        \Illuminate\Support\Facades\Schema::table('leads', fn ($t) => $t->dateTime('verification_rejected_at')->nullable());
+        $lead = $this->lead(self::A, 'follow_up');
+        $lead->forceFill(['verification_rejected_at' => now()])->save();
+        $this->assertInstanceOf(\Illuminate\Support\Carbon::class, \App\Models\Lead::find($lead->id)->verification_rejected_at);   // the verification list calls ->toIso8601String() on it
+    }
 }

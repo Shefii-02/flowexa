@@ -450,6 +450,9 @@ class SuperAdminController extends Controller
         if ($request->input('source') === 'backend_node') {
             return $this->backendNodeErrors($request, $waChatTokens);
         }
+        if ($request->input('source') === 'permission') {
+            return $this->permissionDenials($request);
+        }
 
         return response()->json($this->superAdminService->errorLogs($request->all()));
     }
@@ -457,6 +460,40 @@ class SuperAdminController extends Controller
     public function showError(int $id): JsonResponse
     {
         return response()->json(['error' => $this->superAdminService->errorLog($id)]);
+    }
+
+    /**
+     * "Permission denied" source: every 403 any company's staff hit (one row per person + call, repeats counted), in the error list's own shape plus
+     * what the refusal needed and the plain-words fix. Filters: company_id, search (message / path / permission / person), status, from, to.
+     */
+    private function permissionDenials(Request $request): JsonResponse
+    {
+        $perPage = max(1, min(100, (int) $request->input('per_page', 40)));
+        $q = \App\Models\PermissionDenial::with('user:id,name')
+            ->when($request->filled('company_id'), fn ($x) => $x->where('company_id', (int) $request->input('company_id')))
+            ->when($request->filled('status'), fn ($x) => $x->where('status', $request->input('status')))
+            ->when($request->filled('search'), function ($x) use ($request) {
+                $t = '%' . $request->input('search') . '%';
+                $x->where(fn ($w) => $w->where('message', 'like', $t)->orWhere('path', 'like', $t)->orWhere('required_permission', 'like', $t)->orWhere('actor_role', 'like', $t)
+                    ->orWhereIn('user_id', \App\Models\User::where('name', 'like', $t)->pluck('id')));
+            })
+            ->when($request->filled('from'), fn ($x) => $x->whereDate('last_at', '>=', $request->input('from')))
+            ->when($request->filled('to'), fn ($x) => $x->whereDate('last_at', '<=', $request->input('to')))
+            ->orderByDesc('last_at')->orderByDesc('id');
+        $page = $q->paginate($perPage, ['*'], 'page', max(1, (int) $request->input('page', 1)));
+        $companies = Company::whereIn('id', $page->getCollection()->pluck('company_id')->filter()->unique())->pluck('name', 'id');
+
+        $page->getCollection()->transform(fn ($d) => [
+            'id' => $d->id, 'created_at' => ($d->last_at ?? $d->created_at)?->toIso8601String(),
+            'company' => $d->company_id ? ['id' => $d->company_id, 'name' => $companies[$d->company_id] ?? '—'] : null,
+            'user' => $d->user ? ['id' => $d->user->id, 'name' => $d->user->name] : null, 'actor_role' => $d->actor_role,
+            'exception_class' => 'Permission denied', 'message' => $d->message ?: 'You do not have permission to perform this action.',
+            'file' => $d->path, 'line' => null,
+            'method' => $d->method, 'path' => $d->path, 'route_name' => $d->route_name, 'client' => $d->client, 'error_code' => $d->error_code,
+            'required_permission' => $d->required_permission, 'solution' => $d->solution, 'hits' => (int) $d->hits, 'status' => $d->status,
+            'solved_at' => $d->solved_at?->toIso8601String(),
+        ]);
+        return response()->json($page);
     }
 
     /** DELETE /superadmin/errors?source=laravel|frontend|backend_node — wipe that source's trail. */
@@ -471,6 +508,11 @@ class SuperAdminController extends Controller
                 return response()->json(['message' => $e->getMessage()], 502);
             }
             return response()->json(['message' => "Cleared {$deleted} gateway error log(s).", 'deleted' => $deleted]);
+        }
+
+        if ($source === 'permission') {
+            $deleted = \App\Models\PermissionDenial::query()->delete();
+            return response()->json(['message' => "Cleared {$deleted} permission-denied record(s).", 'deleted' => $deleted]);
         }
 
         $deleted = $this->superAdminService->clearErrorLogs($source);

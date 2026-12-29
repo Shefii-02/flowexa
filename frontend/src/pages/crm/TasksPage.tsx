@@ -6,6 +6,7 @@ import { api } from '@/api/client'
 import { leadApi } from '@/api'
 import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import toast from 'react-hot-toast'
+import { getError } from '@/utils'
 import { pid } from '@/lib/publicId'
 
 type Tab = 'todo' | 'scheduled' | 'followup'
@@ -83,6 +84,7 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
     setLoading(true); setPicked(new Set())
     api.get('/tasks', { params: { tab, ...(scope === 'all' ? {} : { [scope]: 1 }) } })
       .then(r => { setTasks(Array.isArray(r.data?.data) ? r.data.data : []); setMonitor(!!r.data?.monitor) })
+      .catch((e) => { setTasks([]); toast.error(getError(e)) })   // a refused / failed load shows its reason instead of an unhandled error screen
       .finally(() => setLoading(false))
   }, [scope, tab])
 

@@ -102,7 +102,7 @@ class MyLeads extends MeList
             default       => [],
         });
 
-        return $this->safe(function () use ($u, $dto, $offset, $limit) {
+        return $this->safe(function () use ($u, $dto, $offset, $limit, $filter) {
             $q = app(LeadRepository::class)->mine((int) $u->company_id, (int) $u->id, $dto);
             if ($filter === 'assigned_today') {
                 $q->whereDate('leads.assigned_at', now()->toDateString());

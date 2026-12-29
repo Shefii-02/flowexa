@@ -15,6 +15,7 @@ const SOURCES = [
   { value: 'laravel',      label: 'Laravel',       icon: '🐘' },
   { value: 'frontend',     label: 'React Frontend', icon: '⚛️' },
   { value: 'backend_node', label: 'Backend (Node)', icon: '🟢' },
+  { value: 'permission',   label: 'Permission denied', icon: '🔒' },   // every 403 staff hit: who, which call, what permission would open it, the fix
 ]
 
 export default function ErrorLogsPage() {
@@ -22,6 +23,8 @@ export default function ErrorLogsPage() {
   const source = params.get('source') || 'laravel'
   const companyId = String(decodePid(params.get('company_id')) ?? '')   // ?company_id=u1k9x (or an old plain number)
   const isNode = source === 'backend_node'
+  const isPerm = source === 'permission'
+  const inlineDetail = isNode || isPerm   // these rows already carry everything — no per-id detail call
 
   const setSource = (s: string) => setParams((prev) => {
     const next = new URLSearchParams(prev)
@@ -38,6 +41,7 @@ export default function ErrorLogsPage() {
 
   const [exceptionFilter, setExceptionFilter] = useState('')
   const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')   // permission denials: pending | solved
 
   const [detailId, setDetailId] = useState<number | null>(null)
   const [detail, setDetail] = useState<any>(null)
@@ -58,23 +62,24 @@ export default function ErrorLogsPage() {
     superadminApi.errorLogs({
       source,
       company_id: companyId || undefined,
-      exception: !isNode && exceptionFilter ? exceptionFilter : undefined,
+      exception: !isNode && !isPerm && exceptionFilter ? exceptionFilter : undefined,
       search: !isNode && search ? search : undefined,
+      status: isPerm && status ? status : undefined,
       page,
       per_page: 30,
     }).then((r) => {
       setRows(r.data.data ?? [])
       setTotal(r.data.total ?? 0)
     }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
-  }, [source, isNode, companyId, exceptionFilter, search, page])
+  }, [source, isNode, isPerm, companyId, exceptionFilter, search, status, page])
 
   useEffect(() => { load() }, [load])
   useEffect(() => { setPage(1) }, [source])
 
   useEffect(() => {
     if (!detailId) { setDetail(null); return }
-    if (isNode) {
-      // No per-id detail endpoint for the proxied node trail — the row already has everything.
+    if (inlineDetail) {
+      // No per-id detail call for the proxied node trail or the permission denials — the row already has everything.
       setDetail(rows.find((r) => r.id === detailId) ?? null)
       return
     }
@@ -83,7 +88,7 @@ export default function ErrorLogsPage() {
       .then((r) => setDetail(r.data.error))
       .catch((e) => toast.error(getError(e)))
       .finally(() => setDetailLoading(false))
-  }, [detailId, isNode, rows])
+  }, [detailId, inlineDetail, rows])
 
   const handleClear = async () => {
     setClearing(true)
@@ -106,7 +111,7 @@ export default function ErrorLogsPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="page-title">Error Logs</h1>
-          <p className="page-sub">{total} {sourceMeta.label} exception{total === 1 ? '' : 's'}{!isNode ? ' — filter by company to see exactly what one company has hit.' : ' — live from the gateway, nothing is stored on this side.'}</p>
+          <p className="page-sub">{total} {isPerm ? `permission denial${total === 1 ? '' : 's'}` : `${sourceMeta.label} exception${total === 1 ? '' : 's'}`}{!isNode ? ' — filter by company to see exactly what one company has hit.' : ' — live from the gateway, nothing is stored on this side.'}</p>
         </div>
         <Button variant="danger" onClick={() => setClearConfirm(true)}>🗑 Clear {sourceMeta.label} logs</Button>
       </div>
@@ -128,8 +133,9 @@ export default function ErrorLogsPage() {
                 <option value="">All companies</option>
                 {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
-              <input className="input max-w-xs" placeholder="Exception class..." value={exceptionFilter} onChange={(e) => { setExceptionFilter(e.target.value); setPage(1) }} />
-              <input className="input max-w-xs" placeholder="Search message..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
+              {!isPerm && <input className="input max-w-xs" placeholder="Exception class..." value={exceptionFilter} onChange={(e) => { setExceptionFilter(e.target.value); setPage(1) }} />}
+              {isPerm && <select className="select max-w-[160px]" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">Pending + solved</option><option value="pending">Pending</option><option value="solved">Solved</option></select>}
+              <input className="input max-w-xs" placeholder={isPerm ? 'Search person, call or permission…' : 'Search message...'} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
             </>
           )}
         </div>
@@ -140,12 +146,25 @@ export default function ErrorLogsPage() {
           <>
             <div className="table-wrapper">
               <table className="table">
-                <thead><tr><th>Time</th>{!isNode && <th>Company</th>}<th>{isNode ? 'Action' : 'Exception'}</th><th>Message</th><th>Where</th></tr></thead>
+                <thead>{isPerm
+                  ? <tr><th>Last hit</th><th>Company</th><th>Who</th><th>Call refused</th><th>Needs</th><th>Hits</th><th>Status</th></tr>
+                  : <tr><th>Time</th>{!isNode && <th>Company</th>}{!isNode && <th>Staff</th>}<th>{isNode ? 'Action' : 'Exception'}</th><th>Message</th><th>Where</th></tr>}</thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {rows.map((r) => isPerm ? (
+                    <tr key={r.id} className="cursor-pointer" onClick={() => setDetailId(r.id)}>
+                      <td className="text-xs text-gray-500 whitespace-nowrap">{r.created_at ? fmt.datetime(r.created_at) : '—'}</td>
+                      <td className="text-xs">{r.company?.name ?? '—'}</td>
+                      <td className="text-xs">{r.user?.name ?? '—'}{r.actor_role ? <span className="block text-gray-400">{r.actor_role}</span> : null}</td>
+                      <td className="text-xs font-mono max-w-xs truncate" title={r.path}><span className="text-gray-400">{r.method}</span> {r.path}</td>
+                      <td className="text-xs max-w-[220px] truncate" title={r.required_permission ?? ''}>{r.required_permission ? <Badge variant="yellow">{r.required_permission}</Badge> : <span className="text-gray-300">—</span>}</td>
+                      <td className="text-xs text-right">{r.hits}</td>
+                      <td><Badge variant={r.status === 'solved' ? 'green' : 'red'}>{r.status}</Badge></td>
+                    </tr>
+                  ) : (
                     <tr key={r.id} className="cursor-pointer" onClick={() => setDetailId(r.id)}>
                       <td className="text-xs text-gray-500 whitespace-nowrap">{r.created_at ? fmt.datetime(r.created_at) : '—'}</td>
                       {!isNode && <td className="text-xs">{r.company?.name ?? '—'}</td>}
+                      {!isNode && <td className="text-xs">{r.user?.name ?? <span className="text-gray-300">—</span>}{r.actor_role ? <span className="block text-gray-400">{r.actor_role}</span> : null}</td>}
                       <td><Badge variant="red">{(r.exception_class ?? '—').split('\\').pop()}</Badge></td>
                       <td className="text-xs max-w-md truncate">{r.message}</td>
                       <td className="text-xs text-gray-400 font-mono">{r.file ? `${String(r.file).split('/').pop()}${r.line ? ':' + r.line : ''}` : '—'}</td>
@@ -167,6 +186,14 @@ export default function ErrorLogsPage() {
               <p><span className="text-gray-400">Company:</span> {detail.company?.name ?? '—'} · <span className="text-gray-400">User:</span> {detail.user?.name ?? '—'} {detail.actor_role ? `(${detail.actor_role})` : ''}</p>
             )}
             {(detail.method || detail.url) && <p><span className="text-gray-400">Request:</span> {detail.method} {detail.url}</p>}
+            {isPerm && (
+              <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                <p><span className="text-gray-400">Needs:</span> {detail.required_permission ? detail.required_permission.split(',').map((p: string) => <Badge key={p} variant="yellow">{p.trim()}</Badge>) : '—'} <span className="text-xs text-gray-400">(any one opens it)</span></p>
+                <p><span className="text-gray-400">Hit:</span> {detail.hits} time{detail.hits === 1 ? '' : 's'} · <span className="text-gray-400">Client:</span> {detail.client}{detail.error_code ? ` · ${detail.error_code}` : ''} · <span className="text-gray-400">Status:</span> {detail.status}{detail.solved_at ? ` (${fmt.datetime(detail.solved_at)})` : ''}</p>
+                {detail.route_name && <p className="text-xs text-gray-500">Route: {detail.route_name}</p>}
+                {detail.solution && <p><span className="text-gray-400">How to fix:</span> {detail.solution}</p>}
+              </div>
+            )}
             <p className="font-mono text-xs">{detail.exception_class}</p>
             <p className="text-red-600">{detail.message}</p>
             {detail.file && <p className="text-gray-400 text-xs">{detail.file}{detail.line ? `:${detail.line}` : ''}</p>}

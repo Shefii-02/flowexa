@@ -73,6 +73,12 @@ class LeadService
     {
         // Prevent duplicate lead for same contact
         // a duplicate = the same customer, the same item (or both without one), still open. Another item is a new lead.
+        // already ENROLLED for this very product / service: a new lead for it can never be enrolled again — the request is kept on the enrolled lead instead
+        if ($dto->listingId && ($done = Lead::where('company_id', $companyId)->where('contact_id', $dto->contactId)->where('listing_id', $dto->listingId)->where('stage', 'enrolled')->with('assignedTo:id,name')->orderBy('id')->first())) {
+            $this->noteNewRequest($done, $dto);
+            $name = \Illuminate\Support\Facades\DB::table('listings')->where('id', $dto->listingId)->value('title') ?? 'this product';
+            throw LeadException::alreadyEnrolled("This customer is already enrolled for {$name} (lead #{$done->id}, " . ($done->assignedTo?->name ?? 'another staff member') . "). The new request was added to that lead's activity — no second lead is created.");
+        }
         if ($existing = $this->leadRepository->findOpenForItem($dto->contactId, $companyId, $dto->listingId)) {
             $this->noteNewRequest($existing, $dto);   // the customer asked again, maybe through another channel: keep that on the lead they already have
             throw LeadException::duplicateLead();
