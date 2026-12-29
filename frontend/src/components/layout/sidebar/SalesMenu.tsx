@@ -84,11 +84,11 @@ export default function SalesMenu() {
 
         {/* Every kind of transfer / switch in one group — company admin sees all of them, a staff member only their own */}
         <NestedAccordion id="lead-transfers" icon="🔀" label="Transfers & Switches" basePaths={['/crm/leads/transfers', '/crm/leads/transfer-history', '/crm/leads/switch-leads']} badge={lead.switch_requests}>
-          <QLink to="/crm/leads/transfers?type=permanent" icon="🔀" label="Transfer for good" />
-          <QLink to="/crm/leads/transfers?type=temporary" icon="🕒" label="Temporary assignments" />
-          <QLink to="/crm/leads/transfers?type=assignment" icon="🧭" label="Assignment transfers" />
+          <QLink to="/crm/leads/transfers/permanent" icon="🔀" label="Transfer for good" />
+          <QLink to="/crm/leads/transfers/temporary" icon="🕒" label="Temporary assignments" />
+          <QLink to="/crm/leads/transfers/assignment" icon="🧭" label="Assignment transfers" />
           <SubLink to="/crm/leads/switch-leads" icon="🔁" label="Switch Leads" badge={lead.switch_requests} />
-          <QLink to="/crm/leads/transfers?type=reassign" icon="👤" label="Reassignments" />
+          <QLink to="/crm/leads/transfers/reassign" icon="👤" label="Reassignments" />
           <SubLink to="/crm/leads/transfer-history" icon="🧾" label="Transfer History" />
         </NestedAccordion>
 

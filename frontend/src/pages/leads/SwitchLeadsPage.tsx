@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { leadSwitchApi } from '@/api'
 import { EmptyState, Spinner } from '@/components/ui'
 import { getError } from '@/utils'
+import TransferHowItWorks from './components/TransferHowItWorks'
 
 type Req = {
   id: number; status: string; lead_count: number; reason: string | null; review_note: string | null; moved_count: number | null; created_at: string; reviewed_at: string | null; auto?: boolean
@@ -76,6 +77,7 @@ export default function SwitchLeadsPage() {
           ))}
         </div>
       )}
+      <TransferHowItWorks kind="switch" />
     </div>
   )
 }

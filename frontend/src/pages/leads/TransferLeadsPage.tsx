@@ -5,6 +5,7 @@ import { leadAssignmentApi, leadHandoverApi, leadSwitchApi, type TransferRow } f
 import { Button, EmptyState, Spinner } from '@/components/ui'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { getError } from '@/utils'
+import TransferHowItWorks from './components/TransferHowItWorks'
 
 const when = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 const STATUS: Record<string, { label: string; tone: string }> = {
@@ -26,7 +27,8 @@ const SECTIONS: Section[] = [
 ]
 
 /** Transfer Leads: the five kinds of transfer in one accordion — each section lists its rows (from, to, who ordered it, why, when, status) with recall / roll back / back-to-original actions. */
-export default function TransferLeadsPage() {
+export default function TransferLeadsPage({ kind }: { kind?: string }) {
+  const single = kind ? SECTIONS.find((x) => x.key === kind) ?? null : null
   const [rows, setRows] = useState<TransferRow[]>([])
   const [canAct, setCanAct] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -59,11 +61,33 @@ export default function TransferLeadsPage() {
     catch (e) { toast.error(getError(e)) } finally { setBusy(null) }
   }
 
+  const RowList = ({ list, bordered }: { list: TransferRow[]; bordered?: boolean }) => (
+    <div className={`divide-y divide-gray-100 ${bordered ? 'border-t border-gray-100' : ''}`}>
+      {list.map((r) => { const st = STATUS[r.status] ?? { label: r.status, tone: 'bg-gray-100 text-gray-600' }; return (
+        <div key={r.key} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+          <div className="space-y-1 min-w-0">
+            <div className="font-medium text-gray-900">{r.can_open ? <Link to={`/crm/leads/${r.lead_id}`} className="hover:underline">{r.lead_name}</Link> : r.lead_name}
+              <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${st.tone}`}>{st.label}</span></div>
+            <div className="text-sm text-gray-700">From <b>{r.from?.name ?? '—'}</b> → To <b>{r.to?.name ?? '—'}</b>{r.by ? <span className="text-gray-500"> · ordered by {r.by.name}</span> : null}</div>
+            <div className="text-xs text-gray-500">Original owner: <b>{r.original_owner?.name ?? '—'}</b> <span className="text-gray-400">(never changes)</span> · Current owner: <b>{r.current_owner?.name ?? '—'}</b></div>
+            <div className="text-sm text-gray-500">Why: {r.reason ? r.reason.replace(/_/g, ' ') : '—'}{r.notes ? ` — ${r.notes}` : ''}{r.tasks ? ` · ${r.tasks} follow-up(s) moved` : ''}</div>
+            <div className="text-xs text-gray-400">{when(r.starts_at ?? r.created_at)}{r.ends_at ? ` · cover until ${when(r.ends_at)}` : ''}{r.ended_at ? ` · ended ${when(r.ended_at)}${r.ended_by ? ` by ${r.ended_by.name}` : ''}` : ''}</div>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            {r.can_recall && <Button size="sm" variant="secondary" loading={busy === r.key} onClick={() => act(r, 'recall')}>Recall (roll back)</Button>}
+            {r.can_rollback && <Button size="sm" variant="secondary" loading={busy === r.key} onClick={() => act(r, 'rollback')}>Roll back</Button>}
+            {r.can_return_original && <Button size="sm" variant="secondary" loading={busy === r.key} onClick={() => act(r, 'original')}>Back to original owner</Button>}
+            {r.source === 'switch' && <Link to="/crm/leads/switch-leads" className="text-xs text-brand-600 hover:underline self-center">Open in Switch Leads →</Link>}
+          </div>
+        </div>) })}
+    </div>
+  )
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="text-xl font-bold text-gray-900">Transfer leads</h1>
-          <p className="text-sm text-gray-500">{canAct ? 'Every transfer and cover in the company.' : 'Transfers you sent, received or ordered.'}</p></div>
+        <div><h1 className="text-xl font-bold text-gray-900">{single ? `${single.icon} ${single.title}` : 'Transfer leads'}</h1>
+          <p className="text-sm text-gray-500">{single ? single.hint : canAct ? 'Every transfer and cover in the company.' : 'Transfers you sent, received or ordered.'}</p></div>
         <select className="input w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           {Object.entries(STATUS).filter(([k]) => k !== 'superseded').map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
@@ -78,7 +102,9 @@ export default function TransferLeadsPage() {
         <input type="date" className="input" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To date" />
         <button className="text-sm text-gray-500 hover:text-gray-800" onClick={() => { setQ(''); setFromUser(''); setToUser(''); setReason(''); setDateFrom(''); setDateTo(''); setStatus('') }}>Clear filters</button>
       </div>
-      {loading ? <div className="flex justify-center py-12"><Spinner /></div> : rows.length === 0 ? <EmptyState icon="🔀" title="No transfers yet" /> : (
+      {loading ? <div className="flex justify-center py-12"><Spinner /></div> : single ? (
+        rows.filter(single.match).length === 0 ? <EmptyState icon={single.icon} title={`No ${single.title.toLowerCase()} yet`} /> : <div className="card overflow-hidden"><RowList list={rows.filter(single.match)} /></div>
+      ) : rows.length === 0 ? <EmptyState icon="🔀" title="No transfers yet" /> : (
         <div className="space-y-3">
           {SECTIONS.map((sec) => {
             const list = rows.filter(sec.match)
@@ -94,31 +120,14 @@ export default function TransferLeadsPage() {
                   <span className="text-gray-400">{isOpen ? '▾' : '▸'}</span>
                 </button>
                 {isOpen && (list.length === 0 ? <p className="border-t border-gray-100 px-4 py-6 text-center text-sm text-gray-400">Nothing here{status || q || fromUser || toUser || reason || dateFrom || dateTo ? ' for these filters' : ' yet'}.</p> : (
-                  <div className="divide-y divide-gray-100 border-t border-gray-100">
-                    {list.map((r) => { const st = STATUS[r.status] ?? { label: r.status, tone: 'bg-gray-100 text-gray-600' }; return (
-                      <div key={r.key} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-                        <div className="space-y-1 min-w-0">
-                          <div className="font-medium text-gray-900">{r.can_open ? <Link to={`/crm/leads/${r.lead_id}`} className="hover:underline">{r.lead_name}</Link> : r.lead_name}
-                            <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${st.tone}`}>{st.label}</span></div>
-                          <div className="text-sm text-gray-700">From <b>{r.from?.name ?? '—'}</b> → To <b>{r.to?.name ?? '—'}</b>{r.by ? <span className="text-gray-500"> · ordered by {r.by.name}</span> : null}</div>
-                          <div className="text-xs text-gray-500">Original owner: <b>{r.original_owner?.name ?? '—'}</b> <span className="text-gray-400">(never changes)</span> · Current owner: <b>{r.current_owner?.name ?? '—'}</b></div>
-                          <div className="text-sm text-gray-500">Why: {r.reason ? r.reason.replace(/_/g, ' ') : '—'}{r.notes ? ` — ${r.notes}` : ''}{r.tasks ? ` · ${r.tasks} follow-up(s) moved` : ''}</div>
-                          <div className="text-xs text-gray-400">{when(r.starts_at ?? r.created_at)}{r.ends_at ? ` · cover until ${when(r.ends_at)}` : ''}{r.ended_at ? ` · ended ${when(r.ended_at)}${r.ended_by ? ` by ${r.ended_by.name}` : ''}` : ''}</div>
-                        </div>
-                        <div className="flex flex-wrap gap-2 shrink-0">
-                          {r.can_recall && <Button size="sm" variant="secondary" loading={busy === r.key} onClick={() => act(r, 'recall')}>Recall (roll back)</Button>}
-                          {r.can_rollback && <Button size="sm" variant="secondary" loading={busy === r.key} onClick={() => act(r, 'rollback')}>Roll back</Button>}
-                          {r.can_return_original && <Button size="sm" variant="secondary" loading={busy === r.key} onClick={() => act(r, 'original')}>Back to original owner</Button>}
-                          {r.source === 'switch' && <Link to="/crm/leads/switch-leads" className="text-xs text-brand-600 hover:underline self-center">Open in Switch Leads →</Link>}
-                        </div>
-                      </div>) })}
-                  </div>
+                  <RowList list={list} bordered />
                 ))}
               </section>
             )
           })}
         </div>
       )}
+      {single && <TransferHowItWorks kind={single.key} />}
     </div>
   )
 }

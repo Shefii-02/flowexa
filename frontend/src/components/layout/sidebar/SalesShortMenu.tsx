@@ -90,11 +90,11 @@ export function SalesNav() {
       <QLink top to="/crm/leads?mine=1" icon="🎯" label="My Leads" badge={counts.new_leads} badgeTone="amber" />          {/* New · Follow-up · Converted · Lost · Transferred are tabs inside the page */}
       {/* Transfers & switches of MY leads: each kind of move is one link (the server scopes every list to this person) */}
       <NestedAccordion id="s-transfers" icon="🔀" label="Transfers & Switches" basePaths={['/crm/leads/transfers', '/crm/leads/transfer-history', '/crm/leads/switch-leads']}>
-        <QLink to="/crm/leads/transfers?type=permanent" icon="🔀" label="Transfer for good" />
-        <QLink to="/crm/leads/transfers?type=temporary" icon="🕒" label="Temporary assignments" />
-        <QLink to="/crm/leads/transfers?type=assignment" icon="🧭" label="Assignment transfers" />
+        <QLink to="/crm/leads/transfers/permanent" icon="🔀" label="Transfer for good" />
+        <QLink to="/crm/leads/transfers/temporary" icon="🕒" label="Temporary assignments" />
+        <QLink to="/crm/leads/transfers/assignment" icon="🧭" label="Assignment transfers" />
         <QLink personal to="/crm/leads/switch-leads" icon="🔁" label="Switch Leads" />
-        <QLink to="/crm/leads/transfers?type=reassign" icon="👤" label="Reassignments" />
+        <QLink to="/crm/leads/transfers/reassign" icon="👤" label="Reassignments" />
         <QLink personal to="/crm/leads/transfer-history" icon="🧾" label="Transfer History" />
       </NestedAccordion>
       <QLink top personal to="/crm/leads/review" icon="🔎" label="To Review" badge={counts.held_mine} badgeTone="amber" />   {/* contacts handed to me to check: a lead or not? the badge counts what is waiting */}

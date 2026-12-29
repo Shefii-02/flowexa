@@ -452,6 +452,10 @@ export default function App() {
               <Route path="crm/leads/settings/ignored-numbers" element={<LeadSettingsShell><LeadIgnoredNumbersPage /></LeadSettingsShell>} />
               <Route path="crm/leads/transfer-history" element={<TransferHistoryPage />} />
               <Route path="crm/leads/transfers" element={<TransferLeadsPage />} />
+              <Route path="crm/leads/transfers/permanent" element={<TransferLeadsPage kind="permanent" />} />
+              <Route path="crm/leads/transfers/temporary" element={<TransferLeadsPage kind="temporary" />} />
+              <Route path="crm/leads/transfers/assignment" element={<TransferLeadsPage kind="assignment" />} />
+              <Route path="crm/leads/transfers/reassign" element={<TransferLeadsPage kind="reassign" />} />
               <Route path="crm/leads/hand-over" element={<LeadReviewShell><HandOverLeadsPage /></LeadReviewShell>} />
               <Route path="crm/leads/switch-leads" element={<SwitchLeadsPage />} />
               <Route path="crm/leads/switch-requests" element={<LeadReviewShell><SwitchRequestsPage /></LeadReviewShell>} />
