@@ -74,7 +74,7 @@ export default function LeadDetailPage() {
   const [editForm, setEditForm] = useState({ priority: 'medium', category: '', notes: '', listing_id: '', sale_value: '' })
   const [stageUpdating, setStageUpdating] = useState(false)
   const [actionOn, setActionOn] = useState<Record<string, boolean>>({})   // Leads Settings → which Contact details buttons show (missing = on)
-  useEffect(() => { api.get('/leads/contact-actions').then((r) => setActionOn(r.data.data ?? {})).catch(() => {}) }, [])
+  useEffect(() => { api.get('/leads/contact-actions').then((r) => setActionOn(r.data.data ?? {})).catch(() => { }) }, [])
   const on = (k: string) => actionOn[k] !== false
 
   const [categories, setCategories] = useState<string[]>([])
@@ -136,11 +136,11 @@ export default function LeadDetailPage() {
   useEffect(() => { load() }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    leadCategoryApi.list({ names_only: true, active_only: true }).then((r) => setCategories(r.data.categories ?? [])).catch(() => {})
-    leadCategoryApi.list({ active_only: true }).then((r) => setCatList(r.data.categories ?? [])).catch(() => {})
-    labelApi.list().then((r) => setLabelList(r.data?.labels ?? r.data?.data ?? r.data ?? [])).catch(() => {})
-    catalogApi.list({ status: 'active', per_page: 100 }).then((r) => setListings(r.data.data ?? r.data ?? [])).catch(() => {})
-    if (canSeeStaff) staffApi.performance().then((r) => setCounsellors(r.data.performance ?? [])).catch(() => {})
+    leadCategoryApi.list({ names_only: true, active_only: true }).then((r) => setCategories(r.data.categories ?? [])).catch(() => { })
+    leadCategoryApi.list({ active_only: true }).then((r) => setCatList(r.data.categories ?? [])).catch(() => { })
+    labelApi.list().then((r) => setLabelList(r.data?.labels ?? r.data?.data ?? r.data ?? [])).catch(() => { })
+    catalogApi.list({ status: 'active', per_page: 100 }).then((r) => setListings(r.data.data ?? r.data ?? [])).catch(() => { })
+    if (canSeeStaff) staffApi.performance().then((r) => setCounsellors(r.data.performance ?? [])).catch(() => { })
   }, [])
 
   const { askNote, noteModal } = useStageNote()
@@ -353,41 +353,41 @@ export default function LeadDetailPage() {
 
   const eventLine = (e: NonNullable<Lead['events']>[number]): React.ReactNode => {
     switch (e.event) {
-      case 'voice_note':      return <VoicePlayer leadId={lead!.id} eventId={e.id} seconds={Number(e.payload?.seconds) || undefined} />
-      case 'note_added':      return String(e.payload?.content ?? '')
-      case 'stage_changed':   return `Stage: ${stageConfig[e.payload?.from as LeadStage]?.label ?? e.payload?.from} → ${stageConfig[e.payload?.to as LeadStage]?.label ?? e.payload?.to}`
-      case 'assigned':        return e.payload?.to ? `Assigned ${moveLine(e.payload)}` : 'Assigned (unassigned)'
+      case 'voice_note': return <VoicePlayer leadId={lead!.id} eventId={e.id} seconds={Number(e.payload?.seconds) || undefined} />
+      case 'note_added': return String(e.payload?.content ?? '')
+      case 'stage_changed': return `Stage: ${stageConfig[e.payload?.from as LeadStage]?.label ?? e.payload?.from} → ${stageConfig[e.payload?.to as LeadStage]?.label ?? e.payload?.to}`
+      case 'assigned': return e.payload?.to ? `Assigned ${moveLine(e.payload)}` : 'Assigned (unassigned)'
       case 'switch_requested': return `Switch requested ${moveLine(e.payload)}`
-      case 'switch_approved':  return `Switched ${moveLine(e.payload)}${e.payload?.note ? ` · note: ${e.payload.note}` : ''}`
-      case 'switch_rejected':  return `Switch rejected ${moveLine(e.payload)}${e.payload?.note ? ` · note: ${e.payload.note}` : ''}`
+      case 'switch_approved': return `Switched ${moveLine(e.payload)}${e.payload?.note ? ` · note: ${e.payload.note}` : ''}`
+      case 'switch_rejected': return `Switch rejected ${moveLine(e.payload)}${e.payload?.note ? ` · note: ${e.payload.note}` : ''}`
       case 'switch_withdrawn': return `Switch request withdrawn ${moveLine(e.payload)}`
       case 'handover_rolled_back': return `Transfer rolled back ${moveLine(e.payload)}`
-      case 'repeat_enquiry':  return `New request from the same customer via ${e.payload?.where ?? e.payload?.channel ?? 'another channel'}${e.payload?.first_source ? ` (first came via ${String(e.payload.first_source).replace(/_/g, ' ')})` : ''} — kept on this lead`
+      case 'repeat_enquiry': return `New request from the same customer via ${e.payload?.where ?? e.payload?.channel ?? 'another channel'}${e.payload?.first_source ? ` (first came via ${String(e.payload.first_source).replace(/_/g, ' ')})` : ''} — kept on this lead`
       case 'reassigned_bulk': return 'Switched to another employee (bulk)'
       case 'handover_temporary': return `Covered temporarily until ${e.payload?.until ?? '—'}${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
       case 'handover_permanent': return `Transferred ${moveLine(e.payload)}${e.payload?.tasks ? ` · ${e.payload.tasks} follow-up(s) handed over` : ''}`
-      case 'handover_recalled':  return `Cover ended — handed back ${moveLine(e.payload)}${e.payload?.auto ? ' (automatically)' : ''}`
-      case 'handover_extended':  return `Cover extended until ${e.payload?.until ?? '—'}`
-      case 'handover_ended':     return `Cover ended — ${e.payload?.result ?? 'nothing to hand back'}`
+      case 'handover_recalled': return `Cover ended — handed back ${moveLine(e.payload)}${e.payload?.auto ? ' (automatically)' : ''}`
+      case 'handover_extended': return `Cover extended until ${e.payload?.until ?? '—'}`
+      case 'handover_ended': return `Cover ended — ${e.payload?.result ?? 'nothing to hand back'}`
       // Assignment engine — routing, accept/decline, timeout, transfer, AI hand-off.
-      case 'lead_assigned':             return `Routed to ${e.payload?.staff_name ?? 'a staff member'} for a response`
-      case 'lead_assignment_accepted':  return `${e.payload?.staff_name ?? 'Staff'} accepted this lead`
-      case 'lead_assignment_declined':  return `${e.payload?.staff_name ?? 'Staff'} declined — offering it to another team member`
-      case 'lead_assignment_timeout':   return `${e.payload?.staff_name ?? 'Staff'} didn't respond in time (${e.payload?.timeout_seconds ?? '?'}s) — offering it to another team member`
+      case 'lead_assigned': return `Routed to ${e.payload?.staff_name ?? 'a staff member'} for a response`
+      case 'lead_assignment_accepted': return `${e.payload?.staff_name ?? 'Staff'} accepted this lead`
+      case 'lead_assignment_declined': return `${e.payload?.staff_name ?? 'Staff'} declined — offering it to another team member`
+      case 'lead_assignment_timeout': return `${e.payload?.staff_name ?? 'Staff'} didn't respond in time (${e.payload?.timeout_seconds ?? '?'}s) — offering it to another team member`
       case 'lead_assignment_transferred': return `Transferred from ${e.payload?.from_staff_name ?? '—'} to ${e.payload?.to_staff_name ?? '—'}${e.payload?.reason ? ` — ${e.payload.reason}` : ''}`
       case 'lead_assignment_completed': return 'Marked as completed/converted'
-      case 'lead_assignment_restored':  return e.payload?.from === 'transfer' ? `Transfer undone — back to ${e.payload?.to_staff_name ?? 'the previous staff member'}` : 'Completion undone — lead is open again'
-      case 'lead_recalled':             return e.payload?.reason === 'auto_reassign' ? 'Taken back and re-assigned by auto assign' : 'Recalled — unassigned again'
+      case 'lead_assignment_restored': return e.payload?.from === 'transfer' ? `Transfer undone — back to ${e.payload?.to_staff_name ?? 'the previous staff member'}` : 'Completion undone — lead is open again'
+      case 'lead_recalled': return e.payload?.reason === 'auto_reassign' ? 'Taken back and re-assigned by auto assign' : 'Recalled — unassigned again'
       case 'call_logged': case 'message_logged': case 'whatsapp_logged': case 'email_logged': case 'note_logged': case 'meeting_logged': case 'visit_logged': case 'other_logged': {
         const kind = e.event.replace('_logged', '')
         return `${kind[0].toUpperCase()}${kind.slice(1)} logged${e.payload?.first ? ' (new-lead call)' : ''}${e.payload?.outcome ? ` — ${String(e.payload.outcome).replace('_', ' ')}` : ''}${e.payload?.notes ? `: ${e.payload.notes}` : ''}`
       }
       case 'category_changed': { const f = [e.payload?.from].flat().filter(Boolean).join(', '); const t = [e.payload?.to].flat().filter(Boolean).join(', '); return t ? `Categories: ${f || 'none'} → ${t}` : `Categories removed${f ? ` (was ${f})` : ''}` }
-      case 'lead_verified':             return 'Verified (approved)'
+      case 'lead_verified': return 'Verified (approved)'
       case 'lead_verification_revoked': return 'Verification removed'
-      case 'lead_ai_handoff':           return `Handed to the AI agent${e.payload?.reason ? ` — ${e.payload.reason}` : ''}`
-      case 'lead_sla_breached':         return `Reply SLA breached (${e.payload?.sla_minutes ?? '?'} min) — AI agent engaged`
-      default:                return null
+      case 'lead_ai_handoff': return `Handed to the AI agent${e.payload?.reason ? ` — ${e.payload.reason}` : ''}`
+      case 'lead_sla_breached': return `Reply SLA breached (${e.payload?.sla_minutes ?? '?'} min) — AI agent engaged`
+      default: return null
     }
   }
 
@@ -470,163 +470,165 @@ export default function LeadDetailPage() {
             ))}
           </div>
           {sub === 'main' && (<>
-          <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
-          <div className="card p-5">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-semibold text-gray-800">Contact details</p>
-              {lead.contact && (
-                <button className="text-xs text-brand-600 hover:underline"
-                  onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>Edit</button>
-              )}
-            </div>
-            <div className="space-y-2.5">
-              <Field label="Name">{lead.contact?.name || '—'}</Field>
-              <Field label="Phone"><span className="font-mono">{phoneLabel(lead.contact)}</span></Field>
-              <Field label="Email">{lead.contact?.email || '—'}</Field>
-            </div>
-            {lead.contact?.phone && (() => {
-              const hidden = lead.contact?.phone_is_real === false   // a WhatsApp privacy id, not a dialable number
-              const off = 'flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-gray-100 bg-gray-50 px-2 py-2 text-xs font-medium text-gray-300'
-              return (
-                <div className="mt-4 border-t border-gray-100 pt-4">
-                  {hidden && (
-                    <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                      WhatsApp is hiding this customer's real number, so calling and the shared inbox can't work yet. Chat with them in <b>WA Chat</b>, or{' '}
-                      <button type="button" className="font-medium underline" onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>add their real number</button>.
-                    </p>
-                  )}
-                  <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
-                    {on('phone_call') && (hidden
-                      ? <button type="button" disabled title="Needs the customer's real number" className={off}><CallIcon size={16} className="opacity-50" /> Phone call</button>
-                      : <a href={`tel:+${String(lead.contact.phone).replace(/\D+/g, '')}`} className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"><CallIcon size={16} /> Phone call</a>)}
-                    {on('ivr_call') && <button type="button" disabled title="IVR calling is not available yet" className={off}>☎️ IVR call</button>}
-                    {on('quick_message') && !hidden && <QuickMessageButton leadId={lead.id} phone={String(lead.contact.phone)} name={lead.contact.name || ''} staff={user?.name} company={user?.company?.name} onDone={() => void load()} />}
-                    {on('check_in') && <CheckInButton leadId={lead.id} onDone={() => void load()} />}
-                    {on('quotation') && canQuote && <QuotationButton leadId={lead.id} />}
-                    {on('wa_chat') && <button type="button" onClick={() => setChatMode('wachat')} className="flex items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 py-2 text-xs font-medium text-green-800 hover:bg-green-100"><WhatsAppIcon size={16} /> WA Chat</button>}
-                    {on('wa_inbox') && hasWaCloud && (hidden
-                      ? <button type="button" disabled title="Needs the customer's real number" className={off}>📥 WA shared inbox</button>
-                      : <button type="button" onClick={() => setChatMode('inbox')} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-2 text-xs font-medium text-blue-800 hover:bg-blue-100">📥 WA shared inbox</button>)}
+            <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
+              <div className="card p-5">
+                <div className="max-w-3xl">
+                  {/* Lead information (read-only — "Edit lead" opens the drawer) */}
+                  <div className="card p-5">
+                    <div className="flex items-center justify-between mb-3">
+                      <p className="text-sm font-semibold text-gray-800">Lead information</p>
+                      <button className="text-xs text-brand-600 hover:underline" onClick={() => setEditing(true)}>Edit</button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                      {lead.contact && (
+                        <div className="sm:col-span-2 rounded-lg bg-gray-50 p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Contact information</p>
+                            <button className="text-xs text-brand-600 hover:underline"
+                              onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>Edit</button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <Field label="Name">{lead.contact.name || '—'}</Field>
+                            <Field label="Phone"><span className="font-mono">{phoneLabel(lead.contact)}</span></Field>
+                            <Field label="Email">{lead.contact.email || '—'}</Field>
+                          </div>
+                        </div>
+                      )}
+                      <Field label="Source">{lead.source ? (lead.source_label ?? lead.source) : '—'}</Field>
+                      <Field label="Origin">{lead.origin_label ?? '—'}</Field>
+                      <Field label="Priority"><span className={`badge ${priorityConfig[lead.priority].badge}`}>{priorityConfig[lead.priority].label}</span></Field>
+                      <Field label="Categories">{myCategories(lead).join(', ') || '—'}</Field>
+                      <Field label="Assigned to">{lead.assigned_to?.name || 'Unassigned'}</Field>
+                      <Field label="Created">{fmt.date(lead.created_at)}</Field>
+                      <Field label="Product / service">{lead.listing?.title || '—'}</Field>
+                      {rules.show_deal_value && <Field label="Deal value (product cost)">{lead.sale_value != null ? fmt.currency(lead.sale_value) : '—'}</Field>}
+                      {lead.stage === 'enrolled' && rules.show_purchase_amount && <Field label="Purchase amount (paid at purchase)">{purchaseAmount != null ? fmt.currency(purchaseAmount) : <span className="text-gray-400">nothing paid yet</span>}</Field>}
+                      {lead.stage === 'enrolled' && (
+                        <Field label="Conversion" wide>
+                          {canEditConversion
+                            ? <button type="button" className="text-sm text-brand-600 hover:underline" onClick={() => setConv({ sale_value: lead.sale_value != null ? String(lead.sale_value) : '', cost: (lead as any).cost != null ? String((lead as any).cost) : '' })}>✏️ Edit conversion details{lead.verified_at ? ' (admin)' : ' — while confirmation is pending'}</button>
+                            : <span className="text-xs text-gray-500">🔒 Confirmed — only an admin can edit the product, deal value or lead cost.</span>}
+                        </Field>
+                      )}
+                      {lead.sale && <Field label="Sale recorded" wide><span className="text-green-600">✓ {fmt.currency(lead.sale.amount)} on {lead.sale.sold_at ? fmt.date(lead.sale.sold_at) : '—'}</span></Field>}
+                      {lead.notes && <Field label="Notes" wide><span className="text-gray-600 whitespace-pre-wrap">{lead.notes}</span></Field>}
+                    </div>
                   </div>
+
                 </div>
-              )
-            })()}
-          </div>
-      <div className="space-y-5 min-w-0">   {/* right column: Pipeline, then Log a call — fills the space beside the tall Contact card */}
-      <div className="card p-5">
-        <p className="text-sm font-semibold text-gray-800 mb-4">Pipeline</p>
-        {LOST_KEYS.includes(lead.stage) ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-3">
-              <Badge variant="red" className="text-sm px-3 py-1">{stageConfig[lead.stage]?.label ?? 'Lost'}</Badge>
-              {lead.lost_at && <span className="text-xs text-gray-400">{fmt.date(lead.lost_at)}</span>}
-              <button disabled={stageUpdating} onClick={() => handleStageChange('new')} className="text-xs text-brand-600 hover:underline">Reopen as New</button>
-            </div>
-            {/* why it was closed: the reason type picked, then the note written when it was marked lost */}
-            <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-900" data-testid="lost-reason">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-red-400">Reason</p>
-              {lead.lost_reason_category && <span className="mr-2 inline-block rounded-full bg-white px-2 py-0.5 text-xs font-medium text-red-700 border border-red-200 capitalize">{String(lead.lost_reason_category).replace(/_/g, ' ')}</span>}
-              <span className="whitespace-pre-wrap">{lead.close_reason || (lead.lost_reason_category ? '' : 'No reason was recorded.')}</span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center">
-            {(() => { const open = STAGES.filter((s) => !LOST_KEYS.includes(s)); const forward = open.includes(lead.stage) ? open : [...open, lead.stage]; /* a stage not in the list yet (still loading) is shown as the active step, never "no step" */ const currentIdx = forward.indexOf(lead.stage); return forward.map((s, i) => {
-              const done = i < currentIdx
-              const current = s === lead.stage
-              return (
-                <div key={s} className="flex items-center flex-1 last:flex-none">
-                  <button disabled={stageUpdating} onClick={() => !current && setMoveTo(s)} className="flex flex-col items-center gap-1.5 group">
-                    <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-colors ${
-                      current ? 'bg-brand-500 text-white' : done ? 'bg-brand-100 text-brand-600' : 'bg-gray-100 text-gray-400 group-hover:bg-gray-200'
-                    }`}>{done ? '✓' : i + 1}</span>
-                    <span className={`text-xs whitespace-nowrap ${current ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>{stageConfig[s]?.label ?? s}</span>
-                  </button>
-                  {i < forward.length - 1 && <div className={`h-0.5 flex-1 mx-2 ${done ? 'bg-brand-200' : 'bg-gray-100'}`} />}
+                {/* <div className="flex items-center justify-between mb-3">
+                  <p className="text-sm font-semibold text-gray-800">Contact details</p>
+                  {lead.contact && (
+                    <button className="text-xs text-brand-600 hover:underline"
+                      onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>Edit</button>
+                  )}
                 </div>
-              )
-            }) })()}
-            <button disabled={stageUpdating} onClick={() => setMoveTo('lost')}
-              className="ml-4 text-xs text-red-400 hover:text-red-600 hover:underline whitespace-nowrap">Mark as Lost</button>
-          </div>
-        )}
-      </div>
-      <LeadCallLog leadId={lead.id} cost={(lead as any).cost} onChanged={() => { void load(); setFuTick((n) => n + 1) }} callSignal={callSignal} />
-      </div>
-          </div>
-          {/* the lead's follow-up beneath */}
-          <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} closed={['enrolled', 'lost'].includes(lead.stage)} reloadKey={fuTick} onChanged={() => void load()} />
+                <div className="space-y-2.5">
+                  <Field label="Name">{lead.contact?.name || '—'}</Field>
+                  <Field label="Phone"><span className="font-mono">{phoneLabel(lead.contact)}</span></Field>
+                  <Field label="Email">{lead.contact?.email || '—'}</Field>
+                </div> */}
+                {lead.contact?.phone && (() => {
+                  const hidden = lead.contact?.phone_is_real === false   // a WhatsApp privacy id, not a dialable number
+                  const off = 'flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-gray-100 bg-gray-50 px-2 py-2 text-xs font-medium text-gray-300'
+                  return (
+                    <div className="mt-4 border-t border-gray-100 pt-4">
+                      {hidden && (
+                        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                          WhatsApp is hiding this customer's real number, so calling and the shared inbox can't work yet. Chat with them in <b>WA Chat</b>, or{' '}
+                          <button type="button" className="font-medium underline" onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>add their real number</button>.
+                        </p>
+                      )}
+                      <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
+                        {on('phone_call') && (hidden
+                          ? <button type="button" disabled title="Needs the customer's real number" className={off}><CallIcon size={16} className="opacity-50" /> Phone call</button>
+                          : <a href={`tel:+${String(lead.contact.phone).replace(/\D+/g, '')}`} className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"><CallIcon size={16} /> Phone call</a>)}
+                        {on('ivr_call') && <button type="button" disabled title="IVR calling is not available yet" className={off}>☎️ IVR call</button>}
+                        {on('quick_message') && !hidden && <QuickMessageButton leadId={lead.id} phone={String(lead.contact.phone)} name={lead.contact.name || ''} staff={user?.name} company={user?.company?.name} onDone={() => void load()} />}
+                        {on('check_in') && <CheckInButton leadId={lead.id} onDone={() => void load()} />}
+                        {on('quotation') && canQuote && <QuotationButton leadId={lead.id} />}
+                        {on('wa_chat') && <button type="button" onClick={() => setChatMode('wachat')} className="flex items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 py-2 text-xs font-medium text-green-800 hover:bg-green-100"><WhatsAppIcon size={16} /> WA Chat</button>}
+                        {on('wa_inbox') && hasWaCloud && (hidden
+                          ? <button type="button" disabled title="Needs the customer's real number" className={off}>📥 WA shared inbox</button>
+                          : <button type="button" onClick={() => setChatMode('inbox')} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-2 text-xs font-medium text-blue-800 hover:bg-blue-100">📥 WA shared inbox</button>)}
+                      </div>
+                    </div>
+                  )
+                })()}
+              </div>
+              <div className="space-y-5 min-w-0">   {/* right column: Pipeline, then Log a call — fills the space beside the tall Contact card */}
+                <div className="card p-5">
+                  <p className="text-sm font-semibold text-gray-800 mb-4">Pipeline</p>
+                  {LOST_KEYS.includes(lead.stage) ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-3">
+                        <Badge variant="red" className="text-sm px-3 py-1">{stageConfig[lead.stage]?.label ?? 'Lost'}</Badge>
+                        {lead.lost_at && <span className="text-xs text-gray-400">{fmt.date(lead.lost_at)}</span>}
+                        <button disabled={stageUpdating} onClick={() => handleStageChange('new')} className="text-xs text-brand-600 hover:underline">Reopen as New</button>
+                      </div>
+                      {/* why it was closed: the reason type picked, then the note written when it was marked lost */}
+                      <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-900" data-testid="lost-reason">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-red-400">Reason</p>
+                        {lead.lost_reason_category && <span className="mr-2 inline-block rounded-full bg-white px-2 py-0.5 text-xs font-medium text-red-700 border border-red-200 capitalize">{String(lead.lost_reason_category).replace(/_/g, ' ')}</span>}
+                        <span className="whitespace-pre-wrap">{lead.close_reason || (lead.lost_reason_category ? '' : 'No reason was recorded.')}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center">
+                      {(() => {
+                        const open = STAGES.filter((s) => !LOST_KEYS.includes(s)); const forward = open.includes(lead.stage) ? open : [...open, lead.stage]; /* a stage not in the list yet (still loading) is shown as the active step, never "no step" */ const currentIdx = forward.indexOf(lead.stage); return forward.map((s, i) => {
+                          const done = i < currentIdx
+                          const current = s === lead.stage
+                          return (
+                            <div key={s} className="flex items-center flex-1 last:flex-none">
+                              <button disabled={stageUpdating} onClick={() => !current && setMoveTo(s)} className="flex flex-col items-center gap-1.5 group">
+                                <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-colors ${current ? 'bg-brand-500 text-white' : done ? 'bg-brand-100 text-brand-600' : 'bg-gray-100 text-gray-400 group-hover:bg-gray-200'
+                                  }`}>{done ? '✓' : i + 1}</span>
+                                <span className={`text-xs whitespace-nowrap ${current ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>{stageConfig[s]?.label ?? s}</span>
+                              </button>
+                              {i < forward.length - 1 && <div className={`h-0.5 flex-1 mx-2 ${done ? 'bg-brand-200' : 'bg-gray-100'}`} />}
+                            </div>
+                          )
+                        })
+                      })()}
+                      <button disabled={stageUpdating} onClick={() => setMoveTo('lost')}
+                        className="ml-4 text-xs text-red-400 hover:text-red-600 hover:underline whitespace-nowrap">Mark as Lost</button>
+                    </div>
+                  )}
+                </div>
+                <LeadCallLog leadId={lead.id} cost={(lead as any).cost} onChanged={() => { void load(); setFuTick((n) => n + 1) }} callSignal={callSignal} />
+              </div>
+            </div>
+            {/* the lead's follow-up beneath */}
+            <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} closed={['enrolled', 'lost'].includes(lead.stage)} reloadKey={fuTick} onChanged={() => void load()} />
           </>)}
           {sub === 'activity' && (
-          <div className="max-w-3xl">
-          <div className="card p-5">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-semibold text-gray-800">Lead activities</p>
-              <ViewToggle mode={actMode} onChange={setActMode} />
+            <div className="max-w-3xl">
+              <div className="card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-sm font-semibold text-gray-800">Lead activities</p>
+                  <ViewToggle mode={actMode} onChange={setActMode} />
+                </div>
+                <div className="flex gap-2 mb-4">
+                  <input className="input flex-1" placeholder="Log a call, meeting, or note…" value={activityText}
+                    onChange={(e) => setActivityText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddActivity()} />
+                  <VoiceRecorder leadId={lead.id} onSaved={() => void load()} />
+                  <Button onClick={handleAddActivity} loading={postingActivity} disabled={!activityText.trim()}>Add</Button>
+                </div>
+                <div className="max-h-[32rem] overflow-y-auto pr-1">
+                  <LeadTimeline mode={actMode} variant="activity" empty="No activity recorded yet." items={(lead.events ?? []).flatMap((e) => {
+                    const line = eventLine(e)
+                    return line === null ? [] : [{ id: e.id, at: e.created_at, who: e.user, title: line }]
+                  })} />
+                </div>
+              </div>
             </div>
-            <div className="flex gap-2 mb-4">
-              <input className="input flex-1" placeholder="Log a call, meeting, or note…" value={activityText}
-                onChange={(e) => setActivityText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddActivity()} />
-              <VoiceRecorder leadId={lead.id} onSaved={() => void load()} />
-              <Button onClick={handleAddActivity} loading={postingActivity} disabled={!activityText.trim()}>Add</Button>
-            </div>
-            <div className="max-h-[32rem] overflow-y-auto pr-1">
-              <LeadTimeline mode={actMode} variant="activity" empty="No activity recorded yet." items={(lead.events ?? []).flatMap((e) => {
-                const line = eventLine(e)
-                return line === null ? [] : [{ id: e.id, at: e.created_at, who: e.user, title: line }]
-              })} />
-            </div>
-          </div>
-          </div>
           )}
         </div>
       )}
 
       {tab === 'info' && (
-        <div className="max-w-3xl">
-          {/* Lead information (read-only — "Edit lead" opens the drawer) */}
-          <div className="card p-5">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-semibold text-gray-800">Lead information</p>
-              <button className="text-xs text-brand-600 hover:underline" onClick={() => setEditing(true)}>Edit</button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-              {lead.contact && (
-                <div className="sm:col-span-2 rounded-lg bg-gray-50 p-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Contact information</p>
-                    <button className="text-xs text-brand-600 hover:underline"
-                      onClick={() => { setContactForm(contactFormFor(lead.contact)); setContactEditing(true) }}>Edit</button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <Field label="Name">{lead.contact.name || '—'}</Field>
-                    <Field label="Phone"><span className="font-mono">{phoneLabel(lead.contact)}</span></Field>
-                    <Field label="Email">{lead.contact.email || '—'}</Field>
-                  </div>
-                </div>
-              )}
-              <Field label="Source">{lead.source ? (lead.source_label ?? lead.source) : '—'}</Field>
-              <Field label="Origin">{lead.origin_label ?? '—'}</Field>
-              <Field label="Priority"><span className={`badge ${priorityConfig[lead.priority].badge}`}>{priorityConfig[lead.priority].label}</span></Field>
-              <Field label="Categories">{myCategories(lead).join(', ') || '—'}</Field>
-              <Field label="Assigned to">{lead.assigned_to?.name || 'Unassigned'}</Field>
-              <Field label="Created">{fmt.date(lead.created_at)}</Field>
-              <Field label="Product / service">{lead.listing?.title || '—'}</Field>
-              {rules.show_deal_value && <Field label="Deal value (product cost)">{lead.sale_value != null ? fmt.currency(lead.sale_value) : '—'}</Field>}
-              {lead.stage === 'enrolled' && rules.show_purchase_amount && <Field label="Purchase amount (paid at purchase)">{purchaseAmount != null ? fmt.currency(purchaseAmount) : <span className="text-gray-400">nothing paid yet</span>}</Field>}
-              {lead.stage === 'enrolled' && (
-                <Field label="Conversion" wide>
-                  {canEditConversion
-                    ? <button type="button" className="text-sm text-brand-600 hover:underline" onClick={() => setConv({ sale_value: lead.sale_value != null ? String(lead.sale_value) : '', cost: (lead as any).cost != null ? String((lead as any).cost) : '' })}>✏️ Edit conversion details{lead.verified_at ? ' (admin)' : ' — while confirmation is pending'}</button>
-                    : <span className="text-xs text-gray-500">🔒 Confirmed — only an admin can edit the product, deal value or lead cost.</span>}
-                </Field>
-              )}
-              {lead.sale && <Field label="Sale recorded" wide><span className="text-green-600">✓ {fmt.currency(lead.sale.amount)} on {lead.sale.sold_at ? fmt.date(lead.sale.sold_at) : '—'}</span></Field>}
-              {lead.notes && <Field label="Notes" wide><span className="text-gray-600 whitespace-pre-wrap">{lead.notes}</span></Field>}
-            </div>
-          </div>
-
-        </div>
+        <></>
       )}
 
       {tab === 'chat' && (
@@ -769,9 +771,9 @@ export default function LeadDetailPage() {
           const order = STAGES.filter((x) => x !== 'lost')
           const mode = moveTo === 'lost' ? 'lost'
             : closed.includes(lead.stage) ? 'reopen'                               // back out of Enrolled / Lost
-            : moveTo === 'follow_up' ? 'followup'
-            : order.indexOf(moveTo) < order.indexOf(lead.stage) ? 'reopen'         // any step backwards
-            : 'contact'
+              : moveTo === 'follow_up' ? 'followup'
+                : order.indexOf(moveTo) < order.indexOf(lead.stage) ? 'reopen'         // any step backwards
+                  : 'contact'
           return (
             <>
               {lead.stage === 'enrolled' && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">This lead is Enrolled. Sending it back does not undo its recorded sale, incentive or installment plan — check those afterwards.</p>}
