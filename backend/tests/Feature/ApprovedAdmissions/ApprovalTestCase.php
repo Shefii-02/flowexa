@@ -62,7 +62,8 @@ abstract class ApprovalTestCase extends TestCase
     protected function lead(bool $verified = false, string $stage = 'enrolled', float $value = 20000): Lead
     {
         $l = new Lead();
-        $l->forceFill(['company_id' => self::CO, 'assigned_to' => self::STAFF, 'listing_id' => 1, 'sale_value' => $value, 'stage' => $stage, 'enrolled_at' => now(), 'verified_at' => $verified ? now() : null])->save();
+        // built the way an existing lead looks (an owner, but no role rows yet): the roles that fill themselves at assign time are not part of what these tests are about
+        Lead::withoutEvents(fn () => $l->forceFill(['company_id' => self::CO, 'assigned_to' => self::STAFF, 'listing_id' => 1, 'sale_value' => $value, 'stage' => $stage, 'enrolled_at' => now(), 'verified_at' => $verified ? now() : null])->save());
         return $l;
     }
 
