@@ -23,7 +23,7 @@ export function QLink({ to, icon, label, top, needs, personal, badge, badgeTone 
   const extra = usePermissionAny(needs ? [needs] : undefined)
   if (!useEntitled(base) || !allowed || !extra) return null
   const want = new URLSearchParams(query), have = new URLSearchParams(loc.search)
-  const keys = ['stage', 'mine', 'transferred', 'tab', 'card', 'source']
+  const keys = ['stage', 'mine', 'transferred', 'tab', 'card', 'source', 'type']
   const active = loc.pathname === base && keys.every(k => (want.get(k) ?? '') === (have.get(k) ?? ''))
   return (
     <NavLink to={to} className={cn(
@@ -88,9 +88,15 @@ export function SalesNav() {
       <QLink top to="/my-day" icon="✅" label="My Day" badge={counts.my_day} badgeTone={counts.my_day_overdue > 0 ? 'red' : 'indigo'} />
       <MyDayPeek count={counts.my_day} />            {/* overdue · today · tomorrow in one list */}
       <QLink top to="/crm/leads?mine=1" icon="🎯" label="My Leads" badge={counts.new_leads} badgeTone="amber" />          {/* New · Follow-up · Converted · Lost · Transferred are tabs inside the page */}
-      <QLink top to="/crm/leads/transfers" icon="🔀" label="Transfer Leads" />   {/* only this staff member's own transferred leads (the server scopes the list) */}
-      <QLink top personal to="/crm/leads/transfer-history" icon="🧾" label="Transfer History" />
-      <QLink top personal to="/crm/leads/switch-leads" icon="🔁" label="Switch Leads" />   {/* only the requests this staff member made */}
+      {/* Transfers & switches of MY leads: each kind of move is one link (the server scopes every list to this person) */}
+      <NestedAccordion id="s-transfers" icon="🔀" label="Transfers & Switches" basePaths={['/crm/leads/transfers', '/crm/leads/transfer-history', '/crm/leads/switch-leads']}>
+        <QLink to="/crm/leads/transfers?type=permanent" icon="🔀" label="Transfer for good" />
+        <QLink to="/crm/leads/transfers?type=temporary" icon="🕒" label="Temporary assignments" />
+        <QLink to="/crm/leads/transfers?type=assignment" icon="🧭" label="Assignment transfers" />
+        <QLink personal to="/crm/leads/switch-leads" icon="🔁" label="Switch Leads" />
+        <QLink to="/crm/leads/transfers?type=reassign" icon="👤" label="Reassignments" />
+        <QLink personal to="/crm/leads/transfer-history" icon="🧾" label="Transfer History" />
+      </NestedAccordion>
       <QLink top personal to="/crm/leads/review" icon="🔎" label="To Review" badge={counts.held_mine} badgeTone="amber" />   {/* contacts handed to me to check: a lead or not? the badge counts what is waiting */}
       <QLink top to="/inbox" icon="📥" label="Inbox" />   {/* WhatsApp Chat · Cloud · Instagram · Messenger · Website — pick the channel on the page */}
       <QLink top to="/crm/contacts" icon="👥" label="Contacts" />
