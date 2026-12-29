@@ -470,7 +470,7 @@ export default function LeadDetailPage() {
             ))}
           </div>
           {sub === 'main' && (<>
-            <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
               <div className="card p-5">
                 <div className="max-w-3xl">
                   {/* Lead information (read-only — "Edit lead" opens the drawer) */}
@@ -598,12 +598,7 @@ export default function LeadDetailPage() {
                 </div>
                 <LeadCallLog leadId={lead.id} cost={(lead as any).cost} onChanged={() => { void load(); setFuTick((n) => n + 1) }} callSignal={callSignal} />
               </div>
-            </div>
-            {/* the lead's follow-up beneath */}
-            <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} closed={['enrolled', 'lost'].includes(lead.stage)} reloadKey={fuTick} onChanged={() => void load()} />
-          </>)}
-          {sub === 'activity' && (
-            <div className="max-w-3xl">
+              {/* //activity */}
               <div className="card p-5">
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-sm font-semibold text-gray-800">Lead activities</p>
@@ -622,6 +617,13 @@ export default function LeadDetailPage() {
                   })} />
                 </div>
               </div>
+            </div>
+            {/* the lead's follow-up beneath */}
+            <LeadFollowUps leadId={lead.id} assignedTo={(lead as any).assigned_to} closed={['enrolled', 'lost'].includes(lead.stage)} reloadKey={fuTick} onChanged={() => void load()} />
+          </>)}
+          {sub === 'activity' && (
+            <div className="max-w-3xl">
+
             </div>
           )}
         </div>
