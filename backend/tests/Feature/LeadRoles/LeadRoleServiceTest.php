@@ -78,6 +78,32 @@ class LeadRoleServiceTest extends ApprovalTestCase
         $this->assertTrue((bool) $b->fresh()->is_primary);
     }
 
+    public function test_roles_fill_themselves_at_assign_time_and_the_follow_up_moves_with_the_lead_but_the_owner_stays(): void
+    {
+        $lead = new \App\Models\Lead(); $lead->forceFill(['company_id' => self::CO, 'stage' => 'new'])->save();           // no owner yet: nothing to fill
+        $svc = app(LeadRoleService::class);
+        $this->assertCount(0, $svc->holders($lead, 'owner'));
+
+        $lead->forceFill(['assigned_to' => self::STAFF])->save();                                                          // first given to STAFF
+        $this->assertSame([self::STAFF], $svc->holders($lead, 'owner')->pluck('user_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame([self::STAFF], $svc->holders($lead, 'follow_up')->pluck('user_id')->map(fn ($v) => (int) $v)->all());
+
+        $lead->forceFill(['assigned_to' => 12])->save();                                                                   // moved to 12 by any route
+        $this->assertSame([self::STAFF], $svc->holders($lead, 'owner')->pluck('user_id')->map(fn ($v) => (int) $v)->all());   // the original owner stays
+        $this->assertSame([12], $svc->holders($lead, 'follow_up')->pluck('user_id')->map(fn ($v) => (int) $v)->all());        // follow-up is the current holder
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('lead_roles')->where('lead_id', $lead->id)->where('role', 'follow_up')->whereNotNull('ended_at')->count());   // the old one is kept as history
+        $this->assertCount(0, $svc->holders($lead, 'closer'));                                                              // closer / receiver come later, from the admission and the payment
+        $this->assertCount(0, $svc->holders($lead, 'receiver'));
+    }
+
+    public function test_a_lead_created_already_assigned_gets_its_roles_at_once(): void
+    {
+        $lead = new \App\Models\Lead(); $lead->forceFill(['company_id' => self::CO, 'stage' => 'new', 'assigned_to' => self::STAFF])->save();
+        $svc = app(LeadRoleService::class);
+        $this->assertSame([self::STAFF], $svc->holders($lead, 'owner')->pluck('user_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame([self::STAFF], $svc->holders($lead, 'follow_up')->pluck('user_id')->map(fn ($v) => (int) $v)->all());
+    }
+
     public function test_someone_from_another_company_cannot_be_added(): void
     {
         DB::table('users')->insert(['id' => 99, 'company_id' => 2, 'name' => 'Other', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);

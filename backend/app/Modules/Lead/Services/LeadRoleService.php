@@ -28,6 +28,32 @@ class LeadRoleService
         return $row;
     }
 
+    /**
+     * Fills the roles at assign time, whichever path assigns (auto-assign, manual, switch, transfer, cover, import …), so the lead's "Staff & roles" is never empty:
+     *   · Original owner — the person the lead was FIRST given to (once; never replaced by a move)
+     *   · Follow-up staff — whoever holds the lead now; when it moves, the previous holder's follow-up role ends and the new holder takes it
+     * Admission closer and payment receiver are filled by what happens later (the admission is completed, a payment is recorded). Quiet: no timeline entry per role.
+     */
+    public function syncAssignee(Lead $lead, ?int $old, ?int $new): void
+    {
+        if (! $new) { return; }
+        $active = fn (string $role) => LeadRole::active()->where('lead_id', $lead->id)->where('role', $role);
+        $make = fn (string $role, int $uid, string $why) => LeadRole::create(['company_id' => $lead->company_id, 'lead_id' => $lead->id, 'user_id' => $uid, 'role' => $role, 'is_primary' => ! $active($role)->exists(), 'added_by' => auth()->id(), 'reason' => $why]);
+        $isActive = fn (int $uid) => DB::table('users')->where('id', $uid)->where('company_id', $lead->company_id)->where('is_active', true)->exists();
+
+        if (! $active('owner')->exists()) {
+            $owner = (int) ($lead->original_owner_id ?: ($old ?: $new));
+            if ($owner && $isActive($owner)) { $make('owner', $owner, 'Assigned'); }
+        }
+        if ($old && $old !== $new) {
+            $active('follow_up')->where('user_id', $old)->get()->each(function (LeadRole $r) {
+                $r->update(['ended_at' => now(), 'ended_by' => auth()->id(), 'reason' => 'Lead moved to someone else']);
+                if ($r->is_primary && ($next = LeadRole::active()->where('lead_id', $r->lead_id)->where('role', 'follow_up')->orderBy('id')->first())) { $next->update(['is_primary' => true]); }
+            });
+        }
+        if ($isActive($new) && ! $active('follow_up')->where('user_id', $new)->exists()) { $make('follow_up', $new, 'Assigned'); }
+    }
+
     public function remove(LeadRole $r, int $by, string $reason): void
     {
         $this->needReason($reason);

@@ -126,6 +126,16 @@ class Lead extends Model
             if ($first) { static::recordOriginalOwner($lead, (int) $first); }
         });
 
+        // the lead's roles fill themselves at assign time: original owner (once) and follow-up staff (the current holder). Where the roles table is not there yet: nothing.
+        static::created(function (Lead $lead) {
+            if (! $lead->assigned_to) { return; }
+            try { app(\App\Modules\Lead\Services\LeadRoleService::class)->syncAssignee($lead, null, (int) $lead->assigned_to); } catch (\Throwable $e) { /* roles not migrated yet, or the person is not eligible */ }
+        });
+        static::updated(function (Lead $lead) {
+            if (! $lead->wasChanged('assigned_to') || ! $lead->assigned_to) { return; }
+            try { app(\App\Modules\Lead\Services\LeadRoleService::class)->syncAssignee($lead, $lead->getOriginal('assigned_to') ? (int) $lead->getOriginal('assigned_to') : null, (int) $lead->assigned_to); } catch (\Throwable $e) { /* same */ }
+        });
+
         // a contact remembers the channel it first came in through: the first lead's source fills it in, once
         static::created(function (Lead $lead) {
             if ($lead->source && $lead->contact_id && Contact::sourceAvailable()) {

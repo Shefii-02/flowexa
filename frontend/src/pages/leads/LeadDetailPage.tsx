@@ -633,10 +633,8 @@ export default function LeadDetailPage() {
       {tab === 'chat' && (
         <div className="max-w-4xl space-y-5">
           {/* one card per channel, the lead's own source first; each opens its conversation in a drawer (WhatsApp → the WhatsApp chat drawer below) */}
-          <LeadSourceChats leadId={lead.id} source={lead.source} nodes={lead.contact?.phone ? {
-            wa_chat: <LeadChatCard mode="wachat" primary={lead.source === 'wa_chat'} contactId={lead.contact.id} phone={lead.contact.phone} name={lead.contact.name} onOpen={() => setChatMode('wachat')} leadId={lead.id} waFirst={waFirst} onNumberFound={fillRealNumber} onReviewConflict={(id) => setMergeOther(id)} />,
-            wa_cloud: hasWaCloud ? <LeadChatCard mode="inbox" primary={lead.source === 'whatsapp_cloud'} contactId={lead.contact.id} phone={lead.contact.phone} name={lead.contact.name} onOpen={() => setChatMode('inbox')} leadId={lead.id} waFirst={false} /> : undefined,
-          } : {}} />
+          <LeadSourceChats leadId={lead.id} source={lead.source}
+            whatsapp={lead.contact?.phone ? <LeadChatCard contactId={lead.contact.id} phone={lead.contact.phone} name={lead.contact.name} onOpen={() => setChatMode('auto')} leadId={lead.id} waFirst={waFirst} onNumberFound={fillRealNumber} onReviewConflict={(id) => setMergeOther(id)} /> : undefined} />
         </div>
       )}
 
@@ -674,7 +672,7 @@ export default function LeadDetailPage() {
       )}
 
       {tab === 'organize' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
           {/* Lead category — pick one */}
           <div className="card p-5">
             <div className="flex items-center justify-between mb-1">
