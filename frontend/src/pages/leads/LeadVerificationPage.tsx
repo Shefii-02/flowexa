@@ -1,5 +1,6 @@
 // Verify (approve) converted and closed leads — for people with the "leads.verify" permission.
 // Filter by outcome, staff member and one start/end calendar, then approve many at once.
+import { useLeadRules } from '@/lib/useLeadRules'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -25,6 +26,7 @@ const PER = 25
 const money = (v: string | number | null) => v == null || v === '' ? '—' : `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(v))}`
 
 export default function LeadVerificationPage() {
+  const rules = useLeadRules()
   const allowed = usePermission('leads.verify')
   const [outcome, setOutcome] = useState<'all' | 'converted' | 'closed'>('all')
   const [status, setStatus] = useState<'pending' | 'verified' | 'all' | 'rejected'>('pending')
@@ -147,7 +149,7 @@ export default function LeadVerificationPage() {
             <div className="table-wrapper"><table className="table">
               <thead><tr>
                 <th className="w-8"><input type="checkbox" checked={allOnPage} disabled={pageIds.length === 0} onChange={() => setPicked(allOnPage ? new Set() : new Set(pageIds))} /></th>
-                <th>Customer / lead</th><th>Outcome</th><th>Product</th><th>Created</th><th>{status === 'rejected' ? 'Closed' : 'Closed on'}</th><th>Staff</th><th className="text-right">Deal value</th><th className="text-right">Lead cost</th><th>Status</th><th></th>
+                <th>Customer / lead</th><th>Outcome</th><th>Product</th><th>Created</th><th>{status === 'rejected' ? 'Closed' : 'Closed on'}</th><th>Staff</th><th className="text-right">Deal value</th>{rules.show_lead_cost && <th className="text-right">Lead cost</th>}<th>Status</th><th></th>
               </tr></thead>
               <tbody>{rows.map(r => (
                 <tr key={r.id} className={status === 'rejected' ? 'bg-red-50/60' : r.rejected_at ? 'bg-amber-50/70' : picked.has(r.id) ? 'bg-brand-50/40' : ''}>   {/* red = sent back; amber = closed again after an earlier rejection */}
@@ -171,7 +173,7 @@ export default function LeadVerificationPage() {
                       </span>
                     )}
                   </td>
-                  <td className="text-right text-sm text-gray-500">{money(r.cost)}</td>
+                  {rules.show_lead_cost && <td className="text-right text-sm text-gray-500">{money(r.cost)}</td>}
                   <td className="text-xs">{r.verified_at ? <span className="text-green-700">✔ {r.verified_by ?? 'Verified'}<span className="block text-gray-400">{fmt.relative(r.verified_at)}</span></span> : <span className="text-amber-600">Waiting</span>}</td>
                   <td className="text-right whitespace-nowrap space-x-2">
                     <Link to={`/crm/leads/${pid(r.id)}`} className="text-xs px-2.5 py-1 border border-brand-200 rounded-lg text-brand-600 hover:bg-brand-50">View</Link>

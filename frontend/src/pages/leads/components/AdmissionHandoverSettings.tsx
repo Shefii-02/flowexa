@@ -7,8 +7,9 @@ import { leadHandoverApi, type ActiveHandover } from '@/api'
 import { Spinner } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import { usePermission } from '@/store'
+import { reloadLeadRules } from '@/lib/useLeadRules'
 
-type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' | 'approval'; recall_time: string; leave_new_leads: 'rules' | 'cover'; leave_extend_allowed: boolean; reassign_permission: 'manage' | 'admin'; handover_notify_admin: boolean; cover_approval: 'none' | 'required'; switch_approval: 'none' | 'required'; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
+type Rules = { count_approved_only: boolean; count_approved_since: string | null; handover_recall: 'auto' | 'manual' | 'approval'; recall_time: string; leave_new_leads: 'rules' | 'cover'; leave_extend_allowed: boolean; reassign_permission: 'manage' | 'admin'; handover_notify_admin: boolean; cover_approval: 'none' | 'required'; switch_approval: 'none' | 'required'; show_lead_cost: boolean; require_item_on_enroll: boolean; leave_distribution: 'manual' | 'even' | 'least_loaded'; leave_return: 'restore' | 'keep' | 'ask' }
 
 export default function AdmissionHandoverSettings() {
   const canManage = usePermission('leads.manage')
@@ -26,9 +27,9 @@ export default function AdmissionHandoverSettings() {
   const load = useCallback(() => { setErr(''); api.get('/leads/rules').then((x) => setR(x.data.data)).catch((e) => setErr(getError(e))) }, [])
   useEffect(load, [load])
 
-  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return' | 'recall_time' | 'leave_new_leads' | 'leave_extend_allowed' | 'reassign_permission' | 'handover_notify_admin' | 'cover_approval' | 'switch_approval'>>) => {
+  const save = async (patch: Partial<Pick<Rules, 'count_approved_only' | 'handover_recall' | 'leave_distribution' | 'leave_return' | 'recall_time' | 'leave_new_leads' | 'leave_extend_allowed' | 'reassign_permission' | 'handover_notify_admin' | 'cover_approval' | 'switch_approval' | 'show_lead_cost' | 'require_item_on_enroll'>>) => {
     setBusy(true)
-    try { const x = await api.put('/leads/rules', patch); setR(x.data.data); toast.success('Saved') }
+    try { const x = await api.put('/leads/rules', patch); setR(x.data.data); void reloadLeadRules(); toast.success('Saved') }
     catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
 
@@ -98,6 +99,16 @@ export default function AdmissionHandoverSettings() {
           <span className="text-lg w-6 text-center">🔁</span>
           <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Switch leads need approval</span><span className="block text-xs text-gray-400">Manager approves: a staff member's switch request waits in <Link to="/crm/leads/switch-requests" className="text-brand-600 hover:underline">Switch Requests</Link> until a manager approves it. Not needed: the leads move to the colleague at once (still logged on the lead, with the reason).</span></span>
           <select className="input w-44" disabled={!canManage || busy} value={r.switch_approval} onChange={(e) => void save({ switch_approval: e.target.value as Rules['switch_approval'] })}><option value="required">Manager approves</option><option value="none">Not needed (auto)</option></select>
+        </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">🎓</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Product / service required to convert</span><span className="block text-xs text-gray-400">On: a lead cannot be enrolled until its product / service is chosen (the deal value then starts from the listed price). Off: it can be enrolled without one.</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.require_item_on_enroll ? 'on' : 'off'} onChange={(e) => void save({ require_item_on_enroll: e.target.value === 'on' })}><option value="on">Required</option><option value="off">Optional</option></select>
+        </div>
+        <div className="flex items-start gap-3 px-4 py-3">
+          <span className="text-lg w-6 text-center">💸</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-gray-800">Lead cost field</span><span className="block text-xs text-gray-400">“Lead cost” is what a lead cost to get — ad spend, a purchased list, an agent fee. It feeds cost per converted lead. Show it on conversion, lead edit and verification, or hide it everywhere if you don’t track it.</span></span>
+          <select className="input w-44" disabled={!canManage || busy} value={r.show_lead_cost ? 'show' : 'hide'} onChange={(e) => void save({ show_lead_cost: e.target.value === 'show' })}><option value="show">Show</option><option value="hide">Hide</option></select>
         </div>
         <div className="flex items-start gap-3 px-4 py-3">
           <span className="text-lg w-6 text-center">⏰</span>

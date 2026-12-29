@@ -51,11 +51,22 @@ class LeadService
         return $lead;
     }
 
-    /** The same customer reached us again while a lead for them is open: no second lead, but the new request (and its channel) is kept on the existing one. */
+    /**
+     * The same customer reached us again while a lead for them is open — through the same or another channel, about the same or another product / service.
+     * No second lead: the request is recorded on the existing one (timeline + activity table, with the channel and the product asked about), and a lead
+     * that has no product yet takes the one now named.
+     */
     private function noteNewRequest(Lead $existing, CreateLeadDTO $dto): void
     {
-        try { \App\Services\OpenLeadResolver::noteRepeat($existing, (string) ($dto->source ?: 'unknown'), ['origin' => $dto->originLabel, 'note' => $dto->notes ? mb_substr($dto->notes, 0, 120) : null]); }
-        catch (\Throwable $e) { report($e); }
+        try {
+            $product = null;
+            if ($dto->listingId) {
+                $title = \Illuminate\Support\Facades\DB::table('listings')->where('id', $dto->listingId)->value('title');
+                if (! $existing->listing_id) { $existing->forceFill(['listing_id' => $dto->listingId])->save(); }        // the lead had no product: it has one now
+                elseif ((int) $existing->listing_id !== (int) $dto->listingId) { $product = $title ? "also asked about {$title}" : null; }   // another product: kept as a note, not a second lead
+            }
+            \App\Services\OpenLeadResolver::noteRepeat($existing, (string) ($dto->source ?: 'unknown'), ['origin' => $dto->originLabel, 'product' => $product, 'note' => $dto->notes ? mb_substr($dto->notes, 0, 120) : null]);
+        } catch (\Throwable $e) { report($e); }
     }
 
     public function create(int $companyId, CreateLeadDTO $dto): Lead
@@ -110,6 +121,9 @@ class LeadService
         if ($item && $staysOpen && ($itemChanged || $reopening)
             && $this->leadRepository->findOpenForItem((int) $lead->contact_id, $companyId, (int) $item, $lead->id)) {
             throw LeadException::duplicateLead();
+        }
+        if ($dto->stage === 'enrolled' && $lead->stage !== 'enrolled' && !($dto->listingId ?? $lead->listing_id) && \App\Modules\Lead\Services\LeadRules::get($companyId)['require_item_on_enroll']) {
+            throw LeadException::itemRequired();   // converting needs the product / service (the company can switch this off in Leads Settings)
         }
         self::assertNotAlreadyEnrolled($lead, $dto->stage, $dto->listingId);
         return $this->leadRepository->update($lead, $dto);

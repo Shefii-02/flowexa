@@ -190,4 +190,16 @@ class TransferAndSwitchListTest extends HandoverTestCase
         foreach ([$a, $b, $c] as $l) { $this->assertSame(self::A, (int) $l->fresh()->assigned_to); }
         foreach ([$ta, $tb, $tc] as $t) { $this->assertSame(self::A, (int) $t->fresh()->assigned_to); }   // follow-ups and tasks come back too
     }
+
+    public function test_the_new_conversion_rules_default_on_and_can_be_switched_off_in_the_rules(): void
+    {
+        $r = \App\Modules\Lead\Services\LeadRules::get(self::CO);
+        $this->assertTrue($r['show_lead_cost'] && $r['require_item_on_enroll']);
+        $this->rules(['show_lead_cost' => false, 'require_item_on_enroll' => false]);
+        $r = \App\Modules\Lead\Services\LeadRules::get(self::CO);
+        $this->assertFalse($r['show_lead_cost'] || $r['require_item_on_enroll']);
+        $this->as(self::C);
+        $this->putJson('/api/v1/leads/rules', ['show_lead_cost' => true])->assertOk()->assertJsonPath('data.show_lead_cost', true);
+        $this->assertFalse(\App\Modules\Lead\Services\LeadRules::get(self::CO)['require_item_on_enroll']);   // only what was sent changes
+    }
 }

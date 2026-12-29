@@ -1247,7 +1247,7 @@ export default function LeadsPage() {
                 </>
               )
             })()}
-            <p className="mt-1 text-[11px] text-gray-400">The same customer on a different product / service becomes a new lead; the same one is a duplicate.</p>
+            <p className="mt-1 text-[11px] text-gray-400">A customer has one open lead at a time — another product / service or channel is added to that lead as a new request, not a second lead.</p>
           </div>
           <div>
             <span className="label">Lead origin <span className="text-gray-400 font-normal">(which number / account / campaign it came from)</span></span>

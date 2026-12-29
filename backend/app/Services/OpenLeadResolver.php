@@ -56,7 +56,7 @@ class OpenLeadResolver
      */
     public static function noteRepeat(Lead $lead, string $channel, array $payload = []): void
     {
-        $detail = collect($payload)->only(['origin', 'campaign', 'form', 'node', 'category', 'note'])->filter()->map(fn ($v) => is_scalar($v) ? (string) $v : null)->filter()->values()->all();
+        $detail = collect($payload)->only(['origin', 'campaign', 'form', 'node', 'category', 'product', 'note'])->filter()->map(fn ($v) => is_scalar($v) ? (string) $v : null)->filter()->values()->all();
         $where = trim(str_replace('_', ' ', $channel)) . ($detail ? ' (' . implode(' · ', array_slice($detail, 0, 3)) . ')' : '');
         $recent = LeadEvent::where('lead_id', $lead->id)->where('event', 'repeat_enquiry')->where('created_at', '>=', now()->subMinutes(10))->get()
             ->contains(fn ($e) => ($e->payload['where'] ?? null) === $where);

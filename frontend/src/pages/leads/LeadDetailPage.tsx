@@ -51,6 +51,7 @@ const Swatches = ({ value, onChange }: { value: string; onChange: (c: string) =>
 import { useLeadStages } from '@/hooks/useLeadStages'
 import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
 import WaLabelsCard from './components/WaLabelsCard'
+import { useLeadRules } from '@/lib/useLeadRules'
 
 const moveLine = (p: any) => `${p?.from_name ?? (p?.from ? `#${p.from}` : '—')} → ${p?.to_name ?? (p?.to ? `#${p.to}` : '—')}${p?.reason ? ` — ${String(p.reason).replace(/_/g, ' ')}` : ''}${p?.by_name ? ` (by ${p.by_name})` : ''}`
 
@@ -143,6 +144,7 @@ export default function LeadDetailPage() {
   // Edit drawer: categories are multi-select, and a converted lead also carries its lead cost
   const [editCats, setEditCats] = useState<string[]>([])
   const [editCost, setEditCost] = useState('')
+  const rules = useLeadRules()
   const [fuTick, setFuTick] = useState(0)   // bumps when a call is logged, so the follow-up list re-reads
   const [moveTo, setMoveTo] = useState<LeadStage | null>(null)   // a tapped pipeline step: opens the popup to log the move
   const user = useCurrentUser()
@@ -175,6 +177,7 @@ export default function LeadDetailPage() {
 
   const handleSave = async (thenInstallments = false) => {
     if (!lead) return
+    if (lead.stage === 'enrolled' && rules.require_item_on_enroll && !editForm.listing_id) { toast.error('Choose the product / service for this converted lead.'); return }
     setSaving(true)
     try {
       // contact information (name / email / phone) is saved first — a phone already used by another contact opens the merge panel instead
@@ -826,7 +829,7 @@ export default function LeadDetailPage() {
             <div>
               <span className="label">Product / service</span>
               <select className="select w-full mt-1" value={editForm.listing_id} onChange={(e) => setEditForm((f) => ({ ...f, listing_id: e.target.value }))}>
-                <option value="">— None —</option>
+                <option value="">{lead.stage === 'enrolled' && rules.require_item_on_enroll ? '— Select product / service —' : '— None —'}</option>
                 {listings.map((it) => <option key={it.id} value={it.id}>{it.title}{it.price ? ` (${fmt.currency(it.price)})` : ''}</option>)}
               </select>
             </div>
@@ -839,8 +842,8 @@ export default function LeadDetailPage() {
           {lead.stage === 'enrolled' && (
             <div className="rounded-xl border border-green-200 bg-green-50/50 p-3 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-green-800">Converted — deal &amp; payment</p>
-              <label className="block"><span className="label">Lead cost (₹)</span>
-                <input type="number" min="0" className="input w-full mt-1" value={editCost} onChange={(e) => setEditCost(e.target.value)} placeholder="What this lead cost to get — optional" /></label>
+              {rules.show_lead_cost && <label className="block"><span className="label">Lead cost (₹)</span>
+                <input type="number" min="0" className="input w-full mt-1" value={editCost} onChange={(e) => setEditCost(e.target.value)} placeholder="What this lead cost to get — optional" /></label>}
               <div className="flex items-center justify-between gap-3 text-xs text-gray-600">
                 <span>Collecting in parts? Set the dates and amounts on the Installments tab.</span>
                 <button type="button" className="whitespace-nowrap font-medium text-brand-600 hover:underline disabled:opacity-40" disabled={!editForm.sale_value}

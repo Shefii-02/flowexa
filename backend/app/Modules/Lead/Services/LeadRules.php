@@ -23,11 +23,13 @@ use App\Models\Company;
  *   handover_notify_admin — tell the company owner(s) when a cover starts, is handed on or recalled (default on)
  *   cover_approval    — 'none' (default) | 'required': a temporary assignment or reassignment made by anyone but the company owner waits for the owner's approval
  *   switch_approval   — 'required' (default): a staff member's switch-leads request waits for a manager | 'none': it is approved and the leads move at once
+ *   show_lead_cost    — the "Lead cost" (what a lead cost to get: ad spend etc.) is shown and asked for on conversion, lead edit and verification (default on; off hides it everywhere)
+ *   require_item_on_enroll — a lead cannot be enrolled / converted without choosing its product / service (default on)
  *   cover_mode        — Follow-up Cover works on the 'date' alone, or on 'datetime' (date + a time of day)
  */
 class LeadRules
 {
-    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false, 'count_approved_since' => null, 'leave_distribution' => 'manual', 'leave_return' => 'restore', 'recall_time' => '', 'leave_new_leads' => 'rules', 'leave_extend_allowed' => true, 'reassign_permission' => 'manage', 'handover_notify_admin' => true, 'cover_approval' => 'none', 'switch_approval' => 'required'];
+    public const DEFAULTS = ['verify_converted' => true, 'verify_closed' => true, 'verify_deleted' => false, 'cover_mode' => 'datetime', 'held_discard_approval' => false, 'held_auto_assign' => true, 'held_staff_ids' => [], 'handover_recall' => 'auto', 'count_approved_only' => false, 'count_approved_since' => null, 'leave_distribution' => 'manual', 'leave_return' => 'restore', 'recall_time' => '', 'leave_new_leads' => 'rules', 'leave_extend_allowed' => true, 'reassign_permission' => 'manage', 'handover_notify_admin' => true, 'cover_approval' => 'none', 'switch_approval' => 'required', 'show_lead_cost' => true, 'require_item_on_enroll' => true];
 
     public static function get(int $companyId): array
     {
@@ -44,6 +46,7 @@ class LeadRules
         $r['reassign_permission'] = $r['reassign_permission'] === 'admin' ? 'admin' : 'manage';
         $r['cover_approval'] = $r['cover_approval'] === 'required' ? 'required' : 'none';
         $r['switch_approval'] = $r['switch_approval'] === 'none' ? 'none' : 'required';
+        foreach (['show_lead_cost', 'require_item_on_enroll'] as $k) { $r[$k] = (bool) $r[$k]; }
         foreach (['leave_extend_allowed', 'handover_notify_admin'] as $k) { $r[$k] = (bool) $r[$k]; }   // temporary cover ends by itself, or waits for a person to press Recall
         foreach (['verify_converted', 'verify_closed', 'verify_deleted', 'held_discard_approval', 'held_auto_assign'] as $k) { $r[$k] = (bool) $r[$k]; }
         $r['held_staff_ids'] = array_values(array_filter(array_map('intval', (array) ($r['held_staff_ids'] ?? []))));

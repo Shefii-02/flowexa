@@ -12,7 +12,7 @@ class MergeDuplicateLeadsTest extends HandoverTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Schema::table('leads', function (Blueprint $t) { $t->string('source')->nullable(); $t->string('origin_label')->nullable(); $t->unsignedBigInteger('listing_id')->nullable(); $t->decimal('sale_value', 12, 2)->nullable(); $t->string('delete_reason')->nullable(); $t->unsignedBigInteger('deleted_by')->nullable(); });
+        Schema::table('leads', function (Blueprint $t) { $t->string('source')->nullable(); $t->string('category')->nullable(); $t->text('notes')->nullable(); $t->string('origin_label')->nullable(); $t->unsignedBigInteger('listing_id')->nullable(); $t->decimal('sale_value', 12, 2)->nullable(); $t->string('delete_reason')->nullable(); $t->unsignedBigInteger('deleted_by')->nullable(); });
         Schema::table('lead_activities', function (Blueprint $t) { $t->string('kind')->default('note'); $t->string('direction')->default('outgoing'); $t->boolean('is_first_contact')->default(false); });
         Schema::table('crm_tasks', fn (Blueprint $t) => $t->dateTime('cancelled_at')->nullable());
     }
@@ -23,7 +23,7 @@ class MergeDuplicateLeadsTest extends HandoverTestCase
         return $l;
     }
 
-    public function test_it_reports_by_default_then_folds_the_extra_open_lead_into_the_kept_one(): void
+    public function test_dry_run_lists_then_it_folds_the_extra_open_lead_into_the_kept_one(): void
     {
         $kept = $this->mk(7, 'wa_chat'); $dup = $this->mk(7, 'website');
         $closed = $this->mk(7, 'manual', self::A, 'enrolled');                                            // history: untouched
@@ -31,10 +31,10 @@ class MergeDuplicateLeadsTest extends HandoverTestCase
         DB::table('lead_activities')->insert(['company_id' => self::CO, 'lead_id' => $dup->id, 'user_id' => self::A, 'notes' => 'called', 'happened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         DB::table('lead_activities')->insert(['company_id' => self::CO, 'lead_id' => $kept->id, 'user_id' => self::A, 'notes' => 'hello', 'happened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
-        $this->artisan('leads:merge-duplicates')->assertSuccessful();
-        $this->assertNull($dup->fresh()->deleted_at);                                                    // report only
+        $this->artisan('leads:merge-duplicates', ['--dry-run' => true])->assertSuccessful();
+        $this->assertNull($dup->fresh()->deleted_at);                                                    // dry run lists, changes nothing
 
-        $this->artisan('leads:merge-duplicates', ['--apply' => true])->assertSuccessful();
+        $this->artisan('leads:merge-duplicates')->assertSuccessful();
         $this->assertNotNull(\App\Models\Lead::withTrashed()->find($dup->id)->deleted_at);
         $this->assertSame("Merged into lead #{$kept->id}", \App\Models\Lead::withTrashed()->find($dup->id)->delete_reason);
         $this->assertNull($kept->fresh()->deleted_at);
@@ -46,12 +46,13 @@ class MergeDuplicateLeadsTest extends HandoverTestCase
         $this->assertStringContainsString('first came in via wa chat', $note);
     }
 
-    public function test_a_lead_with_a_sale_or_a_different_product_is_not_merged(): void
+    public function test_a_lead_with_a_sale_is_not_merged_and_the_product_does_not_matter(): void
     {
         $kept = $this->mk(8, 'wa_chat'); $sold = $this->mk(8, 'manual', self::A, 'follow_up', ['sale_value' => 5000]);
-        $a = $this->mk(9, 'wa_chat', self::A, 'follow_up', ['listing_id' => 1]); $b = $this->mk(9, 'website', self::A, 'follow_up', ['listing_id' => 2]);   // another product = another lead
-        $this->artisan('leads:merge-duplicates', ['--apply' => true])->assertSuccessful();
+        $a = $this->mk(9, 'wa_chat', self::A, 'follow_up', ['listing_id' => 1]); $b = $this->mk(9, 'website', self::A, 'follow_up', ['listing_id' => 2]);   // another product: still one open lead
+        $this->artisan('leads:merge-duplicates')->assertSuccessful();
         $this->assertNull($sold->fresh()->deleted_at);
-        $this->assertNull($b->fresh()->deleted_at);
+        $this->assertNull($a->fresh()->deleted_at);
+        $this->assertNotNull(\App\Models\Lead::withTrashed()->find($b->id)->deleted_at);                 // another product does not keep a second open lead
     }
 }

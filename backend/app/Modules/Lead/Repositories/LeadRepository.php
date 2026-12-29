@@ -160,14 +160,14 @@ class LeadRepository implements LeadRepositoryInterface
     }
 
     /**
-     * The contact's OPEN lead that a new lead would duplicate. With an item chosen, only an open lead for that SAME item counts (the same
-     * customer asking about another item is a new lead). With no item (webhooks, flows, imports, "no item" in the form) any open lead counts, as before.
+     * The contact's OPEN lead that a new lead would duplicate. A customer has at most ONE open lead — whatever product / service the new request is
+     * about and whichever channel it came through (the product is kept on that lead, see LeadService::noteNewRequest). `$listingId` is accepted for
+     * the callers that have one, but it no longer narrows the match.
      */
     public function findOpenForItem(int $contactId, int $companyId, ?int $listingId, ?int $exceptLeadId = null): ?Lead
     {
         return Lead::where('contact_id', $contactId)->where('company_id', $companyId)
             ->whereNotIn('stage', \App\Modules\Lead\Services\LeadFollowUpService::closedStages($companyId))   // enrolled / lost and the company's own won / lost stages
-            ->when($listingId, fn ($q) => $q->where('listing_id', $listingId))
             ->when($exceptLeadId, fn ($q) => $q->where('id', '!=', $exceptLeadId))
             ->orderByDesc('id')->first();
     }

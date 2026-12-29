@@ -7,6 +7,7 @@ import { installmentApi, leadActivityApi, leadApi } from '@/api'
 import { Button, Modal } from '@/components/ui'
 import { usePermission, useModule } from '@/store'
 import { fmt, getError } from '@/utils'
+import { useLeadRules } from '@/lib/useLeadRules'
 
 type Item = { id: number; title: string; price?: number | string | null }
 type Row = { due_date: string; amount: string }
@@ -28,7 +29,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   const [pay, setPay] = useState<'full' | 'installments'>('full')
   const [count, setCount] = useState('3')
   const [every, setEvery] = useState<'month' | 'week'>('month')
-  const [first, setFirst] = useState(() => addDays(ymd(new Date()), 30))
+  const [first, setFirst] = useState(() => ymd(new Date()))   // the first payment is today unless changed
   const [rows, setRows] = useState<Row[]>([])
   const [note, setNote] = useState('')
   const [hasPlan, setHasPlan] = useState(false)
@@ -36,13 +37,14 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   const [paidNow, setPaidNow] = useState(false)
   const [pf, setPf] = useState({ amount: '', paid_on: ymd(new Date()), method: 'UPI', reference: '' })
   const [saving, setSaving] = useState(false)
-  const canCost = usePermission('leads.manage')   // the lead cost is a team-head figure (same rule as the call log)
+  const rules = useLeadRules()
+  const canCost = usePermission('leads.manage') && rules.show_lead_cost   // the lead cost is a team-head figure (same rule as the call log) and the company can hide it in Leads Settings
 
   // start from what the lead already has
   useEffect(() => {
     if (!open || !lead) return
     setListingId(lead.listing_id ? String(lead.listing_id) : ''); setSale(lead.sale_value != null ? String(lead.sale_value) : ''); setCost(lead.cost != null ? String(lead.cost) : '')
-    setPaidNow(false); setPf({ amount: '', paid_on: ymd(new Date()), method: 'UPI', reference: '' }); setPay('full'); setCount('3'); setEvery('month'); setFirst(addDays(ymd(new Date()), 30)); setNote('')
+    setPaidNow(false); setPf({ amount: '', paid_on: ymd(new Date()), method: 'UPI', reference: '' }); setPay('full'); setCount('3'); setEvery('month'); setFirst(ymd(new Date())); setNote('')
     installmentApi.forLead(lead.id).then((r) => setHasPlan(!!r.data?.plan)).catch(() => setHasPlan(false))
   }, [open, lead?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -67,7 +69,8 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   const firstAmt = +rows[0]?.amount || 0
   const payAmt = pf.amount === '' ? firstAmt : +pf.amount
   const paidOk = !paidNow || (payAmt > 0 && payAmt <= firstAmt + 0.009 && !!pf.paid_on && !!pf.method)
-  const planOk = pay === 'full' || (total > 0 && rows.length > 0 && Math.abs(sum - total) <= 0.009 && rows.every((r) => r.due_date) && paidOk)
+  const itemOk = !rules.require_item_on_enroll || !!listingId
+  const planOk = itemOk && (pay === 'full' || (total > 0 && rows.length > 0 && Math.abs(sum - total) <= 0.009 && rows.every((r) => r.due_date) && paidOk))
 
   const save = async () => {
     if (!lead) return
@@ -103,20 +106,28 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
       <div className="space-y-4 text-sm">
         <p className="text-gray-600">{moveToStage ? 'Enter what was bought and how it is paid — the lead moves to Enrolled when you save.' : 'Nice — this lead is converted. Confirm what was bought and how it is paid, so reports, incentives and follow-ups are right. You can change these later.'} You can change these later.</p>
 
-        <label className="block"><span className="label">Product / item</span>
+        <label className="block"><span className="label">Product / service{rules.require_item_on_enroll && <span className="text-red-500"> *</span>}</span>
           <select className="select w-full mt-1" value={listingId} onChange={(e) => pickItem(e.target.value)} data-testid="conv-item">
-            <option value="">— Select the item they bought —</option>
+            <option value="">— Select the product / service they bought —</option>
             {listings.map((it) => <option key={it.id} value={it.id}>{it.title}{it.price ? ` (${fmt.currency(Number(it.price))})` : ''}</option>)}
           </select>
-          {item?.price ? <span className="text-xs text-gray-400">Listed price {fmt.currency(Number(item.price))} — change the deal value below if a discount was given.</span> : null}
+          {!itemOk && <span className="text-xs text-red-600">Choose the product / service to enroll this lead.</span>}
         </label>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className="label">Deal value (₹)</span>
-            <input type="number" min={0} className="input w-full mt-1" placeholder="Total amount for this sale" value={sale} onChange={(e) => setSale(e.target.value)} /></label>
+            <input type="number" min={0} className="input w-full mt-1" placeholder="Total amount for this sale" value={sale} onChange={(e) => setSale(e.target.value)} />
+            {item?.price ? (
+              <span className="mt-1 block text-xs text-gray-400">
+                Original price {fmt.currency(Number(item.price))}
+                {sale !== '' && Number(sale) < Number(item.price) && <span className="text-amber-600"> · discount {fmt.currency(Number(item.price) - Number(sale))} ({Math.round((1 - Number(sale) / Number(item.price)) * 100)}%)</span>}
+                {sale !== '' && Number(sale) > Number(item.price) && <span className="text-sky-600"> · {fmt.currency(Number(sale) - Number(item.price))} above the listed price</span>}
+              </span>
+            ) : null}</label>
           {canCost && (
             <label className="block"><span className="label">Lead cost (₹)</span>
-              <input type="number" min={0} className="input w-full mt-1" placeholder="Ad spend etc. — optional" value={cost} onChange={(e) => setCost(e.target.value)} /></label>
+              <input type="number" min={0} className="input w-full mt-1" placeholder="What this lead cost to get — ad spend etc. (optional)" value={cost} onChange={(e) => setCost(e.target.value)} />
+              <span className="mt-1 block text-xs text-gray-400">Not the price — what the company spent to get this lead.</span></label>
           )}
         </div>
 

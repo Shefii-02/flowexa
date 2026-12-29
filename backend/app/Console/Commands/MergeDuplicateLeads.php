@@ -11,7 +11,13 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Joins repeated leads of the same person: same company + contact + category, all still open.
  * The oldest open lead is kept; the others' history, tasks, assignments and notes move onto it and the extras are soft-deleted.
- * Won/lost leads are never touched (they are finished opportunities, not repeats).
+ * Won/lost leads are never touched (they are finished opportunities, not repeats) — that includes a company's own won / lost stages.
+ * The product / service is NOT part of the match: one customer has one open lead whatever they asked about.
+ * Each extra lead's channel is recorded on the kept lead ("New request from the same customer via …", timeline + activity table). A lead with
+ * an installment plan, a sale value or a running cover is not merged automatically — it is listed for a person to decide.
+ *
+ *   php artisan leads:merge-duplicates --dry-run        # list what would be merged
+ *   php artisan leads:merge-duplicates                  # merge   (--company=3 for one company)
  */
 class MergeDuplicateLeads extends Command
 {
@@ -20,16 +26,19 @@ class MergeDuplicateLeads extends Command
 
     /** Tables whose lead_id must follow the merged lead. */
     private const LEAD_ID_TABLES = [
-        'lead_events', 'lead_assignments', 'crm_tasks', 'calendar_events', 'lead_scores', 'lead_conversion_events',
+        'lead_events', 'lead_activities', 'lead_visits', 'lead_assignments', 'crm_tasks', 'calendar_events', 'lead_scores', 'lead_conversion_events',
         'widget_conversations', 'meta_leads', 'instagram_conversations', 'listing_sales', 'flow_node_hits',
     ];
 
     public function handle(): int
     {
         $dry = (bool) $this->option('dry-run');
+        $closed = Schema::hasTable('companies')
+            ? DB::table('companies')->pluck('id')->flatMap(fn ($id) => \App\Modules\Lead\Services\LeadFollowUpService::closedStages((int) $id))->push('enrolled', 'lost')->unique()->values()->all()   // + each company's own won / lost stages
+            : ['enrolled', 'lost'];
         $groups = Lead::query()
             ->when($this->option('company'), fn ($q, $c) => $q->where('company_id', (int) $c))
-            ->whereNotIn('stage', ['enrolled', 'lost'])
+            ->whereNotIn('stage', $closed)
             ->whereNotNull('contact_id')
             ->select('company_id', 'contact_id', DB::raw("COALESCE(category, '') as cat"), DB::raw('COUNT(*) as n'))
             ->groupBy('company_id', 'contact_id', DB::raw("COALESCE(category, '')"))
@@ -40,8 +49,14 @@ class MergeDuplicateLeads extends Command
         foreach ($groups as $g) {
             $leads = Lead::where('company_id', $g->company_id)->where('contact_id', $g->contact_id)
                 ->whereRaw("COALESCE(category, '') = ?", [$g->cat])
-                ->whereNotIn('stage', ['enrolled', 'lost'])->orderBy('id')->get();
+                ->whereNotIn('stage', \App\Modules\Lead\Services\LeadFollowUpService::closedStages((int) $g->company_id))->orderBy('id')->get();
             $keep = $leads->shift();
+            $leads = $leads->filter(function ($dup) {   // money, a sale or a running cover on it: a person decides, not a script
+                $why = $this->blocked($dup);
+                if ($why) { $this->warn("   lead #{$dup->id} left alone — {$why}"); }
+                return ! $why;
+            })->values();
+            if ($leads->isEmpty()) { continue; }
             $this->line(($dry ? '[dry-run] ' : '') . "contact #{$g->contact_id} (company {$g->company_id}, " . ($g->cat ?: 'no category') . "): keep lead #{$keep->id}, join " . $leads->pluck('id')->implode(', #'));
             if ($dry) { $merged += $leads->count(); continue; }
 
@@ -59,6 +74,8 @@ class MergeDuplicateLeads extends Command
                     if ($patch) { $keep->forceFill($patch)->save(); }
                     LeadEvent::create(['lead_id' => $keep->id, 'company_id' => $keep->company_id, 'user_id' => null, 'event' => 'lead_merged',
                         'payload' => ['merged_lead_id' => $dup->id, 'stage' => $dup->stage, 'created_at' => $dup->created_at?->toDateTimeString()]]);
+                    \App\Services\OpenLeadResolver::noteRepeat($keep->fresh(), (string) ($dup->source ?: 'unknown'), ['origin' => $dup->origin_label, 'note' => 'merged from lead #' . $dup->id]);   // its channel stays on the kept lead's activities
+                    if (Schema::hasColumn('leads', 'delete_reason')) { $dup->forceFill(['delete_reason' => "Merged into lead #{$keep->id}"])->save(); }
                     $dup->delete();   // soft delete
                 }
             });
@@ -67,5 +84,14 @@ class MergeDuplicateLeads extends Command
 
         $this->info(($dry ? 'Would merge ' : 'Merged ') . "{$merged} repeated lead(s) across {$groups->count()} contact group(s).");
         return self::SUCCESS;
+    }
+
+    /** Why this lead must not be merged automatically, or null. */
+    private function blocked(Lead $l): ?string
+    {
+        if (Schema::hasTable('lead_installment_plans') && DB::table('lead_installment_plans')->where('lead_id', $l->id)->exists()) { return 'it has an installment plan'; }
+        if (Schema::hasTable('lead_handovers') && DB::table('lead_handovers')->where('lead_id', $l->id)->where('status', 'active')->exists()) { return 'it is on a running cover'; }
+        if ($l->sale_value) { return 'it has a sale value'; }
+        return null;
     }
 }
