@@ -3,14 +3,16 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { leadSwitchApi } from '@/api'
 import { EmptyState, Spinner } from '@/components/ui'
-import { getError } from '@/utils'
+import { getError, stageConfig } from '@/utils'
 import TransferHowItWorks from './components/TransferHowItWorks'
 
 type Req = {
   id: number; status: string; lead_count: number; reason: string | null; review_note: string | null; moved_count: number | null; created_at: string; reviewed_at: string | null; auto?: boolean
-  leads: { id: number; name: string; can_open?: boolean }[]; requester?: { name: string }; target?: { name: string }; reviewer?: { name: string } | null
+  leads: { id: number; name: string; can_open?: boolean; phone?: string | null; stage?: string | null; created_at?: string | null; next_follow_up_at?: string | null; last_active_at?: string | null; current_owner?: string | null; original_owner?: string | null }[]; requester?: { name: string }; target?: { name: string }; reviewer?: { name: string } | null
 }
 const when = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+const shortDate = (d?: string | null) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+const followTone = (iso: string) => { const k = (x: Date) => x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); const a = k(new Date(iso)), b = k(new Date()); return a < b ? 'bg-red-100 text-red-700' : a === b ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700' }
 const TONE: Record<string, string> = { pending: 'bg-amber-100 text-amber-700', approved: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700', cancelled: 'bg-gray-100 text-gray-500' }
 const TABS: [string, string][] = [['', 'All'], ['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['cancelled', 'Withdrawn']]
 
@@ -68,11 +70,29 @@ export default function SwitchLeadsPage() {
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="font-medium text-gray-900">{r.requester?.name} → {r.target?.name} <span className="text-gray-400 font-normal">· {r.lead_count} lead(s)</span>
                   <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${TONE[r.status] ?? ''}`}>{r.status === 'approved' && r.auto ? 'auto-approved' : r.status === 'cancelled' ? 'withdrawn' : r.status}</span></div>
-                <button className="text-xs text-brand-600 hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide leads' : 'Show leads'}</button>
+                <button className="text-xs text-brand-600 hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide leads' : `Show leads (${r.lead_count})`}</button>
               </div>
               <div className="text-sm text-gray-600">Why: {r.reason ? `“${r.reason}”` : '—'}</div>
               <div className="text-xs text-gray-400">Requested {when(r.created_at)}{r.status === 'approved' ? ` · last switched ${when(r.reviewed_at)}${r.reviewer ? ` by ${r.reviewer.name}` : ''} · ${r.moved_count ?? 0} of ${r.lead_count} moved` : r.reviewer ? ` · ${r.status} ${when(r.reviewed_at)} by ${r.reviewer.name}` : ''}{r.review_note ? ` — ${r.review_note}` : ''}</div>
-              {open === r.id && <div className="pt-1 flex flex-wrap gap-1.5">{r.leads.map((l) => l.can_open ? <Link key={l.id} to={`/crm/leads/${l.id}`} className="text-xs px-2 py-0.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700">{l.name}</Link> : <span key={l.id} className="text-xs px-2 py-0.5 rounded-full bg-gray-50 text-gray-500">{l.name}</span>)}</div>}
+              {open === r.id && (
+                <div className="mt-2 overflow-x-auto rounded-lg border border-gray-100">
+                  <table className="w-full text-xs">
+                    <thead className="bg-gray-50 text-left text-gray-500"><tr><th className="p-2">Lead</th><th className="p-2">Mobile</th><th className="p-2">Status</th><th className="p-2">Next follow-up</th><th className="p-2">Created</th><th className="p-2">Last active</th><th className="p-2">Original → current owner</th></tr></thead>
+                    <tbody className="divide-y divide-gray-50">
+                      {r.leads.map((l) => (
+                        <tr key={l.id}>
+                          <td className="p-2 font-medium text-gray-800">{l.can_open ? <Link to={`/crm/leads/${l.id}`} className="hover:underline">{l.name}</Link> : l.name}</td>
+                          <td className="p-2 text-gray-600">{l.phone ?? '—'}</td>
+                          <td className="p-2 text-gray-600">{l.stage ? (stageConfig[l.stage]?.label ?? l.stage) : '—'}</td>
+                          <td className="p-2">{l.next_follow_up_at ? <span className={`rounded-full px-1.5 py-0.5 font-medium ${followTone(l.next_follow_up_at)}`}>{when(l.next_follow_up_at)}</span> : <span className="text-gray-300">—</span>}</td>
+                          <td className="p-2 text-gray-500">{shortDate(l.created_at)}</td>
+                          <td className="p-2 text-gray-500">{shortDate(l.last_active_at)}</td>
+                          <td className="p-2 text-gray-600">{l.original_owner ?? '—'} → <b>{l.current_owner ?? '—'}</b></td>
+                        </tr>))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           ))}
         </div>

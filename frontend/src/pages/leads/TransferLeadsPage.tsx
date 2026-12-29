@@ -4,10 +4,14 @@ import toast from 'react-hot-toast'
 import { leadAssignmentApi, leadHandoverApi, leadSwitchApi, type TransferRow } from '@/api'
 import { Button, EmptyState, Spinner } from '@/components/ui'
 import { confirmDialog } from '@/lib/confirmDialog'
-import { getError } from '@/utils'
+import { getError, stageConfig } from '@/utils'
 import TransferHowItWorks from './components/TransferHowItWorks'
+import { TRANSFER_SECTIONS } from './components/transferSections'
 
 const when = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+const shortDate = (d?: string | null) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+/** Next follow-up colour: before today = red, today = green, tomorrow or later = blue. */
+const followTone = (iso: string) => { const k = (x: Date) => x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); const a = k(new Date(iso)), b = k(new Date()); return a < b ? 'bg-red-100 text-red-700' : a === b ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700' }
 const STATUS: Record<string, { label: string; tone: string }> = {
   active: { label: 'Covering now', tone: 'bg-blue-100 text-blue-700' }, permanent: { label: 'Transferred', tone: 'bg-green-100 text-green-700' },
   recalled: { label: 'Recalled', tone: 'bg-amber-100 text-amber-700' }, rolled_back: { label: 'Rolled back', tone: 'bg-amber-100 text-amber-700' },
@@ -17,14 +21,7 @@ const STATUS: Record<string, { label: string; tone: string }> = {
 }
 
 
-type Section = { key: string; icon: string; title: string; hint: string; match: (r: TransferRow) => boolean }
-const SECTIONS: Section[] = [
-  { key: 'permanent', icon: '🔀', title: 'Transfer for good', hint: 'A manager moved the lead (and its open follow-ups) to someone for good.', match: (r) => r.source === 'handover' && r.type === 'permanent' },
-  { key: 'temporary', icon: '🕒', title: 'Temporary assignments', hint: 'Covers for leave or absence — recalled when they end.', match: (r) => r.source === 'handover' && r.type === 'temporary' },
-  { key: 'assignment', icon: '🧭', title: 'Assignment transfers', hint: 'An assigned lead transferred from one staff member to another.', match: (r) => r.source === 'assignment' },
-  { key: 'switch', icon: '🔁', title: 'Switches', hint: 'Staff asked to move their leads to a colleague (approved or auto-approved).', match: (r) => r.source === 'switch' },
-  { key: 'reassign', icon: '👤', title: 'Reassignments', hint: 'Manual assign, bulk switch, hand-over of someone’s leads, rebalancing.', match: (r) => r.source === 'reassign' },
-]
+const SECTIONS = TRANSFER_SECTIONS
 
 /** Transfer Leads: the five kinds of transfer in one accordion — each section lists its rows (from, to, who ordered it, why, when, status) with recall / roll back / back-to-original actions. */
 export default function TransferLeadsPage({ kind }: { kind?: string }) {
@@ -47,10 +44,12 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
   const [staff, setStaff] = useState<{ id: number; name: string }[]>([])
   useEffect(() => { leadSwitchApi.staffOptions().then((r) => setStaff(r.data.data ?? [])).catch(() => {}) }, [])
   const [busy, setBusy] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())   // selected rows (by row key) for the bulk roll-back
+  const [bulkBusy, setBulkBusy] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
-    leadHandoverApi.list({ status: status || undefined, q: q.trim() || undefined, from_user: fromUser ? +fromUser : undefined, to_user: toUser ? +toUser : undefined, reason: reason || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined }).then((r) => { setRows(r.data.data); setCanAct(r.data.can_act) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
+    leadHandoverApi.list({ status: status || undefined, q: q.trim() || undefined, from_user: fromUser ? +fromUser : undefined, to_user: toUser ? +toUser : undefined, reason: reason || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined }).then((r) => { setRows(r.data.data); setCanAct(r.data.can_act); setPicked((p) => new Set([...p].filter((k) => r.data.data.some((x) => x.key === k)))) }).catch((e) => toast.error(getError(e))).finally(() => setLoading(false))
   }, [status, q, fromUser, toUser, reason, dateFrom, dateTo])
   useEffect(() => { load() }, [load])
 
@@ -61,13 +60,53 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
     catch (e) { toast.error(getError(e)) } finally { setBusy(null) }
   }
 
+  // ── selected rows: bulk "back to original owner", and recall / roll back of covers and transfers ──
+  const isPickable = (r: TransferRow) => r.can_return_original || ((r.can_recall || r.can_rollback) && r.source === 'handover')
+  const toggle = (k: string) => setPicked((p) => { const n = new Set(p); n.has(k) ? n.delete(k) : n.add(k); return n })
+  const bulkOriginal = async (list: TransferRow[]) => {
+    const ids = [...new Set(list.filter((r) => picked.has(r.key) && r.can_return_original).map((r) => r.lead_id))]
+    if (ids.length === 0 || !(await confirmDialog(`Send ${ids.length} lead(s) (and their open follow-ups and tasks) back to their original owners?`))) return
+    setBulkBusy(true)
+    try { const { data } = await leadHandoverApi.returnToOriginalBulk(ids); toast.success(data.message); if (data.skipped.length) toast.error(data.skipped.slice(0, 2).map((x) => x.why).join(' · ')); setPicked(new Set()); load() }
+    catch (e) { toast.error(getError(e)) } finally { setBulkBusy(false) }
+  }
+  const bulkUndo = async (list: TransferRow[]) => {
+    const ids = list.filter((r) => picked.has(r.key) && r.source === 'handover' && (r.can_recall || r.can_rollback)).map((r) => r.id)
+    if (ids.length === 0 || !(await confirmDialog(`Recall / roll back ${ids.length} selected? The leads and their open follow-ups go back to the previous people.`))) return
+    setBulkBusy(true)
+    try { const { data } = await leadHandoverApi.bulkUndo(ids); toast.success(data.message); if (data.skipped.length) toast.error(data.skipped.slice(0, 2).map((x) => x.why).join(' · ')); setPicked(new Set()); load() }
+    catch (e) { toast.error(getError(e)) } finally { setBulkBusy(false) }
+  }
+  const BulkBar = ({ list }: { list: TransferRow[] }) => {
+    const pickable = list.filter(isPickable)
+    if (pickable.length === 0) return null
+    const all = pickable.every((r) => picked.has(r.key))
+    const sel = list.filter((r) => picked.has(r.key))
+    return (
+      <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-gray-50 px-4 py-2 text-sm">
+        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={all} onChange={() => setPicked((p) => { const n = new Set(p); pickable.forEach((r) => all ? n.delete(r.key) : n.add(r.key)); return n })} /> Select all {pickable.length}</label>
+        <span className="text-gray-500">{sel.length} selected</span>
+        <span className="ml-auto flex gap-2">
+          {sel.some((r) => r.can_return_original) && <Button size="sm" variant="secondary" loading={bulkBusy} onClick={() => bulkOriginal(list)}>Back to original owner ({new Set(sel.filter((r) => r.can_return_original).map((r) => r.lead_id)).size})</Button>}
+          {sel.some((r) => r.source === 'handover' && (r.can_recall || r.can_rollback)) && <Button size="sm" variant="secondary" loading={bulkBusy} onClick={() => bulkUndo(list)}>Recall / roll back ({sel.filter((r) => r.source === 'handover' && (r.can_recall || r.can_rollback)).length})</Button>}
+        </span>
+      </div>
+    )
+  }
+
   const RowList = ({ list, bordered }: { list: TransferRow[]; bordered?: boolean }) => (
     <div className={`divide-y divide-gray-100 ${bordered ? 'border-t border-gray-100' : ''}`}>
+      <BulkBar list={list} />
       {list.map((r) => { const st = STATUS[r.status] ?? { label: r.status, tone: 'bg-gray-100 text-gray-600' }; return (
-        <div key={r.key} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-          <div className="space-y-1 min-w-0">
+        <div key={r.key} className={`flex flex-wrap items-start justify-between gap-3 px-4 py-3 ${picked.has(r.key) ? 'bg-indigo-50/50' : ''}`}>
+          {isPickable(r) ? <input type="checkbox" className="mt-1" checked={picked.has(r.key)} onChange={() => toggle(r.key)} aria-label={`Select ${r.lead_name}`} /> : <span className="w-[13px]" />}
+          <div className="space-y-1 min-w-0 flex-1">
             <div className="font-medium text-gray-900">{r.can_open ? <Link to={`/crm/leads/${r.lead_id}`} className="hover:underline">{r.lead_name}</Link> : r.lead_name}
-              <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${st.tone}`}>{st.label}</span></div>
+              <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${st.tone}`}>{st.label}</span>
+              {r.lead_stage && <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600" title="The lead's status now">Lead: {stageConfig[r.lead_stage]?.label ?? r.lead_stage}</span>}</div>
+            <div className="text-xs text-gray-600">{r.lead_phone ? <>📞 {r.lead_phone}</> : <span className="text-gray-300">No number</span>}
+              <span className="text-gray-400"> · created {shortDate(r.lead_created_at)} · last active {shortDate(r.last_active_at)}</span>
+              {r.next_follow_up_at ? <span className={`ml-1 rounded-full px-1.5 py-0.5 font-medium ${followTone(r.next_follow_up_at)}`}>next follow-up {when(r.next_follow_up_at)}</span> : <span className="text-gray-300"> · no follow-up set</span>}</div>
             <div className="text-sm text-gray-700">From <b>{r.from?.name ?? '—'}</b> → To <b>{r.to?.name ?? '—'}</b>{r.by ? <span className="text-gray-500"> · ordered by {r.by.name}</span> : null}</div>
             <div className="text-xs text-gray-500">Original owner: <b>{r.original_owner?.name ?? '—'}</b> <span className="text-gray-400">(never changes)</span> · Current owner: <b>{r.current_owner?.name ?? '—'}</b></div>
             <div className="text-sm text-gray-500">Why: {r.reason ? r.reason.replace(/_/g, ' ') : '—'}{r.notes ? ` — ${r.notes}` : ''}{r.tasks ? ` · ${r.tasks} follow-up(s) moved` : ''}</div>

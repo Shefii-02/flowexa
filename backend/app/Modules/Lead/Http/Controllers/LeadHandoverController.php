@@ -139,21 +139,30 @@ class LeadHandoverController extends Controller
         $summary = $uid ? ['sent_away' => $rows->filter(fn ($r) => (int) $r['from'] === $uid)->count(), 'received' => $rows->filter(fn ($r) => (int) $r['to'] === $uid)->count(), 'ordered' => $rows->filter(fn ($r) => (int) $r['by'] === $uid)->count()] : null;
         $rows = $rows->take(300)->values();
 
-        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'l.original_owner_id', 'c.name'])->keyBy('id');
+        $leads = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $rows->pluck('lead_id')->unique())->get(['l.id', 'l.assigned_to', 'l.original_owner_id', 'l.stage', 'l.created_at', 'c.name', 'c.phone'])->keyBy('id');
         if ($request->filled('q')) {   // search the lead's name
             $needle = mb_strtolower(trim((string) $request->query('q')));
             $rows = $rows->filter(fn ($r) => str_contains(mb_strtolower((string) ($leads[$r['lead_id']]->name ?? '')), $needle) || (string) $r['lead_id'] === $needle)->values();
         }
         $ids = $rows->flatMap(fn ($r) => [$r['from'], $r['to'], $r['by'], $r['ended_by']])->merge($leads->pluck('original_owner_id'))->filter()->unique();
         $names = DB::table('users')->whereIn('id', $ids)->pluck('name', 'id');
+        $leadIds = $rows->pluck('lead_id')->unique();
+        $nextFu = DB::table('crm_tasks')->where('type', 'followup')->where('status', 'open')->whereIn('lead_id', $leadIds)->selectRaw('lead_id, min(due_at) d')->groupBy('lead_id')->pluck('d', 'lead_id');   // each lead's next follow-up
+        $lastAct = DB::table('lead_events')->whereIn('lead_id', $leadIds)->selectRaw('lead_id, max(created_at) d')->groupBy('lead_id')->pluck('d', 'lead_id');                                           // …and when anything last happened on it
+        $stamp = fn ($v) => $v ? Carbon::parse($v)->toIso8601String() : null;
         $who = fn ($id) => $id ? ['id' => (int) $id, 'name' => $names[$id] ?? 'Unknown'] : null;
         $iso = fn ($d) => $d?->toIso8601String();
 
         $seen = [];
-        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, $mine, &$seen) {
+        return response()->json(['can_act' => $all, 'summary' => $summary, 'data' => $rows->map(function ($r) use ($who, $leads, $all, $iso, $mine, $stamp, $nextFu, $lastAct, &$seen) {
             $holder = (int) ($leads[$r['lead_id']]->assigned_to ?? 0);
             $r['lead_name'] = $leads[$r['lead_id']]->name ?? 'Lead #' . $r['lead_id'];
             $r['original_owner'] = $who($leads[$r['lead_id']]->original_owner_id ?? null);
+            $r['lead_stage'] = $leads[$r['lead_id']]->stage ?? null;   // where the lead stands now
+            $r['lead_phone'] = $leads[$r['lead_id']]->phone ?? null;
+            $r['lead_created_at'] = $stamp($leads[$r['lead_id']]->created_at ?? null);
+            $r['next_follow_up_at'] = $stamp($nextFu[$r['lead_id']] ?? null);
+            $r['last_active_at'] = $stamp($lastAct[$r['lead_id']] ?? null);
             $r['current_owner'] = $who($holder ?: null);
             $first = ! isset($seen[$r['lead_id']]); $seen[$r['lead_id']] = true;   // one "back to the original owner" button per lead — on its newest row
             $r['can_return_original'] = $all && $first && $holder && ($leads[$r['lead_id']]->original_owner_id ?? 0) && $holder !== (int) $leads[$r['lead_id']]->original_owner_id;
@@ -248,6 +257,25 @@ class LeadHandoverController extends Controller
         } catch (LeadHandoverException | LeadException $e) { return response()->json(['message' => $e->getMessage()], 422); }
         $this->afterPermanent($lead);
         return response()->json(['handover' => $h, 'message' => 'Lead is back with its original owner.']);
+    }
+
+    /** POST /leads/handovers/return-to-original-bulk { lead_ids[], reason? } — several leads back to their original owners at once */
+    public function returnToOriginalBulk(Request $request): JsonResponse
+    {
+        $d = $request->validate(['lead_ids' => ['required', 'array', 'min:1', 'max:500'], 'lead_ids.*' => ['integer'], 'reason' => ['nullable', 'string', 'max:255']]);
+        $done = 0; $skipped = [];
+        foreach (Lead::where('company_id', $this->cid())->whereIn('id', $d['lead_ids'])->orderBy('id')->get() as $lead) {
+            $orig = (int) $lead->original_owner_id;
+            try {
+                if (! $orig) { $skipped[] = ['lead_id' => $lead->id, 'why' => 'No original owner on record.']; continue; }
+                if ((int) $lead->assigned_to === $orig) { $skipped[] = ['lead_id' => $lead->id, 'why' => 'Already with its original owner.']; continue; }
+                $this->assertCanTakeLead($orig, $this->cid());
+                $this->handovers->permanent($lead, $orig, 'admin_decision', 'Rolled back to the original owner' . (! empty($d['reason']) ? ': ' . $d['reason'] : ''), auth()->id());
+                $this->afterPermanent($lead);
+                $done++;
+            } catch (LeadHandoverException | LeadException $e) { $skipped[] = ['lead_id' => $lead->id, 'why' => $e->getMessage()]; }
+        }
+        return response()->json(['done' => $done, 'skipped' => $skipped, 'message' => "{$done} lead(s) back with their original owner." . ($skipped ? ' ' . count($skipped) . ' skipped.' : '')]);
     }
 
     /** POST /leads/handovers/{id}/rollback { reason? } — undo a permanent transfer */

@@ -1083,6 +1083,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/handover-candidates',      [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'candidates'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handover-bulk',           [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'bulk'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/bulk-undo',     [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'bulkUndo'])->middleware(['permission:leads.manage', 'company.wide']);
+            Route::post('/handovers/return-to-original-bulk', [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'returnToOriginalBulk'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/return-to-original', [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'returnToOriginal'])->middleware(['permission:leads.manage', 'company.wide']);
             Route::post('/handovers/{id}/rollback', [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'rollback'])->middleware(['permission:leads.manage', 'company.wide'])->whereNumber('id');
             Route::get('/handovers/active',         [\App\Modules\Lead\Http\Controllers\LeadHandoverController::class, 'active'])->middleware(['permission:leads.manage', 'company.wide']);

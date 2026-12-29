@@ -566,7 +566,7 @@ export interface HandoverItem {
 export interface HandoverCandidate { id: number; name: string; phone: string | null; stage: string; open_tasks: number; next_follow_up_at: string | null; created_at: string }
 export interface TransferRow {
   id: number; key: string; source: 'handover' | 'assignment' | 'switch' | 'reassign'; lead_id: number; lead_name: string; type: 'temporary' | 'permanent'; status: string; reason: string | null; notes: string | null
-  from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; original_owner: HandoverPerson | null; current_owner: HandoverPerson | null; can_return_original: boolean; tasks: number
+  from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; ended_by: HandoverPerson | null; original_owner: HandoverPerson | null; current_owner: HandoverPerson | null; lead_stage: string | null; lead_phone: string | null; lead_created_at: string | null; next_follow_up_at: string | null; last_active_at: string | null; can_return_original: boolean; tasks: number
   created_at: string | null; starts_at: string | null; ends_at: string | null; ended_at: string | null; can_recall: boolean; can_rollback: boolean; can_open: boolean
 }
 export interface HandoverHistory { original_owner: HandoverPerson | null; current_handler: HandoverPerson | null; active: HandoverItem | null; history: HandoverItem[] }
@@ -588,6 +588,7 @@ export const leadHandoverApi = {
   candidates: (p: { from_user_id: number; stage?: string; q?: string; sort?: string; dir?: string }) => api.get<{ count: number; open_tasks: number; by_stage: Record<string, number>; data: HandoverCandidate[] }>('/leads/handover-candidates', { params: p }),
   bulk: (d: { lead_ids: number[]; to_user_id: number; type: 'temporary' | 'permanent'; ends_on?: string; reason: string; notes?: string; move_lead?: boolean }) => api.post<{ done: number; requested: number; tasks: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handover-bulk', d),
   bulkUndo: (ids: number[], reason?: string) => api.post<{ undone: number; skipped: { id: number; why: string }[]; message: string }>('/leads/handovers/bulk-undo', { ids, reason }),
+  returnToOriginalBulk: (lead_ids: number[], reason?: string) => api.post<{ done: number; skipped: { lead_id: number; why: string }[]; message: string }>('/leads/handovers/return-to-original-bulk', { lead_ids, reason }),
   returnToOriginal: (lead_id: number, reason?: string) => api.post('/leads/handovers/return-to-original', { lead_id, reason }),
   rollback: (id: number, reason?: string) => api.post(`/leads/handovers/${id}/rollback`, { reason }),
   extend:  (id: number, ends_on: string) => api.post(`/leads/handovers/${id}/extend`, { ends_on }),

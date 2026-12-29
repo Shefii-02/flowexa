@@ -15,6 +15,7 @@ import StaffPicker from './components/StaffPicker'
 import { useWorkspace } from '@/lib/workspace'
 import { useStageNote, stageNoteRule } from './components/StageReason'
 import StaffScopePicker, { needsStaff, type StaffScope } from './components/StaffScopePicker'
+import TransferredLeadsCard from './components/TransferredLeadsCard'
 import { Button, Modal, Drawer, ConfirmModal, Badge, EmptyState, Pagination, TableSkeleton, StatCard } from '@/components/ui'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { useAssignMethods } from '@/store'
@@ -190,6 +191,9 @@ export default function LeadsPage() {
       case 'new': return t
       case 'new_assigned': return { ...t, assigned: 1 }
       case 'new_unassigned': return { ...t, unassigned: 1 }
+      case 'new_stage_new': return { ...t, stage: 'new' }                 // today's new leads by where they stand now
+      case 'new_stage_follow_up': return { ...t, stage: 'follow_up' }
+      case 'new_stage_enrolled': return { ...t, stage: 'enrolled' }
       case 'contacts': return t
       case 'contacts_pending': return { ...t, contacted: 0 }
       case 'contacts_done': return { ...t, contacted: 1 }
@@ -637,14 +641,14 @@ export default function LeadsPage() {
       {analytics && (() => {
         const A = analytics as any
         const un = A.unassigned ?? 0, tot = A.total ?? total
-        const nt = A.new_today ?? { total: 0, assigned: 0, unassigned: 0 }
+        const nt = A.new_today ?? { total: 0, assigned: 0, unassigned: 0, new: 0, follow_up: 0, converted: 0 }
         const ct = A.contacts_today ?? { total: 0, pending: 0, completed: 0 }
         const ft = A.followups_today ?? { total: 0, pending: 0, completed: 0 }
         const fm = A.followups_missed ?? { total: 0, pending: 0, completed: 0 }
         type Part = { key: string; label: string; value: number; tone?: string }
         const cards: { title: string; icon: string; head: Part; parts: Part[]; hidden?: boolean }[] = [
           { title: 'All leads', icon: '🎯', head: { key: 'all', label: 'Total', value: tot }, parts: [{ key: 'unassigned', label: 'Unassigned', value: un, tone: 'amber' }, { key: 'assigned', label: 'Assigned', value: A.assigned ?? Math.max(0, tot - un) }, ...((A.lost_unowned ?? 0) > 0 ? [{ key: 'lost_unowned', label: 'Lost, no owner', value: A.lost_unowned as number }] : [])], hidden: onlyMine },   // so Unassigned + Assigned + this = Total
-          { title: onlyMine ? 'Assigned to you today' : 'New today', icon: '🆕', head: { key: 'new', label: 'Total', value: nt.total }, parts: [{ key: 'new_assigned', label: 'Assigned', value: nt.assigned }, { key: 'new_unassigned', label: 'Unassigned', value: nt.unassigned, tone: 'amber' }] },
+          { title: onlyMine ? 'Assigned to you today' : 'New today', icon: '🆕', head: { key: 'new', label: 'Total', value: nt.total }, parts: [{ key: 'new_stage_new', label: 'New', value: nt.new ?? 0 }, { key: 'new_stage_follow_up', label: 'Follow-ups', value: nt.follow_up ?? 0, tone: 'amber' }, { key: 'new_stage_enrolled', label: 'Converted', value: nt.converted ?? 0, tone: 'green' }] },
           { title: "Today's contacts", icon: '📞', head: { key: 'contacts', label: 'Total', value: ct.total }, parts: [{ key: 'contacts_pending', label: 'Pending', value: ct.pending, tone: 'amber' }, { key: 'contacts_done', label: 'Completed', value: ct.completed, tone: 'green' }] },
           { title: "Today's follow-ups", icon: '🔁', head: { key: 'fu_today', label: 'Total', value: ft.total }, parts: [{ key: 'fu_today_pending', label: 'Pending', value: ft.pending, tone: 'amber' }, { key: 'fu_today_done', label: 'Completed', value: ft.completed, tone: 'green' }] },
           { title: 'Missed follow-ups', icon: '⏰', head: { key: 'fu_missed', label: 'Total', value: fm.total }, parts: [{ key: 'fu_missed_pending', label: 'Pending', value: fm.pending, tone: 'red' }, { key: 'fu_missed_done', label: 'Completed late', value: fm.completed, tone: 'green' }] },   // missed = not called on its day or within 2 days after
@@ -693,6 +697,8 @@ export default function LeadsPage() {
           </div>
         )
       })()}
+
+      <TransferredLeadsCard />
 
       <Modal open={reasonFor !== null} onClose={() => setReasonFor(null)} size="sm"
         title={reasonFor?.stage === 'lost' ? 'Why this lead was lost' : 'How this lead was enrolled'}>
@@ -768,7 +774,7 @@ export default function LeadsPage() {
       {/* what is filtering the list right now — one badge each, ✕ removes just that one */}
       {(() => {
         const CARD_LABEL: Record<string, string> = {
-          unassigned: 'Unassigned', assigned: 'Assigned', lost_unowned: 'Lost, no owner', new: onlyMine ? 'Assigned to you today' : 'New today', new_assigned: 'New today · Assigned', new_unassigned: 'New today · Unassigned',
+          unassigned: 'Unassigned', assigned: 'Assigned', lost_unowned: 'Lost, no owner', new: onlyMine ? 'Assigned to you today' : 'New today', new_assigned: 'New today · Assigned', new_unassigned: 'New today · Unassigned', new_stage_new: 'New today · New', new_stage_follow_up: 'New today · Follow-ups', new_stage_enrolled: 'New today · Converted',
           new_pending: 'Pending (New)', contacts: "Today's contacts", contacts_pending: "Contacts · Pending", contacts_done: 'Contacts · Completed',
           fu_today: "Today's follow-ups", fu_today_pending: "Today's follow-ups · Pending", fu_today_done: "Today's follow-ups · Completed",
           fu_missed: 'Missed follow-ups', fu_missed_pending: 'Missed follow-ups · Pending', fu_missed_done: 'Missed follow-ups · Completed late',

@@ -45,13 +45,21 @@ class LeadSwitchRequestController extends Controller
             ->when($r->filled('status'), fn ($q) => $q->where('status', $r->query('status')))->limit(300)->get();
         $names = DB::table('leads')->join('contacts', 'contacts.id', '=', 'leads.contact_id')->whereIn('leads.id', $rows->pluck('lead_ids')->flatten()->unique())->pluck('contacts.name', 'leads.id');
         $mine = auth()->user()->leadOwnerIds();
-        $holders = DB::table('leads')->whereIn('id', $rows->pluck('lead_ids')->flatten()->unique())->pluck('assigned_to', 'id');
+        $allIds = $rows->pluck('lead_ids')->flatten()->unique();
+        $info = DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->whereIn('l.id', $allIds)->get(['l.id', 'l.stage', 'l.assigned_to', 'l.original_owner_id', 'l.created_at', 'c.phone'])->keyBy('id');
+        $holders = $info->pluck('assigned_to', 'id');
+        $nextFu = DB::table('crm_tasks')->where('type', 'followup')->where('status', 'open')->whereIn('lead_id', $allIds)->selectRaw('lead_id, min(due_at) d')->groupBy('lead_id')->pluck('d', 'lead_id');
+        $lastAct = DB::table('lead_events')->whereIn('lead_id', $allIds)->selectRaw('lead_id, max(created_at) d')->groupBy('lead_id')->pluck('d', 'lead_id');
+        $owners = User::whereIn('id', $info->pluck('assigned_to')->merge($info->pluck('original_owner_id'))->filter()->unique())->pluck('name', 'id');
+        $iso = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->toIso8601String() : null;
         $canOpen = fn ($id) => $this->manager() || in_array((int) ($holders[$id] ?? 0), $mine, true);   // a lead that moved away no longer opens for its old holder
         return response()->json(['can_review' => $this->manager(), 'needs_approval' => \App\Modules\Lead\Services\LeadRules::get($this->cid())['switch_approval'] === 'required',
             'pending' => (int) ($counts['pending'] ?? 0), 'counts' => $counts,
             'data' => $rows->map(fn ($x) => $x->toArray() + ['auto' => $x->status === 'approved' && (int) $x->reviewed_by === (int) $x->requested_by,
                 'lead_names' => collect($x->lead_ids)->take(5)->map(fn ($id) => $names[$id] ?? "Lead #$id")->values(),
-                'leads' => collect($x->lead_ids)->take(100)->map(fn ($id) => ['id' => (int) $id, 'name' => $names[$id] ?? "Lead #$id", 'can_open' => $canOpen($id)])->values()])]);
+                'leads' => collect($x->lead_ids)->take(100)->map(fn ($id) => ['id' => (int) $id, 'name' => $names[$id] ?? "Lead #$id", 'can_open' => $canOpen($id),
+                    'phone' => $info[$id]->phone ?? null, 'stage' => $info[$id]->stage ?? null, 'created_at' => $iso($info[$id]->created_at ?? null), 'next_follow_up_at' => $iso($nextFu[$id] ?? null), 'last_active_at' => $iso($lastAct[$id] ?? null),
+                    'current_owner' => $owners[$info[$id]->assigned_to ?? 0] ?? null, 'original_owner' => $owners[$info[$id]->original_owner_id ?? 0] ?? null])->values()])]);
     }
 
     // GET /leads/switch-targets — the colleagues leads can be switched to (active, role can open leads). Needs only leads.view, so people without

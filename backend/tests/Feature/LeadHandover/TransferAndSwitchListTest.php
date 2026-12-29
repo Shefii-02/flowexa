@@ -40,7 +40,7 @@ class TransferAndSwitchListTest extends HandoverTestCase
     private function rules(array $r): void { DB::table('companies')->where('id', self::CO)->update(['settings' => json_encode(['lead_rules' => $r])]); }
     private function named(string $name, int $owner = self::A)
     {
-        $cid = DB::table('contacts')->insertGetId(['company_id' => self::CO, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+        $cid = DB::table('contacts')->insertGetId(['company_id' => self::CO, 'name' => $name, 'phone' => '9000' . crc32($name) % 100000, 'created_at' => now(), 'updated_at' => now()]);
         $l = $this->lead($owner); $l->forceFill(['contact_id' => $cid])->save();
         return $l;
     }
@@ -106,6 +106,8 @@ class TransferAndSwitchListTest extends HandoverTestCase
         $this->assertSame(1, $list['counts']['pending']);
         $this->assertTrue($list['needs_approval']);
         $this->assertSame('Ravi', $list['data'][0]['leads'][0]['name']);
+        $this->assertNotEmpty($list['data'][0]['leads'][0]['phone']);                                    // the switch list names the customer's mobile too
+        $this->assertSame('follow_up', $list['data'][0]['leads'][0]['stage']);
         $this->postJson("/api/v1/leads/switch-requests/{$id}/review", ['decision' => 'approved', 'note' => 'ok'])->assertOk();
         $this->assertSame(self::B, (int) $a->fresh()->assigned_to);
         $this->assertSame(self::A, (int) $a->fresh()->original_owner_id);   // the original owner stays
@@ -201,5 +203,32 @@ class TransferAndSwitchListTest extends HandoverTestCase
         $this->as(self::C);
         $this->putJson('/api/v1/leads/rules', ['show_lead_cost' => true])->assertOk()->assertJsonPath('data.show_lead_cost', true);
         $this->assertFalse(\App\Modules\Lead\Services\LeadRules::get(self::CO)['require_item_on_enroll']);   // only what was sent changes
+    }
+
+    public function test_reassignments_show_the_lead_status_and_selected_leads_go_back_to_their_original_owner_together(): void
+    {
+        $a = $this->named('Ravi'); $b = $this->named('Mina'); $c = $this->named('Nila');
+        $b->forceFill(['stage' => 'contacted'])->save();
+        $svc = app(LeadHandoverService::class);
+        foreach ([$a, $b, $c] as $l) { $svc->permanent($l, self::B, 'workload', null, self::C); }
+        $this->as(self::C);
+
+        $rows = collect($this->getJson('/api/v1/leads/handovers')->json('data'));
+        $this->assertSame('contacted', $rows->firstWhere('lead_name', 'Mina')['lead_stage']);          // where each lead stands now
+        $this->task($a, self::B);                                                                       // an open follow-up for Ravi
+        $r = collect($this->getJson('/api/v1/leads/handovers')->json('data'))->firstWhere('lead_name', 'Ravi');
+        $this->assertNotEmpty($r['lead_phone']);                                                        // the customer's mobile
+        $this->assertNotNull($r['next_follow_up_at']);                                                  // when the next follow-up is due
+        $this->assertNotNull($r['lead_created_at']);
+        $this->assertNotNull($r['last_active_at']);                                                     // the transfer itself is activity on the lead
+
+        $res = $this->postJson('/api/v1/leads/handovers/return-to-original-bulk', ['lead_ids' => [$a->id, $b->id]])->assertOk()->json();
+        $this->assertSame(2, $res['done']);
+        $this->assertSame(self::A, (int) $a->fresh()->assigned_to);
+        $this->assertSame(self::A, (int) $b->fresh()->assigned_to);
+        $this->assertSame(self::B, (int) $c->fresh()->assigned_to);                                     // not selected: stays
+        $again = $this->postJson('/api/v1/leads/handovers/return-to-original-bulk', ['lead_ids' => [$a->id]])->json();
+        $this->assertSame(0, $again['done']);
+        $this->assertCount(1, $again['skipped']);                                                       // already home
     }
 }

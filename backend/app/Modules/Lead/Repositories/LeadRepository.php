@@ -470,7 +470,9 @@ class LeadRepository implements LeadRepositoryInterface
             'assigned'        => $head['assigned'],
             'lost_unowned'    => $head['lost_unowned'],
             'starred'         => $userId ? (clone $leads)->whereHas('stars', fn ($s) => $s->where('user_id', $userId))->count() : 0,   // the leads I starred
-            'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->where('stage', '!=', 'lost')->count()],
+            'new_today'       => ['total' => $newTotal, 'assigned' => $newToday()->whereNotNull('assigned_to')->count(), 'unassigned' => $newToday()->whereNull('assigned_to')->where('stage', '!=', 'lost')->count(),
+                                      // the card's parts: where today's new leads stand now
+                                      'new' => $newToday()->where('stage', 'new')->count(), 'follow_up' => $newToday()->where('stage', 'follow_up')->count(), 'converted' => $newToday()->where('stage', 'enrolled')->count()],
             'contacts_today'  => ['total' => $newTotal, 'completed' => $newContacted, 'pending' => $newTotal - $newContacted],   // today's new leads: contacted vs still waiting
             'followups_today' => ['total' => $tasks('today_all'), 'pending' => $tasks('today_pending'), 'completed' => $tasks('today_done')],
             'followups_missed' => ['total' => $tasks('missed_all'), 'pending' => $tasks('missed_pending'), 'completed' => $tasks('missed_done')]
