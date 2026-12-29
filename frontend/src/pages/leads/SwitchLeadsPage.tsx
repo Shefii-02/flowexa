@@ -41,7 +41,7 @@ export default function SwitchLeadsPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="text-xl font-bold text-gray-900">Switch leads</h1>
+        <div><h1 className="text-xl font-bold text-gray-900">Switch leads <span className="ml-1 align-middle"><TransferHowItWorks kind="switch" /></span></h1>
           <p className="text-sm text-gray-500">{canReview ? 'Every switch request in the company.' : 'The switch requests you sent.'}</p></div>
         {canReview && (counts.pending ?? 0) > 0 && <Link to="/crm/leads/switch-requests" className="text-sm text-brand-600 hover:underline">{counts.pending} waiting for approval → Review &amp; Approvals</Link>}
       </div>
@@ -77,7 +77,6 @@ export default function SwitchLeadsPage() {
           ))}
         </div>
       )}
-      <TransferHowItWorks kind="switch" />
     </div>
   )
 }

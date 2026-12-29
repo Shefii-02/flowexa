@@ -43,11 +43,11 @@ class LeadObserver
         }
     }
 
-    /** Open follow-ups still with the previous holder move to the new one (and their linked copies). Covers/transfers that already moved them leave nothing to do here. */
+    /** Open follow-ups and tasks still with the previous holder move to the new one (and their linked copies). Covers/transfers that already moved them leave nothing to do here. */
     private function moveFollowUps(Lead $lead, int $from, int $to): void
     {
         try {
-            $tasks = \App\Models\CrmTask::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('type', 'followup')->where('status', 'open')->where('assigned_to', $from)->get();
+            $tasks = \App\Models\CrmTask::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $from)->get();
             foreach ($tasks as $t) {
                 $t->update(['assigned_to' => $to]);
                 if ($t->synced_task_id) { \App\Models\CrmTask::whereKey($t->synced_task_id)->update(['assigned_to' => $to]); }

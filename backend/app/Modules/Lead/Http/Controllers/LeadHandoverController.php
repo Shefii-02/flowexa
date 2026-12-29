@@ -168,6 +168,72 @@ class LeadHandoverController extends Controller
         })->all()]);
     }
 
+    /** GET /leads/handover-candidates?from_user_id=&stage=&q=&sort=&dir= — the open leads one person holds, to pick from before handing over. */
+    public function candidates(Request $request): JsonResponse
+    {
+        $d = $request->validate(['from_user_id' => ['required', 'integer'], 'stage' => ['nullable', 'string', 'max:40'], 'q' => ['nullable', 'string', 'max:80'],
+            'sort' => ['nullable', 'in:created,name,stage,next_follow_up,tasks'], 'dir' => ['nullable', 'in:asc,desc']]);
+        $cid = $this->cid();
+        $closed = array_merge(\App\Modules\Lead\Services\LeadStageService::keysOfType($cid, 'won'), \App\Modules\Lead\Services\LeadStageService::keysOfType($cid, 'lost'));
+        $base = fn () => DB::table('leads as l')->leftJoin('contacts as c', 'c.id', '=', 'l.contact_id')->where('l.company_id', $cid)->whereNull('l.deleted_at')
+            ->where('l.assigned_to', (int) $d['from_user_id'])->whereNotIn('l.stage', $closed);
+        $byStage = $base()->selectRaw('l.stage, count(*) n')->groupBy('l.stage')->pluck('n', 'stage');
+        $rows = $base()->when(! empty($d['stage']) && $d['stage'] !== 'all', fn ($q) => $q->where('l.stage', $d['stage']))
+            ->when(! empty($d['q']), fn ($q) => $q->where(fn ($w) => $w->where('c.name', 'like', "%{$d['q']}%")->orWhere('c.phone', 'like', "%{$d['q']}%")))
+            ->select(['l.id', 'l.stage', 'l.created_at', 'c.name', 'c.phone'])
+            ->selectSub(DB::table('crm_tasks')->selectRaw('count(*)')->whereColumn('crm_tasks.lead_id', 'l.id')->where('status', 'open'), 'open_tasks')
+            ->selectSub(DB::table('crm_tasks')->select('due_at')->whereColumn('crm_tasks.lead_id', 'l.id')->where('type', 'followup')->where('status', 'open')->orderBy('due_at')->limit(1), 'next_follow_up_at')
+            ->orderBy(['created' => 'l.created_at', 'name' => 'c.name', 'stage' => 'l.stage', 'next_follow_up' => 'next_follow_up_at', 'tasks' => 'open_tasks'][$d['sort'] ?? 'created'], $d['dir'] ?? 'desc')
+            ->limit(1000)->get();
+        return response()->json(['count' => $rows->count(), 'open_tasks' => (int) $rows->sum('open_tasks'), 'by_stage' => $byStage, 'data' => $rows->map(fn ($r) => [
+            'id' => (int) $r->id, 'name' => $r->name ?: 'Lead #' . $r->id, 'phone' => $r->phone, 'stage' => $r->stage, 'open_tasks' => (int) $r->open_tasks,
+            'next_follow_up_at' => $r->next_follow_up_at ? Carbon::parse($r->next_follow_up_at)->toIso8601String() : null, 'created_at' => Carbon::parse($r->created_at)->toIso8601String(),
+        ])->values()]);
+    }
+
+    /** POST /leads/handover-bulk { lead_ids[], to_user_id, type, ends_on?, reason, notes?, move_lead? } — hand the chosen leads (with their open follow-ups and tasks) to one person */
+    public function bulk(Request $request): JsonResponse
+    {
+        if (!LeadRules::canReassign(auth()->user(), $this->cid())) { return response()->json(['message' => 'Only the company owner can reassign leads (see Leads Settings).'], 403); }
+        $d = $request->validate([
+            'lead_ids' => ['required', 'array', 'min:1', 'max:500'], 'lead_ids.*' => ['integer'], 'to_user_id' => ['required', 'integer'], 'type' => ['required', 'in:temporary,permanent'],
+            'ends_on' => ['required_if:type,temporary', 'nullable', 'date', 'after_or_equal:today'], 'reason' => ['required', 'string', 'in:' . implode(',', self::REASONS)],
+            'notes' => ['nullable', 'string', 'max:1000'], 'move_lead' => ['nullable', 'boolean'],
+        ]);
+        $to = (int) $d['to_user_id'];
+        if (!$this->canOpenLeads($to)) { return response()->json(['message' => 'That person\'s role cannot open leads.'], 422); }
+        $needs = $d['type'] === 'temporary' && LeadRules::coverNeedsApproval(auth()->user(), $this->cid());
+        $done = 0; $requested = 0; $tasks = 0; $skipped = [];
+        foreach (Lead::where('company_id', $this->cid())->whereIn('id', $d['lead_ids'])->orderBy('id')->get() as $lead) {
+            try {
+                if ((int) $lead->assigned_to === $to) { $skipped[] = ['lead_id' => $lead->id, 'why' => 'Already with that person.']; continue; }
+                if ($d['type'] === 'permanent') { $this->assertCanTakeLead($to, $this->cid()); }
+                if ($needs) { app(CoverRequestService::class)->request($lead, $to, Carbon::parse($d['ends_on']), $d['reason'], $d['notes'] ?? null, (bool) ($d['move_lead'] ?? true), auth()->id()); $requested++; continue; }
+                $h = $d['type'] === 'temporary'
+                    ? $this->handovers->temporary($lead, $to, Carbon::parse($d['ends_on']), $d['reason'], $d['notes'] ?? null, auth()->id(), (bool) ($d['move_lead'] ?? true))
+                    : $this->handovers->permanent($lead, $to, $d['reason'], $d['notes'] ?? null, auth()->id());
+                if ($d['type'] === 'permanent') { $this->afterPermanent($lead); }
+                $done++; $tasks += count((array) $h->task_ids);
+            } catch (LeadHandoverException | LeadException $e) { $skipped[] = ['lead_id' => $lead->id, 'why' => $e->getMessage()]; }
+        }
+        $msg = $requested ? "Sent {$requested} lead(s) to the company owner for approval — nothing moves until it is approved." : "{$done} lead(s) handed over with {$tasks} follow-up(s) / task(s).";
+        return response()->json(['done' => $done, 'requested' => $requested, 'tasks' => $tasks, 'skipped' => $skipped, 'message' => $msg . ($skipped ? ' ' . count($skipped) . ' skipped.' : '')]);
+    }
+
+    /** POST /leads/handovers/bulk-undo { ids[] } — recall running covers and roll back transfers, several at once */
+    public function bulkUndo(Request $request): JsonResponse
+    {
+        $d = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['integer'], 'reason' => ['nullable', 'string', 'max:255']]);
+        $undone = 0; $skipped = [];
+        foreach (LeadHandover::where('company_id', $this->cid())->whereIn('id', $d['ids'])->get() as $h) {
+            try {
+                if ($h->type === 'temporary') { $this->handovers->recall($h, auth()->id()); } else { $this->handovers->rollback($h, auth()->id(), $d['reason'] ?? null); }
+                $undone++;
+            } catch (LeadHandoverException $e) { $skipped[] = ['id' => $h->id, 'why' => $e->getMessage()]; }
+        }
+        return response()->json(['undone' => $undone, 'skipped' => $skipped, 'message' => "{$undone} handed back." . ($skipped ? ' ' . count($skipped) . ' could not be undone.' : '')]);
+    }
+
     /** POST /leads/handovers/return-to-original { lead_id, reason? } — the admin sends a lead (and its open follow-ups) back to its original owner, whoever has it now */
     public function returnToOriginal(Request $request): JsonResponse
     {

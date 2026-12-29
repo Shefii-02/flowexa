@@ -142,4 +142,52 @@ class TransferAndSwitchListTest extends HandoverTestCase
         $this->as(self::C);                                                                   // the owner picks from everyone
         $this->assertCount(4, $this->getJson('/api/v1/leads/staff-options')->json('data'));
     }
+
+    private function todo($lead, int $to): \App\Models\CrmTask { $t = $this->task($lead, $to); $t->forceFill(['type' => 'todo', 'title' => 'Send brochure'])->save(); return $t; }
+
+    public function test_hand_over_lists_the_leads_with_counts_and_filters_then_moves_the_chosen_ones_with_their_tasks(): void
+    {
+        $r = $this->named('Ravi'); $m = $this->named('Mina'); $n = $this->named('Nila');
+        $m->forceFill(['stage' => 'contacted'])->save();
+        $f1 = $this->task($r, self::A); $t1 = $this->todo($r, self::A); $f2 = $this->task($m, self::A);
+        $this->as(self::C);
+
+        $all = $this->getJson('/api/v1/leads/handover-candidates?from_user_id=' . self::A)->assertOk()->json();
+        $this->assertSame(3, $all['count']);
+        $this->assertSame(3, $all['open_tasks']);                                            // follow-ups and tasks both count
+        $this->assertSame(2, $all['by_stage']['follow_up']);                                 // Ravi + Nila (lead() defaults to follow_up)
+        $this->assertSame(1, $this->getJson('/api/v1/leads/handover-candidates?from_user_id=' . self::A . '&stage=contacted')->json('count'));
+        $this->assertSame(['Ravi'], array_column($this->getJson('/api/v1/leads/handover-candidates?from_user_id=' . self::A . '&q=rav')->json('data'), 'name'));
+        $this->assertSame(['Ravi', 'Nila', 'Mina'], array_column($this->getJson('/api/v1/leads/handover-candidates?from_user_id=' . self::A . '&sort=name&dir=desc')->json('data'), 'name'));
+
+        $res = $this->postJson('/api/v1/leads/handover-bulk', ['lead_ids' => [$r->id, $m->id], 'to_user_id' => self::B, 'type' => 'permanent', 'reason' => 'workload'])->assertOk()->json();
+        $this->assertSame(2, $res['done']);
+        $this->assertSame(3, $res['tasks']);
+        $this->assertSame(self::B, (int) $r->fresh()->assigned_to);
+        $this->assertSame(self::A, (int) $n->fresh()->assigned_to);                          // not picked: stays
+        foreach ([$f1, $t1, $f2] as $t) { $this->assertSame(self::B, (int) $t->fresh()->assigned_to); }   // nothing left in A's My Day for these leads
+        $this->assertSame(1, $this->getJson('/api/v1/leads/handover-candidates?from_user_id=' . self::A)->json('count'));
+
+        $again = $this->postJson('/api/v1/leads/handover-bulk', ['lead_ids' => [$r->id], 'to_user_id' => self::B, 'type' => 'permanent', 'reason' => 'workload'])->json();
+        $this->assertSame(0, $again['done']);
+        $this->assertCount(1, $again['skipped']);                                            // already with B
+    }
+
+    public function test_covers_and_transfers_handed_over_in_bulk_can_be_undone_in_bulk(): void
+    {
+        $a = $this->named('Ravi'); $b = $this->named('Mina'); $c = $this->named('Nila');
+        $ta = $this->task($a, self::A); $tb = $this->todo($b, self::A); $tc = $this->task($c, self::A);
+        $this->as(self::C);
+        $this->postJson('/api/v1/leads/handover-bulk', ['lead_ids' => [$a->id, $b->id], 'to_user_id' => self::D, 'type' => 'temporary', 'ends_on' => now()->addDays(3)->toDateString(), 'reason' => 'staff_on_leave'])->assertOk();
+        $this->postJson('/api/v1/leads/handover-bulk', ['lead_ids' => [$c->id], 'to_user_id' => self::B, 'type' => 'permanent', 'reason' => 'workload'])->assertOk();
+        $this->assertSame(self::D, (int) $ta->fresh()->assigned_to);
+
+        $rows = $this->getJson('/api/v1/leads/handovers')->json('data');
+        $ids = array_column(array_filter($rows, fn ($r) => $r['can_recall'] || $r['can_rollback']), 'id');
+        $this->assertCount(3, $ids);
+        $res = $this->postJson('/api/v1/leads/handovers/bulk-undo', ['ids' => $ids])->assertOk()->json();
+        $this->assertSame(3, $res['undone']);
+        foreach ([$a, $b, $c] as $l) { $this->assertSame(self::A, (int) $l->fresh()->assigned_to); }
+        foreach ([$ta, $tb, $tc] as $t) { $this->assertSame(self::A, (int) $t->fresh()->assigned_to); }   // follow-ups and tasks come back too
+    }
 }

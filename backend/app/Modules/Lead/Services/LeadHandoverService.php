@@ -381,7 +381,7 @@ class LeadHandoverService
     /** @return int[] ids of the follow-ups handed over */
     private function moveOpenFollowUps(Lead $lead, int $from, int $to): array
     {
-        $tasks = CrmTask::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('type', 'followup')->where('status', 'open')
+        $tasks = CrmTask::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('status', 'open')   // follow-ups AND the lead's other open tasks / to-dos
             ->where(fn ($q) => $q->where('assigned_to', $from)->orWhereNull('assigned_to'))->get();
         foreach ($tasks as $t) {
             $t->update(['assigned_to' => $to]);
@@ -392,7 +392,7 @@ class LeadHandoverService
 
     private function returnOpenFollowUps(Lead $lead, int $from, int $to): int
     {
-        $tasks = CrmTask::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('type', 'followup')->where('status', 'open')->where('assigned_to', $from)->get();
+        $tasks = CrmTask::where('company_id', $lead->company_id)->where('lead_id', $lead->id)->where('status', 'open')->where('assigned_to', $from)->get();
         foreach ($tasks as $t) {
             $t->update(['assigned_to' => $to]);
             if ($t->synced_task_id) { CrmTask::whereKey($t->synced_task_id)->update(['assigned_to' => $to]); }

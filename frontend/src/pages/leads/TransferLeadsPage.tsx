@@ -86,7 +86,7 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="text-xl font-bold text-gray-900">{single ? `${single.icon} ${single.title}` : 'Transfer leads'}</h1>
+        <div><h1 className="text-xl font-bold text-gray-900">{single ? `${single.icon} ${single.title}` : 'Transfer leads'}{single && <span className="ml-2 align-middle"><TransferHowItWorks kind={single.key} /></span>}</h1>
           <p className="text-sm text-gray-500">{single ? single.hint : canAct ? 'Every transfer and cover in the company.' : 'Transfers you sent, received or ordered.'}</p></div>
         <select className="input w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
@@ -127,7 +127,6 @@ export default function TransferLeadsPage({ kind }: { kind?: string }) {
           })}
         </div>
       )}
-      {single && <TransferHowItWorks kind={single.key} />}
     </div>
   )
 }
