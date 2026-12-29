@@ -680,7 +680,7 @@ export default function LeadDetailPage() {
       )}
 
       {tab === 'organize' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-3 gap-5 items-start">
           {/* Lead category — pick one */}
           <div className="card p-5">
             <div className="flex items-center justify-between mb-1">

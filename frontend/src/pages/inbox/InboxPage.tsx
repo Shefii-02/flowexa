@@ -14,6 +14,7 @@ import toast from 'react-hot-toast'
 import ContactInfoDrawer from './ContactInfoDrawer'
 import NewChatModal from './NewChatModal'
 import { messageLabel } from '@/components/chat/MessageBody'
+import { MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
 import ReplyTemplateModal from './ReplyTemplateModal'
 import { avatarColor, initials } from './avatar'
 import './inbox.css'
@@ -138,6 +139,7 @@ export default function InboxPage() {
   const [activeConversation, setActiveConversation] = useState<any>(null)
   const [messages, setMessages]           = useState<any[]>([])
   const [reply, setReply]                 = useState('')
+  const [replyTo, setReplyTo]               = useState<{ id: number; who: string; text: string } | null>(null)   // the message being answered (shown above the box)
   const [sending, setSending]             = useState(false)
   const [loadingList, setLoadingList]     = useState(true)
   const [loadingThread, setLoadingThread] = useState(false)
@@ -251,7 +253,7 @@ export default function InboxPage() {
     setActiveId(id)
     // Paint the header instantly from the list row we already have, then load messages.
     setActiveConversation(conversations.find(c => c.id === id) ?? null)
-    setMessages([]); setLastInboundAt(null)
+    setMessages([]); setLastInboundAt(null); setReplyTo(null)
     setHasMoreMsgs(false); forceBottomRef.current = true; stickRef.current = true
     setLoadingThread(true)
     conversationApi.messages(id)
@@ -383,11 +385,37 @@ export default function InboxPage() {
     if (!activeId) return
     setSending(true)
     try {
-      await conversationApi.sendMedia(activeId, file, reply.trim() || undefined)
-      setReply('')
+      await conversationApi.sendMedia(activeId, file, reply.trim() || undefined, { reply_to: replyTo?.id ?? null })
+      setReply(''); setReplyTo(null)
     } catch (e: any) {
       offerTemplate(e)
     } finally { setSending(false) }
+  }
+
+  // a recorded voice note — the server turns it into something WhatsApp plays as a voice message
+  const handleSendVoice = async (file: File) => {
+    if (!activeId || sending) return
+    setSending(true)
+    try {
+      await conversationApi.sendMedia(activeId, file, undefined, { voice: true, reply_to: replyTo?.id ?? null })
+      setReplyTo(null)
+    } catch (e: any) {
+      offerTemplate(e)
+    } finally { setSending(false) }
+  }
+
+  // an emoji reaction on a message (an empty emoji takes ours off); the message row updates from the server's answer
+  const handleReact = async (m: any, emoji: string) => {
+    if (!activeId) return
+    try {
+      const r = await conversationApi.react(activeId, m.id, emoji)
+      const saved = r.data?.message
+      setMessages(prev => prev.map(x => (x.id === m.id ? { ...x, content: saved?.content ?? x.content } : x)))
+    } catch (e) { toast.error(getError(e)) }
+  }
+  const startReply = (m: any) => {
+    setReplyTo({ id: m.id, who: m.direction === 'outbound' ? 'yourself' : (active?.contact?.name || active?.name || 'customer'), text: messageLabel(m) || 'Message' })
+    taRef.current?.focus()
   }
 
   // WhatsApp refuses a normal message 24 h after the customer last wrote (error 131047) — nothing we or a higher price can change. Only an
@@ -406,7 +434,8 @@ export default function InboxPage() {
     setSending(true)
     setReply('')
     try {
-      await conversationApi.send(activeId, { body })
+      await conversationApi.send(activeId, { body, reply_to: replyTo?.id ?? null })
+      setReplyTo(null)
     } catch (e) {
       offerTemplate(e)
       setReply(body)
@@ -421,11 +450,21 @@ export default function InboxPage() {
     }
     const out = m.direction === 'outbound'
     const senderName = out ? (m.sentBy?.name || (m.sender_type === 'bot' ? 'AI Agent' : 'Agent')) : null
+    const quote = m.content?.reply_to as { body?: string; type?: string; direction?: string } | undefined
+    const mine = (m.content?.my_reaction as string | undefined) || null
+    const canAct = canReplyHere && !!m.id && !['revoked', 'masked', 'reaction', 'system'].includes(String(m.type))
     const media = m.type && m.type !== 'text' && m.type !== 'interactive' && m.type !== 'button' ? m.type : null
     return (
       <div key={m.id} className={`wa-row ${out ? 'out' : ''}`}>
-        <div className="wa-bubble">
+        <div className={`wa-bubble group ${mine ? 'wa-bubble--reacted' : ''}`} style={mine ? { marginBottom: 14 } : undefined}>
+          {canAct && <MessageActions mine={out} current={mine} onReply={() => startReply(m)} onReact={(e) => void handleReact(m, e)} />}
           {senderName && <div className="wa-bubble__sender">{senderName}</div>}
+          {quote && (
+            <div style={{ borderLeft: '4px solid #25d366', background: 'rgba(0,0,0,.05)', borderRadius: 4, padding: '3px 8px', marginBottom: 4, fontSize: 12, color: '#54656f' }}>
+              <div style={{ fontWeight: 600, color: '#128c7e' }}>{quote.direction === 'outbound' ? 'You' : 'Customer'}</div>
+              <div>{quote.body || messageLabel({ type: quote.type })}</div>
+            </div>
+          )}
           {media && m.content?.media?.url
             ? <MediaBody type={media} media={m.content.media} body={body} />
             : media
@@ -435,6 +474,7 @@ export default function InboxPage() {
             {clockTime(m.created_at)}
             {out && <Ticks status={m.status} />}
           </span>
+          {mine && <span style={{ position: 'absolute', bottom: -14, right: 8, background: '#fff', border: '1px solid #e9edef', borderRadius: 999, padding: '0 4px', fontSize: 14, lineHeight: '20px', boxShadow: '0 1px 1px rgba(0,0,0,.1)' }}>{mine}</span>}
         </div>
       </div>
     )
@@ -637,6 +677,7 @@ export default function InboxPage() {
               It has been more than 24 hours since the customer wrote. You can still send a message or a file — WhatsApp may refuse it, and if so use the template button instead.
             </div>
           )}
+          {canReplyHere && replyTo && <div style={{ padding: '6px 12px 0', background: '#f0f2f5' }}><ReplyBar who={replyTo.who} text={replyTo.text} onCancel={() => setReplyTo(null)} /></div>}
           <div className="wa-composer">
             {canReplyHere && (
               <>
@@ -661,9 +702,11 @@ export default function InboxPage() {
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() }
               }}
             />
-            <button className="wa-send" onClick={handleSend} disabled={!canReplyHere || sending || !reply.trim()}>
-              <Send size={18} />
-            </button>
+            {canReplyHere && !reply.trim()
+              ? <VoiceButton busy={sending} onRecorded={(f) => void handleSendVoice(f)} />
+              : <button className="wa-send" onClick={handleSend} disabled={!canReplyHere || sending || !reply.trim()}>
+                  <Send size={18} />
+                </button>}
           </div>
         </div>
       )}
