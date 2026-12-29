@@ -130,6 +130,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 \Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class,
                 \Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException::class,
                 \App\Modules\Contact\Exceptions\ContactException::class,   // "contact already exists" etc. — a refusal the person is told about, not a fault
+                \App\Modules\Auth\Exceptions\AuthException::class,   // "Invalid email or password" etc. — a sign-in refusal, not a fault
+                \Symfony\Component\Console\Exception\ExceptionInterface::class,   // a mistyped artisan option ("--apply does not exist") — a command-line typo, not an app error
             ];
             foreach ($routine as $class) {
                 if ($e instanceof $class) {

@@ -19,6 +19,8 @@ const digits = (p?: string | null) => String(p ?? '').replace(/\D/g, '')
 
 export default function MyDayPage() {
   const [d, setD] = useState<{ overdue: Item[]; today: Item[]; tomorrow: Item[] } | null>(null)
+  const [q, setQ] = useState('')
+  const [kind, setKind] = useState<'all' | Item['kind']>('all')   // type filter: follow-ups · tasks · bookings
   const load = useCallback(() => { api.get('/hr/my-day').then(r => setD(r.data)).catch(e => toast.error(getError(e))) }, [])
   useEffect(() => { load() }, [load])
 
@@ -53,14 +55,36 @@ export default function MyDayPage() {
   )
 
   if (!d) return <div className="flex justify-center py-16"><Spinner size="lg" /></div>
-  const total = d.overdue.length + d.today.length + d.tomorrow.length
+  const needle = q.trim().toLowerCase()
+  const match = (x: Item) => (kind === 'all' || x.kind === kind) && (!needle || [x.title, x.sub, x.phone].some((v) => String(v ?? '').toLowerCase().includes(needle)))
+  const everything = [...d.overdue, ...d.today, ...d.tomorrow]
+  const count = (k: 'all' | Item['kind']) => everything.filter((x) => (k === 'all' || x.kind === k) && (!needle || [x.title, x.sub, x.phone].some((v) => String(v ?? '').toLowerCase().includes(needle)))).length
+  const shown = { overdue: d.overdue.filter(match), today: d.today.filter(match), tomorrow: d.tomorrow.filter(match) }
+  const filtered = needle !== '' || kind !== 'all'
+  const total = shown.overdue.length + shown.today.length + shown.tomorrow.length
+  const TYPES: { k: 'all' | Item['kind']; label: string }[] = [{ k: 'all', label: 'All' }, { k: 'followup', label: '🔁 Follow-ups' }, { k: 'task', label: '📋 Tasks' }, { k: 'event', label: '📅 Bookings' }]
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-10">
-      <div><h1 className="page-title">✅ My Day</h1><p className="page-sub">{total === 0 ? 'Nothing waiting — a good time to work your pending leads.' : `${d.overdue.length} overdue · ${d.today.length} today · ${d.tomorrow.length} tomorrow`}</p></div>
-      <Section title="⚠ Overdue" items={d.overdue} tone="text-red-600" late />
-      <Section title="Today" items={d.today} tone="text-indigo-700" />
-      <Section title="Tomorrow" items={d.tomorrow} tone="text-gray-600" />
-      {total === 0 && <div className="text-center py-10 text-gray-400"><div className="text-5xl mb-2">🎉</div>You are all caught up.</div>}
+      <div><h1 className="page-title">✅ My Day</h1><p className="page-sub">{total === 0 ? (filtered ? 'Nothing matches this search / type.' : 'Nothing waiting — a good time to work your pending leads.') : `${shown.overdue.length} overdue · ${shown.today.length} today · ${shown.tomorrow.length} tomorrow${filtered ? ' (filtered)' : ''}`}</p></div>
+
+      {/* search + type filter */}
+      <div className="space-y-2">
+        <div className="relative">
+          <input className="input w-full pr-9" placeholder="Search name, phone or task…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search My Day" />
+          {q && <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700" onClick={() => setQ('')} aria-label="Clear search">✕</button>}
+        </div>
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Type">
+          {TYPES.map((t) => (
+            <button key={t.k} role="tab" aria-selected={kind === t.k} onClick={() => setKind(t.k)}
+              className={`rounded-full border px-3 py-1 text-sm ${kind === t.k ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>{t.label} <span className="opacity-70">{count(t.k)}</span></button>))}
+          {filtered && <button className="text-sm text-gray-500 hover:text-gray-800" onClick={() => { setQ(''); setKind('all') }}>Clear</button>}
+        </div>
+      </div>
+
+      <Section title="⚠ Overdue" items={shown.overdue} tone="text-red-600" late />
+      <Section title="Today" items={shown.today} tone="text-indigo-700" />
+      <Section title="Tomorrow" items={shown.tomorrow} tone="text-gray-600" />
+      {total === 0 && <div className="text-center py-10 text-gray-400"><div className="text-5xl mb-2">{filtered ? '🔎' : '🎉'}</div>{filtered ? 'No match — clear the search or pick another type.' : 'You are all caught up.'}</div>}
       <p className="text-[11px] text-gray-400">📞 calls and then asks how it went · 💬 opens WhatsApp · ✔ finishes (a follow-up asks for the outcome) · ⏰ +1 hour · 🌙 tomorrow 10:00</p>
     </div>
   )
