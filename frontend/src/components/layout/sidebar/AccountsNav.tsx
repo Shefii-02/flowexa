@@ -1,6 +1,7 @@
 import { SectionHeader, NestedAccordion } from './primitives'
 import { QLink } from './SalesShortMenu'
 import { usePermission } from '@/store'
+import { ACCOUNT_REPORT_GROUPS } from '@/pages/accounts/accountsNav'
 
 // ── Accounts team menu ────────────────────────────────────────────────────────
 // Grouped by an accountant's work: Sales, Purchases, Receipts & payments, Banking, Accounting (Vouchers and the Chart of accounts together), Payroll, Reports, Tax, Setup,
@@ -51,12 +52,10 @@ export function AccountsNav() {
       <QLink top to="/accounts/bank-import" icon="🏦" label="Bank import & reconciliation" />
 
       <SectionHeader label="Accounting" />
-      <NestedAccordion id="ac-books" icon="📒" label="Accounting" basePaths={['/accounts/vouchers', '/accounts/ledgers', '/accounts/adjusting', '/accounts/assets', '/accounts/items', '/accounts/budgets']}>
+      <NestedAccordion id="ac-books" icon="📒" label="Accounting" basePaths={['/accounts/vouchers', '/accounts/adjusting', '/accounts/assets', '/accounts/budgets']}>
         <QLink to="/accounts/vouchers" icon="🧾" label="Vouchers" />
-        <QLink to="/accounts/ledgers" icon="📒" label="Chart of accounts" />
         <QLink to="/accounts/adjusting" icon="🔧" label="Adjusting entries" />
         <QLink to="/accounts/assets" icon="🏢" label="Fixed assets" />
-        <QLink to="/accounts/items" icon="📦" label="Items" />
         <QLink to="/accounts/budgets" icon="🎯" label="Budgets" />
       </NestedAccordion>
 
@@ -69,21 +68,24 @@ export function AccountsNav() {
       </>}
 
       <SectionHeader label="Reports & tax" />
-      <QLink top to="/accounts/reports" icon="📑" label="Reports" />
+      <QLink top to="/accounts/reports" icon="📑" label="All reports" />
+      {ACCOUNT_REPORT_GROUPS.map(g => (
+        <NestedAccordion key={g.title} id={`ac-rep-${g.title.toLowerCase().replace(/[^a-z]+/g, '-')}`} icon="📊" label={g.title} basePaths={['/accounts/reports']}>
+          {g.items.map(([k, label]) => <QLink key={k} to={`/accounts/reports?report=${k}`} icon="•" label={label} />)}
+        </NestedAccordion>
+      ))}
       <QLink top to="/accounts/gst" icon="🏛️" label="GST" />
       <QLink top to="/accounts/returns-calendar" icon="📅" label="Returns calendar" />
-      <QLink top to="/accounts/reports?report=cash-flow" icon="💧" label="Cash flow statement" />
-      <QLink top to="/accounts/reports?report=tds" icon="🧮" label="TDS" />
       <QLink top to="/accounts/export" icon="⬇️" label="Export to Excel / Tally" />
 
-      {canManage && <>
-        <SectionHeader label="Setup" />
-        <NestedAccordion id="ac-setup" icon="⚙️" label="Setup" basePaths={['/accounts/settings', '/accounts/opening-balances', '/accounts/year-end']}>
-          <QLink to="/accounts/settings" icon="⚙️" label="Accounting settings" />
-          <QLink to="/accounts/opening-balances" icon="⚖️" label="Opening balances" />
-          <QLink to="/accounts/year-end" icon="🔒" label="Financial year & year-end" />
-        </NestedAccordion>
-      </>}
+      <SectionHeader label="Setup" />
+      <NestedAccordion id="ac-setup" icon="⚙️" label="Setup" basePaths={['/accounts/settings', '/accounts/ledgers', '/accounts/items', '/accounts/opening-balances', '/accounts/year-end']}>
+        {canManage && <QLink to="/accounts/settings" icon="⚙️" label="Accounting settings" />}
+        <QLink to="/accounts/ledgers" icon="📒" label="Chart of accounts & groups" />
+        <QLink to="/accounts/items" icon="📦" label="Items" />
+        {canManage && <QLink to="/accounts/opening-balances" icon="⚖️" label="Opening balances" />}
+        {canManage && <QLink to="/accounts/year-end" icon="🔒" label="Financial year & year-end" />}
+      </NestedAccordion>
 
       <SectionHeader label="My self-service" />
       <NestedAccordion id="ac-self" icon="🙋" label="My self-service" basePaths={['/hr/attendance', '/hr/payroll']}>

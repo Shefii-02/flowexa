@@ -20,16 +20,36 @@ export default function HrMenu() {
           <SubLink to="/hr/expense-claims" icon="🧾" label="Expense Claims" />
           <SubLink to="/hr/payroll" icon="💰" label="My Payroll" />
 
-          <NestedAccordion icon="🛠️" label="HR Admin" basePaths={['/hr/admin', '/hr/expense-claims']}>
-            <SubLink to="/hr/admin/attendance" icon="🗓️" label="Attendance" />
-            <SubLink to="/hr/admin/attendance-approvals" icon="✅" label="Attendance Approvals" />
-            <SubLink to="/hr/admin/attendance-register" icon="📋" label="Attendance Register" />
-                <SubLink to="/hr/admin/day-reports" icon="📝" label="Day Reports" />
-            <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
-            {(canAccManage || canHrManage) && <SubLink to="/hr/expense-claims?scope=all" icon="🧾" label="Expense Approvals" />}
-            <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
-            <SubLink to="/hr/admin/staff-setup" icon="⚙️" label="Staff Setup" />
-            <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />
+          <NestedAccordion icon="🛠️" label="HR Admin" basePaths={['/hr/admin', '/hr/dashboard', '/hr/expense-claims']}>
+            <SubLink to="/hr/dashboard" icon="📊" label="Dashboard" />
+            <NestedAccordion icon="🕒" label="Attendance" basePaths={['/hr/admin/attendance', '/hr/admin/attendance-approvals', '/hr/admin/attendance-register', '/hr/admin/day-reports', '/hr/admin/staff-availability']}>
+              <SubLink to="/hr/admin/attendance" icon="🗓️" label="Daily log" />
+              <SubLink to="/hr/admin/attendance-register" icon="📋" label="Attendance Register" />
+              <SubLink to="/hr/admin/attendance-approvals" icon="✅" label="Attendance Approvals" />
+              <SubLink to="/hr/admin/day-reports" icon="📝" label="Day Reports" />
+              <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />
+            </NestedAccordion>
+            <NestedAccordion icon="🌴" label="Leave" basePaths={['/hr/admin/leave']}>
+              <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
+            </NestedAccordion>
+            <NestedAccordion icon="💰" label="Payroll & expenses" basePaths={['/hr/admin/payroll', '/hr/expense-claims']}>
+              <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />
+              {(canAccManage || canHrManage) && <SubLink to="/hr/expense-claims?scope=all" icon="🧾" label="Expense Approvals" />}
+            </NestedAccordion>
+            <NestedAccordion icon="👥" label="People" basePaths={['/hr/admin/staff-setup']}>
+              <SubLink to="/hr/admin/staff-setup" icon="⚙️" label="Staff Setup" />
+            </NestedAccordion>
+          </NestedAccordion>
+
+          <NestedAccordion icon="📑" label="Reports" basePaths={['/hr/reports']}>
+            <SubLink to="/hr/reports?report=attendance-summary" icon="🕒" label="Attendance summary" />
+            <SubLink to="/hr/reports?report=daily-attendance" icon="📆" label="Day-by-day attendance" />
+            <SubLink to="/hr/reports?report=late-arrivals" icon="⏰" label="Late arrivals" />
+            <SubLink to="/hr/reports?report=absenteeism" icon="🚫" label="Absenteeism" />
+            <SubLink to="/hr/reports?report=overtime" icon="⏱️" label="Overtime" />
+            <SubLink to="/hr/reports?report=breaks" icon="☕" label="Breaks" />
+            <SubLink to="/hr/reports?report=leave-summary" icon="🌴" label="Leave taken" />
+            {canHrManage && <SubLink to="/hr/reports?report=payroll-summary" icon="💰" label="Payroll by month" />}
           </NestedAccordion>
 
           <NestedAccordion icon="🔧" label="Configuration"

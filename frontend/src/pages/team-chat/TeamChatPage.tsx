@@ -6,16 +6,13 @@ import { api as http } from '@/api/client'
 import { useAppSelector } from '@/store'
 import { subscribeStaffEvent } from '@/socket/staffSocket'
 import ChatRoom from './ChatRoom'
-import { DeleteChatModal, GroupInfoModal, NewChatModal, NewGroupModal } from './Modals'
+import ChatAvatar from './ChatAvatar'
+import { DeleteChatModal, GroupInfoModal, NewChatModal, NewGroupModal, RecentlyDeletedModal } from './Modals'
 import { command, dayOf, errMsg, listAllChatsAdmin, listChats, tcGet, tcPost, timeOf, type Chat } from './teamChatApi'
 
 type Tab = 'all' | 'direct' | 'group' | 'unread' | 'admin'
 
-function Avatar({ name, group, src, size = 44 }: { name: string; group?: boolean; src?: string | null; size?: number }) {
-  if (src) return <img src={src} alt="" style={{ width: size, height: size }} className="rounded-full object-cover" />
-  const hue = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360
-  return <div style={{ width: size, height: size, background: `hsl(${hue} 70% 90%)`, color: `hsl(${hue} 55% 35%)` }} className="flex flex-shrink-0 items-center justify-center rounded-full font-bold">{group ? '👥' : (name.trim()[0] ?? '?').toUpperCase()}</div>
-}
+const Avatar = ChatAvatar
 
 /** Internal team chat: 1:1 + groups, realtime over the staff socket. Company admins also get an "All conversations" (read-only) tab. */
 export default function TeamChatPage() {
@@ -32,7 +29,7 @@ export default function TeamChatPage() {
   const [page, setPage] = useState(1)
   const [more, setMore] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [modal, setModal] = useState<null | 'chat' | 'group' | 'info'>(null)
+  const [modal, setModal] = useState<null | 'chat' | 'group' | 'info' | 'recycle'>(null)
   const sel = chatIdFromParam(params.get('c'))   // ?c=sales-team-1k9x (or an old ?c=12)
   const gen = useRef(0)
   const selRef = useRef<number | null>(null); selRef.current = sel
@@ -105,6 +102,7 @@ export default function TeamChatPage() {
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button onClick={() => setModal('chat')} className="rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 px-3 py-2 text-sm font-semibold text-white shadow hover:opacity-90">💬 New chat</button>
             <button onClick={() => setModal('group')} className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-50">👥 New group</button>
+            <button onClick={() => setModal('recycle')} title="Deleted chats and groups can be brought back for 30 days" className="rounded-xl border border-sky-200 bg-white px-2.5 py-2 text-sm text-gray-500 hover:bg-sky-50">🗑</button>
           </div>
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search conversations" className="mt-3 w-full rounded-xl border border-sky-100 bg-white px-3 py-2 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100" />
           <div className="mt-3 flex gap-1.5 overflow-x-auto pb-2">
@@ -148,7 +146,7 @@ export default function TeamChatPage() {
           <>
             <button onClick={() => open(null)} className="border-b border-sky-100 bg-white px-4 py-2 text-left text-sm text-sky-600 md:hidden">← Back to chats</button>
             <div className="min-h-0 flex-1">
-              <ChatRoom key={`${tab === 'admin' ? 'a' : 'u'}${sel}-${roomKey}`} focusId={focusMsg} onFocusDone={() => setFocusMsg(null)} chatId={sel} myId={me.id} admin={tab === 'admin'} title={current?.name ?? 'Chat'}
+              <ChatRoom key={`${tab === 'admin' ? 'a' : 'u'}${sel}-${roomKey}`} focusId={focusMsg} onFocusDone={() => setFocusMsg(null)} chatId={sel} myId={me.id} admin={tab === 'admin'} title={current?.name ?? 'Chat'} avatar={current?.avatar ?? null} isGroupChat={current?.type === 'group'}
                 onChanged={() => load(1)} onOpenInfo={() => tab !== 'admin' && setModal('info')}
                 onDelete={tab !== 'admin' || canDelete ? () => current && setToDelete(current) : undefined} />
             </div>
@@ -162,6 +160,7 @@ export default function TeamChatPage() {
       </main>
 
       {modal === 'chat' && <NewChatModal onClose={() => setModal(null)} onOpen={id => { setModal(null); setTab('all'); load(1); open(id) }} />}
+      {modal === 'recycle' && <RecentlyDeletedModal onClose={() => setModal(null)} onRestored={() => load(1)} />}
       {modal === 'group' && <NewGroupModal onClose={() => setModal(null)} onCreated={id => { setModal(null); setTab('all'); load(1); open(id) }} />}
       {toDelete && <DeleteChatModal chatId={toDelete.id} name={toDelete.name} group={toDelete.type === 'group'} admin={tab === 'admin'} canDeleteAll={canDelete} onClose={() => setToDelete(null)}
         onDeleted={scope => { setToDelete(null); if (scope === 'clear') { load(1); setRoomKey(k => k + 1) } else { if (toDelete.id === sel) open(null); load(1) } }} />}

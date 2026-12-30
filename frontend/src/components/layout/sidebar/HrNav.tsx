@@ -53,6 +53,19 @@ export function HrNav() {
         {canExpenses && <QLink to="/hr/expense-claims?scope=all" icon="🧾" label="Expense approvals" badge={needs?.expenses} badgeTone="amber" />}
       </NestedAccordion>
 
+      <SectionHeader label="Reports" />
+      <NestedAccordion id="h-reports" icon="📑" label="Reports" basePaths={['/hr/reports']}>
+        <QLink to="/hr/reports?report=attendance-summary" icon="🕒" label="Attendance summary" />
+        <QLink to="/hr/reports?report=daily-attendance" icon="📆" label="Day-by-day attendance" />
+        <QLink to="/hr/reports?report=late-arrivals" icon="⏰" label="Late arrivals" />
+        <QLink to="/hr/reports?report=absenteeism" icon="🚫" label="Absenteeism" />
+        <QLink to="/hr/reports?report=overtime" icon="⏱️" label="Overtime" />
+        <QLink to="/hr/reports?report=breaks" icon="☕" label="Breaks" />
+        <QLink to="/hr/reports?report=leave-summary" icon="🌴" label="Leave taken" />
+        <QLink to="/hr/reports?report=payroll-summary" icon="💰" label="Payroll by month" />
+        <QLink to="/dashboard" icon="👤" label="Staff-wise HR (charts)" />
+      </NestedAccordion>
+
       <SectionHeader label="Performance" />
       <QLink top to="/hr/goals" icon="📈" label="Goals & reviews" />
 

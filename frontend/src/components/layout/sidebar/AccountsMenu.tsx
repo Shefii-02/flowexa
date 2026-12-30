@@ -18,7 +18,7 @@ export default function AccountsMenu() {
       if (done.has(n.group)) return null
       done.add(n.group)
       return (
-        <NestedAccordion key={n.group} icon={n.groupIcon ?? '📁'} label={n.group} basePaths={[`/accounts/${n.path.split('/')[0]}`]}>
+        <NestedAccordion key={n.group} icon={n.groupIcon ?? '📁'} label={n.group} basePaths={Array.from(new Set(items.filter(x => x.group === n.group).map(x => `/accounts/${x.path.split('/')[0]}`)))}>
           {items.filter(x => x.group === n.group).map(x => <SubLink key={x.path} to={`/accounts/${x.path}`} icon={x.icon} label={x.label} />)}
         </NestedAccordion>
       )

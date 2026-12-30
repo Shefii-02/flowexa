@@ -18,6 +18,12 @@ class MergeDuplicateLeadsTest extends HandoverTestCase
         Schema::table('contacts', function (Blueprint $t) { $t->softDeletes(); $t->string('wa_id')->nullable(); });
     }
 
+    protected function tearDown(): void
+    {
+        $f = new \ReflectionProperty(\App\Models\Lead::class, 'linksTable'); $f->setAccessible(true); $f->setValue(null, null);   // never leave a cached "the links table exists" for the next test
+        parent::tearDown();
+    }
+
     private function mk(int $contact, string $source, int $owner = self::A, string $stage = 'follow_up', array $extra = [])
     {
         $l = $this->lead($owner, $stage); $l->forceFill(['contact_id' => $contact, 'source' => $source] + $extra)->save();

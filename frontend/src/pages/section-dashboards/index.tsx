@@ -8,4 +8,4 @@ export const MessengerDashboardPage = () => <SectionDashboard endpoint="/instagr
 export const AiAgentDashboardPage = () => <SectionDashboard endpoint="/wa-agent/dashboard" icon="🧠" name="AI Agent" />
 export const CrmDashboardPage = () => <SectionDashboard endpoint="/crm/dashboard" icon="🗂️" name="CRM" />
 export const LeadsDashboardPage = () => <SectionDashboard endpoint="/leads/dashboard" icon="🎯" name="Leads" withFilters />
-export const HrDashboardPage = () => <SectionDashboard endpoint="/hr/dashboard" icon="👥" name="HR" />
+export { default as HrDashboardPage } from '@/pages/dashboard/HrDashboard'   // the full HR dashboard (today's strip, trends, leave, payroll, staff-wise charts)

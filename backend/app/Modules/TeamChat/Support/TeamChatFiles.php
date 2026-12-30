@@ -94,7 +94,7 @@ class TeamChatFiles
             MediaLibrary::whereIn('id', $media->pluck('id'))->update(['source_id' => null]);       // the messages are gone; the files remain
             MediaFolder::where('team_chat_id', $chatId)->update(['team_chat_id' => null]);          // the folder stays as a plain, admin-only archive folder
         }
-        if ($company) { MediaStorage::summary(Company::find($company)); }
+        if ($company && ($co = Company::find($company))) { MediaStorage::summary($co); }   // a company that no longer exists must not stop its chats being removed
         return ['files' => $media->count(), 'mb' => round($bytes / 1048576, 2), 'media_deleted' => $withMedia];
     }
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import toast from 'react-hot-toast'
 import { api as http } from '@/api/client'
 import { subscribeStaffEvent } from '@/socket/staffSocket'
+import { EmojiButton, VoiceButton } from '@/components/chat/ComposerTools'
+import ChatAvatar from './ChatAvatar'
 import { adminMessages, command, tcGet, tcPost, dayOf, emitTyping, errMsg, getInfo, listMessages, timeOf, type ChatInfo, type Msg } from './teamChatApi'
 
 /** Fill the fields some endpoints omit (the admin transcript has no reactions / receipts) so rendering never reads `undefined`. */
@@ -33,9 +35,9 @@ function Attachment({ m }: { m: Msg }) {
   return null
 }
 
-type Props = { chatId: number; myId: number; admin?: boolean; title: string; focusId?: number | null; onFocusDone?: () => void; onChanged: () => void; onOpenInfo: () => void; onDelete?: () => void }
+type Props = { chatId: number; myId: number; admin?: boolean; title: string; avatar?: string | null; isGroupChat?: boolean; focusId?: number | null; onFocusDone?: () => void; onChanged: () => void; onOpenInfo: () => void; onDelete?: () => void }
 
-export default function ChatRoom({ chatId, myId, admin = false, title, focusId, onFocusDone, onChanged, onOpenInfo, onDelete }: Props) {
+export default function ChatRoom({ chatId, myId, admin = false, title, avatar, isGroupChat, focusId, onFocusDone, onChanged, onOpenInfo, onDelete }: Props) {
   const [info, setInfo] = useState<ChatInfo | null>(null)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [loading, setLoading] = useState(true)
@@ -86,11 +88,16 @@ export default function ChatRoom({ chatId, myId, admin = false, title, focusId, 
     setLoading(true); setMsgs([]); setNoMore(false); setReply(null); setEditing(null); setText('')
     ;(async () => {
       try {
-        if (!admin) setInfo(await getInfo(chatId)); else setInfo(null)
+        // info, mentions and messages are asked together (they used to wait for each other); the header fills in the moment the info is back
+        const infoP = admin ? Promise.resolve(null) : getInfo(chatId)
+        const rowsP = admin ? adminMessages(chatId, { limit: 60 }) : listMessages(chatId, { limit: 60 })
+        infoP.then(i => { if (live) setInfo(i) }).catch(() => {})
+        if (admin) setInfo(null)
         if (!admin) {
           try { const d = await tcGet('/mentions'); if (live) setMentionQueue(((d.data ?? []) as any[]).filter(x => x.chat_id === chatId && x.unread).map(x => x.id as number).sort((a, b) => a - b)) } catch { /* the chip just stays hidden */ }
         } else setMentionQueue([])
-        const rows = admin ? await adminMessages(chatId, { limit: 60 }) : await listMessages(chatId, { limit: 60 })
+        await infoP
+        const rows = await rowsP
         if (!live) return
         setMsgs(rows.map(normalizeMsg)); setNoMore(rows.length < 60)
         if (!admin) { command('chat:delivered', { chat_id: chatId }, () => tcPost(`/chats/${chatId}/delivered`)).catch(() => {}); markRead() }
@@ -227,6 +234,14 @@ export default function ChatRoom({ chatId, myId, admin = false, title, focusId, 
     } catch (e) { setMsgs(p => p.map(m => (m.id === temp ? { ...m, pending: false, failed: true } : m))); toast.error(errMsg(e)) }
   }
 
+  // an emoji goes in at the cursor (or the end), and the cursor stays after it
+  const addEmoji = (e: string) => {
+    const el = taRef.current
+    const at = el?.selectionStart ?? text.length, to = el?.selectionEnd ?? at
+    setText(text.slice(0, at) + e + text.slice(to))
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + e.length, at + e.length) })
+  }
+
   const sendFile = async (file: File) => {
     setBusy(true)
     try {
@@ -261,7 +276,11 @@ export default function ChatRoom({ chatId, myId, admin = false, title, focusId, 
     <div className="flex h-full flex-col bg-gradient-to-b from-sky-50 to-white">
       <div className="flex items-center gap-3 border-b border-sky-100 bg-white/70 px-4 py-3 backdrop-blur">
         <button onClick={onOpenInfo} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-sky-100 font-bold text-sky-700">{info?.type === 'group' ? '👥' : (title || '?')[0]?.toUpperCase()}</div>
+          {(() => {
+            const group = info ? info.type === 'group' : !!isGroupChat
+            const other = info && !group ? info.members.find(m => m.id !== myId) : null
+            return <ChatAvatar size={40} name={title} group={group} src={group ? (info?.avatar ?? avatar) : (other?.avatar ?? avatar)} />
+          })()}
           <div className="min-w-0"><div className="truncate font-semibold text-gray-900">{title}</div><div className={`truncate text-xs ${typingNames.length ? 'text-sky-600 font-medium' : 'text-gray-500'}`}>{sub}</div></div>
         </button>
         {admin && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">👁 Admin</span>}
@@ -341,6 +360,7 @@ export default function ChatRoom({ chatId, myId, admin = false, title, focusId, 
             <div className="flex items-end gap-2">
               <input ref={fileRef} type="file" className="hidden" onChange={e => e.target.files?.[0] && sendFile(e.target.files[0])} />
               <button onClick={() => fileRef.current?.click()} disabled={busy} className="rounded-full p-2 text-xl text-sky-600 hover:bg-sky-50" title="Attach a file">📎</button>
+              <EmojiButton disabled={busy} onPick={addEmoji} />
               <div className="relative flex-1">
               {options.length > 0 && (
                 <div className="absolute bottom-full left-0 z-30 mb-2 w-72 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl" role="listbox">
@@ -369,7 +389,10 @@ export default function ChatRoom({ chatId, myId, admin = false, title, focusId, 
                 className="max-h-32 w-full resize-none rounded-2xl border border-sky-100 bg-white px-4 py-2.5 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
               />
               </div>
-              <button onClick={send} disabled={busy || !text.trim()} className="rounded-full bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-sky-600 disabled:opacity-40">{editing ? 'Save' : 'Send'}</button>
+              {/* nothing typed: record a voice message (tap 🎙, ⏹ sends, ✕ throws it away) */}
+              {!text.trim() && !editing
+                ? <VoiceButton busy={busy} onRecorded={f => void sendFile(f)} />
+                : <button onClick={send} disabled={busy || !text.trim()} className="rounded-full bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-sky-600 disabled:opacity-40">{editing ? 'Save' : 'Send'}</button>}
             </div>
           ) : <div className="py-2 text-center text-sm text-gray-500">Only admins can send messages in this group</div>}
         </div>

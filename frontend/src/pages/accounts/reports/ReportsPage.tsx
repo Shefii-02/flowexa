@@ -7,14 +7,8 @@ import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { inr, RangePicker, today, useRange, VOUCHER_TYPES, useCanManage } from '../shared'
 import AccountsPageFrame from '../components/AccountsPageFrame'
+import { ACCOUNT_REPORT_GROUPS as REPORT_GROUPS } from '../accountsNav'
 
-/** Reports grouped for the vertical menu. */
-const REPORT_GROUPS: { title: string; items: [string, string][] }[] = [
-  { title: 'Financial statements', items: [['profit-loss', 'Profit & Loss'], ['comparison', 'Year comparison'], ['balance-sheet', 'Balance Sheet'], ['cash-flow', 'Cash flow statement'], ['trial-balance', 'Trial Balance'], ['chart', 'Chart of accounts']] },
-  { title: 'Customers & suppliers', items: [['receivables', 'Receivables'], ['ageing-receivable', 'Receivables ageing'], ['payables', 'Payables'], ['ageing-payable', 'Payables ageing']] },
-  { title: 'Books & banking', items: [['day-book', 'Day Book'], ['ledger', 'Ledger Statement'], ['bank-reconciliation', 'Bank Reconciliation']] },
-  { title: 'Tax', items: [['tds', 'TDS']] },
-]
 const REPORTS: [string, string][] = REPORT_GROUPS.flatMap(g => g.items)
 
 /** Vertical report menu. On mobile it is the full-width first screen; on desktop it is the left column. */

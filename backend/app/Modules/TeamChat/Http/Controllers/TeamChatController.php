@@ -5,6 +5,7 @@ namespace App\Modules\TeamChat\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use App\Services\StaffRealtime;
@@ -23,7 +24,7 @@ class TeamChatController extends Controller
     /** The caller's active membership row, or 403. */
     private function member(int $chatId): object
     {
-        $m = DB::table('team_chat_members as m')->join('team_chats as c', 'c.id', '=', 'm.chat_id')
+        $m = DB::table('team_chat_members as m')->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'm.chat_id')->whereNull('c.deleted_at'))
             ->where('m.chat_id', $chatId)->where('m.user_id', $this->uid())->whereNull('m.left_at')
             ->where('c.company_id', $this->cid())->select('m.*', 'c.type', 'c.only_admins_post', 'c.only_admins_edit', 'c.only_admins_add', 'c.name as chat_name')->first();
         abort_unless($m, 403, 'You are not a member of this chat.');
@@ -120,7 +121,7 @@ class TeamChatController extends Controller
         $page = max((int) $r->query('page', 1), 1);
         $q = trim((string) $r->query('q', ''));
 
-        $base = DB::table('team_chat_members as m')->join('team_chats as c', 'c.id', '=', 'm.chat_id')
+        $base = DB::table('team_chat_members as m')->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'm.chat_id')->whereNull('c.deleted_at'))
             ->where('m.user_id', $uid)->whereNull('m.left_at')->where('c.company_id', $this->cid())
             ->where(fn ($h) => $h->where('m.hidden', false)->orWhereColumn('c.last_message_id', '>', 'm.cleared_before_id'));   // "delete for me": back when a newer message arrives
         if ($q !== '') {
@@ -146,18 +147,18 @@ class TeamChatController extends Controller
         // Total unread across ALL my chats (not just this page) — drives the tab badge.
         $unreadTotal = (int) (DB::table('team_chat_messages as msg')->join('team_chat_members as m', function ($j) use ($uid) {
                 $j->on('m.chat_id', '=', 'msg.chat_id')->where('m.user_id', $uid)->whereNull('m.left_at')->where(fn ($mm) => $mm->where('m.muted', false)->orWhere(fn ($t) => $t->whereNotNull('m.muted_until')->where('m.muted_until', '<=', now())));
-            })->join('team_chats as c', 'c.id', '=', 'msg.chat_id')->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')
+            })->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'msg.chat_id')->whereNull('c.deleted_at'))->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')
             ->whereColumn('msg.id', '>', 'm.last_read_message_id')->where(fn ($x) => $x->whereNull('msg.sender_id')->orWhere('msg.sender_id', '!=', $uid))->count());
 
         // Tab badges across ALL my chats (not only this page): unread conversations per kind + unread @mentions.
         $perChat = DB::table('team_chat_messages as msg')->join('team_chat_members as m', function ($j) use ($uid) {
                 $j->on('m.chat_id', '=', 'msg.chat_id')->where('m.user_id', $uid)->whereNull('m.left_at');
-            })->join('team_chats as c', 'c.id', '=', 'msg.chat_id')->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')
+            })->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'msg.chat_id')->whereNull('c.deleted_at'))->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')
             ->whereColumn('msg.id', '>', 'm.last_read_message_id')->where(fn ($x) => $x->whereNull('msg.sender_id')->orWhere('msg.sender_id', '!=', $uid))
             ->groupBy('c.id', 'c.type')->select('c.id', 'c.type', DB::raw('count(*) as n'))->get();
         $mentionsTotal = (int) DB::table('team_chat_messages as msg')->join('team_chat_members as m', function ($j) use ($uid) {
                 $j->on('m.chat_id', '=', 'msg.chat_id')->where('m.user_id', $uid)->whereNull('m.left_at');
-            })->join('team_chats as c', 'c.id', '=', 'msg.chat_id')->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')
+            })->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'msg.chat_id')->whereNull('c.deleted_at'))->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')
             ->whereColumn('msg.id', '>', 'm.last_read_message_id')->whereRaw('JSON_CONTAINS(msg.mentions, CAST(? AS JSON))', [(string) $uid])->count();
         $tabCounts = ['unread_chats' => $perChat->count(), 'direct_unread' => $perChat->where('type', 'direct')->count(),
                    'group_unread' => $perChat->where('type', 'group')->count(), 'mentions' => $mentionsTotal];
@@ -340,10 +341,78 @@ class TeamChatController extends Controller
         $this->member($id);   // 1:1 or group — you must be in it
         abort_unless(auth()->user()->hasPermission('team_chat.delete'), 403, 'You do not have permission to delete chats.');
         $this->emit($id, 'removed');   // every member's app drops it from the list
-        // the app asks first: delete the files this chat shared too (frees storage), or keep them in the Media Library
-        $files = \App\Modules\TeamChat\Support\TeamChatFiles::purgeChat($id, $r->boolean('delete_media', true));
-        DB::table('team_chats')->where('id', $id)->delete();
-        return response()->json(['ok' => true] + $files);
+        return response()->json(['ok' => true] + $this->softDelete($id, $r->boolean('delete_media', true)));
+    }
+
+    public const RECOVER_DAYS = 30;
+
+    /** "Delete for everyone" keeps the conversation (messages, files) hidden for RECOVER_DAYS; `team-chat:purge-deleted` removes it after that. A 1:1 gives its pair key back so a new chat can start. */
+    private function softDelete(int $id, bool $purgeMedia): array
+    {
+        $chat = DB::table('team_chats')->where('id', $id)->first(['direct_key']);
+        DB::table('team_chats')->where('id', $id)->update([
+            'deleted_at' => now(), 'deleted_by' => $this->uid(), 'purge_media' => $purgeMedia, 'updated_at' => now(),
+            'direct_key' => $chat?->direct_key ? mb_substr($chat->direct_key, 0, 60) . '#del' . $id : null,
+        ]);
+
+        return ['recoverable_until' => now()->addDays(self::RECOVER_DAYS)->toDateString(), 'days' => self::RECOVER_DAYS];
+    }
+
+    /**
+     * GET /team-chat/recycle — what can still be brought back (30 days): conversations I deleted / cleared for myself, and — for whoever may delete chats —
+     * conversations deleted for everyone.
+     */
+    public function recycle(): JsonResponse
+    {
+        $since = now()->subDays(self::RECOVER_DAYS);
+        $mine = DB::table('team_chat_members as m')->join('team_chats as c', 'c.id', '=', 'm.chat_id')
+            ->where('m.user_id', $this->uid())->where('c.company_id', $this->cid())->whereNull('c.deleted_at')->where('m.hidden_at', '>=', $since)
+            ->orderByDesc('m.hidden_at')->get(['c.id', 'c.type', 'c.name', 'c.avatar_url', 'm.hidden', 'm.hidden_at'])
+            ->map(fn ($r) => ['id' => (int) $r->id, 'type' => $r->type, 'name' => $r->name ?: $this->otherName((int) $r->id), 'avatar' => $r->avatar_url, 'kind' => $r->hidden ? 'deleted' : 'cleared',
+                'at' => $r->hidden_at, 'until' => Carbon::parse($r->hidden_at)->addDays(self::RECOVER_DAYS)->toDateString()]);
+        $everyone = collect();
+        if (auth()->user()->hasPermission('team_chat.delete')) {
+            $everyone = DB::table('team_chats')->where('company_id', $this->cid())->where('deleted_at', '>=', $since)->orderByDesc('deleted_at')->get(['id', 'type', 'name', 'avatar_url', 'deleted_at'])
+                ->map(fn ($r) => ['id' => (int) $r->id, 'type' => $r->type, 'name' => $r->name ?: $this->otherName((int) $r->id), 'avatar' => $r->avatar_url, 'kind' => 'deleted_for_everyone',
+                    'at' => $r->deleted_at, 'until' => Carbon::parse($r->deleted_at)->addDays(self::RECOVER_DAYS)->toDateString()]);
+        }
+
+        return response()->json(['days' => self::RECOVER_DAYS, 'mine' => $mine->values(), 'everyone' => $everyone->values()]);
+    }
+
+    private function otherName(int $chatId): string
+    {
+        return (string) (DB::table('team_chat_members as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.chat_id', $chatId)->where('m.user_id', '!=', $this->uid())->value('u.name') ?: 'Chat');
+    }
+
+    /** POST /team-chat/chats/{id}/restore-mine — bring back what I deleted or cleared for myself (within 30 days): the conversation returns with its messages. */
+    public function restoreMine(int $id): JsonResponse
+    {
+        $m = DB::table('team_chat_members as mm')->join('team_chats as c', 'c.id', '=', 'mm.chat_id')->where('mm.chat_id', $id)->where('mm.user_id', $this->uid())
+            ->where('c.company_id', $this->cid())->whereNull('c.deleted_at')->whereNull('mm.left_at')->first(['mm.hidden_at', 'mm.cleared_prev_id']);
+        abort_unless($m && $m->hidden_at && Carbon::parse($m->hidden_at)->gte(now()->subDays(self::RECOVER_DAYS)), 404, 'There is nothing to recover — it was more than ' . self::RECOVER_DAYS . ' days ago.');
+        DB::table('team_chat_members')->where('chat_id', $id)->where('user_id', $this->uid())->update([
+            'hidden' => false, 'hidden_at' => null, 'cleared_before_id' => $m->cleared_prev_id, 'cleared_prev_id' => null, 'updated_at' => now(),
+        ]);
+        StaffRealtime::toStaffMany([$this->uid()], 'team_chat', ['chat_id' => $id, 'kind' => 'restored', 'by' => $this->uid()]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** POST /team-chat/recycle/{id}/restore — bring back a conversation deleted for everyone (within 30 days). Needs the delete permission, like deleting it did. */
+    public function restoreChat(int $id): JsonResponse
+    {
+        abort_unless(auth()->user()->hasPermission('team_chat.delete'), 403, 'You do not have permission to restore chats.');
+        $c = DB::table('team_chats')->where('id', $id)->where('company_id', $this->cid())->whereNotNull('deleted_at')->first();
+        abort_unless($c && Carbon::parse($c->deleted_at)->gte(now()->subDays(self::RECOVER_DAYS)), 404, 'There is nothing to recover — it was more than ' . self::RECOVER_DAYS . ' days ago.');
+        $key = $c->direct_key ? preg_replace('/#del\d+$/', '', $c->direct_key) : null;
+        if ($key && DB::table('team_chats')->where('company_id', $this->cid())->where('direct_key', $key)->whereNull('deleted_at')->exists()) {
+            return response()->json(['message' => 'These two people have started a new chat since — open that one instead.'], 409);
+        }
+        DB::table('team_chats')->where('id', $id)->update(['deleted_at' => null, 'deleted_by' => null, 'direct_key' => $key, 'updated_at' => now()]);
+        $this->emit($id, 'restored');
+
+        return response()->json(['ok' => true]);
     }
 
     /**
@@ -358,8 +427,12 @@ class TeamChatController extends Controller
     {
         $this->member($id);
         $newest = (int) DB::table('team_chat_messages')->where('chat_id', $id)->max('id');
+        $was = DB::table('team_chat_members')->where('chat_id', $id)->where('user_id', $this->uid())->first(['hidden_at', 'cleared_before_id', 'cleared_prev_id']);
+        // what Restore puts back: the mark from before the FIRST clear / delete inside the 30 days (a second clear must not make the first one unrecoverable)
+        $prev = $was && $was->hidden_at && Carbon::parse($was->hidden_at)->gte(now()->subDays(self::RECOVER_DAYS)) ? $was->cleared_prev_id : ($was->cleared_before_id ?? null);
         DB::table('team_chat_members')->where('chat_id', $id)->where('user_id', $this->uid())->update([
             'cleared_before_id' => $newest, 'last_read_message_id' => $newest, 'last_delivered_message_id' => $newest, 'hidden' => $hide, 'updated_at' => now(),
+            'hidden_at' => now(), 'cleared_prev_id' => $prev,
         ]);
         // my other devices / tabs refresh (nobody else is told)
         StaffRealtime::toStaffMany([$this->uid()], 'team_chat', ['chat_id' => $id, 'kind' => $hide ? 'hidden' : 'cleared', 'by' => $this->uid()]);
@@ -400,7 +473,7 @@ class TeamChatController extends Controller
         $uid = $this->uid();
         $rows = DB::table('team_chat_messages as msg')->join('team_chat_members as m', function ($j) use ($uid) {
                 $j->on('m.chat_id', '=', 'msg.chat_id')->where('m.user_id', $uid)->whereNull('m.left_at');
-            })->join('team_chats as c', 'c.id', '=', 'msg.chat_id')->leftJoin('users as u', 'u.id', '=', 'msg.sender_id')
+            })->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'msg.chat_id')->whereNull('c.deleted_at'))->leftJoin('users as u', 'u.id', '=', 'msg.sender_id')
             ->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')->whereColumn('msg.id', '>', 'm.cleared_before_id')->whereRaw('JSON_CONTAINS(msg.mentions, CAST(? AS JSON))', [(string) $uid])
             ->orderByDesc('msg.id')->limit(50)
             ->get(['msg.id', 'msg.chat_id', 'msg.body', 'msg.created_at', 'm.last_read_message_id', 'c.name as chat_name', 'c.type as chat_type', 'u.name as sender_name']);
@@ -418,7 +491,7 @@ class TeamChatController extends Controller
         $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
         $rows = DB::table('team_chat_messages as msg')->join('team_chat_members as m', function ($j) use ($uid) {
                 $j->on('m.chat_id', '=', 'msg.chat_id')->where('m.user_id', $uid)->whereNull('m.left_at');
-            })->join('team_chats as c', 'c.id', '=', 'msg.chat_id')->leftJoin('users as u', 'u.id', '=', 'msg.sender_id')
+            })->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'msg.chat_id')->whereNull('c.deleted_at'))->leftJoin('users as u', 'u.id', '=', 'msg.sender_id')
             ->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')->whereColumn('msg.id', '>', 'm.cleared_before_id')->where('msg.type', '!=', 'system')
             ->where(fn ($w) => $w->where('msg.body', 'like', $like)->orWhere('msg.attachment_name', 'like', $like)->orWhere('msg.contact_name', 'like', $like))
             ->orderByDesc('msg.id')->limit(40)
@@ -603,7 +676,7 @@ class TeamChatController extends Controller
         abort_if($m->deleted_at || $m->type === 'system', 422, 'Cannot forward this message.');
         $chatIds = $r->validate(['chat_ids' => 'required|array|min:1|max:10', 'chat_ids.*' => 'integer'])['chat_ids'];
         foreach ($chatIds as $cid) {
-            $mem = DB::table('team_chat_members as mm')->join('team_chats as c', 'c.id', '=', 'mm.chat_id')->where('mm.chat_id', $cid)
+            $mem = DB::table('team_chat_members as mm')->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'mm.chat_id')->whereNull('c.deleted_at'))->where('mm.chat_id', $cid)
                 ->where('mm.user_id', $this->uid())->whereNull('mm.left_at')->where('c.company_id', $this->cid())->select('mm.role', 'c.type', 'c.only_admins_post')->first();
             if (!$mem || ($mem->type === 'group' && $mem->only_admins_post && $mem->role !== 'admin')) { continue; }
             $copy = (array) $m;
@@ -658,7 +731,7 @@ class TeamChatController extends Controller
     public function original(int $mid): JsonResponse
     {
         $this->moderatorOnly();
-        $m = DB::table('team_chat_messages as m')->join('team_chats as c', 'c.id', '=', 'm.chat_id')->where('m.id', $mid)->where('c.company_id', $this->cid())
+        $m = DB::table('team_chat_messages as m')->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'm.chat_id')->whereNull('c.deleted_at'))->where('m.id', $mid)->where('c.company_id', $this->cid())
             ->first(['m.*', 'c.name as chat_name', 'c.type as chat_type']);
         abort_unless($m, 404);
         return response()->json([
@@ -684,7 +757,7 @@ class TeamChatController extends Controller
     /** GET /team-chat/messages/{mid}/info — delivery + read times per recipient. Sender and company admins only. */
     public function info(int $mid): JsonResponse
     {
-        $m = DB::table('team_chat_messages as m')->join('team_chats as c', 'c.id', '=', 'm.chat_id')->where('m.id', $mid)->where('c.company_id', $this->cid())->first(['m.*']);
+        $m = DB::table('team_chat_messages as m')->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'm.chat_id')->whereNull('c.deleted_at'))->where('m.id', $mid)->where('c.company_id', $this->cid())->first(['m.*']);
         abort_unless($m, 404);
         abort_unless((int) $m->sender_id === $this->uid() || $this->isModerator(), 403, 'Only the sender or a company admin can see message info.');
         $rows = DB::table('team_chat_members as mem')->join('users as u', 'u.id', '=', 'mem.user_id')
@@ -720,7 +793,7 @@ class TeamChatController extends Controller
         $uid = $this->uid();
         $rows = DB::table('team_chat_stars as st')->join('team_chat_messages as msg', 'msg.id', '=', 'st.message_id')
             ->join('team_chat_members as m', fn ($j) => $j->on('m.chat_id', '=', 'msg.chat_id')->where('m.user_id', $uid)->whereNull('m.left_at'))
-            ->join('team_chats as c', 'c.id', '=', 'msg.chat_id')->leftJoin('users as u', 'u.id', '=', 'msg.sender_id')
+            ->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'msg.chat_id')->whereNull('c.deleted_at'))->leftJoin('users as u', 'u.id', '=', 'msg.sender_id')
             ->where('st.user_id', $uid)->where('c.company_id', $this->cid())->whereNull('msg.deleted_at')->whereColumn('msg.id', '>', 'm.cleared_before_id')
             ->when($r->filled('chat_id'), fn ($q) => $q->where('msg.chat_id', (int) $r->query('chat_id')))
             ->whereNotExists(fn ($e) => $e->select(DB::raw(1))->from('team_chat_hides as h')->whereColumn('h.message_id', 'msg.id')->where('h.user_id', $uid))
@@ -810,7 +883,7 @@ class TeamChatController extends Controller
     {
         $this->moderatorOnly();
         $status = $r->query('status', 'open');
-        $rows = DB::table('team_chat_reports as r')->join('team_chats as c', 'c.id', '=', 'r.chat_id')
+        $rows = DB::table('team_chat_reports as r')->join('team_chats as c', fn ($j) => $j->on('c.id', '=', 'r.chat_id')->whereNull('c.deleted_at'))
             ->leftJoin('users as rep', 'rep.id', '=', 'r.reporter_id')->leftJoin('users as sen', 'sen.id', '=', 'r.reported_user_id')
             ->where('r.company_id', $this->cid())->when($status !== 'all', fn ($q) => $q->where('r.status', $status))
             ->orderByDesc('r.id')->limit(100)
@@ -848,7 +921,7 @@ class TeamChatController extends Controller
     public function adminGroups(): JsonResponse
     {
         $this->moderatorOnly();
-        $rows = DB::table('team_chats as c')->leftJoin('users as u', 'u.id', '=', 'c.created_by')->where('c.company_id', $this->cid())->where('c.type', 'group')
+        $rows = DB::table('team_chats as c')->leftJoin('users as u', 'u.id', '=', 'c.created_by')->where('c.company_id', $this->cid())->where('c.type', 'group')->whereNull('c.deleted_at')
             ->orderByRaw('COALESCE(c.last_message_at, c.created_at) DESC')->limit(200)->get(['c.id', 'c.name', 'c.avatar_url', 'c.last_message_at', 'c.created_at', 'u.name as creator']);
         $counts = DB::table('team_chat_members')->whereIn('chat_id', $rows->pluck('id'))->selectRaw('chat_id, SUM(left_at IS NULL) as active, SUM(left_at IS NOT NULL) as former')->groupBy('chat_id')->get()->keyBy('chat_id');
         $open = DB::table('team_chat_reports')->whereIn('chat_id', $rows->pluck('id'))->where('status', 'open')->groupBy('chat_id')->selectRaw('chat_id, count(*) as c')->pluck('c', 'chat_id');
@@ -890,9 +963,7 @@ class TeamChatController extends Controller
         abort_unless(auth()->user()->hasPermission('team_chat.delete'), 403, 'You do not have permission to delete chats.');
         abort_unless(DB::table('team_chats')->where('id', $id)->where('company_id', $this->cid())->exists(), 404);
         $this->emit($id, 'removed');
-        $files = \App\Modules\TeamChat\Support\TeamChatFiles::purgeChat($id, $r->boolean('delete_media', true));
-        DB::table('team_chats')->where('id', $id)->delete();
-        return response()->json(['ok' => true] + $files);
+        return response()->json(['ok' => true] + $this->softDelete($id, $r->boolean('delete_media', true)));
     }
 
     /** GET /team-chat/admin/storage — how much of the company's storage team chat uses, by kind, by conversation and by person. */
@@ -922,7 +993,7 @@ class TeamChatController extends Controller
         $perPage = min(max((int) $r->query('per_page', 30), 5), 100);
         $page = max((int) $r->query('page', 1), 1);
         $q = trim((string) $r->query('q', ''));
-        $base = DB::table('team_chats as c')->where('c.company_id', $this->cid())
+        $base = DB::table('team_chats as c')->where('c.company_id', $this->cid())->whereNull('c.deleted_at')
             ->when(in_array($r->query('type'), ['direct', 'group'], true), fn ($x) => $x->where('c.type', $r->query('type')))
             ->when($q !== '', function ($x) use ($q) {
                 $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';

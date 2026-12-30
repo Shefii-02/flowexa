@@ -45,7 +45,10 @@ export async function tcPost<T = any>(path: string, data?: unknown): Promise<T> 
 
 export const listChats = (params: Record<string, unknown>) => tcGet('/chats', params)
 export const listAllChatsAdmin = (params: Record<string, unknown>) => http.get('/team-chat/admin/chats', { params }).then(r => r.data)
-export const getInfo = (id: number): Promise<ChatInfo> => tcGet(`/chats/${id}`)
+// the last answer per chat: the room fetches it when it opens, and the Group info popup then opens at once from it (and refreshes behind)
+const infoCache = new Map<number, ChatInfo>()
+export const peekInfo = (id: number): ChatInfo | null => infoCache.get(id) ?? null
+export const getInfo = (id: number): Promise<ChatInfo> => tcGet(`/chats/${id}`).then((i: ChatInfo) => { infoCache.set(id, i); return i })
 export const listMessages = (id: number, params: Record<string, unknown> = {}): Promise<Msg[]> =>
   tcGet(`/chats/${id}/messages`, params).then(r => r.data)
 export const adminMessages = (id: number, params: Record<string, unknown> = {}): Promise<Msg[]> =>

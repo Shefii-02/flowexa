@@ -12,6 +12,7 @@ import DateRangePicker from '@/components/ui/DateRangePicker'
 export default function HrAttendanceAdminPage() {
   const canDelete = usePermission('hr.delete')   // roles that cannot delete are not shown the button
   const [rows, setRows] = useState<any[]>([])
+  const [total, setTotal] = useState(0)   // how many entries the dates hold (the list loads up to 500)
   const [staff, setStaff] = useState<any[]>([])
   const [reopenRequests, setReopenRequests] = useState<any[]>([])
   const [filter, setFilter] = useState({ from: todayLocal(), to: todayLocal(), user_id: '', status: '' })   // one calendar picks the range; a single day is from = to
@@ -27,7 +28,7 @@ export default function HrAttendanceAdminPage() {
     params.per_page = '500'
     if (filter.user_id) params.user_id = filter.user_id
     if (filter.status) params.status = filter.status
-    api.get('/hr/attendance', { params }).then(r => setRows(r.data?.data ?? [])).catch(() => {})
+    api.get('/hr/attendance', { params }).then(r => { setRows(r.data?.data ?? []); setTotal(r.data?.total ?? (r.data?.data ?? []).length) }).catch(() => {})
   }, [filter])
   const loadReopenRequests = useCallback(() => {
     api.get('/hr/attendance/reopen-requests').then(r => setReopenRequests(r.data?.data ?? [])).catch(() => {})
@@ -153,6 +154,8 @@ export default function HrAttendanceAdminPage() {
           </table>
         </div>
 
+        <AttendanceTotals rows={rows} total={total} from={filter.from} to={filter.to} />
+
         {editing && (
           <Modal title={`Fix — ${editing.user?.name}`} onClose={() => setEditing(null)}>
             <label className="text-xs text-gray-500">Clock in<input type="datetime-local" value={editing.clock_in_at} onChange={e => setEditing((p: any) => ({ ...p, clock_in_at: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
@@ -210,5 +213,69 @@ function AddEntryModal({ leaveTypes, staff, onClose, onSave, defaultDate, check 
       <input value={f.note_message} onChange={e => setF((p: any) => ({ ...p, note_message: e.target.value }))} placeholder="Note" className={`w-full ${inp}`} />
       <button onClick={() => { const bad = !f.user_id ? 'Pick a staff member' : !f.work_date ? 'Pick the date' : check(f.clock_in_at || undefined, f.clock_out_at || undefined, f.status); bad ? toast.error(bad) : onSave({ ...f, leave_type_id: (f.status === 'on_leave' || f.status === 'half_day') && f.leave_type_id ? Number(f.leave_type_id) : undefined, clock_in_at: f.clock_in_at || undefined, clock_out_at: f.clock_out_at || undefined }) }} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
     </Modal>
+  )
+}
+
+type Sum = { name: string; days: number; present: number; half: number; absent: number; leave: number; off: number; late: number; lateMin: number; earlyMin: number; worked: number; ot: number; otApproved: number; otPending: number; brk: number; brkCount: number; brkOver: number; noOut: number }
+const blank = (name: string): Sum => ({ name, days: 0, present: 0, half: 0, absent: 0, leave: 0, off: 0, late: 0, lateMin: 0, earlyMin: 0, worked: 0, ot: 0, otApproved: 0, otPending: 0, brk: 0, brkCount: 0, brkOver: 0, noOut: 0 })
+const add = (t: Sum, r: any) => {
+  t.days++
+  if (r.status === 'present') t.present++; else if (r.status === 'half_day') t.half++; else if (r.status === 'absent') t.absent++; else if (r.status === 'on_leave') t.leave++; else if (r.status === 'weekly_off') t.off++
+  if ((r.late_minutes ?? 0) > 0) { t.late++; t.lateMin += r.late_minutes }
+  t.earlyMin += r.early_leave_minutes ?? 0
+  t.worked += r.worked_minutes ?? 0
+  const ot = r.overtime_minutes ?? 0; t.ot += ot
+  if (ot && r.overtime_status === 'approved') t.otApproved += ot; else if (ot && r.overtime_status === 'pending') t.otPending += ot
+  const breaks: any[] = r.breaks ?? []
+  t.brk += r.break_minutes || breaks.reduce((n, b) => n + (b.minutes ?? 0), 0)
+  t.brkCount += breaks.length; t.brkOver += breaks.filter(b => b.over_limit).length
+  if (r.missing_punch) t.noOut++
+}
+
+/** The dates' grand totals — working time, overtime, breaks, lateness, days by status — and, when it covers several people, each person's own line. */
+function AttendanceTotals({ rows, total, from, to }: { rows: any[]; total: number; from: string; to: string }) {
+  const real = rows.filter(r => !r.is_test)   // test entries are left out of every HR figure
+  if (real.length === 0) return null
+  const all = blank('Everyone'); const by = new Map<number, Sum>()
+  for (const r of real) { add(all, r); const k = r.user?.id ?? r.user_id; if (!by.has(k)) by.set(k, blank(r.user?.name ?? `#${k}`)); add(by.get(k)!, r) }
+  const people = [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
+  const workedDays = all.present + all.half
+  const Card = ({ label, value, sub, tone = 'text-gray-900' }: { label: string; value: string; sub?: string; tone?: string }) => (
+    <div className="rounded-xl border border-gray-200 bg-white p-3"><p className="text-[11px] text-gray-500">{label}</p><p className={`text-lg font-semibold ${tone}`}>{value}</p>{sub && <p className="text-[11px] text-gray-400">{sub}</p>}</div>
+  )
+  const same = from === to
+  return (
+    <section className="space-y-3" aria-label="Totals">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-gray-800">Totals · {same ? fmt.date(from) : `${fmt.date(from)} → ${fmt.date(to)}`}</h3>
+        {total > rows.length && <p className="text-xs text-amber-700">Totals cover the first {rows.length} of {total} entries — narrow the dates or pick a person.</p>}
+      </div>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
+        <Card label="Total working time" value={hm(all.worked)} sub={workedDays ? `avg ${hm(Math.round(all.worked / workedDays))} per day worked` : undefined} tone="text-indigo-600" />
+        <Card label="Overtime" value={hm(all.ot)} sub={all.ot ? `${hm(all.otApproved)} approved · ${hm(all.otPending)} pending` : 'none'} tone="text-purple-600" />
+        <Card label="Break time" value={hm(all.brk)} sub={`${all.brkCount} break${all.brkCount === 1 ? '' : 's'}${all.brkOver ? ` · ${all.brkOver} over the limit` : ''}`} tone="text-sky-600" />
+        <Card label="Late arrivals" value={all.late ? `${all.late}× · ${hm(all.lateMin)}` : '0'} sub={all.earlyMin ? `${hm(all.earlyMin)} left early` : undefined} tone={all.late ? 'text-amber-600' : 'text-gray-900'} />
+        <Card label="Days present" value={`${all.present}${all.half ? ` + ${all.half} half` : ''}`} sub={`${all.days} entr${all.days === 1 ? 'y' : 'ies'}`} tone="text-green-600" />
+        <Card label="Absent · leave" value={`${all.absent} · ${all.leave}`} sub={[all.off ? `${all.off} weekly off` : '', all.noOut ? `${all.noOut} missing clock-out` : ''].filter(Boolean).join(' · ') || undefined} tone={all.absent ? 'text-red-600' : 'text-gray-900'} />
+      </div>
+      {people.length > 1 && (
+        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-gray-100 text-left text-gray-400"><th className="p-2">Staff</th><th className="p-2">Present</th><th className="p-2">Half</th><th className="p-2">Absent</th><th className="p-2">Leave</th><th className="p-2">Late</th><th className="p-2">Working time</th><th className="p-2">Overtime</th><th className="p-2">Break</th></tr></thead>
+            <tbody>
+              {people.map(p => (
+                <tr key={p.name} className="border-b border-gray-50">
+                  <td className="p-2 font-medium text-gray-800">{p.name}</td><td className="p-2 text-green-700">{p.present}</td><td className="p-2">{p.half || <span className="text-gray-300">0</span>}</td>
+                  <td className={`p-2 ${p.absent ? 'font-medium text-red-600' : 'text-gray-300'}`}>{p.absent}</td><td className="p-2 text-blue-600">{p.leave || <span className="text-gray-300">0</span>}</td>
+                  <td className={`p-2 ${p.late ? 'text-amber-600' : 'text-gray-300'}`}>{p.late ? `${p.late}× · ${hm(p.lateMin)}` : 0}</td>
+                  <td className="p-2">{hm(p.worked)}</td><td className="p-2">{p.ot ? hm(p.ot) : <span className="text-gray-300">—</span>}</td><td className="p-2">{hm(p.brk)}{p.brkOver ? <span className="ml-1 text-[10px] text-red-600">({p.brkOver} over)</span> : null}</td>
+                </tr>
+              ))}
+              <tr className="bg-gray-50 font-semibold text-gray-800"><td className="p-2">Total</td><td className="p-2">{all.present}</td><td className="p-2">{all.half}</td><td className="p-2">{all.absent}</td><td className="p-2">{all.leave}</td><td className="p-2">{all.late ? `${all.late}× · ${hm(all.lateMin)}` : 0}</td><td className="p-2">{hm(all.worked)}</td><td className="p-2">{hm(all.ot)}</td><td className="p-2">{hm(all.brk)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }

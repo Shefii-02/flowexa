@@ -76,6 +76,7 @@ import HrGoalsPage from '@/pages/hr/HrGoalsPage'
 import HrChecklistsPage from '@/pages/hr/HrChecklistsPage'
 import HrHolidaysPage from '@/pages/hr/HrHolidaysPage'
 import HrStatutoryPage from '@/pages/hr/HrStatutoryPage'
+import HrReportsPage from '@/pages/hr/HrReportsPage'
 import HrTodayPage from '@/pages/hr/HrTodayPage'
 import AuditLogPage from '@/pages/admin/AuditLogPage'
 import IntegrationsOverviewPage from '@/pages/settings/IntegrationsOverviewPage'
@@ -641,6 +642,7 @@ export default function App() {
               <Route path="hr/exits" element={<HrChecklistsPage kind="exit" />} />
               <Route path="hr/holidays" element={<HrHolidaysPage />} />
               <Route path="hr/statutory" element={<HrStatutoryPage />} />
+              <Route path="hr/reports" element={<HrReportsPage />} />
               <Route path="hr/today" element={<HrTodayPage />} />
               <Route path="admin/audit-log" element={<AuditLogPage />} />
               <Route path="admin/logins" element={<LoginActivityPage />} />

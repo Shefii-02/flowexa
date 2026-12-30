@@ -757,6 +757,9 @@ Route::prefix('v1')->group(function () {
             Route::patch('chats/{id}',                   [$c, 'update']);
             Route::delete('chats/{id}',                  [$c, 'destroy']);
             Route::post('chats/{id}/clear',              [$c, 'clear']);   // clear chat — for me only
+            Route::get('recycle',                        [$c, 'recycle']);         // what can still be brought back (30 days)
+            Route::post('chats/{id}/restore-mine',       [$c, 'restoreMine']);     // bring back what I deleted / cleared for myself
+            Route::post('recycle/{id}/restore',          [$c, 'restoreChat']);     // bring back a conversation deleted for everyone
             Route::post('chats/{id}/hide',               [$c, 'hide']);    // delete conversation — for me only
             Route::post('chats/{id}/members',            [$c, 'addMembers']);
             Route::delete('chats/{id}/members/{userId}', [$c, 'removeMember']);
@@ -844,6 +847,8 @@ Route::prefix('v1')->group(function () {
             Route::get('payroll/runs/{id}/esi',       [\App\Modules\Hr\Http\Controllers\StatutoryReportController::class, 'esi'])->whereNumber('id');
             Route::post('checklists/{id}/settlement', [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'settlement'])->whereNumber('id');
             Route::get('overview',    [\App\Modules\Hr\Http\Controllers\HrOverviewController::class, 'show']);   // HR Home in one call
+            Route::get('reports', [\App\Modules\Hr\Http\Controllers\HrReportsController::class, 'catalog']);   // HR Reports hub: the catalog …
+            Route::get('reports/{key}', [\App\Modules\Hr\Http\Controllers\HrReportsController::class, 'show'])->where('key', '[a-z-]+');   // … and one report (self-scoped unless HR)
             Route::get('staff-insights', [\App\Modules\Hr\Http\Controllers\HrStaffInsightsController::class, 'show']);   // staff-wise HR block on the HR dashboard (self-scoped unless HR)
             Route::get('day-reports', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'team']);
             Route::get('day-summary', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'hrSummary']);   // the HR (attendance) day report

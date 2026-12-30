@@ -31,6 +31,7 @@ Schedule::command('wa-chat:resolve-real-numbers')->hourly()->withoutOverlapping(
 
 // Subscriptions — expire trials + lapsed paid plans past their grace window
 Schedule::command('accounts:post-reversals')->dailyAt('00:10')->withoutOverlapping();
+Schedule::command('team-chat:purge-deleted')->dailyAt('03:20')->withoutOverlapping();   // a team chat deleted more than 30 days ago is removed for good
 Schedule::command('subscriptions:sweep')->dailyAt('00:30')->withoutOverlapping();
 
 // Lead Assignment

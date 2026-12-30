@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { confirmDialog } from '@/lib/confirmDialog'
 import toast from 'react-hot-toast'
 import { api as http } from '@/api/client'
-import { errMsg, getInfo, listUsers, tcPost, type ChatInfo, type Member } from './teamChatApi'
+import { errMsg, getInfo, listUsers, peekInfo, tcPost, type ChatInfo, type Member } from './teamChatApi'
+import ChatAvatar from './ChatAvatar'
 
 function Shell({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -32,10 +33,10 @@ export function DeleteChatModal({ chatId, name, group, admin, canDeleteAll, onCl
       if (scope === 'everyone') {
         const r = await http.delete(admin ? `/team-chat/admin/chats/${chatId}` : `/team-chat/chats/${chatId}`, { params: { delete_media: media === 'delete' ? 1 : 0 } })
         const n = r.data?.files ?? 0
-        toast.success(media === 'delete' && n > 0 ? `Deleted for everyone, and ${n} file${n > 1 ? 's' : ''} removed (${r.data.mb} MB freed)` : 'Deleted for everyone')
+        toast.success(`Deleted for everyone — you can recover it from “Recently deleted” for ${r.data?.days ?? 30} days.`)
       } else {
         await http.post(`/team-chat/chats/${chatId}/${scope === 'clear' ? 'clear' : 'hide'}`)
-        toast.success(scope === 'clear' ? 'Chat cleared' : 'Conversation deleted for you')
+        toast.success(scope === 'clear' ? 'Chat cleared — recoverable for 30 days from “Recently deleted”.' : 'Conversation deleted for you — recoverable for 30 days from “Recently deleted”.')
       }
       onDeleted(scope)
     } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
@@ -53,14 +54,14 @@ export function DeleteChatModal({ chatId, name, group, admin, canDeleteAll, onCl
         <div className="space-y-2">
           {!admin && opt('clear', 'Clear chat', 'Removes the messages for you only. The conversation stays in your list.', 'border-sky-300 bg-sky-50')}
           {!admin && opt('me', 'Delete for me', `Removes it from your list and clears your history. ${group ? 'You stay in the group; ' : ''}it comes back if someone writes again. Nobody else is affected.`, 'border-sky-300 bg-sky-50')}
-          {(admin || canDeleteAll) && opt('everyone', 'Delete for everyone', `Deletes the conversation and all its messages for ${group ? 'every member' : 'both of you'}. This cannot be undone.`, 'border-red-300 bg-red-50')}
+          {(admin || canDeleteAll) && opt('everyone', 'Delete for everyone', `Deletes the conversation and all its messages for ${group ? 'every member' : 'both of you'}. It can be recovered for 30 days, then it is removed for good.`, 'border-red-300 bg-red-50')}
         </div>
         {scope === 'everyone' && (
           <div className="space-y-2">
             <div className="text-xs font-bold uppercase tracking-wide text-gray-500">Photos, videos, voice notes &amp; files shared here</div>
             <label className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 ${media === 'delete' ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}>
               <input type="radio" checked={media === 'delete'} onChange={() => setMedia('delete')} className="mt-1 accent-red-500" />
-              <span><b>Delete them too</b><br /><span className="text-xs text-gray-500">Removes the files from the Media Library and frees the storage.</span></span>
+              <span><b>Delete them too</b><br /><span className="text-xs text-gray-500">Their files are removed from the Media Library and the storage is freed when it is finally removed (after 30 days).</span></span>
             </label>
             <label className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 ${media === 'keep' ? 'border-sky-300 bg-sky-50' : 'border-gray-200'}`}>
               <input type="radio" checked={media === 'keep'} onChange={() => setMedia('keep')} className="mt-1 accent-sky-500" />
@@ -77,7 +78,7 @@ export function DeleteChatModal({ chatId, name, group, admin, canDeleteAll, onCl
     </Shell>
   )
 }
-const Av = ({ n }: { n: string }) => <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-sky-100 text-sm font-bold text-sky-700">{(n.trim()[0] ?? '?').toUpperCase()}</div>
+const Av = ({ n, src }: { n: string; src?: string | null }) => <ChatAvatar name={n} src={src} size={36} />
 
 function UserPicker({ users, selected, onToggle, exclude = [], single }: { users: Member[]; selected: number[]; onToggle: (id: number) => void; exclude?: number[]; single?: boolean }) {
   const [q, setQ] = useState('')
@@ -88,7 +89,7 @@ function UserPicker({ users, selected, onToggle, exclude = [], single }: { users
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {list.map(u => (
           <button key={u.id} onClick={() => onToggle(u.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-sky-50 ${selected.includes(u.id) ? 'bg-sky-50' : ''}`}>
-            <Av n={u.name} /><span className="flex-1 text-sm font-medium text-gray-800">{u.name}</span>
+            <Av n={u.name} src={u.avatar} /><span className="flex-1 text-sm font-medium text-gray-800">{u.name}</span>
             {!single && <span className={`flex h-5 w-5 items-center justify-center rounded border text-xs ${selected.includes(u.id) ? 'border-sky-500 bg-sky-500 text-white' : 'border-gray-300'}`}>{selected.includes(u.id) ? '✓' : ''}</span>}
           </button>
         ))}
@@ -124,7 +125,7 @@ export function NewGroupModal({ onClose, onCreated }: { onClose: () => void; onC
 }
 
 export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, onLeft }: { canDelete?: boolean; chatId: number; myId: number; onClose: () => void; onChanged: () => void; onLeft: () => void }) {
-  const [info, setInfo] = useState<ChatInfo | null>(null); const [adding, setAdding] = useState(false)
+  const [info, setInfo] = useState<ChatInfo | null>(() => peekInfo(chatId)); const [adding, setAdding] = useState(false)   // the room already fetched it: open at once, refresh behind
   const [users, setUsers] = useState<Member[]>([]); const [sel, setSel] = useState<number[]>([]); const [deleting, setDeleting] = useState(false)
   const load = () => getInfo(chatId).then(setInfo).catch(e => toast.error(errMsg(e)))
   useEffect(() => { load() }, [chatId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -153,7 +154,7 @@ export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, on
     <Shell title={group ? 'Group info' : 'Chat info'} onClose={onClose} wide>
       <div className="overflow-y-auto p-5">
         <div className="mb-4 text-center">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-sky-100 text-3xl">{group ? '👥' : '👤'}</div>
+          <div className="mx-auto w-20"><ChatAvatar size={80} name={group ? info.name : info.members.find(m => m.id !== myId)?.name} group={group} src={group ? info.avatar : info.members.find(m => m.id !== myId)?.avatar} /></div>
           <div className="mt-2 flex items-center justify-center gap-2 text-xl font-extrabold text-gray-900">{group ? info.name : info.members.find(m => m.id !== myId)?.name}
             {group && canEdit && <button className="text-sm text-gray-400 hover:text-sky-600" onClick={() => { const n = window.prompt('Group name', info.name ?? ''); if (n?.trim()) act(() => http.patch(`/team-chat/chats/${chatId}`, { name: n.trim() })) }}>✎</button>}</div>
           {group && <div className="text-sm text-gray-500">{info.members.length} members</div>}
@@ -180,7 +181,7 @@ export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, on
               {canAdd && <button onClick={() => setAdding(true)} className="text-sm font-semibold text-sky-600">+ Add</button>}</div>
             {info.members.map(m => (
               <div key={m.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-sky-50">
-                <Av n={m.name} /><div className="flex-1 text-sm font-medium text-gray-800">{m.id === myId ? 'You' : m.name}</div>
+                <Av n={m.name} src={m.avatar} /><div className="flex-1 text-sm font-medium text-gray-800">{m.id === myId ? 'You' : m.name}</div>
                 {m.role === 'admin' && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-700">Admin</span>}
                 {admin && m.id !== myId && (
                   <div className="flex gap-1 text-xs">
@@ -191,7 +192,7 @@ export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, on
             ))}
             {admin && !!info.former_members?.length && (
               <div className="mt-3"><div className="mb-1 text-xs font-bold uppercase tracking-wide text-gray-500">Left / removed · {info.former_members.length}</div>
-                {info.former_members.map(m => <div key={m.id} className="flex items-center gap-3 px-2 py-1 text-sm text-gray-400"><Av n={m.name} />{m.name}</div>)}</div>
+                {info.former_members.map(m => <div key={m.id} className="flex items-center gap-3 px-2 py-1 text-sm text-gray-400"><Av n={m.name} src={m.avatar} />{m.name}</div>)}</div>
             )}
             <div className="mt-4 space-y-1 border-t border-sky-100 pt-3">
               <button onClick={async () => (await confirmDialog('Leave this group?')) && act(() => http.delete(`/team-chat/chats/${chatId}/members/${myId}`), onLeft)} className="w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50">⎋ Leave group</button>
@@ -201,6 +202,42 @@ export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, on
         )}
       </div>
       {deleting && <DeleteChatModal chatId={chatId} name={info.name ?? 'this group'} group canDeleteAll={canDelete} onClose={() => setDeleting(false)} onDeleted={onLeft} />}
+    </Shell>
+  )
+}
+
+type Recoverable = { id: number; type: 'direct' | 'group'; name: string; avatar: string | null; kind: 'deleted' | 'cleared' | 'deleted_for_everyone'; at: string; until: string }
+const KIND: Record<Recoverable['kind'], string> = { deleted: 'Deleted by you', cleared: 'Cleared by you', deleted_for_everyone: 'Deleted for everyone' }
+
+/** 30 days to change your mind: what was deleted or cleared (by me, or for everyone), with Restore. After that it is removed for good. */
+export function RecentlyDeletedModal({ onClose, onRestored }: { onClose: () => void; onRestored: (id: number) => void }) {
+  const [data, setData] = useState<{ days: number; mine: Recoverable[]; everyone: Recoverable[] } | null>(null)
+  const [busy, setBusy] = useState<number | null>(null)
+  const load = () => http.get('/team-chat/recycle').then(r => setData(r.data)).catch(e => toast.error(errMsg(e)))
+  useEffect(() => { void load() }, [])
+  const restore = async (r: Recoverable) => {
+    setBusy(r.id)
+    try {
+      await http.post(r.kind === 'deleted_for_everyone' ? `/team-chat/recycle/${r.id}/restore` : `/team-chat/chats/${r.id}/restore-mine`)
+      toast.success('Restored.'); onRestored(r.id); await load()
+    } catch (e) { toast.error(errMsg(e)) } finally { setBusy(null) }
+  }
+  const rows = [...(data?.mine ?? []), ...(data?.everyone ?? [])]
+  return (
+    <Shell title="Recently deleted" onClose={onClose} wide>
+      <div className="overflow-y-auto p-4">
+        <p className="mb-3 text-xs text-gray-500">Deleted chats and groups can be brought back for {data?.days ?? 30} days. After that they are removed for good.</p>
+        {!data ? <div className="p-8 text-center text-sm text-gray-400">Loading…</div> : rows.length === 0 ? <div className="p-8 text-center text-sm text-gray-400">Nothing to recover.</div> : rows.map(r => (
+          <div key={`${r.kind}-${r.id}`} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-sky-50">
+            <ChatAvatar name={r.name} group={r.type === 'group'} src={r.avatar} size={40} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold text-gray-800">{r.name}</div>
+              <div className="text-xs text-gray-500">{KIND[r.kind]} · {new Date(r.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · recoverable until {new Date(r.until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>
+            </div>
+            <button disabled={busy === r.id} onClick={() => restore(r)} className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-600 disabled:opacity-50">{busy === r.id ? '…' : 'Restore'}</button>
+          </div>
+        ))}
+      </div>
     </Shell>
   )
 }
