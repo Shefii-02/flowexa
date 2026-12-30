@@ -16,10 +16,39 @@ class OpenLeadResolver
 {
     public const CLOSED = ['enrolled', 'lost', 'disqualified'];
 
-    /** The contact's newest open lead (any category / source), or null. */
+    /**
+     * Every contact row that is THIS customer: the contact itself plus any other row holding the same number under another spelling
+     * (9876543210 / 919876543210 / +91…) — older data can hold one customer twice, and a lead sitting on the other row is still their lead.
+     * @return int[]
+     */
+    public static function customerContactIds(int $companyId, int $contactId): array
+    {
+        $ids = [$contactId];
+        try {
+            $c = \App\Models\Contact::where('company_id', $companyId)->find($contactId);
+            if ($c && \App\Models\Contact::isRealPhone((string) $c->phone, $c->wa_id)) {
+                $ids = array_merge($ids, \App\Models\Contact::sameNumberIds($companyId, (string) $c->phone));
+            }
+        } catch (\Throwable) { /* no contacts table / column here: the contact on its own */ }
+
+        return array_values(array_unique(array_map('intval', $ids)));
+    }
+
+    /** One key per customer (their number, whatever the spelling) for the creation lock; a chat id that is not a number falls back to the contact. */
+    private static function customerKey(int $companyId, int $contactId): string
+    {
+        try {
+            $c = \App\Models\Contact::where('company_id', $companyId)->find($contactId);
+            if ($c && \App\Models\Contact::isRealPhone((string) $c->phone, $c->wa_id)) { return 'p' . \App\Support\Phone::normalize((string) $c->phone); }
+        } catch (\Throwable) { /* fall through */ }
+
+        return 'c' . $contactId;
+    }
+
+    /** The customer's newest open lead (any category / source / contact row of the same number), or null. */
     public static function open(int $companyId, int $contactId): ?Lead
     {
-        return Lead::where('company_id', $companyId)->where('contact_id', $contactId)
+        return Lead::where('company_id', $companyId)->whereIn('contact_id', self::customerContactIds($companyId, $contactId))
             ->whereNotIn('stage', array_values(array_unique(array_merge(self::CLOSED, \App\Modules\Lead\Services\LeadFollowUpService::closedStages($companyId)))))   // incl. the company's own won / lost stages
             ->orderByDesc('id')->first();
     }
@@ -41,7 +70,7 @@ class OpenLeadResolver
         };
 
         try {
-            return Cache::lock("lead-create:{$companyId}:{$contactId}", 15)->block(8, $run);
+            return Cache::lock("lead-create:{$companyId}:" . self::customerKey($companyId, $contactId), 15)->block(8, $run);
         } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
             return $run();   // never lose a lead because the lock was busy — the re-check inside still guards
         } catch (\BadMethodCallException) {

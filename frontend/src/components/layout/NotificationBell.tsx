@@ -14,7 +14,8 @@ type Item = { id: number; type: string; category: string; title: string; message
 type Tab = 'all' | 'lead' | 'other'
 const ICON: Record<string, string> = { lead: '🎯', team: '💬', hr: '🕒', campaign: '📢', billing: '💳', system: '⚙️', other: '🔔' }
 
-const targetFor = (n: Item): string | null => notificationTarget(n.data)
+// the item's own type and tab are passed too: an older row (or a new type) with no `action` in its data still leads somewhere
+const targetFor = (n: Item): string => notificationTarget({ ...(n.data ?? {}), type: n.data?.type ?? n.type, category: n.category })
 
 /** Top-bar bell: this person's own notifications (leads first), with the team-chat unread count folded into the badge. */
 export default function NotificationBell() {
@@ -54,8 +55,7 @@ export default function NotificationBell() {
 
   const openItem = async (n: Item) => {
     if (!n.read_at) { setItems(l => l.map(x => x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)); notificationApi.read([n.id]).then(refresh).catch(() => {}) }
-    const to = targetFor(n)
-    if (to) { setOpen(false); navigate(to) }
+    setOpen(false); navigate(targetFor(n))
   }
   const clearTab = async () => {
     if (!(await confirmDialog(`Clear all ${tab === 'lead' ? 'lead ' : tab === 'other' ? 'other ' : ''}notifications? They are removed from your list.`))) return
@@ -77,6 +77,7 @@ export default function NotificationBell() {
             <span className="flex items-center gap-3">
               <button onClick={() => { const m = !muted; setMuted(m); setTonesMuted(m); if (!m) playTone('general') }} title={muted ? 'Notification sounds are off — click to turn on' : 'Notification sounds are on — click to turn off'} className="text-sm">{muted ? '🔇' : '🔊'}</button>
               <button onClick={clearTab} disabled={items.length === 0} title="Clear the notifications in this tab" className="text-xs text-gray-500 hover:text-red-600 disabled:text-gray-300">Clear</button>
+              <button onClick={() => { setOpen(false); navigate('/notifications') }} className="text-xs text-brand-600 hover:underline">See all</button>
               <button onClick={markAll} disabled={counts.unread === 0} className="text-xs text-brand-600 hover:underline disabled:text-gray-300 disabled:no-underline">Mark all read</button>
             </span>
           </div>

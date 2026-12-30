@@ -2,6 +2,7 @@
 
 namespace App\Modules\WaChat\Services;
 
+use Illuminate\Support\Facades\Log;
 use App\Models\Company;
 use App\Modules\WaChat\Exceptions\WaChatGatewayException;
 use App\Modules\WaChat\Models\WahaSession;
@@ -31,10 +32,13 @@ class WaChatSendService
 
         try {
             $res = (new OpenWaMessageService())->sendText($session->session_name, $token, $chatId, $text, null, $quotedMessageId, 'manual');
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            // not only "unreachable": any error in the call ends up here, so say which one in the log
+            Log::warning('WA Chat text send failed before the gateway answered: ' . get_class($e) . ': ' . $e->getMessage(), ['session' => $session->session_name, 'chat' => $this->chatKind($chatId)]);
             throw new WaChatGatewayException('Could not reach the WhatsApp gateway.', 502);
         }
         if (!$res->successful()) {
+            Log::warning("WA Chat text send refused by the gateway (HTTP {$res->status()})", ['session' => $session->session_name, 'chat' => $this->chatKind($chatId), 'reply' => mb_substr((string) $res->body(), 0, 400)]);
             $msg = $res->json('message') ?: "Message not sent (gateway returned HTTP {$res->status()}).";
             throw new WaChatGatewayException(is_string($msg) ? $msg : 'Message not sent.', 422);
         }
@@ -42,6 +46,12 @@ class WaChatSendService
         $id = $res->json('messageId') ?? $res->json('data.messageId') ?? $res->json('id') ?? $res->json('data.id');
 
         return ['message_id' => is_scalar($id) ? (string) $id : null, 'status' => 'sent'];
+    }
+
+    /** What kind of chat id this is, for the log (never the number itself): a privacy id (@lid), a normal number (@c.us), a group (@g.us) or something else. */
+    private function chatKind(string $chatId): string
+    {
+        return str_ends_with($chatId, '@lid') ? 'lid' : (str_ends_with($chatId, '@c.us') ? 'c.us' : (str_ends_with($chatId, '@g.us') ? 'group' : 'other'));
     }
 
     /**

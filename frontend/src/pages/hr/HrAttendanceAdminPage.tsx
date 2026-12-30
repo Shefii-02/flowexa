@@ -7,13 +7,14 @@ import { usePermission } from '@/store'
 import toast from 'react-hot-toast'
 import { PageHeader, Modal, hm, err, inp, hhmm, forInput } from './hrShared'
 import { downloadBlob, todayLocal, fmt } from '@/utils'
+import DateRangePicker from '@/components/ui/DateRangePicker'
 
 export default function HrAttendanceAdminPage() {
   const canDelete = usePermission('hr.delete')   // roles that cannot delete are not shown the button
   const [rows, setRows] = useState<any[]>([])
   const [staff, setStaff] = useState<any[]>([])
   const [reopenRequests, setReopenRequests] = useState<any[]>([])
-  const [filter, setFilter] = useState({ date: todayLocal(), user_id: '', status: '' })
+  const [filter, setFilter] = useState({ from: todayLocal(), to: todayLocal(), user_id: '', status: '' })   // one calendar picks the range; a single day is from = to
   const [editing, setEditing] = useState<any | null>(null)
   const [adding, setAdding] = useState(false)
   const [leaveTypes, setLeaveTypes] = useState<any[]>([])
@@ -21,7 +22,9 @@ export default function HrAttendanceAdminPage() {
 
   const load = useCallback(() => {
     const params: Record<string, string> = {}
-    if (filter.date) params.date = filter.date
+    if (filter.from) params.from = filter.from
+    if (filter.to) params.to = filter.to
+    params.per_page = '500'
     if (filter.user_id) params.user_id = filter.user_id
     if (filter.status) params.status = filter.status
     api.get('/hr/attendance', { params }).then(r => setRows(r.data?.data ?? [])).catch(() => {})
@@ -83,7 +86,7 @@ export default function HrAttendanceAdminPage() {
       <PageHeader icon="🗓️" title="Attendance" sub="Every staff member's daily clock in/out — fix or backfill an entry" />
       <div className="flex justify-end -mt-3">
         <button onClick={async () => {
-          const month = (filter.date || todayLocal()).slice(0, 7)
+          const month = (filter.from || todayLocal()).slice(0, 7)
           try { const r = await api.get('/hr/attendance/export', { params: { month, user_id: filter.user_id || undefined }, responseType: 'blob' }); downloadBlob(new Blob([r.data]), `attendance-${month}.xlsx`) }
           catch (e) { toast.error(err(e)) }
         }} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50">⬇ Export month to Excel</button>
@@ -109,15 +112,19 @@ export default function HrAttendanceAdminPage() {
         )}
 
         <div className="flex flex-wrap items-end gap-2">
-          <input type="date" value={filter.date} onChange={e => setFilter(f => ({ ...f, date: e.target.value }))} className={inp} />
-          <select value={filter.user_id} onChange={e => setFilter(f => ({ ...f, user_id: e.target.value }))} className={inp}>
-            <option value="">All staff</option>
-            {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select value={filter.status} onChange={e => setFilter(f => ({ ...f, status: e.target.value }))} className={inp}>
-            <option value="">Any status</option>
-            {['present', 'absent', 'on_leave', 'half_day', 'weekly_off'].map(s => <option key={s}>{s}</option>)}
-          </select>
+          <DateRangePicker label="Date" from={filter.from} to={filter.to} onChange={(from, to) => setFilter(f => ({ ...f, from, to }))} />
+          <label className="block text-xs text-gray-500">Staff
+            <select value={filter.user_id} onChange={e => setFilter(f => ({ ...f, user_id: e.target.value }))} className={`block mt-1 ${inp}`}>
+              <option value="">All staff</option>
+              {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <label className="block text-xs text-gray-500">Status
+            <select value={filter.status} onChange={e => setFilter(f => ({ ...f, status: e.target.value }))} className={`block mt-1 ${inp}`}>
+              <option value="">Any status</option>
+              {['present', 'absent', 'on_leave', 'half_day', 'weekly_off'].map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
+            </select>
+          </label>
           <button onClick={() => setAdding(true)} className="text-sm bg-indigo-600 text-white rounded-lg px-3 py-2">+ Add / fix entry</button>
         </div>
 
@@ -166,7 +173,7 @@ export default function HrAttendanceAdminPage() {
             <button onClick={saveEdit} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
           </Modal>
         )}
-        {adding && <AddEntryModal leaveTypes={leaveTypes} staff={staff} onClose={() => setAdding(false)} onSave={addEntry} defaultDate={filter.date} check={timesProblem} />}
+        {adding && <AddEntryModal leaveTypes={leaveTypes} staff={staff} onClose={() => setAdding(false)} onSave={addEntry} defaultDate={filter.from || todayLocal()} check={timesProblem} />}
       </div>
     </div>
   )

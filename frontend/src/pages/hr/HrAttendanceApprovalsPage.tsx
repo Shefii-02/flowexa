@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
-import { PageHeader, err, hm } from './hrShared'
+import { PageHeader, Modal, err, hm, inp, forInput } from './hrShared'
 import { todayLocal, fmt } from '@/utils'
 
 type Tab = 'corrections' | 'overtime' | 'missed'
@@ -15,6 +15,8 @@ export default function HrAttendanceApprovalsPage() {
   const [otStatus, setOtStatus] = useState<'pending' | 'approved' | 'rejected'>('pending')
   const [missed, setMissed] = useState<any[]>([])
   const [sel, setSel] = useState<Set<number>>(new Set())
+  const [fixing, setFixing] = useState<any | null>(null)   // the missed-clock-out day being corrected
+  const [saving, setSaving] = useState(false)
 
   const load = useCallback(() => {
     api.get('/hr/attendance/regularizations', { params: { scope: 'team', status: 'pending' } }).then(r => setRegs(r.data?.data ?? [])).catch(() => {})
@@ -31,6 +33,19 @@ export default function HrAttendanceApprovalsPage() {
   const bulk = async (decision: 'approved' | 'rejected') => {
     if (sel.size === 0) return
     try { const r = await api.post('/hr/attendance/overtime/bulk', { ids: [...sel], decision }); toast.success(r.data.message); load() } catch (e) { toast.error(err(e)) }
+  }
+  // set the real clock-in / clock-out (and a note) for a day with a missed clock-out; the server re-checks the times and clears the "auto-closed" mark
+  const saveFix = async () => {
+    const f = fixing
+    if (!f.clock_in_at) { toast.error('Add the clock-in time.'); return }
+    if (!f.clock_out_at) { toast.error('Add the clock-out time — that is what this day is missing.'); return }
+    if (new Date(f.clock_out_at) <= new Date(f.clock_in_at)) { toast.error('Clock-out must be after clock-in.'); return }
+    if (new Date(f.clock_out_at) > new Date()) { toast.error('The clock-out time is in the future.'); return }
+    setSaving(true)
+    try {
+      await api.patch(`/hr/attendance/${f.id}`, { clock_in_at: f.clock_in_at, clock_out_at: f.clock_out_at, note_message: f.note_message || null })
+      toast.success('Clock-out saved.'); setFixing(null); load()
+    } catch (e) { toast.error(err(e)) } finally { setSaving(false) }
   }
   const toggle = (id: number) => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   const allOn = ot.length > 0 && sel.size === ot.length
@@ -98,15 +113,33 @@ export default function HrAttendanceApprovalsPage() {
 
       {tab === 'missed' && (
         <div className="space-y-2">
-          <p className="text-xs text-gray-500">Days in the last 31 with a clock-in but no clock-out (or closed automatically). Staff can request a correction themselves, or fix the entry from <b>Attendance</b>.</p>
+          <p className="text-xs text-gray-500">Days in the last 31 with a clock-in but no clock-out (or closed automatically). Staff can request a correction themselves, or you can set the times here with <b>Edit</b>.</p>
           {missed.map(r => (
             <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-3 flex items-center justify-between">
               <div><div className="text-sm font-medium">{r.user?.name} · {fmt.date(String(r.work_date).slice(0, 10))}</div>
                 <div className="text-xs text-gray-500">In {when(r.clock_in_at)} · {r.clock_out_auto ? `auto clock-out ${when(r.clock_out_at)}` : 'no clock-out'}</div></div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">{r.clock_out_auto ? 'auto-closed' : 'open'}</span>
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">{r.clock_out_auto ? 'auto-closed' : 'open'}</span>
+                <button onClick={() => setFixing({ ...r, clock_in_at: forInput(r.clock_in_at), clock_out_at: forInput(r.clock_out_at), note_message: r.note_message ?? '' })} className="text-xs bg-indigo-600 text-white rounded-lg px-3 py-1.5 hover:bg-indigo-700">✏️ Edit</button>
+              </div>
             </div>))}
           {missed.length === 0 && <p className="text-sm text-gray-400 text-center py-8">No missed clock-outs. 🎉</p>}
         </div>
+      )}
+
+      {fixing && (
+        <Modal title={`Fix clock-out — ${fixing.user?.name} · ${fmt.date(String(fixing.work_date).slice(0, 10))}`} onClose={() => !saving && setFixing(null)}>
+          <div className="space-y-3 p-1">
+            <p className="text-xs text-gray-500">{fixing.clock_out_auto ? 'This day was closed automatically at the end of the shift.' : 'No clock-out was recorded.'} Enter the real times, then save.</p>
+            <label className="block text-xs text-gray-500">Clock in<input type="datetime-local" value={fixing.clock_in_at} onChange={e => setFixing((p: any) => ({ ...p, clock_in_at: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
+            <label className="block text-xs text-gray-500">Clock out<input type="datetime-local" autoFocus value={fixing.clock_out_at} onChange={e => setFixing((p: any) => ({ ...p, clock_out_at: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
+            <label className="block text-xs text-gray-500">Note (optional)<input value={fixing.note_message} maxLength={255} placeholder="Why it was missed, who confirmed…" onChange={e => setFixing((p: any) => ({ ...p, note_message: e.target.value }))} className={`block mt-1 w-full ${inp}`} /></label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setFixing(null)} disabled={saving} className="text-sm border border-gray-200 rounded-lg px-3 py-2 hover:bg-gray-50">Cancel</button>
+              <button onClick={saveFix} disabled={saving} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   )

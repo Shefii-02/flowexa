@@ -207,7 +207,7 @@ class LeadCategoryController extends Controller
         $repo = app(\App\Modules\Lead\Repositories\LeadRepository::class);
         $added = 0; $moved = 0; $already = 0;
         foreach (\App\Models\Contact::where('company_id', $cid)->whereIn('id', $d['contact_ids'])->get() as $contact) {
-            $open = \App\Models\Lead::where('company_id', $cid)->where('contact_id', $contact->id)->whereNotIn('stage', ['enrolled', 'lost'])->latest()->first();
+            $open = \App\Services\OpenLeadResolver::open((int) $cid, $contact->id);
             if ($open && $open->category === $category->name) { $already++; continue; }
             if ($open) {
                 $from = $open->category;

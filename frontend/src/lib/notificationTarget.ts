@@ -14,7 +14,48 @@ const TYPE_TARGET: Record<string, string> = {
   admission_split: '/crm/leads', lead_verified: '/crm/leads', service_request: '/superadmin/service-requests',
 }
 
-export function notificationTarget(d: Record<string, any> | null | undefined): string | null {
+/** Where every notification can always land: the full list, which shows the item itself. */
+export const NOTIFICATIONS_PAGE = '/notifications'
+
+/** A type this table does not list yet: its NAME still says what it is about (hr_*, lead_*, wa_*, campaign_* …), so a new type works without a new line here. */
+function byTypeName(type: string, x: Record<string, any>): string | null {
+  const t = type.toLowerCase()
+  if (!t) return null
+  if (x.lead_id && (t.includes('lead') || t.includes('sla') || t.includes('admission') || t.includes('handover') || t.includes('verif'))) return `/crm/leads/${pid(x.lead_id)}`
+  if (t.startsWith('lead') || t.startsWith('new_lead') || t.includes('sla') || t.includes('handover') || t.includes('handed')) return '/crm/leads?mine=1'
+  if (t.includes('switch')) return '/crm/leads/switch-requests'
+  if (t.includes('admission') || t.includes('split') || t.includes('verif')) return '/crm/leads'
+  if (t.startsWith('team_chat') || t.includes('team_chat')) return '/team-chat'
+  if (t.includes('payroll') || t.includes('payslip') || t.includes('salary')) return '/hr/payroll'
+  if (t.includes('expense')) return '/hr/expense-claims'
+  if (t.includes('leave')) return t.startsWith('hr_') ? '/hr/admin/leave' : '/hr/attendance?tab=leave'
+  if (t.startsWith('hr_') || t.includes('attendance') || t.includes('clock') || t.includes('punch') || t.includes('break')) return '/hr/admin/attendance-register'
+  if (t.includes('day_report') || t.includes('daily_report')) return '/hr/sales-day-reports'
+  if (t.includes('day_digest')) return '/crm/team-day'
+  if (t.includes('day_start') || t.includes('my_day')) return '/my-day'
+  if (t.includes('task') || t.includes('follow') || t.includes('reminder')) return '/tasks'
+  if (t.includes('review') || t.includes('rating')) return '/reviews'
+  if (t.includes('instagram') || t.includes('messenger')) return '/instagram/accounts'
+  if (t.includes('widget') || t.includes('live_chat')) return '/website-widget/chats'
+  if (t.includes('wa_cloud') || t.includes('inbox')) return '/inbox'
+  if (t.startsWith('wa_') || t.includes('whatsapp')) return '/wa-chat'
+  if (t.includes('campaign') || t.includes('broadcast')) return '/wa-cloud/campaigns'
+  if (t.includes('balance') || t.includes('wallet') || t.includes('plan') || t.includes('billing') || t.includes('invoice')) return '/plan-purchase?section=wallet'
+  if (t.includes('meta') || t.includes('ads')) return '/meta-ads'
+  if (t.includes('service_request')) return '/superadmin/service-requests'
+  return null
+}
+
+/** The bell's own tab (leads / team / hr / campaign / billing / system) when even the type name says nothing. */
+const BY_CATEGORY: Record<string, string> = {
+  lead: '/crm/leads?mine=1', team: '/team-chat', hr: '/hr/attendance', campaign: '/wa-cloud/campaigns', billing: '/plan-purchase?section=wallet', system: '/wa-chat',
+}
+
+/**
+ * Every notification leads somewhere: the page it names (action / url) → its type's page → what the type's NAME implies → its category's page → the
+ * Notifications page itself. Never null, so a click can never be "just marked read".
+ */
+export function notificationTarget(d: Record<string, any> | null | undefined): string {
   const x = d ?? {}
   // the notification may carry the page itself: action: '/reviews' · url: '/instagram/accounts'
   if (typeof x.action === 'string' && x.action.startsWith('/')) return x.action
@@ -47,7 +88,8 @@ export function notificationTarget(d: Record<string, any> | null | undefined): s
   if (byAction) return byAction
   if (typeof x.url === 'string' && x.url.startsWith('/')) return x.url
   if (x.type === 'lead_verification_rejected' || (x.lead_id && typeof x.type === 'string' && x.type.startsWith('lead'))) return `/crm/leads/${pid(x.lead_id)}`
-  return TYPE_TARGET[String(x.type ?? '')] ?? null
+  const type = String(x.type ?? '')
+  return TYPE_TARGET[type] ?? byTypeName(type, x) ?? BY_CATEGORY[String(x.category ?? '')] ?? NOTIFICATIONS_PAGE
 }
 
 /** Go to a page from outside React (a toast created in plain code): same as a router navigation, without a reload. */

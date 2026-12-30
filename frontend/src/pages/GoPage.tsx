@@ -4,5 +4,5 @@ import { notificationTarget } from '@/lib/notificationTarget'
 
 export default function GoPage() {
   const [q] = useSearchParams()
-  return <Navigate to={notificationTarget(Object.fromEntries(q.entries())) ?? '/'} replace />
+  return <Navigate to={notificationTarget(Object.fromEntries(q.entries()))} replace />
 }

@@ -48,9 +48,7 @@ class LeadImportExportService
                 );
 
                 // Skip if active lead already exists
-                $existing = Lead::where('contact_id', $contact->id)->where('company_id', $companyId)
-                    ->whereNotIn('stage', ['enrolled','lost'])->exists();
-                if ($existing) { $skipped++; continue; }
+                if (\App\Services\OpenLeadResolver::open($companyId, $contact->id)) { $skipped++; continue; }
 
                 Lead::create([
                     'company_id' => $companyId,

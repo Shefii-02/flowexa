@@ -284,10 +284,7 @@ class SurveyFormController extends Controller
         $created = 0;
 
         foreach ($contactIds as $cid) {
-            $hasOpen = Lead::where('company_id', $companyId)
-                ->where('contact_id', $cid)
-                ->whereNotIn('stage', ['enrolled', 'lost', 'disqualified'])
-                ->exists();
+            $hasOpen = (bool) \App\Services\OpenLeadResolver::open($companyId, (int) $cid);
             if ($hasOpen) {
                 continue;
             }

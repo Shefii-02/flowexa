@@ -844,6 +844,7 @@ Route::prefix('v1')->group(function () {
             Route::get('payroll/runs/{id}/esi',       [\App\Modules\Hr\Http\Controllers\StatutoryReportController::class, 'esi'])->whereNumber('id');
             Route::post('checklists/{id}/settlement', [\App\Modules\Hr\Http\Controllers\HrChecklistController::class, 'settlement'])->whereNumber('id');
             Route::get('overview',    [\App\Modules\Hr\Http\Controllers\HrOverviewController::class, 'show']);   // HR Home in one call
+            Route::get('staff-insights', [\App\Modules\Hr\Http\Controllers\HrStaffInsightsController::class, 'show']);   // staff-wise HR block on the HR dashboard (self-scoped unless HR)
             Route::get('day-reports', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'team']);
             Route::get('day-summary', [\App\Modules\Hr\Http\Controllers\DayReportController::class, 'hrSummary']);   // the HR (attendance) day report
             Route::get('my-day', [\App\Modules\Hr\Http\Controllers\SalesStaffDashboardController::class, 'myDay']);   // overdue + today + tomorrow in one list

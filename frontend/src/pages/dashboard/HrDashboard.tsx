@@ -6,6 +6,7 @@ import { api } from '@/api/client'
 import { Spinner } from '@/components/ui'
 import { fmt } from '@/utils'
 import { exportXlsx as exportCsv } from '@/lib/exportCsv'
+import HrStaffInsights from './HrStaffInsights'
 
 // HR Home: attendance today, what needs action, the 30-day trend, the live board, leave, the payroll cycle, latecomers and headcount.
 // No sales, plan, wallet or WhatsApp cards — those belong to other teams.
@@ -216,6 +217,8 @@ export default function HrDashboard() {
             </p>)}
         </Card>
       </div>
+
+      <HrStaffInsights />
     </div>
   )
 }

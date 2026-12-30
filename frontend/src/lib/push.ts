@@ -52,7 +52,6 @@ export async function registerWebPush(): Promise<WebPushResult> {
       if (!m.notification) return
       const to = notificationTarget(m.data)
       const text = `${m.notification.title ?? ''}${m.notification.body ? ' — ' + m.notification.body : ''}`
-      if (!to) { toast(text, { icon: '🔔' }); return }
       toast.custom((t) => createElement('button', {
         onClick: () => { toast.dismiss(t.id); goTo(to) },
         className: 'max-w-sm text-left rounded-xl bg-white border border-gray-200 shadow-xl px-4 py-3 cursor-pointer hover:bg-gray-50',

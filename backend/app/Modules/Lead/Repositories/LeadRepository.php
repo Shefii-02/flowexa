@@ -167,7 +167,7 @@ class LeadRepository implements LeadRepositoryInterface
      */
     public function findOpenForItem(int $contactId, int $companyId, ?int $listingId, ?int $exceptLeadId = null): ?Lead
     {
-        return Lead::where('contact_id', $contactId)->where('company_id', $companyId)
+        return Lead::whereIn('contact_id', \App\Services\OpenLeadResolver::customerContactIds($companyId, $contactId))->where('company_id', $companyId)   // every contact row of the same number
             ->whereNotIn('stage', \App\Modules\Lead\Services\LeadFollowUpService::closedStages($companyId))   // enrolled / lost and the company's own won / lost stages
             ->when($exceptLeadId, fn ($q) => $q->where('id', '!=', $exceptLeadId))
             ->orderByDesc('id')->first();
@@ -624,7 +624,7 @@ class LeadRepository implements LeadRepositoryInterface
                     ['name' => $get($line, 'name') ?: null, 'email' => $get($line, 'email') ?: null, 'opted_in' => true, 'custom_fields' => $extra ?: null]
                 );
 
-                if (Lead::where('contact_id', $contact->id)->where('company_id', $companyId)->whereNotIn('stage', ['enrolled', 'lost'])->exists()) { $skipped++; continue; }
+                if (\App\Services\OpenLeadResolver::open($companyId, $contact->id)) { $skipped++; continue; }   // already has an open lead (any contact row of the number, any of the company's closed stages)
 
                 $stage = strtolower(str_replace([' ', '-'], '_', $get($line, 'stage') ?: ($o['stage'] ?? 'new')));
                 $priority = strtolower($get($line, 'priority') ?: ($o['priority'] ?? 'medium'));

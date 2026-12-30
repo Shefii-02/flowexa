@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Joins repeated leads of the same person: same company + contact + category, all still open.
+ * Joins repeated leads of the same customer: same company + same phone number (whatever its spelling, so a customer saved as two contact rows is one
+ * customer), all still open. The category does not matter — an extra lead's categories are added to the kept one.
  * The oldest open lead is kept; the others' history, tasks, assignments and notes move onto it and the extras are soft-deleted.
  * Won/lost leads are never touched (they are finished opportunities, not repeats) — that includes a company's own won / lost stages.
  * The product / service is NOT part of the match: one customer has one open lead whatever they asked about.
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Schema;
 class MergeDuplicateLeads extends Command
 {
     protected $signature = 'leads:merge-duplicates {--company= : only this company id} {--dry-run : show what would be merged, change nothing}';
-    protected $description = 'Merge repeated open leads of the same contact + category into the oldest one';
+    protected $description = 'Merge a customer\'s repeated open leads (same number, any source / contact row / category) into the oldest one';
 
     /** Tables whose lead_id must follow the merged lead. */
     private const LEAD_ID_TABLES = [
@@ -36,20 +37,21 @@ class MergeDuplicateLeads extends Command
         $closed = Schema::hasTable('companies')
             ? DB::table('companies')->pluck('id')->flatMap(fn ($id) => \App\Modules\Lead\Services\LeadFollowUpService::closedStages((int) $id))->push('enrolled', 'lost')->unique()->values()->all()   // + each company's own won / lost stages
             : ['enrolled', 'lost'];
-        $groups = Lead::query()
+        // one group per customer: their number in one spelling (a chat id that is not a number: the contact itself)
+        $byCustomer = [];
+        Lead::query()
             ->when($this->option('company'), fn ($q, $c) => $q->where('company_id', (int) $c))
-            ->whereNotIn('stage', $closed)
-            ->whereNotNull('contact_id')
-            ->select('company_id', 'contact_id', DB::raw("COALESCE(category, '') as cat"), DB::raw('COUNT(*) as n'))
-            ->groupBy('company_id', 'contact_id', DB::raw("COALESCE(category, '')"))
-            ->havingRaw('COUNT(*) > 1')
-            ->get();
+            ->whereNotIn('stage', $closed)->whereNotNull('contact_id')->with('contact:id,phone,wa_id')->orderBy('id')
+            ->chunkById(1000, function ($chunk) use (&$byCustomer) {
+                foreach ($chunk as $l) { $byCustomer[$this->customerKey($l)][] = (int) $l->id; }
+            });
+        $groups = collect($byCustomer)->filter(fn ($ids) => count($ids) > 1)->map(fn ($ids, $key) => (object) ['key' => $key, 'ids' => $ids, 'n' => count($ids)])->values();
 
         $merged = 0;
         foreach ($groups as $g) {
-            $leads = Lead::where('company_id', $g->company_id)->where('contact_id', $g->contact_id)
-                ->whereRaw("COALESCE(category, '') = ?", [$g->cat])
-                ->whereNotIn('stage', \App\Modules\Lead\Services\LeadFollowUpService::closedStages((int) $g->company_id))->orderBy('id')->get();
+            $leads = Lead::whereIn('id', $g->ids)->orderBy('id')->get()
+                ->reject(fn ($l) => in_array($l->stage, \App\Modules\Lead\Services\LeadFollowUpService::closedStages((int) $l->company_id), true))->values();
+            if ($leads->count() < 2) { continue; }
             $keep = $leads->shift();
             $leads = $leads->filter(function ($dup) {   // money, a sale or a running cover on it: a person decides, not a script
                 $why = $this->blocked($dup);
@@ -57,7 +59,7 @@ class MergeDuplicateLeads extends Command
                 return ! $why;
             })->values();
             if ($leads->isEmpty()) { continue; }
-            $this->line(($dry ? '[dry-run] ' : '') . "contact #{$g->contact_id} (company {$g->company_id}, " . ($g->cat ?: 'no category') . "): keep lead #{$keep->id}, join " . $leads->pluck('id')->implode(', #'));
+            $this->line(($dry ? '[dry-run] ' : '') . "customer {$g->key} (company {$keep->company_id}): keep lead #{$keep->id} [" . ($keep->source ?: '—') . '], join ' . $leads->map(fn ($d) => "#{$d->id} [" . ($d->source ?: '—') . ']')->implode(', '));
             if ($dry) { $merged += $leads->count(); continue; }
 
             DB::transaction(function () use ($keep, $leads) {
@@ -70,6 +72,8 @@ class MergeDuplicateLeads extends Command
                     $patch = [];
                     if (!$keep->assigned_to && $dup->assigned_to) { $patch['assigned_to'] = $dup->assigned_to; $patch['assigned_at'] = $dup->assigned_at; }
                     if (!$keep->source && $dup->source) { $patch['source'] = $dup->source; }
+                    $this->carryCategories($keep, $dup);
+                    if (!$keep->contact_id && $dup->contact_id) { $patch['contact_id'] = $dup->contact_id; }
                     if (filled($dup->notes)) { $patch['notes'] = trim(($keep->notes ? $keep->notes . "\n" : '') . "[merged from lead #{$dup->id}] " . $dup->notes); }
                     if ($patch) { $keep->forceFill($patch)->save(); }
                     LeadEvent::create(['lead_id' => $keep->id, 'company_id' => $keep->company_id, 'user_id' => null, 'event' => 'lead_merged',
@@ -82,8 +86,31 @@ class MergeDuplicateLeads extends Command
             $merged += $leads->count();
         }
 
-        $this->info(($dry ? 'Would merge ' : 'Merged ') . "{$merged} repeated lead(s) across {$groups->count()} contact group(s).");
+        $this->info(($dry ? 'Would merge ' : 'Merged ') . "{$merged} repeated lead(s) across {$groups->count()} customer(s).");
         return self::SUCCESS;
+    }
+
+    /** company + number in one spelling; a contact without a real number (a chat privacy id) is its own customer. */
+    private function customerKey(Lead $l): string
+    {
+        $c = $l->contact;
+        if ($c && \App\Models\Contact::isRealPhone((string) $c->phone, $c->wa_id)) { return $l->company_id . '|' . \App\Support\Phone::normalize((string) $c->phone); }
+
+        return $l->company_id . '|contact-' . $l->contact_id;
+    }
+
+    /** The extra lead's categories stay with the customer: added to the kept lead (a lead may carry several). */
+    private function carryCategories(Lead $keep, Lead $dup): void
+    {
+        try {
+            $have = array_map('mb_strtolower', $keep->categoryNames());
+            foreach ($dup->categoryNames() as $name) {
+                if (in_array(mb_strtolower($name), $have, true)) { continue; }
+                if (!$keep->category) { $keep->forceFill(['category' => $name])->save(); }
+                elseif (Lead::linksAvailable()) { \App\Models\LeadCategoryLink::firstOrCreate(['company_id' => $keep->company_id, 'lead_id' => $keep->id, 'name' => $name]); }
+                $have[] = mb_strtolower($name);
+            }
+        } catch (\Throwable $e) { report($e); }
     }
 
     /** Why this lead must not be merged automatically, or null. */

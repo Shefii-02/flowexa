@@ -15,6 +15,7 @@ class MergeDuplicateLeadsTest extends HandoverTestCase
         Schema::table('leads', function (Blueprint $t) { $t->string('source')->nullable(); $t->string('category')->nullable(); $t->text('notes')->nullable(); $t->string('origin_label')->nullable(); $t->unsignedBigInteger('listing_id')->nullable(); $t->decimal('sale_value', 12, 2)->nullable(); $t->string('delete_reason')->nullable(); $t->unsignedBigInteger('deleted_by')->nullable(); });
         Schema::table('lead_activities', function (Blueprint $t) { $t->string('kind')->default('note'); $t->string('direction')->default('outgoing'); $t->boolean('is_first_contact')->default(false); });
         Schema::table('crm_tasks', fn (Blueprint $t) => $t->dateTime('cancelled_at')->nullable());
+        Schema::table('contacts', function (Blueprint $t) { $t->softDeletes(); $t->string('wa_id')->nullable(); });
     }
 
     private function mk(int $contact, string $source, int $owner = self::A, string $stage = 'follow_up', array $extra = [])
@@ -54,5 +55,44 @@ class MergeDuplicateLeadsTest extends HandoverTestCase
         $this->assertNull($sold->fresh()->deleted_at);
         $this->assertNull($a->fresh()->deleted_at);
         $this->assertNotNull(\App\Models\Lead::withTrashed()->find($b->id)->deleted_at);                 // another product does not keep a second open lead
+    }
+
+    /** The same number saved as two contact rows (older data): a lead on each is still one customer. */
+    private function contactRow(string $phone): int
+    {
+        return (int) DB::table('contacts')->insertGetId(['company_id' => self::CO, 'phone' => $phone, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    public function test_a_customer_saved_as_two_contact_rows_under_different_spellings_is_one_customer(): void
+    {
+        $a = $this->contactRow('918590920592'); $b = $this->contactRow('+91 8590920592'); $other = $this->contactRow('919000000001');
+        $kept = $this->mk($a, 'manual', self::A, 'follow_up', ['origin_label' => 'Marketing']);
+        $dup  = $this->mk($b, 'wa_chat', self::A, 'follow_up');
+        $stranger = $this->mk($other, 'wa_chat', self::A, 'follow_up');
+
+        $this->artisan('leads:merge-duplicates', ['--dry-run' => true])->assertSuccessful();
+        $this->assertNull($dup->fresh()->deleted_at);
+
+        $this->artisan('leads:merge-duplicates')->assertSuccessful();
+        $this->assertNull($kept->fresh()->deleted_at);                                                                   // the older lead stays
+        $this->assertNotNull(\App\Models\Lead::withTrashed()->find($dup->id)->deleted_at);                               // the other source folds in
+        $this->assertNull($stranger->fresh()->deleted_at);                                                                // a different number is a different customer
+        $note = DB::table('lead_activities')->where('lead_id', $kept->id)->where('notes', 'like', '%New request%')->value('notes');
+        $this->assertStringContainsString('wa chat', $note);                                                             // its source is kept on the lead
+    }
+
+    public function test_the_categories_of_the_folded_lead_go_onto_the_kept_one(): void
+    {
+        Schema::create('lead_category_links', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('lead_id'); $t->string('name'); $t->timestamps(); });
+        $f = new \ReflectionProperty(\App\Models\Lead::class, 'linksTable'); $f->setAccessible(true); $f->setValue(null, null);   // the table exists now: forget the cached "no"
+        $c = $this->contactRow('919111111111');
+        $kept = $this->mk($c, 'manual', self::A, 'new', ['category' => 'Admission']);
+        $dup  = $this->mk($c, 'website', self::A, 'new', ['category' => 'Fees']);
+
+        $this->artisan('leads:merge-duplicates')->assertSuccessful();
+
+        $this->assertNull($kept->fresh()->deleted_at);
+        $this->assertNotNull(\App\Models\Lead::withTrashed()->find($dup->id)->deleted_at);                               // another category does not keep a second open lead
+        $this->assertEqualsCanonicalizing(['Admission', 'Fees'], $kept->fresh()->categoryNames());
     }
 }
