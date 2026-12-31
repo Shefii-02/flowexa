@@ -31,6 +31,8 @@ class DailyReportService
             'followups_done' => (int) CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('type', 'followup')->where('status', 'done')->whereDate('completed_at', $day)->count(),
             'followups_pending' => (int) CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('type', 'followup')->where('status', 'open')->where('due_at', '<=', $day->copy()->endOfDay())->count(),
             'tasks_done' => (int) CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->where('type', '!=', 'followup')->where('status', 'done')->whereDate('completed_at', $day)->count(),
+            'routine_due' => (int) CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->whereNotNull('template_id')->whereDate('generated_for', $day)->count(),
+            'routine_done' => (int) CrmTask::where('company_id', $cid)->where('assigned_to', $uid)->whereNotNull('template_id')->whereDate('generated_for', $day)->where('status', 'done')->count(),
             'new_leads' => (int) $mine()->whereDate('assigned_at', $day)->count(),
             'conversions' => (int) Lead::countedAdmissions($cid)->where('assigned_to', $uid)->whereDate('enrolled_at', $day)->count(),
             'lost' => (int) $mine()->whereDate('lost_at', $day)->count(),

@@ -28,6 +28,8 @@ class HrReportsController extends Controller
         ['group' => 'Time', 'key' => 'overtime', 'title' => 'Overtime', 'desc' => 'Overtime hours per person: approved, waiting and rejected.'],
         ['group' => 'Time', 'key' => 'breaks', 'title' => 'Breaks', 'desc' => 'Break count and time per person, and breaks that ran over the limit.'],
         ['group' => 'Leave', 'key' => 'leave-summary', 'title' => 'Leave taken', 'desc' => 'Approved leave per person and leave type.'],
+        ['group' => 'Tasks', 'key' => 'task-summary', 'title' => 'Task completion', 'desc' => 'Per person: tasks due in the period, done, still open, overdue and the completion rate, routine and one-off.'],
+        ['group' => 'Tasks', 'key' => 'routine-tasks', 'title' => 'Routine tasks', 'desc' => 'Each routine task (daily reports, attendance sheet…): how many were due, done on time, late or missed.'],
         ['group' => 'Payroll', 'key' => 'payroll-summary', 'title' => 'Payroll by month', 'desc' => 'Gross, deductions, overtime, incentive and net pay per payroll run.'],
     ];
 
@@ -77,6 +79,8 @@ class HrReportsController extends Controller
             'breaks' => $this->breaks($ctx),
             'leave-summary' => $this->leaveSummary($ctx),
             'payroll-summary' => $this->payrollSummary($ctx),
+            'task-summary' => $this->taskSummary($ctx),
+            'routine-tasks' => $this->routineTasks($ctx),
         };
 
         return response()->json(['key' => $key, 'title' => collect(self::CATALOG)->firstWhere('key', $key)['title'], 'from' => $from->toDateString(), 'to' => $to->toDateString(),
@@ -232,6 +236,47 @@ class HrReportsController extends Controller
         return ['columns' => [$this->col('name', 'Staff'), $this->col('department', 'Department'), $this->col('type', 'Leave type'), $this->col('requests', 'Requests', 'int'), $this->col('days', 'Days', 'hours')],
             'rows' => $rows, 'totals' => $this->totals($rows, ['requests', 'days']),
             'chart' => ['x' => 'type', 'data' => $byType, 'series' => [['key' => 'days', 'label' => 'Days', 'color' => '#3b82f6']]]];
+    }
+
+    // ── tasks ────────────────────────────────────────────────────────────────
+
+    /** tasks (not follow-ups' cancelled ones) due in the period for these people */
+    private function taskRows(object $c)
+    {
+        return DB::table('crm_tasks')->where('company_id', $c->cid)->whereIn('assigned_to', $c->ids ?: [0])->where('status', '!=', 'cancelled')
+            ->whereBetween(DB::raw('DATE(due_at)'), [$c->from->toDateString(), $c->to->toDateString()]);
+    }
+
+    private function taskSummary(object $c): array
+    {
+        $by = $this->taskRows($c)->selectRaw("assigned_to u, COUNT(*) total, SUM(status='done') done, SUM(status='open') open_n,
+            SUM(status='open' AND due_at < NOW()) overdue, SUM(template_id IS NOT NULL) routine, SUM(template_id IS NOT NULL AND status='done') routine_done,
+            SUM(status='done' AND completed_at > due_at) late_done")->groupBy('u')->get()->keyBy('u');
+        $rows = $c->people->map(function ($p) use ($by) {
+            $r = $by->get($p->id);
+            $t = (int) ($r->total ?? 0);
+
+            return ['name' => $p->name, 'department' => $p->department, 'total' => $t, 'done' => (int) ($r->done ?? 0), 'late_done' => (int) ($r->late_done ?? 0), 'open' => (int) ($r->open_n ?? 0),
+                'overdue' => (int) ($r->overdue ?? 0), 'routine' => (int) ($r->routine ?? 0), 'routine_done' => (int) ($r->routine_done ?? 0), 'pct' => $t ? (int) round(($r->done ?? 0) / $t * 100) : null];
+        })->values()->all();
+
+        return ['columns' => [$this->col('name', 'Staff'), $this->col('department', 'Department'), $this->col('total', 'Tasks', 'int'), $this->col('done', 'Done', 'int'), $this->col('late_done', 'Done late', 'int'),
+            $this->col('open', 'Open', 'int'), $this->col('overdue', 'Overdue', 'int'), $this->col('routine', 'Routine tasks', 'int'), $this->col('routine_done', 'Routine done', 'int'), $this->col('pct', 'Completion %', 'pct')],
+            'rows' => $rows, 'totals' => $this->totals($rows, ['total', 'done', 'late_done', 'open', 'overdue', 'routine', 'routine_done']),
+            'chart' => ['x' => 'name', 'series' => [['key' => 'done', 'label' => 'Done', 'color' => '#22c55e'], ['key' => 'overdue', 'label' => 'Overdue', 'color' => '#ef4444']]]];
+    }
+
+    private function routineTasks(object $c): array
+    {
+        $rows = $this->taskRows($c)->whereNotNull('template_id')->selectRaw("title, MAX(category) category, COUNT(*) total, SUM(status='done') done,
+            SUM(status='done' AND completed_at <= due_at) on_time, SUM(status='done' AND completed_at > due_at) late, SUM(status='open' AND due_at < NOW()) missed")
+            ->groupBy('template_id', 'title')->orderBy('title')->get()->map(fn ($r) => ['name' => $r->title, 'category' => $r->category, 'total' => (int) $r->total, 'done' => (int) $r->done,
+                'on_time' => (int) $r->on_time, 'late' => (int) $r->late, 'missed' => (int) $r->missed, 'pct' => $r->total ? (int) round($r->done / $r->total * 100) : null])->all();
+
+        return ['columns' => [$this->col('name', 'Routine task'), $this->col('category', 'Category'), $this->col('total', 'Due', 'int'), $this->col('done', 'Done', 'int'), $this->col('on_time', 'On time', 'int'),
+            $this->col('late', 'Late', 'int'), $this->col('missed', 'Missed', 'int'), $this->col('pct', 'Completion %', 'pct')],
+            'rows' => $rows, 'totals' => $this->totals($rows, ['total', 'done', 'on_time', 'late', 'missed']),
+            'chart' => ['x' => 'name', 'series' => [['key' => 'on_time', 'label' => 'On time', 'color' => '#22c55e'], ['key' => 'late', 'label' => 'Late', 'color' => '#f59e0b'], ['key' => 'missed', 'label' => 'Missed', 'color' => '#ef4444']]]];
     }
 
     private function payrollSummary(object $c): array

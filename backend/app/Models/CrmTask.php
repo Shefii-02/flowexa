@@ -13,7 +13,7 @@ class CrmTask extends Model
 
     protected $fillable = [
         'company_id', 'contact_id', 'deal_id', 'lead_id', 'synced_task_id', 'assigned_to', 'created_by',
-        'title', 'description', 'type', 'priority', 'status', 'due_at', 'completed_at', 'cancelled_at', 'cancel_reason', 'replaced_by_id',
+        'title', 'description', 'type', 'priority', 'status', 'due_at', 'completed_at', 'cancelled_at', 'cancel_reason', 'replaced_by_id', 'template_id', 'generated_for', 'category',
     ];
 
     protected $casts = [

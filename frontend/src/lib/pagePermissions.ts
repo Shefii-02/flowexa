@@ -55,7 +55,7 @@ export const PAGE_SECTIONS: PageSection[] = [
     p('/crm/deals', 'Deals Pipeline', 'leads.view_all', 'hr.manage'), p('/crm/segments', 'Segments', 'contacts.view'), p('/crm/blacklist', 'Blacklist', 'blacklist.view'), p('/crm/catalog', 'Catalog', 'catalog.view'),
   ] },
   { section: 'Tasks', pages: [
-    p('/tasks/dashboard', 'Dashboard', 'contacts.view'), p('/tasks', 'Tasks', 'contacts.view', 'tasks.view'), p('/tasks/followups', 'Follow-ups', 'contacts.view'), p('/tasks/calendar', 'Calendar', 'contacts.view'),
+    p('/tasks/dashboard', 'Dashboard', 'contacts.view'), p('/tasks', 'Tasks', 'contacts.view', 'tasks.view'), p('/tasks/followups', 'Follow-ups', 'contacts.view'), p('/tasks/calendar', 'Calendar', 'contacts.view'), p('/tasks/routine', 'Routine tasks', 'contacts.view', 'tasks.manage'),
   ] },
   { section: 'Leads', pages: [
     p('/crm/leads/dashboard', 'Dashboard', 'leads.view'), p('/crm/leads', 'All Leads', 'leads.view'), p('/crm/leads/categories', 'Lead Categories', 'leads.view'),

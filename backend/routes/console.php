@@ -41,6 +41,7 @@ Schedule::command('hr:mark-absent')->everyFifteenMinutes()->withoutOverlapping()
 Schedule::command('leads:handover-on-leave')->hourly()->withoutOverlapping();   // companies that turned it on: leads of people on approved leave go to colleagues
 Schedule::command('reports:morning')->dailyAt('09:30');   // day start: today's follow-ups, overdue and new leads, per person
 Schedule::command('reports:daily')->dailyAt('20:30');   // staff who worked and sent no day report: sent for them (marked auto)
+Schedule::command('tasks:generate-recurring')->hourly()->withoutOverlapping();   // routine tasks (daily / weekly / monthly / chosen dates) → each person's tasks for today
 Schedule::command('tasks:remind')->everyMinute()->withoutOverlapping();   // a push 10 minutes before a timed follow-up / task
 Schedule::command('attendance:auto-clock-out')->everyFifteenMinutes()->withoutOverlapping();   // close days left open past the scheduled end (companies that enabled it)
 Schedule::command('leads:check-sla')->everyMinute();

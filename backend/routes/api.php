@@ -986,6 +986,13 @@ Route::prefix('v1')->group(function () {
             Route::post('calendar-events/{id}/complete', [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'complete']);
             Route::post('calendar-events/{id}/no-show',  [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'noShow']);
             Route::delete('calendar-events/{id}',        [\App\Modules\Calendar\Http\Controllers\CalendarController::class, 'destroy']);
+            // Routine tasks (templates → each person's daily tasks); the controller limits them to admins / team leads
+            Route::get('templates',              [\App\Modules\Crm\Http\Controllers\TaskTemplateController::class, 'index'])->middleware('permission:tasks.view,contacts.view,leads.view');
+            Route::post('templates',             [\App\Modules\Crm\Http\Controllers\TaskTemplateController::class, 'store'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::post('templates/run',         [\App\Modules\Crm\Http\Controllers\TaskTemplateController::class, 'run'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::put('templates/{id}',         [\App\Modules\Crm\Http\Controllers\TaskTemplateController::class, 'update'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::post('templates/{id}/toggle', [\App\Modules\Crm\Http\Controllers\TaskTemplateController::class, 'toggle'])->middleware('permission:tasks.manage,contacts.view,leads.view');
+            Route::delete('templates/{id}',      [\App\Modules\Crm\Http\Controllers\TaskTemplateController::class, 'destroy'])->middleware('permission:tasks.delete,contacts.view,leads.view');
             Route::get('dashboard',      [\App\Modules\Analytics\Http\Controllers\SectionDashboardController::class, 'tasks'])->middleware('permission:tasks.view,contacts.view,leads.view');   // before the {id} routes
             Route::get('/',              [TaskController::class, 'index'])->middleware('permission:tasks.view,contacts.view,leads.view');
             Route::post('/',             [TaskController::class, 'store'])->middleware('permission:tasks.manage,contacts.view,leads.view');

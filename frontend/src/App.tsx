@@ -47,6 +47,7 @@ import LeadDetailPage from '@/pages/leads/LeadDetailPage'
 import DealsPage from '@/pages/crm/DealsPage'
 import CrmTasksPage from '@/pages/crm/TasksPage'
 import CalendarPage from '@/pages/crm/CalendarPage'
+import RoutineTasksPage from '@/pages/crm/RoutineTasksPage'
 import SegmentsPage from '@/pages/crm/SegmentsPage'
 import AttendancePage from '@/pages/hr/AttendancePage'
 import HrAttendanceAdminPage from '@/pages/hr/HrAttendanceAdminPage'
@@ -609,6 +610,7 @@ export default function App() {
               <Route path="inbox" element={<InboxHubPage />} />
               <Route path="tasks/followups" element={<CrmTasksPage key="followups" mode="followups" />} />
               <Route path="tasks/calendar" element={<CalendarPage />} />
+              <Route path="tasks/routine" element={<RoutineTasksPage />} />
               {/* old CRM URLs */}
               <Route path="crm/tasks" element={<Navigate to="/tasks" replace />} />
               <Route path="crm/followups" element={<Navigate to="/tasks/followups" replace />} />

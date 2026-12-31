@@ -16,6 +16,7 @@ export default function WorkspaceMenu() {
           <SubLink to="/tasks/dashboard" icon="📊" label="Dashboard" />
           <SubLink to="/tasks" icon="📋" label="Tasks" end badge={counts.tasks_open} />
           <SubLink to="/tasks/followups" icon="🔁" label="Follow-ups" badge={counts.followups_due} />
+          <SubLink to="/tasks/routine" icon="♻️" label="Routine tasks" />
           <SubLink to="/tasks/calendar" icon="📅" label="Calendar" />
         </NestedAccordion>
         <FlatLink to="/todo" icon="✅" label="To-do list" section="todo" badge={notifCounts.todo_open} />
