@@ -148,6 +148,24 @@ class SalesHomeController extends Controller
         return $this->card($request, 'transferred');
     }
 
+    /** GET /app/sales/cards/transferred-to-me?range=today|all */
+    public function cardTransferredToMe(Request $request): SalesListResource
+    {
+        return $this->card($request, 'transferred-to-me');
+    }
+
+    /** GET /app/sales/cards/transferred-from-me?range=today|all */
+    public function cardTransferredFromMe(Request $request): SalesListResource
+    {
+        return $this->card($request, 'transferred-from-me');
+    }
+
+    /** GET /app/sales/cards/switched?range=today|all — switch-lead requests I sent or received */
+    public function cardSwitched(Request $request): SalesListResource
+    {
+        return $this->card($request, 'switched');
+    }
+
     private function card(Request $request, string $card): SalesListResource
     {
         $u = $request->user();

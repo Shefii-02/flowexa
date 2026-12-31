@@ -33,6 +33,9 @@ Route::prefix('sales')->controller(SalesHomeController::class)->group(function (
         Route::get('converted', 'cardConverted');
         Route::get('lost', 'cardLost');
         Route::get('transferred', 'cardTransferred');
+        Route::get('transferred-to-me', 'cardTransferredToMe');
+        Route::get('transferred-from-me', 'cardTransferredFromMe');
+        Route::get('switched', 'cardSwitched');
     });
 
     // for me — the signed-in person's own items, one endpoint per list (offset + limit ≤ 30)

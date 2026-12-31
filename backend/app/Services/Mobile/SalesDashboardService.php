@@ -25,6 +25,9 @@ class SalesDashboardService
         'closed'           => ['Converted', 'green', 'converted', 'won today / all'],
         'lost'             => ['Lost', 'sand', 'lost', 'lost today / all'],
         'transferred'      => ['Transferred', 'lavender', 'transferred', 'moved today / all (to me and from me)'],
+        'transferred_to_me'   => ['Transferred to me', 'lavender', 'transferred-to-me', 'handed to me today / all'],
+        'transferred_from_me' => ['Transferred from me', 'peach', 'transferred-from-me', 'handed away today / all'],
+        'switched'         => ['Switch leads', 'sand', 'switched', 'switch requests today / all'],
     ];
 
     /** @return array{cards: list<array<string,mixed>>} */
