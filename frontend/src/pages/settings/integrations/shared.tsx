@@ -6,6 +6,7 @@ import { Button, Badge, ConfirmModal } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import api from '@/api/client'
+import { ListSkeleton } from '@/components/ui'
 
 export interface GoogleIntegrationInfo {
   id: number
@@ -53,7 +54,7 @@ export function GoogleConnectionBar({ configured, integration, loading, onReload
     catch (e) { toast.error(getError(e)) }
   }
 
-  if (loading) return <p className="text-sm text-gray-400">Loading…</p>
+  if (loading) return <ListSkeleton rows={4} />
 
   if (!configured) {
     return (

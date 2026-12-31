@@ -8,6 +8,7 @@ import { flowBuilderApi, flowNodeApi, leadCategoryApi, surveyFormApi, templateAp
 import { Button, Input, Modal, ConfirmModal, Badge, EmptyState } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const NODE_TYPES = [
@@ -1037,7 +1038,7 @@ export default function FlowNodesPage() {
 
       {/* Nodes */}
       {loading ? (
-        <div className="card p-10 text-center text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : nodes.length === 0 ? (
         <EmptyState icon="🌿" title="No nodes yet" desc="Add a root node"
           action={<Button onClick={() => openCreate(null)}>Add root node</Button>} />

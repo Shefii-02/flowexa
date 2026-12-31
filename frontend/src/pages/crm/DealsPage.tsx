@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { getError } from '@/utils'
 import { InfoDrawer, GuideItem } from './HowItWorks'
 import TeamMembersPanel from '@/components/dashboard/TeamMembersPanel'
+import { PageSkeleton } from '@/components/ui'
 
 const STAGES = ['new', 'qualified', 'proposal', 'negotiation', 'won', 'lost'] as const
 const STAGE_LABEL: Record<string, string> = {
@@ -187,7 +188,7 @@ export default function DealsPage() {
       )}
 
       {loading ? (
-        <div className="text-center py-16 text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : (
         <div className="flex gap-3 overflow-x-auto pb-4">
           {STAGES.map(stage => {

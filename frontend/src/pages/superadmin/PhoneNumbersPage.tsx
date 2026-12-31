@@ -4,6 +4,7 @@ import { phoneApi } from '@/api'
 import { Button, Input, Modal, Badge, EmptyState, ConfirmModal } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 interface PhoneNumber {
   id: number; label: string; phone_number_id: string; display_number: string | null
@@ -69,7 +70,7 @@ export default function PhoneNumbersPage() {
       </div>
 
       {loading ? (
-        <div className="card p-8 text-center text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : list.length === 0 ? (
         <EmptyState icon="📱" title="No phone numbers yet" desc="Add your WhatsApp Business phone number to start sending messages"
           action={<Button onClick={openCreate}>Add phone number</Button>} />

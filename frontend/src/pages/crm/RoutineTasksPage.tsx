@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import { useStaffAgents } from '@/hooks/useStaffAgents'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { getError } from '@/utils'
+import { ListSkeleton } from '@/components/ui'
 
 type Freq = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'dates' | 'once'
 type Template = {
@@ -80,7 +81,7 @@ export default function RoutineTasksPage() {
         </div>
       </div>
 
-      {loading ? <p className="text-sm text-gray-400">Loading…</p> : rows.length === 0 ? <p className="text-sm text-gray-400">No routine tasks yet.</p> : (
+      {loading ? <ListSkeleton rows={4} /> : rows.length === 0 ? <p className="text-sm text-gray-400">No routine tasks yet.</p> : (
         <div className="bg-white border border-gray-200 rounded-xl divide-y">
           {rows.map(t => (
             <div key={t.id} className={`p-3 flex flex-wrap items-center gap-3 ${t.is_active ? '' : 'opacity-50'}`}>

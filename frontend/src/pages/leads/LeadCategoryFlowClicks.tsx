@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { leadCategoryApi } from '@/api'
 import { getError } from '@/utils'
+import { ListSkeleton } from '@/components/ui'
 
 type Cat = { id: number; name: string; color: string }
 type Staff = { id: number; name: string }
@@ -202,7 +203,7 @@ export default function LeadCategoryFlowClicks({ cat, onOpenContact, onChanged }
 
       {/* table */}
       <div className="flex-1 overflow-auto">
-        {loading && !data ? <p className="p-6 text-sm text-gray-400">Loading…</p> : hits.length === 0 ? (
+        {loading && !data ? <ListSkeleton rows={4} /> : hits.length === 0 ? (
           <div className="p-10 text-center text-sm text-gray-400">
             {sum.clicks === 0 && !filters.from && !filters.to && status === 'all' && !query ? 'No one has reached a node tagged with this category yet. Clicks are recorded from now on.' : 'No clicks match these filters.'}
           </div>

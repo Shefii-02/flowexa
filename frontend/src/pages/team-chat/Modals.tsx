@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { api as http } from '@/api/client'
 import { errMsg, getInfo, listUsers, peekInfo, tcPost, type ChatInfo, type Member } from './teamChatApi'
 import ChatAvatar from './ChatAvatar'
+import { PageSkeleton } from '@/components/ui'
 
 function Shell({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -130,7 +131,7 @@ export function GroupInfoModal({ chatId, myId, canDelete, onClose, onChanged, on
   const load = () => getInfo(chatId).then(setInfo).catch(e => toast.error(errMsg(e)))
   useEffect(() => { load() }, [chatId]) // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (fn: () => Promise<unknown>, after?: () => void) => { try { await fn(); await load(); onChanged(); after?.() } catch (e) { toast.error(errMsg(e)) } }
-  if (!info) return <Shell title="Chat info" onClose={onClose}><div className="p-10 text-center text-sm text-gray-400">Loading…</div></Shell>
+  if (!info) return <Shell title="Chat info" onClose={onClose}><PageSkeleton /></Shell>
   const group = info.type === 'group'; const admin = info.my_role === 'admin'
   const canAdd = admin || !info.only_admins_add; const canEdit = admin || !info.only_admins_edit
   const mute = (v: boolean, duration?: string) => act(() => http.post(`/team-chat/chats/${chatId}/mute`, { muted: v, ...(duration ? { duration } : {}) }))
@@ -227,7 +228,7 @@ export function RecentlyDeletedModal({ onClose, onRestored }: { onClose: () => v
     <Shell title="Recently deleted" onClose={onClose} wide>
       <div className="overflow-y-auto p-4">
         <p className="mb-3 text-xs text-gray-500">Deleted chats and groups can be brought back for {data?.days ?? 30} days. After that they are removed for good.</p>
-        {!data ? <div className="p-8 text-center text-sm text-gray-400">Loading…</div> : rows.length === 0 ? <div className="p-8 text-center text-sm text-gray-400">Nothing to recover.</div> : rows.map(r => (
+        {!data ? <PageSkeleton /> : rows.length === 0 ? <div className="p-8 text-center text-sm text-gray-400">Nothing to recover.</div> : rows.map(r => (
           <div key={`${r.kind}-${r.id}`} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-sky-50">
             <ChatAvatar name={r.name} group={r.type === 'group'} src={r.avatar} size={40} />
             <div className="min-w-0 flex-1">

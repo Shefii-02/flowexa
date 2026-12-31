@@ -35,6 +35,16 @@ class InboxList
         return ['items' => $this->withLead(array_slice($slice, 0, $limit), (int) $u->company_id), 'has_more' => count($slice) > $limit];
     }
 
+    /** Chats of my leads with unread messages, all channels (the Home Inbox badge). */
+    public function unreadTotal(User $u): int
+    {
+        $wa = $this->safe(fn () => (int) DB::table('wa_conversations')->where('company_id', $u->company_id)->where('assigned_to', $u->id)->where('unread_count', '>', 0)->count(), 0);
+        $social = $this->safe(fn () => (int) DB::table('instagram_conversations as c')->join('leads as l', 'l.id', '=', 'c.lead_id')
+            ->where('c.company_id', $u->company_id)->where('l.assigned_to', $u->id)->whereNull('l.deleted_at')->where('c.unread_count', '>', 0)->count(), 0);
+
+        return $wa + $social;
+    }
+
     private function row(string $ch, $id, $leadId, $name, $phone, $preview, $at, $unread, $sourceId, ?string $stage = null): array
     {
         return ['channel' => $ch, 'conversation_id' => $id, 'lead_id' => $leadId ? (int) $leadId : null, 'name' => $name ?: $phone, 'phone' => $phone, 'stage' => $stage,

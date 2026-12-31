@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { metaAdsApi } from '../api/meta-ads'
 import { AudienceSetForm } from './AudienceSetForm'
 import { emptyAudienceDraft, toDraft, type AudienceSet, type AudienceSetDraft, type AudienceTemplate } from './types'
+import { PageSkeleton } from '@/components/ui'
 
 type EditorState =
   | { mode: 'closed' }
@@ -105,7 +106,7 @@ export default function AudienceSetsPage() {
       </div>
 
       {loading ? (
-        <div className="text-sm text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : sets.length === 0 ? (
         <EmptyState
           icon="🎯"

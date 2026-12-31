@@ -4,6 +4,7 @@ import api from '@/api/client'
 import { Button, Input } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { ListSkeleton } from '@/components/ui'
 
 type Limits = Record<string, number>
 
@@ -32,7 +33,7 @@ export default function SenderLimitsPage() {
     } catch (e) { toast.error(getError(e)) } finally { setSaving(false) }
   }
 
-  if (!vals) return <p className="text-sm text-gray-400 py-10 text-center">Loading…</p>
+  if (!vals) return <ListSkeleton rows={4} />
 
   return (
     <div className="space-y-5 max-w-3xl">

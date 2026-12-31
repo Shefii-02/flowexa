@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { leadActivityApi, leadApi } from '@/api'
 import { Drawer } from '@/components/ui'
 import { getError } from '@/utils'
+import { ListSkeleton } from '@/components/ui'
 
 type Thread = { id: number; label: string; last: string | null; last_at: string | null }
 type Msg = { id: number; from: 'them' | 'us'; text: string; at: string | null; via?: string | null; failed?: boolean }
@@ -72,7 +73,7 @@ function ChannelCard({ leadId, channel, threads, primary }: { leadId: number; ch
         </p>
         <button type="button" className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${m.tone}`} onClick={() => setOpen(true)}>Open chat ›</button>
       </div>
-      {msgs === null ? <p className="text-xs text-gray-400">Loading…</p>
+      {msgs === null ? <ListSkeleton rows={4} />
         : msgs.length === 0 ? <p className="text-xs text-gray-400">{err ?? 'No messages yet.'}</p>
         : <Bubbles msgs={msgs.slice(-4)} />}
 
@@ -83,7 +84,7 @@ function ChannelCard({ leadId, channel, threads, primary }: { leadId: number; ch
               {threads.map((t) => <option key={t.id} value={t.id}>{t.label} · {when(t.last_at)}</option>)}
             </select>
           )}
-          {msgs === null ? <p className="text-sm text-gray-400">Loading…</p> : msgs.length === 0 ? <p className="text-sm text-gray-400">No messages yet.</p> : <Bubbles msgs={msgs} />}
+          {msgs === null ? <ListSkeleton rows={4} /> : msgs.length === 0 ? <p className="text-sm text-gray-400">No messages yet.</p> : <Bubbles msgs={msgs} />}
           <p className="text-[11px] text-gray-400">Read-only here — reply from the {channel === 'instagram' ? 'Instagram inbox' : 'website chat inbox'}.</p>
         </div>
       </Drawer>

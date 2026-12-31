@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { api } from '@/api/client'
 import { downloadBlob, thisMonth } from '@/utils'
 import { PageHeader, Modal, err, inp } from './hrShared'
+import { ListSkeleton } from '@/components/ui'
 
 const TONE: Record<string, string> = { P: 'bg-green-100 text-green-700', A: 'bg-red-100 text-red-700', HD: 'bg-amber-100 text-amber-700', L: 'bg-blue-100 text-blue-700', WO: 'bg-gray-100 text-gray-500', H: 'bg-purple-100 text-purple-700', '—': 'text-gray-300' }
 const SAMPLE = 'staff,date,in,out,status,note\nanjali@example.com,2026-12-08,09:30,18:15,,\nRahul Menon,2026-12-09,,,absent,No show\n'
@@ -26,7 +27,7 @@ export default function HrAttendanceRegisterPage() {
         <button onClick={() => window.print()} className="text-sm border border-gray-200 rounded-lg px-3 py-2">🖨 Print</button>
         <button onClick={() => setImporting(true)} className="text-sm bg-indigo-600 text-white rounded-lg px-3 py-2">⬆ Import attendance (CSV)</button>
       </div>
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
+      {!data ? <ListSkeleton rows={4} /> : (
         <div className="bg-white border border-gray-200 rounded-xl overflow-x-auto">
           <table className="text-xs border-collapse">
             <thead><tr className="text-gray-500">

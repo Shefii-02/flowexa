@@ -5,6 +5,7 @@ import { subscribeStaffEvent } from '@/socket/staffSocket'
 import { EmojiButton, VoiceButton } from '@/components/chat/ComposerTools'
 import ChatAvatar from './ChatAvatar'
 import { adminMessages, command, tcGet, tcPost, dayOf, emitTyping, errMsg, getInfo, listMessages, timeOf, type ChatInfo, type Msg } from './teamChatApi'
+import { PageSkeleton } from '@/components/ui'
 
 /** Fill the fields some endpoints omit (the admin transcript has no reactions / receipts) so rendering never reads `undefined`. */
 const normalizeMsg = (m: Msg): Msg => ({ ...m, reactions: m.reactions ?? [], seen_by_count: m.seen_by_count ?? 0, delivered_count: m.delivered_count ?? 0, recipients: m.recipients ?? 0, mentions: m.mentions ?? [] })
@@ -288,7 +289,7 @@ export default function ChatRoom({ chatId, myId, admin = false, title, avatar, i
       </div>
 
       <div ref={listRef} onScroll={onScroll} className="flex-1 space-y-1 overflow-y-auto px-4 py-4" onClick={() => setMenu(null)}>
-        {loading && <div className="py-10 text-center text-sm text-gray-400">Loading…</div>}
+        {loading && <PageSkeleton />}
         {!loading && msgs.length === 0 && <div className="py-16 text-center text-sm text-gray-400">No messages yet — say hello 👋</div>}
         {msgs.map((m, i) => {
           const prev = msgs[i - 1]

@@ -7,6 +7,7 @@ import { usePermission } from '@/store'
 import MessageBody, { messageLabel } from '@/components/chat/MessageBody'
 import Ticks from '@/components/chat/Ticks'
 import { AttachButton, EmojiButton, MessageActions, ReplyBar, VoiceButton } from '@/components/chat/ComposerTools'
+import { ListSkeleton } from '@/components/ui'
 
 // Chat on a lead's page: a small preview card (latest messages) and a drawer with the contact's chats listing + the thread.
 // Everything here is read-only and passes peek=1, so looking at a chat never clears the agents' unread count.
@@ -144,7 +145,7 @@ export function LeadChatCard({ contactId, phone, name, onOpen, leadId, waFirst =
         </p>
       )}
       {chats.error && !useWa ? <p className="text-xs text-red-500">{chats.error}</p>
-        : loading || shown === null ? <p className="text-xs text-gray-400">Loading…</p>
+        : loading || shown === null ? <ListSkeleton rows={4} />
         : shown.length === 0 ? <p className="text-xs text-gray-400">{waOnly ? `No WhatsApp Chat conversation with ${label} yet.` : inboxOnly ? `No WhatsApp Cloud conversation with ${label} yet.` : `No chat with ${label} yet.`}</p>
         : (
           <button onClick={onOpen} className="w-full text-left rounded-lg p-2 flex flex-col gap-1.5" style={{ background: '#efeae2' }} title="Open the chats">
@@ -431,7 +432,7 @@ export function LeadChatDrawer({ open, contactId, phone, name, onClose, leadId, 
         {/* chats listing */}
         <div className="border-b border-gray-100 max-h-40 overflow-auto">
           <p className="px-5 pt-3 pb-1 text-[11px] uppercase tracking-wide text-gray-400">Chats ({chats.convs.length})</p>
-          {chats.loading ? <p className="px-5 pb-3 text-xs text-gray-400">Loading…</p>
+          {chats.loading ? <ListSkeleton rows={4} />
             : chats.convs.length === 0 ? <p className="px-5 pb-3 text-xs text-gray-400">No chats with this contact yet.</p>
             : chats.convs.map(c => (
               <button key={c.id} onClick={() => setActiveId(c.id)}

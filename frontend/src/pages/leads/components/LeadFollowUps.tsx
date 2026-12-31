@@ -8,6 +8,7 @@ import { Button } from '@/components/ui'
 import { fmt, getError, priorityConfig } from '@/utils'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 import LeadTimeline, { ViewToggle, useTimelineMode, dateTimeLabel, Legend, type Tone, type TimelineItem } from './LeadTimeline'
+import { ListSkeleton } from '@/components/ui'
 
 type Task = { id: number; title: string; description: string | null; priority: string; status: 'open' | 'done' | 'cancelled'; due_at: string | null; cancel_reason: string | null; assignee?: { name: string } | null; creator?: { name: string } | null }
 
@@ -89,7 +90,7 @@ export default function LeadFollowUps({ leadId, assignedTo, reloadKey = 0, onCha
             <ViewToggle mode={mode} onChange={setMode} />
           </div>
           {mode === 'timeline' && <div className="mb-3"><Legend /></div>}
-          {!rows ? <p className="text-sm text-gray-400">Loading…</p> : (
+          {!rows ? <ListSkeleton rows={4} /> : (
             <LeadTimeline mode={mode} variant="followup" empty="No follow-ups on this lead yet." items={rows.map((t): TimelineItem => ({
               id: t.id,
               at: t.due_at,

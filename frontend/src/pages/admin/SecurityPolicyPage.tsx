@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '@/api/client'
 import { inputCls, PageTitle } from '../hr/hrPeople'
+import { ListSkeleton } from '@/components/ui'
 
 type Policy = { require_2fa_admins: boolean; min_password_length: number; require_password_complexity: boolean; session_timeout_minutes: number | null; ip_allowlist: string[] }
 
@@ -9,7 +10,7 @@ type Policy = { require_2fa_admins: boolean; min_password_length: number; requir
 export default function SecurityPolicyPage() {
   const [p, setP] = useState<Policy | null>(null); const [ip, setIp] = useState(''); const [list, setList] = useState('')
   useEffect(() => { api.get('/admin/security-policy').then(r => { setP(r.data.data); setList((r.data.data.ip_allowlist ?? []).join('\n')); setIp(r.data.your_ip) }).catch(() => toast.error('Could not load the policy.')) }, [])
-  if (!p) return <p className="p-8 text-sm text-gray-400">Loading…</p>
+  if (!p) return <ListSkeleton rows={4} />
   const save = async () => {
     try {
       const r = await api.put('/admin/security-policy', { ...p, ip_allowlist: list.split(/[\s,]+/).map(x => x.trim()).filter(Boolean) })

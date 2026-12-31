@@ -5,6 +5,7 @@ import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { instagramApi, type IgAccount, type IgAutomation, type IgMedia } from './api/instagram'
 import { AiScheduleSection } from '@/components/ai/AiScheduleSection'
+import { ListSkeleton } from '@/components/ui'
 
 interface RuleDraft {
   id?: number
@@ -148,7 +149,7 @@ export default function InstagramAutomationsPage() {
       )}
 
       {loading ? (
-        <p className="text-sm text-gray-400">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : !account ? (
         <EmptyState icon="📸" title="Connect an Instagram account first"
           desc="Automations run on a connected account" />

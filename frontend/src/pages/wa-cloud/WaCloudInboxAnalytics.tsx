@@ -5,6 +5,7 @@ import {
 } from 'recharts'
 import { api } from '@/api/client'
 import { PageHeader } from '@/pages/wa-chat/components/PageHeader'
+import { PageSkeleton } from '@/components/ui'
 
 type DailyPoint = { inbound: number; outbound: number }
 type Summary = {
@@ -159,7 +160,7 @@ export default function WaCloudInboxAnalytics({
       {error ? (
         <div className="text-center text-sm text-red-500 py-16">{error}</div>
       ) : loading || !data ? (
-        <div className="text-center text-sm text-gray-400 py-16">Loading…</div>
+        <PageSkeleton />
       ) : (
         <>
           {/* Message tiles */}

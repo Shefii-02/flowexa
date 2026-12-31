@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { PageHeader, StaffMultiSelect, err, inp } from './hrShared'
+import { PageSkeleton } from '@/components/ui'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -73,7 +74,7 @@ export default function HrOfficeDetailsPage() {
     <div className="p-6 mx-auto space-y-5">
       <PageHeader icon="🏢" title="Office Details" sub="Working hours, geofence and payroll rules for the whole company" />
 
-      {!s ? <div className="text-gray-400">Loading…</div> : (
+      {!s ? <PageSkeleton /> : (
         <div className="space-y-4">
           {/* Tabs */}
           <div className="flex gap-1 border-b border-gray-200 overflow-x-auto">

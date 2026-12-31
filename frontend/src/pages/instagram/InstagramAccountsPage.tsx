@@ -8,6 +8,7 @@ import { fmt, getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { ConnectMethodDialog, SetupChecklistDialog } from './ConnectDialogs'
 import { instagramApi, type IgAccount, type IgConversionLog, type IgMedia, type IgPage } from './api/instagram'
+import { ListSkeleton } from '@/components/ui'
 
 const META_APP_ID = import.meta.env.VITE_META_APP_ID as string | undefined
 const FB_SCOPES = 'pages_show_list,pages_read_engagement,pages_messaging,instagram_basic,instagram_manage_messages,instagram_manage_comments,instagram_manage_insights,instagram_manage_events'
@@ -248,7 +249,7 @@ export default function InstagramAccountsPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-400">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : accounts.length === 0 ? (
         <EmptyState icon="📸" title="No Instagram account connected"
           desc="Connect your Instagram professional account to automate comment replies and DMs"

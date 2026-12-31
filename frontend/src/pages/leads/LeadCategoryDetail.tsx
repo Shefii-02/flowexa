@@ -6,6 +6,7 @@ import { getError } from '@/utils'
 import ContactInfoDrawer from '../inbox/ContactInfoDrawer'
 import LeadCategoryFlowClicks, { AssignWholeCategory } from './LeadCategoryFlowClicks'
 import '../inbox/inbox.css'
+import { ListSkeleton } from '@/components/ui'
 
 // One lead category in detail: the contacts in it (labels, latest lead, campaigns, last chat), add / remove contacts,
 // and a drawer per contact with their chat, lead + CRM details, campaigns and labels.
@@ -57,7 +58,7 @@ function AddContactsModal({ cat, onClose, onAdded }: { cat: Cat; onClose: () => 
           <input className="mt-3 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="Search name or number" value={search} onChange={e => setSearch(e.target.value)} autoFocus />
         </div>
         <div className="overflow-auto flex-1">
-          {loading ? <p className="p-5 text-sm text-gray-400">Loading…</p> : rows.length === 0 ? <p className="p-5 text-sm text-gray-400">No contacts found.</p> : rows.map(c => (
+          {loading ? <ListSkeleton rows={4} /> : rows.length === 0 ? <p className="p-5 text-sm text-gray-400">No contacts found.</p> : rows.map(c => (
             <label key={c.id} className="flex items-center gap-3 px-5 py-2.5 border-b border-gray-50 cursor-pointer hover:bg-gray-50">
               <input type="checkbox" checked={!!picked[c.id]} onChange={() => setPicked(p => { const n = { ...p }; n[c.id] ? delete n[c.id] : (n[c.id] = c); return n })} />
               <span className="flex-1 min-w-0"><span className="text-sm text-gray-900">{c.name || '—'}</span><span className="block text-xs text-gray-400 font-mono">{c.phone}</span></span>
@@ -154,7 +155,7 @@ export default function LeadCategoryDetail({ cat, onClose, onChanged }: { cat: C
         </div>
 
         <div className="flex-1 overflow-auto">
-          {loading && !data ? <p className="p-6 text-sm text-gray-400">Loading…</p> : contacts.length === 0 ? (
+          {loading && !data ? <ListSkeleton rows={4} /> : contacts.length === 0 ? (
             <div className="p-10 text-center text-sm text-gray-400">{query ? 'No contacts match.' : 'No contacts in this category yet — use “+ Add contacts”.'}</div>
           ) : (
             <table className="w-full text-sm">

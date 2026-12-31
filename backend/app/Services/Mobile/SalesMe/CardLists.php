@@ -27,19 +27,8 @@ class CardLists
         $empty = ['items' => [], 'has_more' => false, 'total' => 0];
 
         try {
-            $q = match ($card) {
-                'my-leads'          => $this->myLeads($u, $range),
-                'new-leads'         => $this->myLeads($u, $range, 'new'),
-                'follow-ups'        => $this->tasks($u, $range === 'today' ? 'today_pending' : 'all_pending', $range),
-                'missed-follow-ups' => $this->tasks($u, 'missed_pending', $range),
-                'missed'            => $this->calls($u, $range, true),
-                'contacted'         => $this->calls($u, $range, false),
-                'converted'         => $this->closed($u, $range, 'enrolled', 'enrolled_at'),
-                'lost'              => $this->closed($u, $range, 'lost', 'lost_at'),
-                'transferred'       => $this->transferred($u, $range),
-                default             => abort(404),
-            };
-            $total = (clone $q)->count(DB::raw('distinct l.id'));
+            $q = $this->query($u, $card, $range);
+            $total = $this->countOf($q);
             $rows = $q->orderByDesc('at')->offset($offset)->limit($limit + 1)->get();
             $page = ['items' => $rows->take($limit)->map(fn ($x) => $this->row($x))->values()->all(), 'has_more' => $rows->count() > $limit, 'total' => $total];
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
@@ -50,6 +39,41 @@ class CardLists
         }
 
         return ['card' => $card, 'range' => $range] + $page;
+    }
+
+    /** One card's list for a range; the Home card figures use countOf() on this same query, so a card and its list can't disagree. */
+    private function query(User $u, string $card, string $range)
+    {
+        return match ($card) {
+            'my-leads'          => $this->myLeads($u, $range),
+            'new-leads'         => $this->myLeads($u, $range, 'new'),
+            'follow-ups'        => $this->tasks($u, $range === 'today' ? 'today_pending' : 'all_pending', $range),
+            'missed-follow-ups' => $this->tasks($u, 'missed_pending', $range),
+            'missed'            => $this->calls($u, $range, true),
+            'contacted'         => $this->calls($u, $range, false),
+            'converted'         => $this->closed($u, $range, 'enrolled', 'enrolled_at'),
+            'lost'              => $this->closed($u, $range, 'lost', 'lost_at'),
+            'transferred'       => $this->transferred($u, $range),
+            default             => abort(404),
+        };
+    }
+
+    /** Leads in the list (one row per lead). */
+    private function countOf($q): int
+    {
+        return (int) DB::query()->fromSub(clone $q, 'x')->count();
+    }
+
+    /** @return array{today:int, all:int} the two tab totals of a card */
+    public function totals(User $u, string $card): array
+    {
+        return ['today' => $this->countOf($this->query($u, $card, 'today')), 'all' => $this->countOf($this->query($u, $card, 'all'))];
+    }
+
+    /** one row per lead: the latest date / note of its calls, follow-ups or moves */
+    private function perLead($q)
+    {
+        return $q->groupBy('l.id', 'l.stage', 'l.priority', 'l.source', 'c.name', 'c.phone');
     }
 
     private function base(User $u)
@@ -80,15 +104,15 @@ class CardLists
             }
         }
 
-        return $q->selectRaw('t.due_at as at, t.title as note');
+        return $this->perLead($q)->selectRaw('MAX(t.due_at) as at, MAX(t.title) as note');
     }
 
     private function calls(User $u, string $range, bool $missed)
     {
-        return $this->base($u)->join('lead_activities as a', 'a.lead_id', '=', 'l.id')->where('a.company_id', $u->company_id)
+        return $this->perLead($this->base($u)->join('lead_activities as a', 'a.lead_id', '=', 'l.id')->where('a.company_id', $u->company_id)
             ->where('a.kind', 'call')->where('a.user_id', $u->id)->where('a.direction', $missed ? '=' : '!=', 'missed')
             ->when($range === 'today', fn ($q) => $q->where('a.happened_at', '>=', Carbon::today()))
-            ->selectRaw('a.happened_at as at, a.direction as note');
+            )->selectRaw('MAX(a.happened_at) as at, MAX(a.direction) as note');
     }
 
     private function closed(User $u, string $range, string $stage, string $col)
@@ -101,13 +125,13 @@ class CardLists
     private function transferred(User $u, string $range)
     {
         $uid = (int) $u->id;
-        return $this->base($u)->join('lead_events as e', 'e.lead_id', '=', 'l.id')->where('e.company_id', $u->company_id)
+        return $this->perLead($this->base($u)->join('lead_events as e', 'e.lead_id', '=', 'l.id')->where('e.company_id', $u->company_id)
             ->whereIn('e.event', ['assigned', 'reassigned_bulk'])
             ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.from')) REGEXP '^[0-9]+\$'")
             ->where(fn ($w) => $w->whereRaw("CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.to')) AS UNSIGNED) = ?", [$uid])
                 ->orWhereRaw("CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.from')) AS UNSIGNED) = ?", [$uid]))
             ->when($range === 'today', fn ($q) => $q->where('e.created_at', '>=', Carbon::today()))
-            ->selectRaw("e.created_at as at, IF(CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.to')) AS UNSIGNED) = ?, 'to me', 'from me') as note", [$uid]);
+            )->selectRaw("MAX(e.created_at) as at, MAX(IF(CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.to')) AS UNSIGNED) = ?, 'to me', 'from me')) as note", [$uid]);
     }
 
     private function row(object $x): array

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api as http } from '@/api/client'
 import { useAppSelector } from '@/store'
+import { ListSkeleton } from '@/components/ui'
 
 type Todo = { id: number; title: string; status: string; priority: string | null; due_at: string | null }
 const DOT: Record<string, string> = { low: '#9ca3af', medium: '#f59e0b', high: '#ef4444' }
@@ -65,7 +66,7 @@ export default function TodoPage() {
             {t === 'open' ? `To do (${open.length})` : `Done (${done.length})`}</button>))}
       </div>
 
-      {loading ? <p className="text-sm text-gray-400">Loading…</p> : list.length === 0 ? (
+      {loading ? <ListSkeleton rows={4} /> : list.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500">{tab === 'open' ? 'Nothing to do — enjoy! 🎉' : 'No completed tasks yet.'}</div>
       ) : (
         <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white">

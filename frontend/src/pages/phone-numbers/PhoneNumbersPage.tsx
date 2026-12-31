@@ -7,6 +7,7 @@ import { Button, Input, Modal, Badge, EmptyState, ConfirmModal } from '@/compone
 import { getError } from '@/utils'
 import { loadFacebookSdk } from '@/lib/facebookSdk'
 import toast from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 const META_APP_ID = import.meta.env.VITE_META_APP_ID as string | undefined
 const META_WA_CONFIG_ID = import.meta.env.VITE_META_WA_CONFIG_ID as string | undefined
@@ -119,7 +120,7 @@ export default function PhoneNumbersPage() {
       </div>
 
       {loading ? (
-        <div className="card p-8 text-center text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : list.length === 0 ? (
         <EmptyState icon="📱" title="No phone numbers yet" desc="Add your WhatsApp Business phone number to start sending messages"
           action={<Button onClick={() => planLim.guard() && openCreate()}>Add phone number</Button>} />

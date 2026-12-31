@@ -6,6 +6,7 @@ import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import MediaPickerModal from '@/components/MediaPickerModal'
 import { instagramApi, type AttachmentKind, type IgAccount, type IgConversation, type IgFlowRun, type IgMessage } from './api/instagram'
+import { ListSkeleton } from '@/components/ui'
 
 const SOURCE_LABEL: Record<string, { label: string; cls: string }> = {
   automation: { label: 'Automation', cls: 'text-amber-600' },
@@ -189,7 +190,7 @@ export default function InstagramInboxPage({ channel = 'instagram' }: { channel?
             ))}
           </div>
           {loading ? (
-            <p className="p-4 text-sm text-gray-400">Loading…</p>
+            <ListSkeleton rows={4} />
           ) : threads.length === 0 ? (
             <p className="p-4 text-sm text-gray-400">{accountId ? 'No conversations for this account.' : 'No conversations.'}</p>
           ) : threads.map(t => (

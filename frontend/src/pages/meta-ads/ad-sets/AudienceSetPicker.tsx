@@ -6,6 +6,7 @@ import { fmt, getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { metaAdsApi } from '../api/meta-ads'
 import { emptyAudienceDraft, toDraft, type AudienceSet, type AudienceSetDraft, type AudienceTemplate, type IdName } from '../audiences/types'
+import { ListSkeleton } from '@/components/ui'
 
 export type AudienceChoice =
   | { kind: 'set'; id: number; name: string }
@@ -76,7 +77,7 @@ export function AudienceSetPicker({ onChoose }: { onChoose: (c: AudienceChoice) 
         </div>
 
         {loading ? (
-          <p className="text-sm text-gray-400 py-8 text-center">Loading…</p>
+          <ListSkeleton rows={4} />
         ) : tab === 'saved' ? (
           filteredSets.length === 0 ? (
             <p className="text-sm text-gray-400 py-8 text-center">No saved audiences. Build one from the Audience Sets page or start from a template.</p>

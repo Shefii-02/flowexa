@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { metaAdsApi } from '../api/meta-ads'
 import { AiCampaignBuilder } from './AiCampaignBuilder'
 import { pid } from '@/lib/publicId'
+import { PageSkeleton } from '@/components/ui'
 
 const OBJECTIVES = [
   { value: 'LEAD_GENERATION', label: 'Lead Generation', icon: '🎯', desc: 'Collect leads from interested people' },
@@ -100,7 +101,7 @@ export default function MetaCampaignsPage() {
         </div>
       </div>
 
-      {loading ? <div className="card p-8 text-center text-gray-400">Loading...</div>
+      {loading ? <PageSkeleton />
       : campaigns.length === 0 ? (
         <EmptyState icon="📢" title="No campaigns yet"
           desc="Create your first Meta campaign to start running Facebook and Instagram ads"

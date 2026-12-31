@@ -18,6 +18,8 @@ Route::prefix('sales')->controller(SalesHomeController::class)->group(function (
     // the My leads page: ?filter=all|new|contacted|follow_ups|missed|called|won|lost|transferred|installments_missed|installments_upcoming|tasks_missed|tasks_pending|tasks_upcoming
     Route::get('my_leads', 'myLeads');
 
+    Route::get('quick-counts', 'quickCounts');   // badges on the Home quick actions: My day, Follow-ups, Inbox, Missed, My tasks
+
     Route::get('inbox', 'inbox');   // chats of my leads on every channel, newest first (?channel=)
 
     // one page per Home stat card: ?range=today|all&offset&limit — see CardLists

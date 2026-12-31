@@ -14,6 +14,7 @@ import MediaPickerModal from '@/components/MediaPickerModal'
 import WaText from '@/components/shared/WaText'
 import CarouselCardsEditor, { CarouselPreview, CarouselCard, CardMedia, CarouselMediaFormat, newCard, carouselIssues, newCardUid } from './CarouselCardsEditor'
 import { pid } from '@/lib/publicId'
+import { PageSkeleton } from '@/components/ui'
 
 const CATEGORIES = ['MARKETING', 'UTILITY', 'AUTHENTICATION']
 const LANGUAGES  = [
@@ -735,7 +736,7 @@ export default function TemplatesPage() {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-gray-400">Loading...</div>
+          <PageSkeleton />
         ) : templates.length === 0 ? (
           <EmptyState icon="📄" title="No templates" desc="Create your first WA template and submit it to Meta for approval"
             action={<Button onClick={() => planLim.guard() && openCreate()}>Create template</Button>} />
@@ -1849,7 +1850,7 @@ export default function TemplatesPage() {
 //         </div>
 
 //         {loading ? (
-//           <div className="p-8 text-center text-gray-400">Loading...</div>
+//           <PageSkeleton />
 //         ) : templates.length === 0 ? (
 //           <EmptyState icon="📄" title="No templates" desc="Create your first WA template and submit it to Meta for approval"
 //             action={<Button onClick={openCreate}>Create template</Button>} />
@@ -2526,7 +2527,7 @@ export default function TemplatesPage() {
 //         </div>
 
 //         {loading ? (
-//           <div className="p-8 text-center text-gray-400">Loading...</div>
+//           <PageSkeleton />
 //         ) : templates.length === 0 ? (
 //           <EmptyState icon="📄" title="No templates" desc="Create your first WA template and submit it to Meta for approval"
 //             action={<Button onClick={openCreate}>Create template</Button>} />

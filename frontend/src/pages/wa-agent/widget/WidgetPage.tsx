@@ -14,6 +14,7 @@ import { PermissionGate } from '@/components/ui/PermissionGate'
 import { widgetApi, type ChatWidget } from './api'
 import { widgetSlug } from './chats/util'
 import { pid } from '@/lib/publicId'
+import { ListSkeleton } from '@/components/ui'
 
 type WaSession = { id: number; session_name: string; status: string }
 
@@ -278,7 +279,7 @@ export default function WidgetPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-400">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : widgets.length === 0 ? (
         <EmptyState icon="💬" title="No widget yet"
           desc="Create one, paste the snippet on your site, and start capturing leads"

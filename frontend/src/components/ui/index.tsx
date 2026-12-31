@@ -239,7 +239,38 @@ export const ColorDot = ({ color, size = 8 }: { color: string; size?: number }) 
 
 // ── Loading Skeleton ──────────────────────────────────────────────────────────
 export const Skeleton = ({ className }: { className?: string }) => (
-  <div className={cn('animate-pulse bg-gray-200 rounded', className)} />
+  <div className={cn('skeleton-shimmer rounded', className)} />
+)
+
+/** Rows like a list of people / tasks / chats: round avatar + two lines. */
+export const ListSkeleton = ({ rows = 5 }: { rows?: number }) => (
+  <div className="space-y-4 p-4" aria-busy="true" aria-label="Loading">
+    {Array.from({ length: rows }).map((_, i) => (
+      <div key={i} className="flex items-center gap-3">
+        <Skeleton className="h-10 w-10 rounded-full flex-shrink-0" />
+        <div className="flex-1 space-y-2"><Skeleton className={cn('h-3.5', i % 2 ? 'w-1/3' : 'w-1/2')} /><Skeleton className="h-3 w-3/4" /></div>
+        <Skeleton className="h-3 w-12" />
+      </div>
+    ))}
+  </div>
+)
+
+/** Stat cards while they load. */
+export const CardGridSkeleton = ({ count = 6 }: { count?: number }) => (
+  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" aria-busy="true" aria-label="Loading">
+    {Array.from({ length: count }).map((_, i) => (
+      <div key={i} className="rounded-xl border border-gray-100 bg-white p-4 space-y-3"><Skeleton className="h-6 w-1/3" /><Skeleton className="h-3 w-2/3" /></div>
+    ))}
+  </div>
+)
+
+/** A whole page while its first data loads: heading, a row of cards, then a list. */
+export const PageSkeleton = () => (
+  <div className="space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Loading">
+    <div className="space-y-2"><Skeleton className="h-6 w-48" /><Skeleton className="h-3 w-72 max-w-full" /></div>
+    <CardGridSkeleton count={4} />
+    <div className="rounded-xl border border-gray-100 bg-white"><ListSkeleton rows={5} /></div>
+  </div>
 )
 
 export const TableSkeleton = ({ rows = 5, cols = 4 }: { rows?: number; cols?: number }) => (

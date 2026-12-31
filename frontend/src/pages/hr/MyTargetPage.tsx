@@ -1,6 +1,7 @@
 import { thisMonth } from '@/utils'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
+import { PageSkeleton } from '@/components/ui'
 
 type Weekly = { label: string; sold: number; percent: number | null }
 type LeaderRow = { user_id: number; name: string; percent: number; rank: number; is_me: boolean }
@@ -29,7 +30,7 @@ export default function MyTargetPage() {
   }, [month])
   useEffect(() => { load() }, [load])
 
-  if (loading || !data) return <div className="p-6 text-center text-gray-400">Loading…</div>
+  if (loading || !data) return <PageSkeleton />
 
   const pct = data.progress
   const noTarget = data.target <= 0

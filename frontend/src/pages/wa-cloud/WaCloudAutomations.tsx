@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
+import { PageSkeleton } from '@/components/ui'
 
 const RULE_TYPES = [
   { value: 'welcome_message',    label: 'Welcome Message' },
@@ -242,7 +243,7 @@ export function RulesTab() {
       </div>
 
       {loading ? (
-        <div className="text-center py-16 text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : rules.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <div className="text-4xl mb-3">⚡</div>

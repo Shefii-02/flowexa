@@ -9,6 +9,7 @@
 
 import { useEffect, useState, type ComponentType } from 'react'
 import { flowAiApi } from '@/api'
+import { ListSkeleton } from '@/components/ui'
 
 export const MAX_LIST_OPTIONS = 10
 export const MAX_BUTTONS = 3
@@ -377,7 +378,7 @@ export function AiAgentPicker({ agentId, kbIds, onChange }: {
       </div>
       <div>
         <label className="label text-xs">Answer from <span className="text-gray-400">({kbIds.length ? `${kbIds.length} selected` : 'all knowledge'})</span></label>
-        {state === 'loading' ? <p className="text-xs text-gray-400">Loading…</p> : ready.length === 0 ? (
+        {state === 'loading' ? <ListSkeleton rows={4} /> : ready.length === 0 ? (
           <p className="text-xs text-gray-400">No knowledge documents yet — add some under AI Agent → Knowledge Base. Until then the agent has nothing to answer from.</p>
         ) : (
           <div className="max-h-36 overflow-y-auto border border-gray-200 rounded-lg bg-white divide-y divide-gray-100">

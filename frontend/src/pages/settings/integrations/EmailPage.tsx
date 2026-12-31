@@ -5,6 +5,7 @@ import { Button, Input, Textarea, Badge, Modal, ConfirmModal } from '@/component
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import api from '@/api/client'
+import { ListSkeleton } from '@/components/ui'
 
 interface EmailIntegrationInfo {
   id: number
@@ -98,7 +99,7 @@ function EmailIntegrationCard() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-400 mt-4">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : !integration ? (
         <div className="mt-4">
           {form ? (

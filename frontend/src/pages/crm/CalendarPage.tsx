@@ -14,6 +14,7 @@ import { Button, Input, Textarea, Badge, Modal, ConfirmModal, EmptyState } from 
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import api from '@/api/client'
+import { ListSkeleton } from '@/components/ui'
 
 type EventType = 'appointment' | 'followup' | 'callback' | 'meeting'
 type EventStatus = 'scheduled' | 'completed' | 'cancelled' | 'no_show'
@@ -301,7 +302,7 @@ export default function CalendarPage() {
       ) : (
         // agenda: the same month as a list
         <div className="space-y-5">
-          {loading ? <p className="text-sm text-gray-400">Loading…</p> : days.filter(d => isSameMonth(d, cursor) && dayEvents(d).length).length === 0 ? (
+          {loading ? <ListSkeleton rows={4} /> : days.filter(d => isSameMonth(d, cursor) && dayEvents(d).length).length === 0 ? (
             <EmptyState icon="📅" title={`Nothing booked in ${format(cursor, 'MMMM')}`} desc="Appointments, followups and scheduled callbacks will show up here" action={<Button onClick={() => openCreate()}>Book something</Button>} />
           ) : days.filter(d => isSameMonth(d, cursor) && dayEvents(d).length).map(d => (
             <div key={dayKey(d)}>

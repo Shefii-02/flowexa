@@ -5,6 +5,7 @@ import { useDecodedParams as useParams } from '@/lib/publicId'
 import { superadminApi } from '@/api'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 type Perm = { key: string; label: string; type: string }
 type Catalogue = Record<string, Perm[]>
@@ -64,7 +65,7 @@ export default function CompanyPermissionsPage() {
     catch (e) { toast.error(getError(e)) }
   }
 
-  if (loading) return <div className="p-6 text-gray-400">Loading…</div>
+  if (loading) return <PageSkeleton />
 
   const dirty = role && (edited.size !== role.permissions.length || [...edited].some(k => !role.permissions.includes(k)))
 

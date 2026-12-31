@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
+import { PageSkeleton } from '@/components/ui'
 
 type Opt = {
   phone_numbers: { id: number; label?: string; display_number?: string | null }[]
@@ -148,7 +149,7 @@ export default function ReplyRoutingTab() {
         </div>
       </div>
 
-      {loading ? <div className="text-center py-16 text-gray-400">Loading…</div> : routes.length === 0 ? (
+      {loading ? <PageSkeleton /> : routes.length === 0 ? (
         <div className="text-center py-14 bg-white border border-dashed border-gray-300 rounded-2xl">
           <div className="text-4xl mb-2">🔀</div>
           <p className="font-medium text-gray-700">No routing chains yet</p>

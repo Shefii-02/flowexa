@@ -10,6 +10,7 @@ import { ConnectMethodDialog } from './ConnectDialogs'
 import { Avatar, Sparkline, handleOf, triggerMeta, triggersFor } from './autodm/parts'
 import type { AutoDmTrigger, Channel } from './api/instagram'
 import { pid } from '@/lib/publicId'
+import { ListSkeleton } from '@/components/ui'
 
 const dateFmt = (s: string) => new Date(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 const pillBtn = 'rounded-full px-4 py-2 text-sm font-medium'
@@ -70,7 +71,7 @@ export default function InstagramAutoDmPage({ channel = 'instagram' }: { channel
     return [...f].sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : sort === 'runs' ? (b.runs ?? 0) - (a.runs ?? 0) : +new Date(b.updated_at) - +new Date(a.updated_at))
   }, [list, q, sort, account?.id])
 
-  if (loading) return <p className="p-6 text-sm text-gray-400">Loading…</p>
+  if (loading) return <ListSkeleton rows={4} />
 
   // ── not connected ──
   if (accounts.length === 0) return (
@@ -221,7 +222,7 @@ function RunsDrawer({ a, onClose }: { a: AutoDm; onClose: () => void }) {
   return (<div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
     <aside className="h-full w-full max-w-md overflow-y-auto bg-white p-5" onClick={e => e.stopPropagation()}>
       <div className="mb-4 flex items-center"><h3 className="flex-1 font-semibold">Runs · {a.name}</h3><button onClick={onClose} aria-label="Close" className="text-xl text-gray-400">×</button></div>
-      {runs === null && <p className="text-sm text-gray-400">Loading…</p>}
+      {runs === null && <ListSkeleton rows={4} />}
       {runs?.length === 0 && <p className="text-sm text-gray-400">No runs yet.</p>}
       <div className="space-y-4">{runs?.map(r => (
         <div key={r.id} className="rounded-xl border border-gray-200 p-3 text-sm">
@@ -275,7 +276,7 @@ function ActivityTab({ channel }: { channel: Channel }) {
         </select>
         <button onClick={() => void load()} className="rounded-xl border border-gray-200 px-3 py-1.5 text-sm">Refresh</button>
       </div>
-      {loading ? <p className="p-6 text-sm text-gray-400">Loading…</p> : rows.length === 0 ? (
+      {loading ? <ListSkeleton rows={4} /> : rows.length === 0 ? (
         <p className="p-6 text-center text-sm text-gray-400">No events yet. Comment on a post or DM the account to see it here.</p>
       ) : (
         <ul className="divide-y divide-gray-50">
@@ -321,7 +322,7 @@ function MonitorTab({ channel }: { channel: Channel }) {
   }, [range, channel])
   useEffect(() => { void load(); const t = setInterval(() => void load(), 15000); return () => clearInterval(t) }, [load])
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 1000); return () => clearInterval(t) }, [])
-  if (!d) return <p className="p-6 text-sm text-gray-400">Loading…</p>
+  if (!d) return <ListSkeleton rows={4} />
 
   const maxHour = Math.max(1, ...d.hourly.map(h => h.count))
   const r = d.runs

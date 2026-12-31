@@ -5,6 +5,7 @@ import {
 } from 'recharts'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 type Filters = { stage?: string; source?: string; category?: string; assigned_to?: string; unassigned?: boolean }
 type ReportResult = {
@@ -153,7 +154,7 @@ export default function LeadsReportPage({ embedded = false }: { embedded?: boole
       </div>
 
       {loading || !result ? (
-        <div className="text-center py-16 text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : (
         <>
           <div className="text-sm text-gray-500">{result.total} {result.total === 1 ? 'lead' : 'leads'} in range</div>

@@ -6,6 +6,7 @@ import { Button, Drawer, EmptyState, Input, Modal, Pagination, Select, TableSkel
 import { PRIORITIES, PriorityBadge, STATUSES, StatusBadge, TicketComposer, TicketThread, saveBlob } from '@/components/support/ticketUi'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { ListSkeleton } from '@/components/ui'
 
 const EMPTY = { subject: '', description: '', priority: 'medium', department_id: '' }
 
@@ -157,7 +158,7 @@ export default function SupportTicketsPage() {
 
       {/* Ticket thread */}
       <Drawer open={!!openId} onClose={() => setOpenId(null)} size="lg" title={t ? `${t.ticket_no} · ${t.subject}` : 'Ticket'}>
-        {!t ? <p className="text-sm text-gray-400 py-8 text-center">Loading…</p> : (
+        {!t ? <ListSkeleton rows={4} /> : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
               <StatusBadge value={t.status} /><PriorityBadge value={t.priority} />

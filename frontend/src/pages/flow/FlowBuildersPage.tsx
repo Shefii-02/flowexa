@@ -15,6 +15,7 @@ import { FlowImportExportModal } from './components/FlowImportExportModal.tsx'
 import toast from 'react-hot-toast'
 import SeedSamplesButton from '@/components/shared/SeedSamplesButton'
 import { pid } from '@/lib/publicId'
+import { PageSkeleton } from '@/components/ui'
 
 const TRIGGER_TYPES = [
   { value: 'default', label: 'Default',  icon: '🌿', desc: 'Fallback when no other flow matches' },
@@ -203,7 +204,7 @@ export default function FlowBuildersPage() {
 
       {/* ── Builder list ── */}
       {loading ? (
-        <div className="card p-10 text-center text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : builders.length === 0 ? (
         <EmptyState
           icon="🌿"
@@ -874,7 +875,7 @@ function MoreMenu({
 //       </div>
 
 //       {loading ? (
-//         <div className="card p-8 text-center text-gray-400">Loading...</div>
+//         <PageSkeleton />
 //       ) : builders.length === 0 ? (
 //         <EmptyState icon="🌿" title="No flow builders" desc="Create your first WhatsApp chatbot flow"
 //           action={<Button onClick={openCreate}>Create flow builder</Button>} />
@@ -1248,7 +1249,7 @@ function MoreMenu({
 //       )} */}
 
 //       {loading ? (
-//         <div className="card p-8 text-center text-gray-400">Loading...</div>
+//         <PageSkeleton />
 //       ) : builders.length === 0 ? (
 //         <EmptyState icon="🌿" title="No flow builders" desc="Create your first WhatsApp chatbot flow"
 //           action={<Button onClick={openCreate}>Create flow builder</Button>} />

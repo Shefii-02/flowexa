@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import { getError } from '@/utils'
 import { InfoDrawer, GuideItem } from './HowItWorks'
+import { PageSkeleton } from '@/components/ui'
 
 type Filters = {
   lead_stage?: string
@@ -144,7 +145,7 @@ export default function SegmentsPage() {
 
 
       {loading ? (
-        <div className="text-center py-16 text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : segments.length === 0 ? (
         <div data-testid="sample-hint" className="text-center py-16 text-gray-400"><div className="text-4xl mb-3">🧩</div>No segments yet.<div className="text-sm mt-1">Click <b className="text-indigo-600">Add sample data</b> above to see a few example smart lists.</div></div>
       ) : (

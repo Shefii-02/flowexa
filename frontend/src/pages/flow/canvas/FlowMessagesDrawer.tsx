@@ -5,6 +5,7 @@ import { flowSettingsApi } from '@/api'
 import { Button } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { ListSkeleton } from '@/components/ui'
 
 type S = {
   nosession_action: 'message' | 'welcome' | 'both'; unknown_message: string
@@ -75,7 +76,7 @@ export default function FlowMessagesDrawer({ builderId, open, onClose }: { build
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-gray-50 p-4">
-          {loading || !s ? <p className="text-sm text-gray-400">Loading…</p> : (<>
+          {loading || !s ? <ListSkeleton rows={4} /> : (<>
             <Card title="1 · First message / text we don't recognise" sub="A customer with no active chat sends something that is not a greeting (hi, menu…) or one of this flow's keywords, for example “ok” or a random word. Choose what they get. (Mid-chat, an unrecognised message always gets the reply below.)">
               <div className="space-y-2">
                 {([

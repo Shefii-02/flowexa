@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '@/api/client'
 import { TYPE_META } from './ReplyRoutingTab'
+import { PageSkeleton } from '@/components/ui'
 
 type A = {
   totals: { events: number; handled: number; fallback: number; skipped: number; failed: number; handled_rate: number }
@@ -48,7 +49,7 @@ export default function AutomationAnalyticsTab() {
         </div>
       </div>
 
-      {loading ? <div className="text-center py-16 text-gray-400">Loading…</div> : !a ? <div className="text-center py-16 text-gray-400">Could not load analytics.</div> : (
+      {loading ? <PageSkeleton /> : !a ? <div className="text-center py-16 text-gray-400">Could not load analytics.</div> : (
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <Kpi label="Routed conversations" value={a.totals.events} color="#4f46e5" />

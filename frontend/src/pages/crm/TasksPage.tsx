@@ -8,6 +8,7 @@ import { askCallOutcome, startCall } from '@/lib/callOutcome'
 import toast from 'react-hot-toast'
 import { getError } from '@/utils'
 import { pid } from '@/lib/publicId'
+import { PageSkeleton } from '@/components/ui'
 
 type Tab = 'todo' | 'scheduled' | 'followup'
 const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
@@ -196,7 +197,7 @@ export default function TasksPage({ mode = 'tasks' }: { mode?: 'tasks' | 'follow
         </div>)}
 
       {loading ? (
-        <div className="text-center py-16 text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : tasks.length === 0 ? (
         <div className="text-center py-16 text-gray-400"><div className="text-4xl mb-3">📋</div>Nothing here yet.</div>
       ) : (

@@ -21,6 +21,7 @@ import NotificationModes from './NotificationModes'
 import StaffFormDrawer from '../staff/StaffFormDrawer'
 import { pid } from '@/lib/publicId'
 import { useSettingsTabs, type SettingsTabId, type SettingsTabDef } from '@/lib/settingsTabs'
+import { PageSkeleton } from '@/components/ui'
 
 // ── Tab definitions ───────────────────────────────────────────────────────────
 
@@ -163,7 +164,7 @@ function PermissionsTab() {
     finally { setSyncing(false) }
   }
 
-  if (loading) return <div className="text-sm text-gray-400 py-8 text-center">Loading…</div>
+  if (loading) return <PageSkeleton />
 
   const systemRoles = roles.filter(r => r.is_system)
   const totalPerms = catalogue.reduce((n, g) => n + g.permissions.length, 0)

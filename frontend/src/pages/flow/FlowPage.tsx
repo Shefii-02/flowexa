@@ -1,3 +1,4 @@
+import { PageSkeleton } from '@/components/ui'
 // // src/pages/flow/FlowNodesPage.tsx
 // import { useEffect, useState, useCallback, useMemo } from 'react'
 // import { useSearchParams } from 'react-router-dom'
@@ -203,7 +204,7 @@
 //       </div>
 
 //       {loading ? (
-//         <div className="card p-8 text-center text-gray-400">Loading...</div>
+//         <PageSkeleton />
 //       ) : nodes.length === 0 ? (
 //         <EmptyState icon="🌿" title="No nodes yet" desc="Add a root node to start this flow"
 //           action={<Button onClick={() => openCreate(null)}>Add root node</Button>} />

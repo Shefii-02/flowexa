@@ -7,6 +7,7 @@ import { getError } from '@/utils'
 import { loadFacebookSdk } from '@/lib/facebookSdk'
 import { instagramApi, type IgAccount, type MessengerPage } from '@/pages/instagram/api/instagram'
 import { SetupChecklistDialog } from '@/pages/instagram/ConnectDialogs'
+import { ListSkeleton } from '@/components/ui'
 
 const META_APP_ID = import.meta.env.VITE_META_APP_ID as string | undefined
 // Permissions Messenger automation needs: list Pages, send/receive messages, subscribe webhooks, read + reply to comments.
@@ -73,7 +74,7 @@ export default function MessengerPagesPage() {
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5">
         <h2 className="mb-3 font-semibold text-gray-900">Connected Pages</h2>
-        {loading ? <p className="text-sm text-gray-400">Loading…</p> : accounts.length === 0 ? (
+        {loading ? <ListSkeleton rows={4} /> : accounts.length === 0 ? (
           <p className="text-sm text-gray-500">No Page connected yet.</p>
         ) : (
           <ul className="divide-y divide-gray-100">

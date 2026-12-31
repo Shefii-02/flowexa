@@ -8,6 +8,7 @@ import ConnectAdAccountModal from './ConnectAdAccountModal'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { metaAdsApi } from '../api/meta-ads'
+import { PageSkeleton } from '@/components/ui'
 
 /** How long the saved token has left — Meta tokens last about 60 days, then ads and lead capture stop until it is renewed. */
 export function tokenState(expires: string | null | undefined): { text: string; tone: 'red' | 'amber' | 'gray' } | null {
@@ -63,7 +64,7 @@ export default function AdAccountPage() {
         💡 <strong>Meta ads billing is separate from your WA wallet.</strong> Ad spend is charged directly to your Meta ad account's payment method — not deducted from message credits.
       </div>
 
-      {loading ? <div className="card p-8 text-center text-gray-400">Loading...</div>
+      {loading ? <PageSkeleton />
       : accounts.length === 0 ? (
         <EmptyState icon="📊" title="No ad accounts connected"
           desc="Connect your Meta ad account to start creating and managing Facebook & Instagram ads"

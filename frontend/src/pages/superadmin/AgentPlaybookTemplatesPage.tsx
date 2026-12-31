@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { confirmDialog } from '@/lib/confirmDialog'
 import { api } from '@/api/client'
 import { toast } from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 type QualificationQuestion = { key: string; question: string; type?: string; required?: boolean; options?: string[] }
 
@@ -111,7 +112,7 @@ export default function AgentPlaybookTemplatesPage() {
       </div>
 
       {loading ? (
-        <div className="text-center py-16 text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : (
         <div className="space-y-2">
           {items.map((t) => (

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import type { BreakType, BreakSession, Attendance } from './hrShared'
 import LeaveTab from './LeaveTab'
 import RegularizeBox from './RegularizeBox'
+import { PageSkeleton, ListSkeleton } from '@/components/ui'
 
 type MeResponse = {
   profile: { attendance_type: string; work_mode: string }
@@ -160,7 +161,7 @@ export default function AttendancePage() {
     } finally { setBusy(false) }
   }
 
-  if (loading || !me) return <div className="p-6 text-center text-gray-400">Loading…</div>
+  if (loading || !me) return <PageSkeleton />
 
   const t = me.today
   const clockedIn = !!t?.clock_in_at && !t?.clock_out_at
@@ -294,7 +295,7 @@ export default function AttendancePage() {
                 className="text-sm border border-gray-200 rounded-lg px-2 py-1" />
             </div>
             {historyLoading ? (
-              <p className="text-sm text-gray-400 text-center py-6">Loading…</p>
+              <ListSkeleton rows={4} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">

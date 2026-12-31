@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
 import { getError } from '@/utils'
+import { ListSkeleton } from '@/components/ui'
 
 type Kind = 'appointment' | 'followup' | 'callback' | 'meeting'
 type Item = { key: string; kind: Kind; title: string; at: Date; until?: Date; status: string; note?: string | null; who?: string | null }
@@ -101,7 +102,7 @@ export default function LeadCalendar({ leadId, reloadKey = 0 }: { leadId: number
           {selected ? format(selected, 'EEEE, d MMMM') : `All of ${format(cursor, 'MMMM')}`}
           {selected && <button type="button" className="ml-2 text-xs font-normal text-brand-600 hover:underline" onClick={() => setSelected(null)}>show the whole month</button>}
         </p>
-        {items === null ? <p className="text-xs text-gray-400">Loading…</p>
+        {items === null ? <ListSkeleton rows={4} />
           : shown.length === 0 ? <p className="text-xs text-gray-400">Nothing booked or due{selected ? ' on this day' : ' this month'}.</p>
           : (
             <ul className="divide-y divide-gray-100">

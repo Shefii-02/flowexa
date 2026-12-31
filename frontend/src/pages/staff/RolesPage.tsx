@@ -9,6 +9,7 @@ import type { Role, PermissionGroup } from '@/types'
 import PagePermissionMatrix from '@/components/permissions/PagePermissionMatrix'
 import { Drawer } from '@/components/ui'
 import { sectionedGroups } from '@/lib/pagePermissions'
+import { PageSkeleton } from '@/components/ui'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -568,7 +569,7 @@ export default function RolesPage() {
       </div>
 
       {loading ? (
-        <div className="text-sm text-gray-400 py-12 text-center">Loading…</div>
+        <PageSkeleton />
       ) : (
         <>
           {/* Company roles */}

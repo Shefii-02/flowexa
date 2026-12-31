@@ -5,6 +5,7 @@ import { api } from '@/api/client'
 import ConversationFlowTab from '@/pages/wa-chat/pages/ConversationFlowTab'
 import LeadQuestionsTab from '@/pages/wa-chat/pages/LeadQuestionsTab'
 import ActivityTab from '@/pages/wa-chat/pages/ActivityTab'
+import { PageSkeleton } from '@/components/ui'
 
 // The "Automation Rules" list (auto-reply / trigger rules) is hidden for now — set to true to bring it back; nothing else changes.
 const SHOW_RULES = false
@@ -209,7 +210,7 @@ export default function AutomationsPage() {
       {SHOW_RULES && (
         <>
       {loading ? (
-        <div className="text-center py-16 text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : rules.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <div className="text-4xl mb-3">⚡</div>

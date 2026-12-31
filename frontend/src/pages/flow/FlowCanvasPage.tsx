@@ -19,6 +19,7 @@ import FlowCanvasHelpDrawer from './canvas/FlowCanvasHelpDrawer'
 import FlowMessagesDrawer from './canvas/FlowMessagesDrawer'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { ListSkeleton } from '@/components/ui'
 
 interface FlowNode {
   id: number; parent_id: number | null
@@ -262,7 +263,7 @@ function Canvas() {
         </aside>
 
         <div ref={wrap} className="relative min-w-0 flex-1" onDrop={onDrop} onDragOver={onDragOver}>
-          {loading ? <p className="p-6 text-sm text-gray-400">Loading…</p> : (
+          {loading ? <ListSkeleton rows={4} /> : (
             <ReactFlow
               nodes={rfNodes} edges={edges} nodeTypes={nodeTypes}
               onNodesChange={onNodesChange} onConnect={onConnect}

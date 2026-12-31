@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { stickyApi, type StickyNote } from '@/api'
+import { ListSkeleton } from '@/components/ui'
 
 const PALETTE = ['#fde68a', '#fecaca', '#fed7aa', '#bbf7d0', '#bfdbfe', '#ddd6fe', '#fbcfe8', '#e5e7eb', '#a7f3d0', '#fef08a']
 
@@ -48,7 +49,7 @@ export default function StickyNotesPage() {
         <button onClick={add} className="rounded-full bg-black px-5 py-2 text-sm font-medium text-white">+ New note</button>
       </div>
 
-      {loading ? <p className="text-sm text-gray-400">Loading…</p> : shown.length === 0 ? (
+      {loading ? <ListSkeleton rows={4} /> : shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-300 p-10 text-center text-sm text-gray-500">
           {notes.length === 0 ? 'No notes yet. Click “New note” to write your first.' : 'No notes match your search.'}</div>
       ) : (

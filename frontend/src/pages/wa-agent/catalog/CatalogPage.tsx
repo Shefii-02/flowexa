@@ -6,6 +6,7 @@ import { fmt, getError, downloadBlob } from '@/utils'
 import toast from 'react-hot-toast'
 import { usePermission } from '@/store'
 import { catalogApi, type IndustryTemplate, type Listing, type AttributeField, type DriveFile } from './api'
+import { ListSkeleton } from '@/components/ui'
 
 type Draft = {
   id?: number
@@ -244,7 +245,7 @@ export default function CatalogPage() {
       )}
 
       {loading ? (
-        <p className="text-sm text-gray-400">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : shown.length === 0 ? (
         <EmptyState icon="📦" title={`No ${noun}s yet`}
           desc="Add your catalog so the AI can answer accurately and match customer requirements"

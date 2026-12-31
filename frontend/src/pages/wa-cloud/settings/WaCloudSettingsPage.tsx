@@ -4,6 +4,7 @@ import { Button, Input } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import CrmSyncPanel from '@/components/settings/CrmSyncPanel'
+import { ListSkeleton } from '@/components/ui'
 
 const TABS = [
   { id: 'credentials', label: '📱 WA Credentials' },
@@ -318,7 +319,7 @@ function BackgroundTab() {
   }, [])
   useEffect(() => { load(); const t = setInterval(load, 10_000); return () => clearInterval(t) }, [load])
 
-  if (loading && !data) return <p className="text-sm text-gray-400">Loading…</p>
+  if (loading && !data) return <ListSkeleton rows={4} />
   const items = data?.items ?? [], campaigns = data?.campaigns ?? []
   return (
     <div className="space-y-4">

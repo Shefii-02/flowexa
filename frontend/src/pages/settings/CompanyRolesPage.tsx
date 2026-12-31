@@ -5,6 +5,7 @@ import { Button, Input, Modal, ConfirmModal, Badge, EmptyState } from '@/compone
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { roleApi } from '@/api'
+import { PageSkeleton } from '@/components/ui'
 
 const ALL_PERMISSIONS = [
   { group:'Contacts',   perms:[['contacts.view','View contacts'],['contacts.create','Create contacts'],['contacts.edit','Edit contacts'],['contacts.delete','Delete contacts'],['contacts.import','Import CSV'],['contacts.export','Export CSV']] },
@@ -103,7 +104,7 @@ export default function CompanyRolesPage() {
           Custom roles <span className="text-xs font-normal text-gray-400">— created by your team</span>
         </p>
         {loading ? (
-          <div className="card p-6 text-center text-gray-400 text-sm">Loading...</div>
+          <PageSkeleton />
         ) : customRoles.length === 0 ? (
           <EmptyState icon="🛡️" title="No custom roles" desc="Create custom roles with specific permissions for your team"
             action={<Button onClick={openCreate}>Create custom role</Button>} />

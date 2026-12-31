@@ -3,6 +3,7 @@ import { surveyFormApi, labelApi } from '@/api'
 import { Modal, Button, Badge, EmptyState } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 interface Field { key: string; question_text: string; type: string; options?: string[] }
 interface SurveyForm { id: number; name: string; fields?: Field[] }
@@ -159,7 +160,7 @@ export default function SurveyResponsesModal({ form, onClose }: { form: SurveyFo
       </div>
 
       {loading ? (
-        <div className="text-center py-10 text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : action === 'label' ? (
         <div className="space-y-3">
           <button onClick={() => setAction(null)} className="text-xs text-gray-500 hover:underline">← back</button>

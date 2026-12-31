@@ -11,6 +11,7 @@ import EligibleStaffPanel from './components/EligibleStaffPanel'
 import LeadSourcesPanel from './components/LeadSourcesPanel'
 import LeadSheetPanel from './components/LeadSheetPanel'
 import VerticalTabs, { type VTab } from '@/components/layout/VerticalTabs'
+import { PageSkeleton } from '@/components/ui'
 
 
 type Rule = Record<string, any>
@@ -90,7 +91,7 @@ export default function AssignmentRulesPage() {
     finally { setRunning(false) }
   }
 
-  if (!rule) return <div className="p-6 text-gray-400">Loading…</div>
+  if (!rule) return <PageSkeleton />
 
   const card = 'bg-white rounded-xl border border-gray-200 p-6 space-y-4'
   const input = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm'

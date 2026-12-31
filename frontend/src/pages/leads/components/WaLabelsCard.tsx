@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { contactApi } from '@/api'
 import { WhatsAppIcon } from '@/components/ui/BrandIcons'
 import { getError } from '@/utils'
+import { ListSkeleton } from '@/components/ui'
 
 type Lbl = { id: string; name: string; color: string | null }
 type Block = { session: { id: number; name: string; status: string }; chat_id: string | null; labels: Lbl[]; applied: string[]; error: string | null }
@@ -41,7 +42,7 @@ export default function WaLabelsCard({ contactId }: { contactId: number }) {
       </div>
       <p className="text-[11px] text-gray-400 mb-3">Tags on this customer's chat inside WhatsApp, per number. Tap to add or remove — it changes on WhatsApp too.</p>
 
-      {blocks === null ? <p className="text-xs text-gray-400">Loading…</p>
+      {blocks === null ? <ListSkeleton rows={4} />
         : msg ? <p className="text-xs text-gray-500">{msg}</p>
         : blocks.length === 0 ? <p className="text-xs text-gray-400">This customer has no chat on any of your WhatsApp Chat numbers yet.</p>
         : (

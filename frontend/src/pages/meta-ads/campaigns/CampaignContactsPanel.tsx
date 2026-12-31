@@ -5,6 +5,7 @@ import { TemplateSelector, PhoneNumberSelector } from './CampaignsPage'
 import ChatPeek from './ChatPeek'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { PageSkeleton } from '@/components/ui'
 
 // Per-number delivery detail for one WA Cloud campaign: who it went to, status, how many tries, when it
 // was sent / delivered / read, why it failed — with filters and retry (one, selected, or all failed).
@@ -201,7 +202,7 @@ export default function CampaignContactsPanel({
       </div>
 
       {loading ? (
-        <div className="p-6 text-center text-gray-400 text-sm">Loading…</div>
+        <PageSkeleton />
       ) : rows.length === 0 ? (
         <div className="p-6 text-center text-gray-400 text-sm">No numbers for this filter.</div>
       ) : (

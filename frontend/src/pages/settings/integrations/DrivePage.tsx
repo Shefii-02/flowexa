@@ -7,6 +7,7 @@ import { fmt, getError } from '@/utils'
 import toast from 'react-hot-toast'
 import api from '@/api/client'
 import { useGoogleIntegration, GoogleConnectionBar } from './shared'
+import { ListSkeleton } from '@/components/ui'
 
 interface DriveFile {
   id: string
@@ -167,7 +168,7 @@ function DriveFileManager() {
 
       {/* Files */}
       {loading ? (
-        <p className="text-sm text-gray-400 py-8 text-center">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : files.length === 0 ? (
         <p className="text-sm text-gray-400 py-8 text-center">This folder is empty.</p>
       ) : view === 'grid' ? (

@@ -12,6 +12,7 @@ import { Button, Badge, Input, Textarea } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { instagramApi, type IgFlow, type IgFlowRun, type IgNodeType } from './api/instagram'
+import { ListSkeleton } from '@/components/ui'
 
 type NData = Record<string, any>
 type FNode = Node<NData>
@@ -198,7 +199,7 @@ function Builder() {
 
   const loadRuns = async () => { try { setRuns((await instagramApi.flowRuns(+id!)).data.runs) } catch (e) { toast.error(getError(e)) } }
 
-  if (!flow) return <p className="text-sm text-gray-400">Loading…</p>
+  if (!flow) return <ListSkeleton rows={4} />
 
   const groups = (['Triggers', 'Messages', 'Logic', 'Actions'] as const)
   return (

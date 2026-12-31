@@ -6,6 +6,7 @@ import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { instagramApi, type IgAccount, type IgFlowSummary } from './api/instagram'
 import FlowSampleDrawer, { SAMPLE_FLOW } from './FlowSampleDrawer'
+import { ListSkeleton } from '@/components/ui'
 
 export default function InstagramFlowsPage({ channel = 'instagram' }: { channel?: 'instagram' | 'facebook' }) {
   const navigate = useNavigate()
@@ -87,7 +88,7 @@ export default function InstagramFlowsPage({ channel = 'instagram' }: { channel?
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-400">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : !accountId ? (
         <EmptyState icon={fb ? '💬' : '📸'} title={fb ? 'Connect a Facebook page first' : 'Connect an Instagram account first'} desc={fb ? 'Flows run on a connected page' : 'Flows run on a connected account'} />
       ) : flows.length === 0 ? (

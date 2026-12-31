@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { heldLeadApi } from '@/api'
 import { fmt } from '@/utils'
+import { ListSkeleton } from '@/components/ui'
 
 type Rel = { same_number_contacts: number; leads: { id: number; stage: string; source: string | null; category: string | null; owner: string | null; created_at: string | null; deleted: boolean }[]
   held: { id: number; source: string; status: string; topic: string | null; reason: string | null; hits: number; at: string | null }[] }
@@ -11,7 +12,7 @@ export default function HeldRelated({ id }: { id: number }) {
   const [err, setErr] = useState(false)
   useEffect(() => { heldLeadApi.related(id).then(r => setD(r.data.data)).catch(() => setErr(true)) }, [id])
   if (err) return <p className="text-xs text-gray-400">Could not load the customer's other records.</p>
-  if (!d) return <p className="text-xs text-gray-400">Loading…</p>
+  if (!d) return <ListSkeleton rows={4} />
   const none = d.leads.length === 0 && d.held.length === 0
   return (
     <div className="rounded-lg border border-gray-100 bg-gray-50 p-3 text-xs space-y-2" data-testid="held-related">

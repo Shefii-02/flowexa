@@ -6,6 +6,7 @@ import { Button, Input, Modal, ConfirmModal, Badge, EmptyState, Pagination } fro
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
+import { PageSkeleton } from '@/components/ui'
 
 const EMPTY = { target_url: '', code: '', title: '', expires_at: '', is_active: true }
 
@@ -123,7 +124,7 @@ export default function ShortLinksPage() {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-gray-400">Loading...</div>
+          <PageSkeleton />
         ) : links.length === 0 ? (
           <EmptyState icon="🔗" title="No short links" desc="Create a short link to share in templates, campaigns and chats"
             action={<Button onClick={openCreate}>Create short link</Button>} />
@@ -195,7 +196,7 @@ export default function ShortLinksPage() {
                 className={`px-3 py-1 rounded text-xs border ${days === d ? 'bg-brand-600 text-white border-brand-600' : 'border-gray-300 text-gray-600'}`}>{d} days</button>
             ))}
           </div>
-          {!stats ? <div className="p-6 text-center text-gray-400">Loading...</div> : <>
+          {!stats ? <PageSkeleton /> : <>
             <div className="grid grid-cols-2 gap-3">
               <div className="border rounded p-3"><div className="text-xs text-gray-400">Clicks (last {days} days)</div><div className="text-2xl font-semibold">{stats.period_clicks}</div></div>
               <div className="border rounded p-3"><div className="text-xs text-gray-400">All-time clicks</div><div className="text-2xl font-semibold">{stats.link.total_clicks}</div></div>

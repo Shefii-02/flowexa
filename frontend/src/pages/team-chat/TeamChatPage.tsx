@@ -9,6 +9,7 @@ import ChatRoom from './ChatRoom'
 import ChatAvatar from './ChatAvatar'
 import { DeleteChatModal, GroupInfoModal, NewChatModal, NewGroupModal, RecentlyDeletedModal } from './Modals'
 import { command, dayOf, errMsg, listAllChatsAdmin, listChats, tcGet, tcPost, timeOf, type Chat } from './teamChatApi'
+import { PageSkeleton } from '@/components/ui'
 
 type Tab = 'all' | 'direct' | 'group' | 'unread' | 'admin'
 
@@ -114,7 +115,7 @@ export default function TeamChatPage() {
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-4">
-          {loading && <div className="py-10 text-center text-sm text-gray-400">Loading…</div>}
+          {loading && <PageSkeleton />}
           {!loading && chats.length === 0 && <div className="py-16 text-center text-sm text-gray-400">{q ? 'No chats found' : 'No conversations yet'}</div>}
           {chats.map(c => {
             const active = c.id === sel

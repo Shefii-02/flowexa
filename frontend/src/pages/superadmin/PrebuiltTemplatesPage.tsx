@@ -4,6 +4,7 @@ import { prebuiltTemplateApi } from '@/api'
 import { Button, Input, Select, Modal, Badge, EmptyState, Pagination, ConfirmModal } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { ListSkeleton } from '@/components/ui'
 
 interface Template {
   id: number
@@ -103,7 +104,7 @@ export default function PrebuiltTemplatesPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-400 py-10 text-center">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : rows.length === 0 ? (
         <EmptyState icon="🧩" title="No templates" desc="Adjust the filters or add a template." />
       ) : (

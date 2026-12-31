@@ -7,6 +7,7 @@ import { Button, Badge, EmptyState, Modal, Input } from '@/components/ui'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 import { metaAdsApi } from '../api/meta-ads'
+import { ListSkeleton } from '@/components/ui'
 
 interface LeadForm { id: number; name: string | null; status: string | null; leads_count: number; crm_leads_count: number; last_synced_at: string | null }
 interface MetaLeadRow {
@@ -144,7 +145,7 @@ export default function LeadAdsPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-400">Loading…</p>
+        <ListSkeleton rows={4} />
       ) : leads.length === 0 ? (
         <EmptyState icon="📥" title="No leads yet" desc="Leads from your active lead ads will appear here and in the CRM automatically" />
       ) : (

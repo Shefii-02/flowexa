@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import SeedSamplesButton from '@/components/shared/SeedSamplesButton'
 import SurveyResponsesModal from './SurveyResponsesModal'
 import SurveyPreviewModal from './SurveyPreviewModal'
+import { PageSkeleton } from '@/components/ui'
 
 const FIELD_TYPES = [
   { value: 'text',   label: 'Text',   icon: '💬', desc: 'Free-form answer' },
@@ -165,7 +166,7 @@ export default function SurveyFormsPage() {
       </div>
 
       {loading ? (
-        <div className="card p-8 text-center text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : forms.length === 0 ? (
         <EmptyState icon="📝" title="No survey forms" desc="Create a form to attach to a flow's Survey node"
           action={<Button onClick={openCreate}>Create survey form</Button>} />

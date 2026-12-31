@@ -5,6 +5,7 @@ import {
 } from 'recharts'
 import { api } from '@/api/client'
 import TeamMembersPanel from '@/components/dashboard/TeamMembersPanel'
+import { PageSkeleton } from '@/components/ui'
 
 type Summary = {
   range: { from: string; to: string }
@@ -93,7 +94,7 @@ export default function LeadsSummaryPage() {
       <TeamMembersPanel sections={['leads']} />
 
       {loading || !data ? (
-        <div className="text-center py-16 text-gray-400">Loading…</div>
+        <PageSkeleton />
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

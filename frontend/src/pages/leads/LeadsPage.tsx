@@ -29,6 +29,7 @@ import DuplicateLeadPrompt, { type ExistingLead } from './components/DuplicateLe
 import { useLeadStages } from '@/hooks/useLeadStages'
 import { useLeadPriorities } from '@/hooks/useLeadPriorities'
 import { CallIcon, WhatsAppIcon } from '@/components/ui/BrandIcons'
+import { ListSkeleton } from '@/components/ui'
 
 const shortWhen = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -1341,7 +1342,7 @@ export default function LeadsPage() {
                 </div>
                 <div className="max-h-[45vh] overflow-y-auto divide-y divide-gray-50">
                   {reassignLoadingLeads ? (
-                    <p className="p-3 text-sm text-gray-400 text-center">Loading…</p>
+                    <ListSkeleton rows={4} />
                   ) : reassignVisible.length === 0 ? (
                     <p className="p-3 text-sm text-gray-400 text-center">No leads for this employee.</p>
                   ) : reassignVisible.map((l) => (

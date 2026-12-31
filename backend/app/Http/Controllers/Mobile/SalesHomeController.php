@@ -35,6 +35,12 @@ class SalesHomeController extends Controller
         return new SalesDashboardResource($this->dashboard->forUser($request->user()));
     }
 
+    /** GET /app/sales/quick-counts — the badges on the Home quick actions (mine only). */
+    public function quickCounts(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->dashboard->quickCounts($request->user(), app(InboxList::class))]);
+    }
+
     // ── for me ─────────────────────────────────────────────────────────────
     /** GET /app/sales/me/hot-leads */
     public function hotLeads(Request $request): SalesListResource

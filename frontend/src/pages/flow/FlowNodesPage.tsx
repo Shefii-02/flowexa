@@ -30,6 +30,7 @@ import { FlowPreviewPanel } from './components/FlowPreviewPanel'
 import FlowCanvasHelpDrawer from './canvas/FlowCanvasHelpDrawer'
 import FlowMessagesDrawer from './canvas/FlowMessagesDrawer'
 import { HeaderEditor, OptionsEditor, AiAgentPicker, OptionDraft, optionsFromNode, validateOptions, reuseCandidates, isChildKind, isActionKind, aiKey } from './components/FlowOptionsEditor'
+import { PageSkeleton } from '@/components/ui'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface FlowNode {
@@ -759,7 +760,7 @@ export default function FlowNodesPage() {
 
     {/* Tree */}
     <div className="flex-1 overflow-y-auto p-4">
-      {loading ? <div className="text-center py-20 text-gray-400">Loading…</div>
+      {loading ? <PageSkeleton />
         : nodes.length === 0 ? <EmptyState icon="🌿" title="No nodes" desc="Add a root node" action={<Button onClick={() => planLim.guard() && openCreate(null)}>Add root node</Button>} />
           : <div onDragOver={e => { if (dragEnabled && dragging !== null) { e.preventDefault(); setDropZone('root') } }} onDrop={e => handleDrop(e, 'root')} onDragLeave={() => setDropZone(null)}>
             {roots.map(n => renderNode(n))}
@@ -2089,7 +2090,7 @@ export default function FlowNodesPage() {
 //       {/* ── Node tree ───────────────────────────────────────────────────────── */}
 //       <div className="flex-1 overflow-y-auto p-4">
 //         {loading ? (
-//           <div className="text-center py-20 text-gray-400">Loading…</div>
+//           <PageSkeleton />
 //         ) : nodes.length === 0 ? (
 //           <EmptyState icon="🌿" title="No nodes yet" desc="Add a root node"
 //             action={<Button onClick={() => openCreate(null)}>Add root node</Button>} />

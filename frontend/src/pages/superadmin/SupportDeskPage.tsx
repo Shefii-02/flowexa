@@ -6,6 +6,7 @@ import { Badge, Button, ConfirmModal, Drawer, EmptyState, Input, Modal, Paginati
 import { PRIORITIES, PriorityBadge, STATUSES, StatusBadge, TicketComposer, TicketThread, saveBlob } from '@/components/support/ticketUi'
 import { getError } from '@/utils'
 import toast from 'react-hot-toast'
+import { ListSkeleton } from '@/components/ui'
 
 const hrs = (n: number) => (n ? `${n}h` : '—')
 const dueText = (t: any) => {
@@ -155,7 +156,7 @@ export default function SupportDeskPage() {
 
       <Drawer open={!!openId} onClose={() => setOpenId(null)} size="lg" title={t ? `${t.ticket_no} · ${t.subject}` : 'Ticket'}
         footer={canManage && t ? <Button variant="danger" size="sm" onClick={() => setDel(t)}>Delete ticket</Button> : undefined}>
-        {!t ? <p className="text-sm text-gray-400 py-8 text-center">Loading…</p> : (
+        {!t ? <ListSkeleton rows={4} /> : (
           <div className="space-y-4">
             <div className="text-xs text-gray-500 space-y-0.5">
               <p>🏢 <b className="text-gray-700">{t.company?.name}</b> · {t.created_by}{t.requester_email ? ` (${t.requester_email})` : ''}</p>

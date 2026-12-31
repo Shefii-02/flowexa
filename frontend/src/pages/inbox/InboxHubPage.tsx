@@ -6,6 +6,7 @@ import { api } from '@/api/client'
 import { usePermissionAny } from '@/store'
 import { PAGE_PERMS } from '@/lib/pagePermissions'
 import { WhatsAppIcon } from '@/components/ui/BrandIcons'
+import { ListSkeleton } from '@/components/ui'
 
 type Conv = { channel: string; channel_label: string; id: number; name: string; sub: string | null; preview: string | null; unread: number; at: string | null; status: string; assignee: string | null; to: string }
 
@@ -68,7 +69,7 @@ export default function InboxHubPage() {
       </div>
 
       <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-50">
-        {rows === null && <p className="p-8 text-center text-sm text-gray-400">Loading…</p>}
+        {rows === null && <ListSkeleton rows={4} />}
         {rows?.length === 0 && <p className="p-8 text-center text-sm text-gray-400">{unread || search || channel ? 'No conversations match.' : 'No conversations yet.'}</p>}
         {rows?.map(r => (
           <button key={`${r.channel}-${r.id}`} onClick={() => nav(r.to)} className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-gray-50">

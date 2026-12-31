@@ -3,6 +3,7 @@ import { api } from '@/api/client'
 import { money } from './hrShared'
 import { printPayslip } from '@/lib/printPayslip'
 import { useAppSelector } from '@/store'
+import { PageSkeleton } from '@/components/ui'
 
 type Adjustment = { label: string; amount: number }
 type Payslip = {
@@ -38,7 +39,7 @@ export default function MyPayrollPage() {
   }, [])
   useEffect(() => { load() }, [load])
 
-  if (loading) return <div className="p-6 text-center text-gray-400">Loading…</div>
+  if (loading) return <PageSkeleton />
 
   return (
     <div className="p-6 mx-auto space-y-5">

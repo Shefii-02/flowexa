@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import LeadCategoryDetail from './LeadCategoryDetail'
+import { PageSkeleton } from '@/components/ui'
 
 type LeadCategory = {
   id: number
@@ -198,7 +199,7 @@ export default function LeadCategoriesPage() {
       {/* Table */}
       <div className="card">
         {loading ? (
-          <div className="py-16 text-center text-sm text-gray-400">Loading…</div>
+          <PageSkeleton />
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center text-sm text-gray-400">
             {search ? 'No categories match your search.' : 'No categories yet. Create one to get started.'}

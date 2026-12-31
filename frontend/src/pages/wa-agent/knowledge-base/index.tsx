@@ -4,6 +4,7 @@ import { confirmDialog } from '@/lib/confirmDialog'
 import AgentScopeBar, { useAgentScope } from '@/components/ai/AgentScope'
 import { api } from '@/api/client'
 import { toast } from 'react-hot-toast'
+import { PageSkeleton, ListSkeleton } from '@/components/ui'
 
 type KB = {
   id: number
@@ -284,7 +285,7 @@ export default function KnowledgeBasePage() {
       </div>
 
       {loading ? (
-        <div className="text-center py-16 text-gray-400">Loading...</div>
+        <PageSkeleton />
       ) : items.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <div className="text-4xl mb-3">📚</div>
@@ -462,7 +463,7 @@ export default function KnowledgeBasePage() {
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">Indexed content</label>
                 {viewLoading ? (
-                  <p className="text-sm text-gray-400">Loading…</p>
+                  <ListSkeleton rows={4} />
                 ) : viewChunks.length === 0 ? (
                   <p className="text-sm text-gray-400">No content indexed yet.</p>
                 ) : (
