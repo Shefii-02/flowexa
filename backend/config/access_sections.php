@@ -77,6 +77,11 @@ $sections = [
             'plans.manage', 'team_chat.view', 'team_chat.groups',
         ],
     ],
+    'rnd' => [
+        'label' => 'R&D Lab', 'icon' => '🧪', 'color' => '#8b5cf6',
+        'description' => 'Research & development — only the common tools (tasks, to-do, team chat, notes, attendance). No leads, sales, marketing, HR or accounts data.',
+        'permissions' => ['dashboard.view', 'team_chat.view', 'team_chat.groups'],
+    ],
 ];
 
 // The "pages open to everyone" permissions (pages.*) ride along with every section, so someone whose access comes from sections alone still sees them.

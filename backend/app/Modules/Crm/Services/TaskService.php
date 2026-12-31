@@ -15,7 +15,8 @@ class TaskService
     /** Admin / owner / team lead (the "parent" staff) monitor every task in the company. */
     public function isMonitor(User $u): bool
     {
-        return $u->isSuperAdmin() || $u->isOwner() || in_array($u->role?->name, ['admin', 'team_lead'], true);
+        return $u->isSuperAdmin() || $u->isOwner() || in_array($u->role?->name, ['admin', 'team_lead'], true)
+            || in_array('company_admin', $u->accessSectionKeys(), true);   // a custom-named role that holds the Company Admin section is an admin too
     }
 
     /** Company tasks; everyone else only sees tasks assigned to them or created by them. */

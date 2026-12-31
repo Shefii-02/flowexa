@@ -53,6 +53,7 @@ export const WORKSPACE_LINK_GROUPS: Record<string, string[]> = {
   marketing: ['Work', 'Marketing', 'Messaging', 'Company'],
   hr: ['Work', 'People', 'Company'],
   accounts: ['Work', 'Accounts', 'Company'],
+  rnd: ['Work', 'Company'],
 }
 
 /** The bottom bar for each workspace — Home first, then the pages that team uses most, in order. Pages the person can't open are skipped and the next one fills in. */
@@ -63,6 +64,7 @@ export const WORKSPACE_BARS: Record<string, string[]> = {
   marketing: ['/dashboard', '/wa-chat/message-sender', '/wa-chat/templates', '/inbox', '/wa-chat/chats', '/tasks'],
   hr: ['/dashboard', '/hr/attendance', '/hr/attendance?tab=leave', '/tasks', '/team-chat'],
   accounts: ['/dashboard', '/accounts', '/tasks', '/team-chat', '/todo'],
+  rnd: ['/dashboard', '/tasks', '/todo', '/team-chat', '/sticky-notes'],
 }
 
 const base = (to: string) => to.split('?')[0]

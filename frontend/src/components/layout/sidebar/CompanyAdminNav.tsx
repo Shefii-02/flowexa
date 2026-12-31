@@ -9,7 +9,7 @@ import { cn } from '@/utils'
 // One entry per team instead of 140 links in 20 groups: each switches to that team's own view (the same switch as the header menu). The full tree is
 // one click away under "Show full menu".
 const TEAMS: [key: string, icon: string, label: string][] = [
-  ['sales', '💼', 'Sales'], ['marketing', '📣', 'Marketing'], ['hr', '👥', 'HR'], ['accounts', '🧾', 'Accounts'], ['administrators', '🛡️', 'Administrators'],
+  ['sales', '💼', 'Sales'], ['marketing', '📣', 'Marketing'], ['hr', '👥', 'HR'], ['accounts', '🧾', 'Accounts'], ['administrators', '🛡️', 'Administrators'], ['rnd', '🧪', 'R&D Lab'],
 ]
 
 export function CompanyAdminNav() {

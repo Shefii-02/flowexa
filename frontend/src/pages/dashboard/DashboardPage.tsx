@@ -18,6 +18,7 @@ import MarketingDashboard from './MarketingDashboard'
 import HrDashboard from './HrDashboard'
 import AdminDashboard from '@/pages/admin/AdminDashboard'
 import AccountsHome from '@/pages/accounts/AccountsHome'
+import RndHome from './RndHome'
 import TeamDayOverviewPage from '@/pages/crm/TeamDayOverviewPage'
 import { useNotificationCounts } from '@/lib/useNotificationCounts'
 
@@ -753,6 +754,7 @@ export default function DashboardPage() {
   if (workspace === 'hr') return <HrDashboard />
   if (workspace === 'administrators') return <AdminDashboard />
   if (workspace === 'accounts') return <AccountsHome />
+  if (workspace === 'rnd') return <RndHome />
   if (workspace !== 'sales') return <CompanyDashboard />
   return <SalesHome />
 }

@@ -9,6 +9,7 @@ export const WORKSPACE_GROUPS: Record<string, MenuGroup[]> = {
   marketing: ['channels', 'marketing', 'workspace'],        // no Sales group: leads/payroll/HR/accounts are not marketing's
   hr: ['hr', 'staff'],                         // the HR team sees HR and the staff list — not Accounts, Sales or the marketing tools (short links, media)
   accounts: ['accounts', 'workspace'],
+  rnd: ['workspace'],                          // R&D Lab: only the common tools (tasks, to-do, team chat, notes, links) — system (settings) is always reachable
 }
 
 /** System (settings, billing) is always reachable; no workspace yet = everything. */

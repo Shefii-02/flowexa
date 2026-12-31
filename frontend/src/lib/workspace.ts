@@ -4,7 +4,7 @@ import { useAppSelector } from '@/store'
 /** The "workspace" a person is working in — one of their access sections. It decides the sidebar and the home dashboard (same as the app). */
 export const WORKSPACE_LABELS: Record<string, string> = {
   company_admin: 'Company Admin', administrators: 'Administrators', sales: 'Sales Team',
-  marketing: 'Marketing Team', hr: 'HR Team', accounts: 'Accounts Team',
+  marketing: 'Marketing Team', hr: 'HR Team', accounts: 'Accounts Team', rnd: 'R&D Lab',
 }
 const KEY = 'home_workspace'
 const listeners = new Set<() => void>()
