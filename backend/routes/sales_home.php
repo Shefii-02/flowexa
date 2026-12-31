@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Mobile\SalesHomeController;
+use App\Services\Mobile\SalesMe\CardLists;
 use App\Services\Mobile\SalesTeam\SalesTeamLists;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,21 @@ Route::prefix('sales')->controller(SalesHomeController::class)->group(function (
 
     // the My leads page: ?filter=all|new|contacted|follow_ups|missed|called|won|lost|transferred|installments_missed|installments_upcoming|tasks_missed|tasks_pending|tasks_upcoming
     Route::get('my_leads', 'myLeads');
+
+    Route::get('inbox', 'inbox');   // chats of my leads on every channel, newest first (?channel=)
+
+    // one page per Home stat card: ?range=today|all&offset&limit — see CardLists
+    Route::prefix('cards')->group(function () {
+        Route::get('my-leads', 'cardMyLeads');
+        Route::get('new-leads', 'cardNewLeads');
+        Route::get('follow-ups', 'cardFollowUps');
+        Route::get('missed-follow-ups', 'cardMissedFollowUps');
+        Route::get('missed', 'cardMissed');
+        Route::get('contacted', 'cardContacted');
+        Route::get('converted', 'cardConverted');
+        Route::get('lost', 'cardLost');
+        Route::get('transferred', 'cardTransferred');
+    });
 
     // for me — the signed-in person's own items, one endpoint per list (offset + limit ≤ 30)
     Route::prefix('me')->group(function () {

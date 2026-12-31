@@ -8,6 +8,8 @@ use App\Http\Resources\Mobile\SalesListResource;
 use App\Http\Controllers\SalesTeamHomeController;
 use App\Services\Mobile\SalesDashboardService;
 use App\Services\Mobile\SalesFeedService;
+use App\Services\Mobile\SalesMe\CardLists;
+use App\Services\Mobile\SalesMe\InboxList;
 use App\Services\Mobile\SalesMe\MyLeads;
 use App\Services\Mobile\SalesMe\SalesMeLists;
 use App\Services\Mobile\SalesTeam\SalesTeamLists;
@@ -74,6 +76,78 @@ class SalesHomeController extends Controller
         SalesMeLists::authorize($u);
 
         return new SalesListResource($this->feed->page($u, $request));
+    }
+
+    /** GET /app/sales/inbox?channel=&offset=&limit= */
+    public function inbox(Request $request): SalesListResource
+    {
+        $u = $request->user();
+        SalesMeLists::authorize($u);
+
+        return new SalesListResource(app(InboxList::class)->page($u, $request));
+    }
+
+    // ── one page per stat card (CardLists) ─────────────────────────────────
+    /** GET /app/sales/cards/my-leads?range=today|all */
+    public function cardMyLeads(Request $request): SalesListResource
+    {
+        return $this->card($request, 'my-leads');
+    }
+
+    /** GET /app/sales/cards/new-leads?range=today|all */
+    public function cardNewLeads(Request $request): SalesListResource
+    {
+        return $this->card($request, 'new-leads');
+    }
+
+    /** GET /app/sales/cards/follow-ups?range=today|all */
+    public function cardFollowUps(Request $request): SalesListResource
+    {
+        return $this->card($request, 'follow-ups');
+    }
+
+    /** GET /app/sales/cards/missed-follow-ups?range=today|all */
+    public function cardMissedFollowUps(Request $request): SalesListResource
+    {
+        return $this->card($request, 'missed-follow-ups');
+    }
+
+    /** GET /app/sales/cards/missed?range=today|all */
+    public function cardMissed(Request $request): SalesListResource
+    {
+        return $this->card($request, 'missed');
+    }
+
+    /** GET /app/sales/cards/contacted?range=today|all */
+    public function cardContacted(Request $request): SalesListResource
+    {
+        return $this->card($request, 'contacted');
+    }
+
+    /** GET /app/sales/cards/converted?range=today|all */
+    public function cardConverted(Request $request): SalesListResource
+    {
+        return $this->card($request, 'converted');
+    }
+
+    /** GET /app/sales/cards/lost?range=today|all */
+    public function cardLost(Request $request): SalesListResource
+    {
+        return $this->card($request, 'lost');
+    }
+
+    /** GET /app/sales/cards/transferred?range=today|all */
+    public function cardTransferred(Request $request): SalesListResource
+    {
+        return $this->card($request, 'transferred');
+    }
+
+    private function card(Request $request, string $card): SalesListResource
+    {
+        $u = $request->user();
+        SalesMeLists::authorize($u);
+
+        return new SalesListResource(app(CardLists::class)->page($u, $card, $request));
     }
 
     private function me(Request $request, string $tab): SalesListResource

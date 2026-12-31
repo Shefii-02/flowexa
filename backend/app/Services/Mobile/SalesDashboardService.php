@@ -52,6 +52,8 @@ class SalesDashboardService
         $missed = (int) ($an['followups_missed']['pending'] ?? 0);
         $missedRecent = $this->safe(fn () => $missedFollowups()->where('t.due_at', '>=', $from2d)->distinct()->count('t.lead_id'), 0);
         $missedOld = $this->safe(fn () => $missedFollowups()->where('t.due_at', '<', $from2d)->distinct()->count('t.lead_id'), 0);
+        $missedCallsToday = $this->safe(fn () => $calls()->where('a.direction', 'missed')->where('a.happened_at', '>=', $today->toDateTimeString())->count(), 0);
+        $missedCallsAll = $this->safe(fn () => $calls()->where('a.direction', 'missed')->count(), 0);
         $calledToday = $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->where('a.happened_at', '>=', $today->toDateTimeString())->count(), 0);
         $calledOpen = $this->safe(fn () => $calls()->where('a.direction', '!=', 'missed')->whereIn('a.lead_id', $leads()->whereNotIn('stage', ['enrolled', 'lost'])->select('id'))->distinct()->count('a.lead_id'), 0);
         $closedToday = $this->safe(fn () => $leads()->where('stage', 'enrolled')->where('enrolled_at', '>=', $today->toDateTimeString())->count(), 0);
@@ -68,8 +70,10 @@ class SalesDashboardService
                 'today / pending (not touched)', '/leads', ['stage' => 'new']),
             $this->card('followups', 'Follow-ups', 'blue', ['today', $dueToday], ['missed', $missed],
                 'today / missed', '/leads', ['card' => 'fu_today_pending']),
-            $this->card('missed', 'Missed', 'red', ['last 2 days', $missedRecent], ['older', $missedOld],
+            $this->card('missed_followups', 'Missed follow-ups', 'red', ['last 2 days', $missedRecent], ['older', $missedOld],
                 'missed follow-ups: last 2 days / older', '/leads', ['card' => 'fu_missed_pending']),
+            $this->card('missed_calls', 'Missed', 'sand', ['today', $missedCallsToday], ['overall', $missedCallsAll],
+                'missed calls: today / overall', '/call-logs', ['today' => 1]),
             $this->card('called', 'Contacted', 'blue', ['calls today', $calledToday], ['open leads called', $calledOpen],
                 'calls today / open leads called', '/call-logs', ['today' => 1]),   // Called = the call log (incoming · outgoing · missed · received), today's calls
             $this->card('closed', 'Converted', 'green', ['won today', $closedToday], ['overall', $won],
