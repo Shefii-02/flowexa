@@ -134,7 +134,7 @@ class SuperAdminController extends Controller
         if ($reduce && !$old) { return response()->json(['message' => 'This plan has no expiry date to reduce.'], 422); }
         $base = $reduce ? $old->copy() : ($old && $old->isFuture() ? $old->copy() : now());
         $new = $this->shiftDate($base, $d, $reduce);
-        $d['days'] = max(1, (int) $base->diffInDays($new)) * ($reduce ? -1 : 1);
+        $d['days'] = max(1, (int) round(abs($base->diffInDays($new)))) * ($reduce ? -1 : 1);
         \Illuminate\Support\Facades\DB::transaction(function () use ($company, $new, $old, $d) {
             $company->forceFill(['plan_expires_at' => $new])->save();
             \App\Models\CompanyPlan::where('company_id', $company->id)->where('status', 'active')->latest()->first()?->forceFill(['expires_at' => $new])->save();
@@ -159,7 +159,7 @@ class SuperAdminController extends Controller
         if ($reduce && !$old) { return response()->json(['message' => 'This free period has not started yet, so there is nothing to reduce.'], 422); }
         $base = $reduce ? $old->copy() : ($old && $old->isFuture() ? $old->copy() : now());
         $new = $this->shiftDate($base, $d, $reduce);
-        $d['days'] = max(1, (int) $base->diffInDays($new)) * ($reduce ? -1 : 1);
+        $d['days'] = max(1, (int) round(abs($base->diffInDays($new)))) * ($reduce ? -1 : 1);
         if ($row) {
             \Illuminate\Support\Facades\DB::table('company_complimentary')->where('id', $row->id)->update(['expires_at' => $new, 'updated_at' => now()]);
         } else {

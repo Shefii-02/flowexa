@@ -17,6 +17,7 @@ import {
 import { fmt, getError } from '@/utils'
 import toast from 'react-hot-toast'
 import CompanyPlanUpgradeModal from './CompanyPlanUpgradeModal'
+import CompanyAddonPurchaseModal from './CompanyAddonPurchaseModal'
 import { pid } from '@/lib/publicId'
 
 type Company = {
@@ -88,6 +89,7 @@ export default function SuperAdminCompanies() {
   const [showCreate, setShowCreate] = useState(false)
   const [showTopUp, setShowTopUp] = useState<Company | null>(null)
   const [upgradeFor, setUpgradeFor] = useState<Company | null>(null)
+  const [addonFor, setAddonFor] = useState<Company | null>(null)
   const [delCompany, setDelCompany] = useState<Company | null>(null)
 
   const [editingCompany, setEditingCompany] = useState<Company | null>(null)
@@ -788,6 +790,17 @@ export default function SuperAdminCompanies() {
                               🚀 Upgrade plan
                             </button>
 
+                            {/* Buy add-on */}
+                            <button
+                              onClick={() => {
+                                setAddonFor(company)
+                                setOpenMenuId(null)
+                              }}
+                              className="block w-full text-left px-3 py-2 text-sm text-indigo-600 hover:bg-indigo-50"
+                            >
+                              🛒 Buy add-on
+                            </button>
+
                             {/* Login as */}
                             <button
                               onClick={() =>
@@ -1182,6 +1195,13 @@ export default function SuperAdminCompanies() {
       <CompanyPlanUpgradeModal
         company={upgradeFor}
         onClose={() => setUpgradeFor(null)}
+        onDone={() => load()}
+      />
+
+      {/* Buy add-on (online / manual payment) */}
+      <CompanyAddonPurchaseModal
+        company={addonFor}
+        onClose={() => setAddonFor(null)}
         onDone={() => load()}
       />
 

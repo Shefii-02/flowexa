@@ -122,7 +122,7 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
                   <span className="font-medium text-gray-800">{c.icon} {c.label}
                     <span className={`block text-[11px] font-normal ${c.active ? 'text-gray-500' : 'text-red-600'}`}>
                       {c.expires_at ? (c.active ? `free until ${fmt.date(c.expires_at)}` : `ended ${fmt.date(c.expires_at)}`) : `${c.months} month${c.months > 1 ? 's' : ''} free — starts when first used`}
-                      {c.extended_days > 0 && <span className="ml-1 font-medium text-purple-600">⏱ extended +{c.extended_days} d</span>}</span></span>
+                      {c.extended_days !== 0 && <span className={`ml-1 font-medium ${c.extended_days > 0 ? 'text-purple-600' : 'text-red-600'}`}>⏱ {c.extended_days > 0 ? `extended +${c.extended_days}` : `reduced ${c.extended_days}`} d</span>}</span></span>
                   <span className="flex items-center gap-2">
                     <Button size="sm" variant="secondary" onClick={() => { setExtAction('extend'); setExt(c.key) }}>± Validity</Button>
                     <Switch on={!c.disabled} onChange={v => toggle(c.key, v)} />
