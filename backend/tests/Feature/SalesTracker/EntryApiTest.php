@@ -95,15 +95,57 @@ class EntryApiTest extends TrackerTestCase
         $this->postJson(self::E . "/$id/verify", ['decision' => 'verified'])->assertForbidden();
     }
 
-    public function test_employee_cannot_edit_a_verified_row_but_a_manager_can(): void
+    public function test_employee_cannot_edit_a_verified_row(): void
     {
         $id = $this->row(1);
         DB::table('sales_tracker_entries')->where('id', $id)->update(['verification' => 'verified']);
         $this->actAs(['sales_tracker.view'], 1);
         $this->putJson(self::E . "/$id", ['data' => ['paid' => 5000]])->assertForbidden();
-        $this->actAs(['sales_tracker.view_all', 'sales_tracker.manage'], 3);
+    }
+
+    public function test_a_verifier_who_is_not_the_owner_keeps_the_verified_state_when_editing(): void
+    {
+        $id = $this->row(1);
+        DB::table('sales_tracker_entries')->where('id', $id)->update(['verification' => 'verified']);
+        $this->actAs(['sales_tracker.view_all', 'sales_tracker.manage', 'sales_tracker.verify'], 3);
         $r = $this->putJson(self::E . "/$id", ['data' => ['paid' => 5000]])->assertOk();
         $this->assertSame('verified', $r->json('entry.verification'));
+    }
+
+    public function test_editing_a_verified_row_without_verify_rights_sends_it_back_to_pending(): void
+    {
+        $id = $this->row(1);
+        DB::table('sales_tracker_entries')->where('id', $id)->update(['verification' => 'verified', 'verified_by' => 3]);
+        $this->actAs(['sales_tracker.view_all', 'sales_tracker.manage'], 2);
+        $r = $this->putJson(self::E . "/$id", ['data' => ['original_cost' => 50000]])->assertOk();
+        $this->assertSame('pending', $r->json('entry.verification'));
+        $this->assertNull($r->json('entry.verified_by'));
+    }
+
+    public function test_a_manager_who_owns_a_verified_row_cannot_keep_it_verified_by_editing_it(): void
+    {
+        $id = $this->row(3);   // the manager's own sale, verified by someone else
+        DB::table('sales_tracker_entries')->where('id', $id)->update(['verification' => 'verified', 'verified_by' => 2]);
+        $this->actAs(['sales_tracker.view_all', 'sales_tracker.manage', 'sales_tracker.verify'], 3);
+        $r = $this->putJson(self::E . "/$id", ['data' => ['original_cost' => 50000]])->assertOk();
+        $this->assertSame('pending', $r->json('entry.verification'));
+    }
+
+    public function test_a_manager_cannot_verify_a_row_they_created_for_someone_else(): void
+    {
+        $this->actAs(['sales_tracker.view_all', 'sales_tracker.manage', 'sales_tracker.verify'], 3);
+        $id = $this->postJson(self::M, ['user_id' => 2, 'data' => ['name' => 'Made Up', 'mobile' => '1', 'product' => 'P', 'original_cost' => 9000]])->assertCreated()->json('entry.id');
+        $this->postJson(self::E . "/$id/verify", ['decision' => 'verified'])->assertForbidden();
+    }
+
+    public function test_a_row_converted_in_a_later_month_cannot_be_flipped_back_to_converted_by_an_edit(): void
+    {
+        $id = $this->row(1);
+        DB::table('sales_tracker_entries')->where('id', $id)->update(['status' => 'Converted in Feb 2027']);
+        $this->actAs(['sales_tracker.view_all', 'sales_tracker.manage'], 3);
+        $r = $this->putJson(self::E . "/$id", ['data' => ['mobile' => '9999999999'], 'status' => 'Converted'])->assertOk();
+        $this->assertSame('Converted in Feb 2027', $r->json('entry.status'));
+        $this->assertSame('9999999999', $r->json('entry.data.mobile'));
     }
 
     public function test_employee_cannot_edit_or_delete_another_employees_row(): void

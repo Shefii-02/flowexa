@@ -17,7 +17,7 @@ class EntryService
      * Add a row. A manual row that duplicates another (same values in the template's duplicate-key columns, whoever entered it) throws
      * DuplicateEntryException unless $allowDuplicate; a lead-fed row is always saved, flagged with `duplicate_of`.
      */
-    public function create(TrackerSheet $sheet, ?int $userId, array $data, string $origin = 'manual', ?int $leadId = null, bool $allowDuplicate = false, ?string $status = null): TrackerEntry
+    public function create(TrackerSheet $sheet, ?int $userId, array $data, string $origin = 'manual', ?int $leadId = null, bool $allowDuplicate = false, ?string $status = null, ?int $createdBy = null): TrackerEntry
     {
         $data = $this->clean($sheet->columns, $data);
         $hash = $this->hash($sheet->columns, $data);
@@ -25,7 +25,7 @@ class EntryService
         if ($original && $origin === 'manual' && !$allowDuplicate) { throw $this->duplicate($original); }
 
         $e = TrackerEntry::create(['sheet_id' => $sheet->id, 'company_id' => $sheet->company_id, 'user_id' => $userId, 'lead_id' => $leadId, 'origin' => $origin, 'data' => $data,
-            'status' => $status ?? ($origin === 'lead' ? 'Lead' : 'Converted'), 'dup_hash' => $hash, 'duplicate_of' => $original?->id]);
+            'status' => $status ?? ($origin === 'lead' ? 'Lead' : 'Converted'), 'dup_hash' => $hash, 'duplicate_of' => $original?->id, 'created_by' => $createdBy]);
         event(new TrackerEntryChanged($e, 'created'));
         return $e;
     }
@@ -104,7 +104,7 @@ class EntryService
             if ($only !== null && !in_array($e->id, $only, true)) { return null; }   // the numbers (no, total_due) still come from the whole sheet; the costly lookups only run for these rows
             $d = $e->data;
             $rejected = $e->verification === 'rejected';
-            $converted = $e->status === 'Converted' && !$rejected;
+            $converted = $e->status === 'Converted' && !$rejected && $e->duplicate_of === null;   // a flagged duplicate counts for nothing until HR says it is not one
             $cost = $num($d['original_cost'] ?? 0);
             $d['no'] = $i + 1;
             $d['balance'] = round($cost - $num($d['paid'] ?? 0), 2);

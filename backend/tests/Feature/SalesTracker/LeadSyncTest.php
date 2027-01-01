@@ -189,7 +189,7 @@ class LeadSyncTest extends TrackerTestCase
     {
         Bus::fake();
         $l = $this->lead(['assigned_to' => 5]);
-        Lead::withoutEvents(fn () => $l->update(['category' => 'other']));
+        Lead::withoutEvents(fn () => $l->update(['source' => 'web']));   // a change the tracker does not care about
         app(LeadSync::class)->onChanged($l);
         Bus::assertNotDispatched(SyncLeadToTracker::class);
         Lead::withoutEvents(fn () => $l->update(['stage' => 'enrolled']));

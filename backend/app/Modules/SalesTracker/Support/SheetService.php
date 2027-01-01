@@ -72,6 +72,7 @@ class SheetService
 
     private function createFrom(int $companyId, string $month, TrackerTemplate $template): TrackerSheet
     {
-        return TrackerSheet::create(['company_id' => $companyId, 'month' => $month, 'template_id' => $template->id, 'columns' => $template->columns]);
+        // two first requests for a new month can race: the unique (company, month) key lets one win and the other read its sheet
+        return TrackerSheet::createOrFirst(['company_id' => $companyId, 'month' => $month], ['template_id' => $template->id, 'columns' => $template->columns]);
     }
 }

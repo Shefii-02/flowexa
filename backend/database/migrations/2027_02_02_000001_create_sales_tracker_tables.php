@@ -56,8 +56,11 @@ return new class extends Migration {
             $t->timestamp('verified_at')->nullable();
             $t->string('verification_note', 255)->nullable();
             $t->unsignedInteger('google_row')->nullable();
+            $t->unsignedBigInteger('created_by')->nullable();             // who typed it / added it for someone — never allowed to verify it
+            $t->json('synced')->nullable();                               // what the lead last wrote into each cell, so a cell a person changed is left alone
             $t->timestamps();
             $t->softDeletes();
+            $t->unique(['sheet_id', 'lead_id', 'origin']);                // one row per lead per sheet (manual rows have no lead, so they are unlimited)
         });
     }
 

@@ -72,6 +72,23 @@ class TotalsServiceTest extends TrackerTestCase
         $this->assertSame(0, $g['pending_verification']);
     }
 
+    public function test_a_flagged_duplicate_does_not_count_until_someone_says_it_is_not_one(): void
+    {
+        $s = $this->sheet();
+        $this->entries()->create($s, 1, $this->sale());
+        $dup = $this->entries()->create($s, 2, $this->sale(), 'lead', 9, false, 'Converted');   // the same sale arrives from a lead, already converted: saved, flagged
+        $t = $this->totals($s, [1 => 1000.0, 2 => 1000.0]);
+        $this->assertEquals(10000, $t['grand']['sales']);
+        $this->assertEquals(4000, $t['grand']['collected']);
+        $this->assertEquals(1000, $t['grand']['incentive']);
+        $this->assertSame(1, $t['grand']['converted']);
+        $this->assertSame(1, $t['grand']['duplicates']);
+        $row = collect($this->entries()->withComputed($s))->firstWhere('id', $dup->id);
+        $this->assertEquals(0, $row['data']['target_reduced']);
+        $dup->update(['duplicate_of' => null]);                                        // HR: "not a duplicate"
+        $this->assertEquals(20000, $this->totals($s)['grand']['sales']);
+    }
+
     public function test_per_staff_rows_sum_to_the_grand_total_and_include_staff_with_only_a_target(): void
     {
         $s = $this->sheet();

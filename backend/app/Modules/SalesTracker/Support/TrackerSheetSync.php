@@ -49,7 +49,7 @@ class TrackerSheetSync
     /** Called after any entry change; a no-op unless the company switched the sync on. */
     public function queue(TrackerEntry $e): void
     {
-        if ($this->enabled((int) $e->company_id)) { SyncEntryToSheet::dispatch((int) $e->id); }
+        if ($this->enabled((int) $e->company_id)) { SyncEntryToSheet::dispatch((int) $e->id, (int) $e->sheet_id); }
     }
 
     public function sync(int $entryId): void

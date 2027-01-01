@@ -22,6 +22,7 @@ class TotalsService
             $d = $r['data'];
             $a['rows']++;
             if ($r['verification'] === 'pending') { $a['pending_verification']++; }
+            if ($r['duplicate_of'] !== null) { $a['duplicates']++; $staff[$k] = $a; continue; }   // flagged: shown, but not counted until someone marks it "not a duplicate"
             if ($r['status'] === 'Lead') { $a['leads']++; }
             if ($r['status'] === 'Converted') {
                 $a['converted']++;
@@ -37,16 +38,16 @@ class TotalsService
 
         $perStaff = array_values(array_map(fn ($a) => $this->finish($a), $staff));
         $grand = $this->blank(0);
-        foreach ($perStaff as $a) { foreach (['sales', 'collected', 'balance', 'total_due', 'incentive', 'target', 'converted', 'leads', 'pending_verification', 'rows'] as $f) { $grand[$f] += $a[$f]; } }
+        foreach ($perStaff as $a) { foreach (['sales', 'collected', 'balance', 'total_due', 'incentive', 'target', 'converted', 'leads', 'pending_verification', 'rows', 'duplicates'] as $f) { $grand[$f] += $a[$f]; } }
         unset($grand['user_id']);
 
-        return ['grand' => $this->finish($grand), 'per_staff' => $perStaff, 'columns' => $this->columnTotals($sheet, $live)];
+        return ['grand' => $this->finish($grand), 'per_staff' => $perStaff, 'columns' => $this->columnTotals($sheet, $live->filter(fn ($r) => $r['duplicate_of'] === null))];
     }
 
     private function blank(int $userId): array
     {
         return ['user_id' => $userId, 'sales' => 0.0, 'collected' => 0.0, 'balance' => 0.0, 'total_due' => 0.0, 'incentive' => 0.0, 'target' => 0.0,
-            'converted' => 0, 'leads' => 0, 'pending_verification' => 0, 'rows' => 0];
+            'converted' => 0, 'leads' => 0, 'pending_verification' => 0, 'rows' => 0, 'duplicates' => 0];
     }
 
     private function finish(array $a): array

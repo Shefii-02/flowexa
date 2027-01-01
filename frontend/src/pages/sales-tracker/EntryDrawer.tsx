@@ -15,6 +15,7 @@ export default function EntryDrawer({ open, onClose, month, columns, entry, staf
 }) {
   const [vals, setVals] = useState<Record<string, any>>({})
   const [status, setStatus] = useState('Converted')
+  const [initialStatus, setInitialStatus] = useState('Converted')
   const [userId, setUserId] = useState<string>('')
   const [dup, setDup] = useState<Dup | null>(null)
   const [busy, setBusy] = useState(false)
@@ -23,8 +24,8 @@ export default function EntryDrawer({ open, onClose, month, columns, entry, staf
   useEffect(() => {
     if (!open) return
     setDup(null)
-    if (entry) { setVals({ ...entry.data }); setStatus(entry.status.startsWith('Converted in') ? 'Converted' : entry.status); setUserId(entry.user_id ? String(entry.user_id) : '') }
-    else { setVals({ date: month === monthKey() ? new Date().toISOString().slice(0, 10) : `${month}-01` }); setStatus('Converted'); setUserId(meId ? String(meId) : '') }
+    if (entry) { setVals({ ...entry.data }); setStatus(entry.status); setInitialStatus(entry.status); setUserId(entry.user_id ? String(entry.user_id) : '') }
+    else { setVals({ date: month === monthKey() ? new Date().toISOString().slice(0, 10) : `${month}-01` }); setStatus('Converted'); setInitialStatus('Converted'); setUserId(meId ? String(meId) : '') }
   }, [open, entry, month, meId])
 
   const save = async (allow = false) => {
@@ -32,7 +33,7 @@ export default function EntryDrawer({ open, onClose, month, columns, entry, staf
     try {
       const data: Record<string, any> = {}
       inputs.forEach((c) => { const v = vals[c.key]; if (entry || (v !== undefined && v !== '')) data[c.key] = v === undefined ? '' : v })
-      if (entry) await salesTrackerApi.updateEntry(entry.id, { data, status, allow_duplicate: allow || undefined })
+      if (entry) await salesTrackerApi.updateEntry(entry.id, { data, status: status !== initialStatus ? status : undefined, allow_duplicate: allow || undefined })   // never re-send a status the person did not change
       else await salesTrackerApi.addEntry(month, { data, status, user_id: canManage && userId ? +userId : undefined, allow_duplicate: allow || undefined })
       toast.success(entry ? 'Entry updated' : 'Entry added')
       onSaved(); onClose()
@@ -72,7 +73,8 @@ export default function EntryDrawer({ open, onClose, month, columns, entry, staf
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-xs font-medium text-gray-600">Status
-            <select className="select mt-1 block w-full" value={status} onChange={(e) => setStatus(e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></label>
+            <select className="select mt-1 block w-full" value={status} disabled={status.startsWith('Converted in')} onChange={(e) => setStatus(e.target.value)}>{status.startsWith('Converted in') && <option>{status}</option>}{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+            {status.startsWith('Converted in') && <span className="mt-1 block text-[11px] font-normal text-gray-400">Set by the lead — this sale was counted in a later month.</span>}</label>
           {canManage && !entry && (
             <label className="block text-xs font-medium text-gray-600">Employee
               <select className="select mt-1 block w-full" value={userId} onChange={(e) => setUserId(e.target.value)}>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>)}

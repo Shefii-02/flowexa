@@ -8,6 +8,7 @@ use App\Modules\Lead\Services\LeadStageService;
 use App\Modules\SalesTracker\Jobs\SyncLeadToTracker;
 use App\Modules\SalesTracker\Models\TrackerEntry;
 use App\Modules\SalesTracker\Models\TrackerSheet;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 
 /**
@@ -29,18 +30,24 @@ class LeadSync
 
     public function onChanged(Lead $lead): void
     {
-        if ($lead->source === 'import' || !$lead->wasChanged(['stage', 'assigned_to']) || !$this->enabled((int) $lead->company_id)) { return; }
+        if (!$lead->wasChanged(['stage', 'assigned_to', 'sale_value', 'enrolled_at', 'category']) || !$this->enabled((int) $lead->company_id)) { return; }
+        // an imported lead gets no "Lead" row, but its conversion is a real sale
+        if ($lead->source === 'import' && !in_array($lead->stage, $this->stageKeys((int) $lead->company_id, 'won'), true)) { return; }
         SyncLeadToTracker::dispatch((int) $lead->id);
     }
 
     public function sync(int $leadId): void
     {
         $lead = Lead::with('contact:id,name,phone')->find($leadId);
-        if (!$lead || $lead->source === 'import' || !$this->enabled((int) $lead->company_id)) { return; }
+        if (!$lead || !$this->enabled((int) $lead->company_id)) { return; }
         $cid = (int) $lead->company_id;
         $won = in_array($lead->stage, $this->stageKeys($cid, 'won'), true);
         $lost = in_array($lead->stage, $this->stageKeys($cid, 'lost'), true);
         $created = ($lead->created_at ?? now())->format('Y-m');
+        if ($lead->source === 'import') {   // bulk imports get no "Lead" row — only their conversion is a sale
+            if ($won) { $this->ensure($lead, ($lead->enrolled_at ?? now())->format('Y-m'), $this->rowIn($lead, ($lead->enrolled_at ?? now())->format('Y-m')), 'Converted', true); }
+            return;
+        }
 
         if (!$won) {
             $status = $lost ? 'Lost' : 'Lead';   // reopening a won lead lands here too: its Converted rows go back to Lead, they are never deleted
@@ -82,18 +89,38 @@ class LeadSync
         return $sheet ? TrackerEntry::where('sheet_id', $sheet->id)->where('lead_id', $lead->id)->where('origin', 'lead')->orderBy('id')->first() : null;
     }
 
-    /** Make sure the lead has a row in $month with $status; fill blank cells from the lead and follow its current assignee (unless the row is verified). */
+    /**
+     * Make sure the lead has a row in $month with $status. A cell still holding what the lead last wrote into it follows the lead's new value; a cell a
+     * person changed is never overwritten. The row follows the lead's assignee unless it is verified.
+     */
     private function ensure(Lead $lead, string $month, ?TrackerEntry $row, string $status, bool $conversion): TrackerEntry
     {
         $data = $this->cells($lead, $conversion);
         if (!$row) {
-            return $this->entries->create($this->sheets->forMonth((int) $lead->company_id, $month), $lead->assigned_to ? (int) $lead->assigned_to : null, $data, 'lead', (int) $lead->id, false, $status);
+            try {
+                $row = $this->entries->create($this->sheets->forMonth((int) $lead->company_id, $month), $lead->assigned_to ? (int) $lead->assigned_to : null, $data, 'lead', (int) $lead->id, false, $status);
+                $row->forceFill(['synced' => $data])->saveQuietly();
+                return $row;
+            } catch (UniqueConstraintViolationException $e) {   // another job inserted this lead's row first: use it
+                $row = $this->rowIn($lead, $month) ?? throw $e;
+            }
         }
-        $blank = array_filter($data, fn ($v, $k) => !isset($row->data[$k]) || $row->data[$k] === '', ARRAY_FILTER_USE_BOTH);
-        if ($blank) { $row = $this->entries->update($row, $blank); }
+        $synced = (array) ($row->synced ?? []);
+        $follow = array_filter($data, fn ($v, $k) => $this->blank($row->data[$k] ?? null) || (array_key_exists($k, $synced) && $this->same($row->data[$k], $synced[$k])) && !$this->same($row->data[$k], $v), ARRAY_FILTER_USE_BOTH);
+        if ($follow) {
+            $row = $this->entries->update($row, $follow);
+            $row->forceFill(['synced' => array_merge($synced, $follow)])->saveQuietly();
+        }
         if ($row->status !== $status) { $row = $this->entries->setStatus($row, $status); }
         if ($lead->assigned_to && (int) $row->user_id !== (int) $lead->assigned_to && $row->verification === 'pending') { $row = $this->entries->assign($row, (int) $lead->assigned_to); }
         return $row;
+    }
+
+    private function blank(mixed $v): bool { return $v === null || $v === ''; }
+
+    private function same(mixed $a, mixed $b): bool
+    {
+        return is_numeric($a) && is_numeric($b) ? (float) $a === (float) $b : (string) $a === (string) $b;
     }
 
     private function cells(Lead $lead, bool $conversion): array

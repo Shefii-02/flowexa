@@ -114,7 +114,7 @@ class EntryController extends Controller
         }
         $sheet = $this->sheets->forMonth((int) $u->company_id, $this->month($month));
         try {
-            $e = $this->entries->create($sheet, $owner, $d['data'], 'manual', null, $manager && !empty($d['allow_duplicate']), $d['status'] ?? null);
+            $e = $this->entries->create($sheet, $owner, $d['data'], 'manual', null, $manager && !empty($d['allow_duplicate']), $d['status'] ?? null, (int) $u->id);
         } catch (DuplicateEntryException $dup) {
             return $this->duplicateResponse($dup);
         }
@@ -126,6 +126,7 @@ class EntryController extends Controller
         $u = $this->user(); $e = $this->entry($u, $id); $this->mayChange($u, $e);
         $d = $request->validate(['data' => ['nullable', 'array'], 'status' => ['nullable', 'in:Lead,Converted,Lost'], 'allow_duplicate' => ['nullable', 'boolean']]);
         $manager = TrackerAccess::can($u, TrackerAccess::MANAGE);
+        $before = $e->data;
         try {
             $this->entries->update($e, $d['data'] ?? [], $manager && !empty($d['allow_duplicate']));
         } catch (DuplicateEntryException $dup) {
@@ -133,7 +134,11 @@ class EntryController extends Controller
         }
         $fresh = $e->fresh();
         $changes = [];
-        if (!empty($d['status'])) { $changes['status'] = $d['status']; }
+        // a lead's "Converted in Feb 2027" marker is decided by the lead, not by editing the row (it would count the sale twice)
+        if (!empty($d['status']) && !str_starts_with((string) $fresh->status, 'Converted in')) { $changes['status'] = $d['status']; }
+        // changing a verified row hands it back for checking — unless a verifier who neither owns nor added it made the change
+        $independentVerifier = TrackerAccess::can($u, TrackerAccess::VERIFY) && (int) $fresh->user_id !== (int) $u->id && (int) $fresh->created_by !== (int) $u->id;
+        if ($fresh->verification === 'verified' && $fresh->data !== $before && !$independentVerifier) { $changes += ['verification' => 'pending', 'verified_by' => null, 'verified_at' => null, 'verification_note' => null]; }
         if ($fresh->verification === 'rejected' && !$manager) { $changes['verification'] = 'pending'; $changes['verification_note'] = null; }   // an employee fixing a rejected row sends it back for checking
         if ($changes) { $fresh->update($changes); }
         return $this->changed(TrackerSheet::findOrFail($e->sheet_id), $u, $e->id);
@@ -154,7 +159,7 @@ class EntryController extends Controller
         $u = auth()->user(); TrackerAccess::require($u, TrackerAccess::VERIFY);
         $d = $request->validate(['decision' => ['required', 'in:verified,rejected'], 'note' => ['nullable', 'string', 'max:255']]);
         $e = $this->entry($u, $id);
-        abort_if((int) $e->user_id === (int) $u->id, 403, 'You can not verify your own entry — ask someone else in HR or admin.');
+        abort_if((int) $e->user_id === (int) $u->id || (int) $e->created_by === (int) $u->id, 403, 'You can not verify an entry that is yours or that you added — ask someone else in HR or admin.');
         $e->update(['verification' => $d['decision'], 'verified_by' => $u->id, 'verified_at' => now(), 'verification_note' => $d['note'] ?? null]);
         event(new TrackerEntryChanged($e, 'verified'));
         return $this->changed(TrackerSheet::findOrFail($e->sheet_id), $u, $e->id);
