@@ -20,7 +20,7 @@ const TABS = [
   { key: 'hours', label: 'Attendance office hours' },
   { key: 'geofence', label: 'Geofence & timing' },
   { key: 'selfie', label: 'Selfie verification' },
-  { key: 'daystart', label: 'Day-start screen' },
+  { key: 'daystart', label: 'Clock-in screens' },
   { key: 'storage', label: 'Storage & Sheets' },
   { key: 'alerts', label: 'Alerts' },
   { key: 'payroll', label: 'Payroll rules' },
@@ -68,6 +68,8 @@ export default function HrOfficeDetailsPage() {
         selfie_required_break_start: !!s.selfie_required_break_start,
         selfie_required_break_end: !!s.selfie_required_break_end,
         selfie_storage: s.selfie_storage ?? 'media_library',
+        clockin_gate_web: !!s.clockin_gate_web,
+        clockin_gate_app: s.clockin_gate_app !== false,
         day_start_screen_enabled: !!s.day_start_screen_enabled,
         day_start_sections: Array.isArray(s.day_start_sections) ? s.day_start_sections : DAY_START_ALL,
         day_start_message: s.day_start_message ? String(s.day_start_message) : null,
@@ -166,6 +168,12 @@ export default function HrOfficeDetailsPage() {
             const move = (k: string, by: number) => { const i = sel.indexOf(k), j = i + by; if (i < 0 || j < 0 || j >= sel.length) return; const n = [...sel]; [n[i], n[j]] = [n[j], n[i]]; setF('day_start_sections', n) }
             return (
               <div className="space-y-4" data-testid="daystart-tab">
+                <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+                  <h3 className="text-sm font-semibold text-gray-700">Clock in before using the app</h3>
+                  <p className="text-xs text-gray-400">Only applies to staff whose attendance is switched on. Until they clock in, every page is replaced by a full-screen <b>Clock in</b>; while they are on a break, by <b>End break</b>. After a <b>clock-out</b> the Clock-in screen shows once (with "Not now") and then not again until the next clock-out. Just visiting pages while working never brings it back. Never shown on a weekly off, a holiday or an approved leave day.</p>
+                  <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" data-testid="gate-web" checked={!!s.clockin_gate_web} onChange={e => setF('clockin_gate_web', e.target.checked)} /> Web app</label>
+                  <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" data-testid="gate-app" checked={s.clockin_gate_app !== false} onChange={e => setF('clockin_gate_app', e.target.checked)} /> Phone app</label>
+                </div>
                 <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
                   <h3 className="text-sm font-semibold text-gray-700">Day-start screen</h3>
                   <p className="text-xs text-gray-400">A full-screen summary that opens for staff <b>after their first clock-in of the day</b> and <b>after every break-out</b> (coming back from a break). It does <b>not</b> open after a break-in or after a second clock-in the same day. Works on the web app and the phone app.</p>
