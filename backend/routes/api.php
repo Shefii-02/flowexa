@@ -619,6 +619,16 @@ Route::prefix('v1')->group(function () {
             });
         });
 
+        // ── Sales Tracker (CRM): monthly sales sheets built from an admin-chosen template ─────────────────
+        Route::prefix('sales-tracker')->middleware(['jwt.auth', 'company.active'])->group(function () {
+            Route::get('catalogue',            [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'catalogue']);
+            Route::get('templates',            [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'index']);
+            Route::post('templates',           [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'store']);
+            Route::put('templates/{id}',       [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'update'])->whereNumber('id');
+            Route::delete('templates/{id}',    [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'destroy'])->whereNumber('id');
+            Route::post('templates/{id}/default', [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'makeDefault'])->whereNumber('id');
+        });
+
         // 'company.active'
         Route::prefix('analytics')->name('analytics.')->middleware(['jwt.auth',])->group(function () {
             Route::get('overview',  [AnalyticsController::class, 'overview'])->name('overview');

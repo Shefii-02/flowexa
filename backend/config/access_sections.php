@@ -31,7 +31,7 @@ $sections = [
         'label' => 'Sales Team', 'icon' => '💼', 'color' => '#22c55e',
         'description' => 'Leads, contacts, chats and follow-ups.',
         'permissions' => [
-            'dashboard.view', 'leads.view', 'leads.manage', 'contacts.view', 'contacts.manage', 'labels.view', 
+            'dashboard.view', 'leads.view', 'leads.manage', 'sales_tracker.view', 'contacts.view', 'contacts.manage', 'labels.view', 
             'inbox.view', 'inbox.manage', 'wa_chat.sessions.view', 'wa_chat.chats.view', 'wa_chat.chats.manage',
             'wa_chat.message_sender.view', 'wa_chat.message_sender.manage', 'templates.view', 'catalog.view',
             'wa_agent.leads.view', 'wa_agent.leads.manage', 'wa_agent.pipelines.view', 'reports.view', 'blacklist.view',
@@ -64,7 +64,7 @@ $sections = [
         'permissions' => [
             'dashboard.view', 'hr.manage', 'hr.attendance.view_all', 'hr.attendance.edit', 'hr.attendance.view_photos', 'hr.leave.approve', 'staff.view', 'reports.view',
             // newer permissions
-            'hr.sales_activity.view', 'hr.sales_activity.manage', 'calendar.view_all', 'team_chat.view', 'team_chat.groups',
+            'hr.sales_activity.view', 'hr.sales_activity.manage', 'sales_tracker.view_all', 'sales_tracker.verify', 'calendar.view_all', 'team_chat.view', 'team_chat.groups',
         ],
     ],
     'accounts' => [
