@@ -1,5 +1,6 @@
 // src/components/dashboard/ClockBar.tsx
 // One-line attendance status ("Clocked in · 6h 10m worked" + Clock out) shown above the Me / Team dashboard tabs, so it stays visible on both.
+import { useAttendanceGate } from '@/lib/attendanceGate'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
@@ -11,7 +12,8 @@ export default function ClockBar() {
   const [me, setMe] = useState<any>(null)
   const [loadedAt, setLoadedAt] = useState(() => Date.now())
   const [, setTick] = useState(0)
-  useEffect(() => { api.get('/hr/attendance/me').then((r) => { setMe(r.data); setLoadedAt(Date.now()) }).catch(() => {}) }, [])
+  const { punches } = useAttendanceGate()   // re-read after any punch, wherever it was made
+  useEffect(() => { api.get('/hr/attendance/me').then((r) => { setMe(r.data); setLoadedAt(Date.now()) }).catch(() => {}) }, [punches])
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 30_000); return () => clearInterval(t) }, [])
   if (!me) return null
 

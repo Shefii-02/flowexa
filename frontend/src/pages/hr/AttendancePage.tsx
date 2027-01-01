@@ -9,7 +9,7 @@ import WfhTab from './WfhTab'
 import RegularizeBox from './RegularizeBox'
 import PermissionGuide from '@/components/attendance/PermissionGuide'
 import { announceDayStart } from '@/lib/dayStart'
-import { refreshAttendanceGate } from '@/lib/attendanceGate'
+import { afterPunch, useAttendanceGate } from '@/lib/attendanceGate'
 import { PageSkeleton, ListSkeleton } from '@/components/ui'
 
 type MeResponse = {
@@ -127,6 +127,9 @@ export default function AttendancePage() {
     api.get('/hr/attendance/me').then(r => setMe(r.data)).finally(() => setLoading(false))
   }, [])
   useEffect(() => { load() }, [load])
+  // a punch made somewhere else (the full-screen clock-in, the dashboard card) is shown here without a refresh, and without the loading flash
+  const { punches } = useAttendanceGate()
+  useEffect(() => { if (punches > 0) api.get('/hr/attendance/me').then(r => setMe(r.data)).catch(() => {}) }, [punches])
 
   const loadHistory = useCallback(() => {
     setHistoryLoading(true)
@@ -163,7 +166,7 @@ export default function AttendancePage() {
         res = await api.post(path, payload)
       }
       announceDayStart(res.data, me?.settings?.day_start)   // the server says whether this punch opens the day-start screen
-      setNote(''); load(); loadHistory(); void refreshAttendanceGate()
+      setNote(''); load(); loadHistory(); void afterPunch()
     } catch (e: any) {
       toast.error(e.response?.data?.message ?? (Object.values(e.response?.data?.errors ?? {})[0] as string[] | undefined)?.[0] ?? 'Failed')
     } finally { setBusy(false) }

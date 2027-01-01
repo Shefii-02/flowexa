@@ -9,7 +9,7 @@ import { Badge, Button, Drawer, Input } from '@/components/ui'
 import { getPosition, SelfieCapture } from '@/pages/hr/AttendancePage'
 import PermissionGuide from '@/components/attendance/PermissionGuide'
 import { announceDayStart } from '@/lib/dayStart'
-import { refreshAttendanceGate } from '@/lib/attendanceGate'
+import { afterPunch, useAttendanceGate } from '@/lib/attendanceGate'
 import { getError } from '@/utils'
 
 type LeaveType = { id: number; name: string; is_paid: boolean; max_days_per_year: number | null; used: number; left: number | null }
@@ -79,6 +79,9 @@ export default function StartYourDay({ name }: { name?: string }) {
     api.get('/hr/leave/types').then((r) => setTypes(r.data?.data ?? [])).catch(() => {})
   }, [])
   useEffect(() => { load() }, [load])
+  // a punch made somewhere else (the full-screen clock-in, the Attendance page) must show here without a refresh
+  const { punches } = useAttendanceGate()
+  useEffect(() => { if (punches > 0) load() }, [punches, load])
 
   const act = async (path: string, body: Record<string, unknown> = {}) => {
     setBusy(true)
@@ -102,7 +105,7 @@ export default function StartYourDay({ name }: { name?: string }) {
         res = await api.post(path, fd)
       } else { res = await api.post(path, payload) }
       announceDayStart(res.data, me?.settings?.day_start)   // the server says whether this punch opens the day-start screen
-      setNote(''); load(); void refreshAttendanceGate()
+      setNote(''); load(); void afterPunch()
     } catch (e: any) {
       toast.error(e.response?.data?.message ?? (Object.values(e.response?.data?.errors ?? {})[0] as string[] | undefined)?.[0] ?? 'Failed')
     } finally { setBusy(false) }
