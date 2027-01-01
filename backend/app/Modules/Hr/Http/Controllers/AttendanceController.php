@@ -139,6 +139,7 @@ class AttendanceController extends Controller
                 // AND working from the office today. (`geofence_mandatory` alone is a company-wide switch — a work-from-home or
                 // non-GPS colleague must not be blocked by it.)
                 'geo_required' => $this->geoRequired($settings, $profile, (string) ($today?->work_mode ?: $profile->work_mode)),
+                'day_start' => \App\Modules\Hr\Support\DayStartScreen::config($settings),   // the screen after the first clock-in / every break-out
             ],
             'schedule' => $this->svc->schedule($settings, $profile, now()),
             'shift'    => $profile->shift_id && $profile->shift?->is_active ? ['name' => $profile->shift->name, 'start' => $profile->shift->start_time, 'end' => $profile->shift->end_time, 'grace_minutes' => $this->svc->graceFor($settings, $profile)] : null,
@@ -508,7 +509,8 @@ class AttendanceController extends Controller
             );
         }
 
-        return response()->json(['data' => $att->fresh()->load('breaks', 'sessions'), 'status' => $status, 'geofence' => $geo], 201);
+        return response()->json(['data' => $att->fresh()->load('breaks', 'sessions'), 'status' => $status, 'geofence' => $geo,
+            'day_start' => \App\Modules\Hr\Support\DayStartScreen::forEvent($settings, 'clock_in', $isFirstSession)], 201);
     }
 
     /** POST /hr/attendance/clock-out */
@@ -879,6 +881,7 @@ class AttendanceController extends Controller
             'data' => $session->fresh()->load('breakType'),
             'over_limit' => $overBy > 0,
             'over_by_minutes' => $overBy,
+            'day_start' => \App\Modules\Hr\Support\DayStartScreen::forEvent($settings, 'break_end'),   // back from a break: the day-start screen again
         ]);
     }
 
