@@ -6,6 +6,8 @@ import toast from 'react-hot-toast'
 import type { BreakType, BreakSession, Attendance } from './hrShared'
 import LeaveTab from './LeaveTab'
 import RegularizeBox from './RegularizeBox'
+import PermissionGuide from '@/components/attendance/PermissionGuide'
+import { announceDayStart } from '@/lib/dayStart'
 import { PageSkeleton, ListSkeleton } from '@/components/ui'
 
 type MeResponse = {
@@ -14,6 +16,8 @@ type MeResponse = {
     office_start: string; office_end: string; geofence_radius_m: number
     selfie_required_clock_in?: boolean; selfie_required_clock_out?: boolean
     selfie_required_break_start?: boolean; selfie_required_break_end?: boolean
+    geo_required?: boolean
+    day_start?: { enabled: boolean; sections: string[]; message: string | null }
   }
   schedule: { start: string; end: string }
   today: Attendance | null
@@ -147,14 +151,16 @@ export default function AttendancePage() {
 
       const pos = await getPosition()
       const payload: Record<string, unknown> = { ...body, ...(pos ?? {}), source: 'web', note: note || undefined }
+      let res
       if (selfie) {
         const fd = new FormData()
         Object.entries(payload).forEach(([k, v]) => { if (v !== undefined && v !== null) fd.append(k, String(v)) })
         fd.append('selfie', selfie)
-        await api.post(path, fd)
+        res = await api.post(path, fd)
       } else {
-        await api.post(path, payload)
+        res = await api.post(path, payload)
       }
+      announceDayStart(res.data, me?.settings?.day_start)   // the server says whether this punch opens the day-start screen
       setNote(''); load(); loadHistory()
     } catch (e: any) {
       toast.error(e.response?.data?.message ?? (Object.values(e.response?.data?.errors ?? {})[0] as string[] | undefined)?.[0] ?? 'Failed')
@@ -187,6 +193,7 @@ export default function AttendancePage() {
 
       {tab === 'attendance' && (
         <>
+          <PermissionGuide camera={['clock_in', 'clock_out', 'break_start', 'break_end'].some(k => !!(me.settings as any)[`selfie_required_${k}`])} location={!!me.settings.geo_required} />
           {/* Status card */}
           <div className="bg-white border border-gray-200 rounded-2xl p-5">
             {t?.note_message && (

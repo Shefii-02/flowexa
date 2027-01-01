@@ -5,12 +5,22 @@ import toast from 'react-hot-toast'
 import { PageHeader, StaffMultiSelect, err, inp } from './hrShared'
 import { PageSkeleton } from '@/components/ui'
 
+// What the day-start screen can show (shown to staff after the first clock-in of the day and after every break-out)
+const DAY_START_BLOCKS: Record<string, [string, string]> = {
+  attendance: ['🕒 Your day so far', 'Clock-in time, on-time / late status and hours worked'],
+  today: ["📞 Today's follow-ups & tasks", 'What is due today, and what is overdue'],
+  leads: ['🧲 Lead counts', 'Open, new today and not-yet-contacted leads'],
+  target: ["🎯 This month's target", 'Sales achieved against the target, and rank'],
+}
+const DAY_START_ALL = Object.keys(DAY_START_BLOCKS)
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 const TABS = [
   { key: 'hours', label: 'Attendance office hours' },
   { key: 'geofence', label: 'Geofence & timing' },
   { key: 'selfie', label: 'Selfie verification' },
+  { key: 'daystart', label: 'Day-start screen' },
   { key: 'storage', label: 'Storage & Sheets' },
   { key: 'alerts', label: 'Alerts' },
   { key: 'payroll', label: 'Payroll rules' },
@@ -58,6 +68,9 @@ export default function HrOfficeDetailsPage() {
         selfie_required_break_start: !!s.selfie_required_break_start,
         selfie_required_break_end: !!s.selfie_required_break_end,
         selfie_storage: s.selfie_storage ?? 'media_library',
+        day_start_screen_enabled: !!s.day_start_screen_enabled,
+        day_start_sections: Array.isArray(s.day_start_sections) ? s.day_start_sections : DAY_START_ALL,
+        day_start_message: s.day_start_message ? String(s.day_start_message) : null,
         attendance_sheet_enabled: !!s.attendance_sheet_enabled,
         late_clockin_notify_user_ids: s.late_clockin_notify_user_ids ?? [],
         late_clockout_notify_user_ids: s.late_clockout_notify_user_ids ?? [],
@@ -146,6 +159,36 @@ export default function HrOfficeDetailsPage() {
               ))}
             </div>
           )}
+
+          {tab === 'daystart' && (() => {
+            const sel: string[] = Array.isArray(s.day_start_sections) ? s.day_start_sections : DAY_START_ALL
+            const order = [...sel, ...DAY_START_ALL.filter(k => !sel.includes(k))]
+            const move = (k: string, by: number) => { const i = sel.indexOf(k), j = i + by; if (i < 0 || j < 0 || j >= sel.length) return; const n = [...sel]; [n[i], n[j]] = [n[j], n[i]]; setF('day_start_sections', n) }
+            return (
+              <div className="space-y-4" data-testid="daystart-tab">
+                <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+                  <h3 className="text-sm font-semibold text-gray-700">Day-start screen</h3>
+                  <p className="text-xs text-gray-400">A full-screen summary that opens for staff <b>after their first clock-in of the day</b> and <b>after every break-out</b> (coming back from a break). It does <b>not</b> open after a break-in or after a second clock-in the same day. Works on the web app and the phone app.</p>
+                  <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" data-testid="daystart-enabled" checked={!!s.day_start_screen_enabled} onChange={e => setF('day_start_screen_enabled', e.target.checked)} /> Show the day-start screen</label>
+                </div>
+                <div className={`bg-white border border-gray-200 rounded-xl p-4 space-y-2 ${s.day_start_screen_enabled ? '' : 'opacity-50 pointer-events-none'}`}>
+                  <h3 className="text-sm font-semibold text-gray-700">What it shows <span className="font-normal text-gray-400">(tick to include, ↑↓ to reorder)</span></h3>
+                  {order.map(k => {
+                    const on = sel.includes(k), idx = sel.indexOf(k)
+                    return (
+                      <div key={k} className={`flex items-center gap-3 rounded-lg border p-2.5 ${on ? 'border-indigo-200 bg-indigo-50/50' : 'border-gray-200'}`}>
+                        <input type="checkbox" checked={on} onChange={e => setF('day_start_sections', e.target.checked ? [...sel, k] : sel.filter(x => x !== k))} aria-label={DAY_START_BLOCKS[k][0]} />
+                        <div className="min-w-0 flex-1"><p className="text-sm font-medium text-gray-800">{DAY_START_BLOCKS[k][0]}</p><p className="text-[11px] text-gray-400">{DAY_START_BLOCKS[k][1]}</p></div>
+                        {on && <span className="whitespace-nowrap text-xs">
+                          <button type="button" className="px-1.5 text-gray-400 hover:text-gray-800 disabled:opacity-30" disabled={idx === 0} onClick={() => move(k, -1)} aria-label="Move up">↑</button>
+                          <button type="button" className="px-1.5 text-gray-400 hover:text-gray-800 disabled:opacity-30" disabled={idx === sel.length - 1} onClick={() => move(k, 1)} aria-label="Move down">↓</button></span>}
+                      </div>)
+                  })}
+                  <label className="mt-2 block text-xs font-medium text-gray-600">Message from HR <span className="text-gray-400">(optional — shown at the top)</span>
+                    <textarea className="input mt-1 block w-full" rows={2} maxLength={500} value={s.day_start_message ?? ''} onChange={e => setF('day_start_message', e.target.value)} placeholder="e.g. Call every lead from yesterday before anything else." /></label>
+                </div>
+              </div>)
+          })()}
 
           {tab === 'storage' && (
             <div className="space-y-4" data-testid="storage-tab">

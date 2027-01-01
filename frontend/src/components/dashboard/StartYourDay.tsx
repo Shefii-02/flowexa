@@ -7,6 +7,8 @@ import toast from 'react-hot-toast'
 import { api } from '@/api/client'
 import { Badge, Button, Drawer, Input } from '@/components/ui'
 import { getPosition, SelfieCapture } from '@/pages/hr/AttendancePage'
+import PermissionGuide from '@/components/attendance/PermissionGuide'
+import { announceDayStart } from '@/lib/dayStart'
 import { getError } from '@/utils'
 
 type LeaveType = { id: number; name: string; is_paid: boolean; max_days_per_year: number | null; used: number; left: number | null }
@@ -91,12 +93,14 @@ export default function StartYourDay({ name }: { name?: string }) {
       }
       const pos = await getPosition()
       const payload: Record<string, unknown> = { ...body, ...(pos ?? {}), source: 'web', note: note || undefined }
+      let res
       if (selfie) {
         const fd = new FormData()
         Object.entries(payload).forEach(([k, v]) => { if (v !== undefined && v !== null) fd.append(k, String(v)) })
         fd.append('selfie', selfie)
-        await api.post(path, fd)
-      } else { await api.post(path, payload) }
+        res = await api.post(path, fd)
+      } else { res = await api.post(path, payload) }
+      announceDayStart(res.data, me?.settings?.day_start)   // the server says whether this punch opens the day-start screen
       setNote(''); load()
     } catch (e: any) {
       toast.error(e.response?.data?.message ?? (Object.values(e.response?.data?.errors ?? {})[0] as string[] | undefined)?.[0] ?? 'Failed')
@@ -125,6 +129,8 @@ export default function StartYourDay({ name }: { name?: string }) {
           <div><p className="text-lg font-bold">{hm(t?.worked_minutes)}</p><p className="text-[11px] text-gray-400">Worked</p></div>
         </div>
       </div>
+
+      <div className="mt-3 empty:hidden"><PermissionGuide camera={['clock_in', 'clock_out', 'break_start', 'break_end'].some((k) => !!me.settings?.[`selfie_required_${k}`])} location={!!me.settings?.geo_required} /></div>
 
       {t?.note_message && <p className="mt-3 text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2">{t.note_message}</p>}
 
