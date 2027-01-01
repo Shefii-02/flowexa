@@ -18,6 +18,11 @@ abstract class TrackerTestCase extends TestCase
         parent::setUp();
         (require database_path('migrations/2027_02_02_000001_create_sales_tracker_tables.php'))->up();
         Schema::create('staff_access_sections', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('user_id'); $t->string('section_key'); $t->boolean('is_main')->default(false); $t->timestamps(); });
+        Schema::create('users', function (Blueprint $t) { $t->id(); $t->string('name')->nullable(); $t->unsignedBigInteger('company_id')->nullable(); $t->timestamps(); $t->softDeletes(); });
+        Schema::create('hr_staff_targets', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('company_id'); $t->unsignedBigInteger('user_id'); $t->char('month', 7)->nullable();
+            $t->decimal('monthly_target', 14, 2)->default(0); $t->timestamps(); $t->unique(['user_id', 'month']);
+        });
         $this->withoutMiddleware();   // permissions are checked inside the controllers, so they stay under test
     }
 

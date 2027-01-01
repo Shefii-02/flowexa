@@ -627,6 +627,10 @@ Route::prefix('v1')->group(function () {
             Route::put('templates/{id}',       [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'update'])->whereNumber('id');
             Route::delete('templates/{id}',    [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'destroy'])->whereNumber('id');
             Route::post('templates/{id}/default', [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'makeDefault'])->whereNumber('id');
+            Route::get('months/{month}',                    [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'show']);
+            Route::put('months/{month}/template',           [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'chooseTemplate']);
+            Route::post('months/{month}/update-template',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'updateTemplate']);
+            Route::put('months/{month}/targets/{userId}',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'setTarget'])->whereNumber('userId');
         });
 
         // 'company.active'
