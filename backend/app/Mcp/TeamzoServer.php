@@ -27,6 +27,7 @@ class TeamzoServer extends Server
     /** @var array<int, class-string<TeamzoTool>> */
     protected array $tools = [
         Tools\WhoAmI::class,
+        Tools\RequestFileUpload::class,
         Tools\Generic\ListResources::class,
         Tools\Generic\ListItems::class,
         Tools\Generic\GetItem::class,

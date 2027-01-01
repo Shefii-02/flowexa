@@ -111,6 +111,9 @@ use Illuminate\Support\Facades\Log;
 // instead of being swallowed by /staff/{staff} (which has an int-typed controller argument).
 Route::pattern('staff', '[0-9]+');
 
+// The AI connector's file hand-over: the one-time token in the URL is the credential (issued by the request_file_upload tool).
+Route::match(['PUT', 'POST'], 'v1/mcp-uploads/{token}', [\App\Mcp\Http\UploadController::class, 'store'])->middleware('throttle:60,1');
+
 Route::prefix('v1/public/leads')->group(function () {   // the Lead API — authenticated by the token, not by a login
     $c = \App\Modules\Lead\Http\Controllers\LeadPublicApiController::class;
     Route::get('meta',           [$c, 'meta'])->middleware('lead.api:read');

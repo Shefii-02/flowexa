@@ -37,8 +37,11 @@ class RemoteFile
     }
 
     /** @return array{0: ?UploadedFile, 1: ?string} [file, error sentence] */
-    public static function fetch(string $url): array
+    public static function fetch(string $url, ?\App\Models\User $user = null): array
     {
+        if (str_starts_with($url, StagedUpload::PREFIX)) {   // a file the AI app uploaded itself (request_file_upload)
+            return $user ? StagedUpload::resolve($url, $user) : [null, 'An uploaded file can only be used by the person it was uploaded for.'];
+        }
         $parts = parse_url(trim($url));
         if (($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
             return [null, 'The file link must be a public https link.'];
