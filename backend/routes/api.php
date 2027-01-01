@@ -631,6 +631,12 @@ Route::prefix('v1')->group(function () {
             Route::put('months/{month}/template',           [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'chooseTemplate']);
             Route::post('months/{month}/update-template',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'updateTemplate']);
             Route::put('months/{month}/targets/{userId}',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'setTarget'])->whereNumber('userId');
+            Route::get('months/{month}/entries',    [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'index']);
+            Route::post('months/{month}/entries',   [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'store']);
+            Route::put('entries/{id}',              [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'update'])->whereNumber('id');
+            Route::delete('entries/{id}',           [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'destroy'])->whereNumber('id');
+            Route::post('entries/{id}/verify',      [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'verify'])->whereNumber('id');
+            Route::post('entries/{id}/not-duplicate', [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'notDuplicate'])->whereNumber('id');
         });
 
         // 'company.active'
