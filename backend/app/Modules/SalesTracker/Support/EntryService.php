@@ -42,10 +42,26 @@ class EntryService
         $dupOf = $e->duplicate_of;
         if ($hash !== $e->dup_hash) {
             $original = $hash ? $this->original($sheet->id, $hash, $e->id) : null;
-            if ($original && !$allowDuplicate) { throw $this->duplicate($original); }
+            if ($original && !$allowDuplicate && $e->origin !== 'lead') { throw $this->duplicate($original); }   // a lead-fed row is never refused, only flagged
             $dupOf = $original?->id;
         }
         $e->update(['data' => $merged, 'dup_hash' => $hash, 'duplicate_of' => $dupOf]);
+        event(new TrackerEntryChanged($e, 'updated'));
+        return $e;
+    }
+
+    /** Lead / Converted / Lost (or "Converted in Feb 2027"). */
+    public function setStatus(TrackerEntry $e, string $status): TrackerEntry
+    {
+        $e->update(['status' => $status]);
+        event(new TrackerEntryChanged($e, 'updated'));
+        return $e;
+    }
+
+    /** Move a row to another employee. */
+    public function assign(TrackerEntry $e, int $userId): TrackerEntry
+    {
+        $e->update(['user_id' => $userId]);
         event(new TrackerEntryChanged($e, 'updated'));
         return $e;
     }

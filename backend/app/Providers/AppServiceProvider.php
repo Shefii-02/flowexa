@@ -52,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Lead::created(fn ($lead) => \App\Modules\Instagram\Jobs\SendInstagramConversionEvent::dispatch('lead', $lead->id));
         // Every new lead is also appended to the company's Google Sheet when they switched that on (Assignment Rules → Lead sheet).
         \App\Models\Lead::created(fn ($lead) => app(\App\Services\LeadSheet::class)->record($lead));
+        // Sales Tracker (CRM): every new lead gets a row in its month's sheet, and a stage change / reassignment keeps it current. Never allowed to break a lead.
+        \App\Models\Lead::created(fn ($lead) => rescue(fn () => app(\App\Modules\SalesTracker\Support\LeadSync::class)->onCreated($lead)));
+        \App\Models\Lead::updated(fn ($lead) => rescue(fn () => app(\App\Modules\SalesTracker\Support\LeadSync::class)->onChanged($lead)));
         \App\Models\CrmDeal::updated(function ($deal) {
             if ($deal->wasChanged('status') && $deal->status === 'won' && $deal->source !== 'sample') {   // a sample deal is never reported to Meta as a real purchase
                 \App\Modules\Instagram\Jobs\SendInstagramConversionEvent::dispatch('purchase', $deal->id);
