@@ -80,6 +80,8 @@ class HrConfigController extends Controller
             'selfie_required_break_start' => 'boolean',
             'selfie_required_break_end'   => 'boolean',
             'selfie_storage'              => 'nullable|in:media_library,google_drive',
+            'clockin_gate_web'            => 'boolean',
+            'clockin_gate_app'            => 'boolean',
             'day_start_screen_enabled'    => 'boolean',
             'day_start_sections'          => 'nullable|array',
             'day_start_sections.*'        => 'string|in:' . implode(',', \App\Modules\Hr\Support\DayStartScreen::SECTIONS),

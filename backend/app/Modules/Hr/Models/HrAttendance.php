@@ -12,6 +12,7 @@ class HrAttendance extends Model
     protected $table = 'hr_attendance';
 
     protected $fillable = [
+        'clockin_prompt_dismissed_for',
         'company_id', 'user_id', 'work_date', 'is_test',
         'clock_in_at', 'clock_out_at',
         'clock_in_lat', 'clock_in_lng', 'clock_out_lat', 'clock_out_lng',
@@ -33,6 +34,7 @@ class HrAttendance extends Model
         'work_date'                => 'date:Y-m-d',
         'clock_in_at'              => 'datetime',
         'clock_out_at'             => 'datetime',
+        'clockin_prompt_dismissed_for' => 'datetime',
         'overtime_reviewed_at'     => 'datetime',
         'reopen_requested_at'      => 'datetime',
         'reopen_reviewed_at'       => 'datetime',

@@ -72,6 +72,26 @@ class AttendanceController extends Controller
         ]);
     }
 
+    /** @param array<string,string> $leaveDays date => on_leave|half_day */
+    private function gate(HrSetting $settings, HrStaffProfile $profile, ?HrAttendance $today, array $leaveDays): array
+    {
+        $channel = request()->header('X-Client') === 'mobile' ? 'mobile' : 'web';
+        $enabled = \App\Modules\Hr\Support\AttendanceGate::enabledFor($settings, $channel);
+
+        return ['enabled' => $enabled, 'state' => \App\Modules\Hr\Support\AttendanceGate::state(
+            $enabled, (bool) $profile->is_active, $this->svc->isWorkingDay($profile, now()), ($leaveDays[now()->toDateString()] ?? null) === 'on_leave', $today, (bool) $today?->openBreak(),
+        )];
+    }
+
+    /** POST /hr/attendance/gate/dismiss — "Not now" on the clock-in screen shown after a clock-out: it does not come back until the next clock-out. */
+    public function dismissGate(): JsonResponse
+    {
+        $today = HrAttendance::where('company_id', $this->companyId())->where('user_id', (int) auth()->id())->whereDate('work_date', now()->toDateString())->first();
+        if ($today?->clock_out_at) { $today->update(['clockin_prompt_dismissed_for' => $today->clock_out_at]); }
+
+        return response()->json(['dismissed' => (bool) $today?->clock_out_at]);
+    }
+
     /** Must this person's punch carry a location? See the `geo_required` note in me(). */
     /** Minutes as hours:minutes for people: 687 -> "11:27", 45 -> "0:45" (written as "11:27 min"). */
     public static function hm(int $minutes): string
@@ -141,6 +161,8 @@ class AttendanceController extends Controller
                 'geo_required' => $this->geoRequired($settings, $profile, (string) ($today?->work_mode ?: $profile->work_mode)),
                 'day_start' => \App\Modules\Hr\Support\DayStartScreen::config($settings),   // the screen after the first clock-in / every break-out
             ],
+            // what to show instead of the page they opened: clock_in | end_break | after_clock_out | null (see AttendanceGate)
+            'gate' => $this->gate($settings, $profile, $today, $leaveDays),
             'schedule' => $this->svc->schedule($settings, $profile, now()),
             'shift'    => $profile->shift_id && $profile->shift?->is_active ? ['name' => $profile->shift->name, 'start' => $profile->shift->start_time, 'end' => $profile->shift->end_time, 'grace_minutes' => $this->svc->graceFor($settings, $profile)] : null,
             'today'    => $today,

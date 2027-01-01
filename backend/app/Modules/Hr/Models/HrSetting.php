@@ -21,10 +21,13 @@ class HrSetting extends Model
         'late_clockin_notify_user_ids', 'late_clockout_notify_user_ids',
         'break_overrun_notify_user_ids', 'leave_request_notify_user_ids',
         'day_start_screen_enabled', 'day_start_sections', 'day_start_message',
+        'clockin_gate_web', 'clockin_gate_app',
     ];
 
     protected $casts = [
         'day_start_screen_enabled' => 'boolean',
+        'clockin_gate_web' => 'boolean',
+        'clockin_gate_app' => 'boolean',
         'day_start_sections' => 'array',
         'post_payroll_to_accounts' => 'boolean',
         'auto_clock_out_enabled' => 'boolean',

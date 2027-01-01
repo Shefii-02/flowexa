@@ -831,6 +831,7 @@ Route::prefix('v1')->group(function () {
             Route::get('attendance/me',          [AttendanceController::class, 'me']);
             Route::get('attendance/me/history',  [AttendanceController::class, 'myHistory']);
             Route::post('attendance/late-note',  [AttendanceController::class, 'addLateNote']);
+            Route::post('attendance/gate/dismiss', [AttendanceController::class, 'dismissGate']);
             Route::post('attendance/clock-in',   [AttendanceController::class, 'clockIn']);
             Route::post('attendance/clock-out',  [AttendanceController::class, 'clockOut']);
             Route::post('attendance/break/start', [AttendanceController::class, 'breakStart']);
