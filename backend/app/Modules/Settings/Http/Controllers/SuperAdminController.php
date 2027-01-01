@@ -88,6 +88,7 @@ class SuperAdminController extends Controller
             'extensions' => \Illuminate\Support\Facades\Schema::hasTable('company_plan_extensions')
                 ? \Illuminate\Support\Facades\DB::table('company_plan_extensions')->where('company_id', $company->id)->latest('id')->limit(30)->get() : [],
             'addons'   => $addons,
+            'billing'  => (array) ($company->settings['billing'] ?? []),
             'payments' => $payments,
         ]);
     }

@@ -8,8 +8,20 @@ import { loadRazorpay } from '../plan-purchase/razorpay'
 
 const DURATIONS = [
   { key: 'monthly', label: '1 month' }, { key: '3month', label: '3 months' },
-  { key: '6month', label: '6 months' }, { key: 'yearly', label: '12 months' },
+  { key: '6month', label: '6 months' }, { key: 'yearly', label: '12 months' }, { key: 'custom', label: 'Custom days' },
 ]
+const MODES = [
+  { key: 'prorata', label: 'Pro-rata', hint: 'Monthly price ÷ 30 × days' },
+  { key: 'manual', label: 'Type amount', hint: 'You enter the price' },
+  { key: 'free', label: 'Free', hint: 'No charge (goodwill)' },
+] as const
+const MONTHS: Record<string, number> = { monthly: 1, '3month': 3, '6month': 6, yearly: 12 }
+// when a plan bought today would end — mirrors the server (months added to today, or whole days for custom)
+const expiryOf = (key: string, days: number) => {
+  const d = new Date()
+  if (key === 'custom') d.setDate(d.getDate() + Math.max(0, days || 0)); else d.setMonth(d.getMonth() + (MONTHS[key] ?? 1))
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+}
 const METHODS = [
   { key: 'cash', label: 'Cash' }, { key: 'bank_transfer', label: 'Bank transfer' }, { key: 'upi', label: 'UPI' },
   { key: 'cheque', label: 'Cheque' }, { key: 'other', label: 'Other' },
@@ -24,6 +36,9 @@ export default function CompanyPlanUpgradeModal({ company, onClose, onDone }: {
   const [plans, setPlans] = useState<any[]>([])
   const [planId, setPlanId] = useState('')
   const [duration, setDuration] = useState('monthly')
+  const [customDays, setCustomDays] = useState('30')
+  const [customMode, setCustomMode] = useState<'prorata' | 'manual' | 'free'>('prorata')
+  const [customAmount, setCustomAmount] = useState('')
   const [coupon, setCoupon] = useState('')
   const [mode, setMode] = useState<'online' | 'manual'>('online')
   const [method, setMethod] = useState('bank_transfer')
@@ -36,20 +51,23 @@ export default function CompanyPlanUpgradeModal({ company, onClose, onDone }: {
   // reset whenever a different company is opened
   useEffect(() => {
     if (!company) return
-    setPlanId(''); setDuration('monthly'); setCoupon(''); setMode('online'); setMethod('bank_transfer'); setReference(''); setNote(''); setQuote(null)
+    setPlanId(''); setDuration('monthly'); setCustomDays('30'); setCustomMode('prorata'); setCustomAmount(''); setCoupon(''); setMode('online'); setMethod('bank_transfer'); setReference(''); setNote(''); setQuote(null)
     planApi.saPlans().then(r => setPlans((r.data.plans ?? []).filter((p: any) => !p.deleted_at && !p.archived_at && Number(p.price) > 0))).catch(() => {})
   }, [company?.id])
 
+  // what the server needs to price this period (custom days only for staff)
+  const periodBody = () => ({ duration_type: duration, ...(duration === 'custom' ? { custom_days: +customDays || 0, custom_mode: customMode, custom_amount: customMode === 'manual' ? +customAmount || 0 : undefined } : {}) })
+
   const fetchQuote = async (code = coupon) => {
-    if (!company || !planId) { setQuote(null); return }
+    if (!company || !planId || (duration === 'custom' && (+customDays < 1 || (customMode === 'manual' && customAmount === '')))) { setQuote(null); return }
     setQuoting(true)
     try {
-      const { data } = await planApi.saUpgradeQuote(company.id, { plan_id: +planId, duration_type: duration, coupon_code: code || undefined })
+      const { data } = await planApi.saUpgradeQuote(company.id, { plan_id: +planId, ...periodBody(), coupon_code: code || undefined })
       setQuote(data)
     } catch (e) { setQuote(null); toast.error(getError(e)) } finally { setQuoting(false) }
   }
   // price refreshes when the plan or duration changes
-  useEffect(() => { fetchQuote() }, [planId, duration])
+  useEffect(() => { const t = setTimeout(() => fetchQuote(), 350); return () => clearTimeout(t) }, [planId, duration, customDays, customMode, customAmount])
 
   const finish = (msg: string) => { toast.success(msg); onDone(); onClose() }
   const plan = plans.find(p => String(p.id) === planId)
@@ -58,12 +76,12 @@ export default function CompanyPlanUpgradeModal({ company, onClose, onDone }: {
     if (!company || !plan) return
     setBusy(true)
     try {
-      const { data } = await planApi.saUpgradeOrder(company.id, { plan_id: plan.id, duration_type: duration, coupon_code: coupon || undefined })
+      const { data } = await planApi.saUpgradeOrder(company.id, { plan_id: plan.id, ...periodBody(), coupon_code: coupon || undefined })
       if (data.free) { finish(data.message || `Plan activated: ${plan.name}`); return }
       await loadRazorpay()
       const rzp = new window.Razorpay({
         key: data.razorpay_key, amount: data.amount, currency: data.currency || 'INR', order_id: data.order_id,
-        name: 'Teamzo By Univexa Technologies', description: `${company.name} — ${plan.name} (${DURATIONS.find(d => d.key === duration)?.label})`,
+        name: 'Teamzo By Univexa Technologies', description: `${company.name} — ${plan.name} (${duration === 'custom' ? `${customDays} days` : DURATIONS.find(d => d.key === duration)?.label})`,
         theme: { color: '#1D9E75' },
         handler: async (resp: any) => {
           try {
@@ -85,7 +103,7 @@ export default function CompanyPlanUpgradeModal({ company, onClose, onDone }: {
     setBusy(true)
     try {
       const res = await planApi.saUpgradeManual(company.id, {
-        plan_id: plan.id, duration_type: duration, coupon_code: coupon || undefined, method, reference: reference || undefined, note: note || undefined,
+        plan_id: plan.id, ...periodBody(), coupon_code: coupon || undefined, method, reference: reference || undefined, note: note || undefined,
       })
       finish(res.data.message || `Plan activated: ${plan.name}`)
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
@@ -112,11 +130,28 @@ export default function CompanyPlanUpgradeModal({ company, onClose, onDone }: {
 
         <div>
           <p className="mb-1 text-xs font-medium text-gray-600">Duration</p>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {DURATIONS.map(d => (
               <button key={d.key} type="button" onClick={() => setDuration(d.key)}
-                className={`rounded-lg border px-2 py-1.5 text-xs ${duration === d.key ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{d.label}</button>))}
+                className={`rounded-lg border px-2 py-1.5 text-xs ${duration === d.key ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                {d.label}<span className="block text-[10px] font-normal text-gray-400">{d.key === 'custom' ? (+customDays > 0 ? `till ${expiryOf('custom', +customDays)}` : 'enter days') : `till ${expiryOf(d.key, 0)}`}</span></button>))}
           </div>
+          {duration === 'custom' && (
+            <div className="mt-2 space-y-2 rounded-xl border border-gray-200 p-3">
+              <label className="block text-xs font-medium text-gray-600">Number of days
+                <input type="number" min={1} max={3650} className="input mt-1 block w-28" value={customDays} onChange={e => setCustomDays(e.target.value)} /></label>
+              <div>
+                <p className="mb-1 text-xs font-medium text-gray-600">Price</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {MODES.map(m => (
+                    <button key={m.key} type="button" onClick={() => setCustomMode(m.key)}
+                      className={`rounded-lg border px-2 py-1.5 text-xs ${customMode === m.key ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                      {m.label}<span className="block text-[10px] font-normal text-gray-400">{m.hint}</span></button>))}
+                </div>
+              </div>
+              {customMode === 'manual' && <label className="block text-xs font-medium text-gray-600">Amount (₹)
+                <input type="number" min={0} className="input mt-1 block w-32" value={customAmount} onChange={e => setCustomAmount(e.target.value)} /></label>}
+            </div>)}
         </div>
 
         <div>
@@ -130,6 +165,7 @@ export default function CompanyPlanUpgradeModal({ company, onClose, onDone }: {
         {quote && (
           <div className="rounded-xl bg-gray-50 p-3 text-sm">
             <div className="flex justify-between"><span className="text-gray-500">{typeLabel[quote.type] ?? 'Change'}: {quote.current_plan?.name ?? 'no plan'} → {quote.target_plan?.name}</span></div>
+            {quote.expires_at && <div className="mt-1 flex justify-between text-xs text-gray-500"><span>Starts today · valid until</span><span>{new Date(quote.expires_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>}
             <div className="mt-2 flex justify-between text-gray-600"><span>Price</span><span>{inr(quote.subtotal)}</span></div>
             {quote.discount > 0 && <div className="flex justify-between text-green-700"><span>Coupon {quote.coupon?.code}</span><span>− {inr(quote.discount)}</span></div>}
             <div className="mt-1 flex justify-between border-t border-gray-200 pt-1 font-semibold text-gray-900"><span>Total</span><span>{inr(quote.final)}</span></div>

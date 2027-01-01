@@ -260,6 +260,19 @@ class PlanPurchaseController extends Controller
 
     // ── Superadmin: upgrade / change a company's plan with online or manual payment ──
 
+    /** Staff-only upgrade rules: the usual periods plus a custom number of days, priced pro-rata, by a typed amount, or free. */
+    private function saUpgradeRules(): array
+    {
+        return ['plan_id' => ['required', 'integer', 'exists:plans,id'], 'duration_type' => ['required', 'in:monthly,3month,6month,yearly,12month,custom'], 'coupon_code' => ['nullable', 'string', 'max:40'],
+            'custom_days' => ['required_if:duration_type,custom', 'nullable', 'integer', 'min:1', 'max:3650'], 'custom_mode' => ['nullable', 'in:prorata,manual,free'],
+            'custom_amount' => ['required_if:custom_mode,manual', 'nullable', 'numeric', 'min:0']];
+    }
+
+    private function customOf(array $d): ?array
+    {
+        return $d['duration_type'] === 'custom' ? ['days' => (int) $d['custom_days'], 'mode' => $d['custom_mode'] ?? 'prorata', 'amount' => isset($d['custom_amount']) ? (float) $d['custom_amount'] : null] : null;
+    }
+
     private function upgradeRules(): array
     {
         return ['plan_id' => ['required', 'integer', 'exists:plans,id'], 'duration_type' => ['required', 'in:monthly,3month,6month,yearly,12month'], 'coupon_code' => ['nullable', 'string', 'max:40']];
@@ -268,17 +281,17 @@ class PlanPurchaseController extends Controller
     /** POST superadmin/companies/{company}/plan-upgrade/quote — change type, price, coupon and any usage that blocks the switch. */
     public function saUpgradeQuote(Request $request, int $company): JsonResponse
     {
-        $d = $request->validate($this->upgradeRules());
-        $preview = $this->svc->changePreview($company, $d['plan_id'], $d['duration_type']);
-        $q = $this->svc->quotePlan($company, $d['plan_id'], $d['duration_type'], $d['coupon_code'] ?? null);
-        return response()->json($preview + ['subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'final' => $q['final'], 'coupon' => $q['coupon']?->only(['code', 'name', 'discount_type', 'discount_value'])]);
+        $d = $request->validate($this->saUpgradeRules());
+        $preview = $this->svc->changePreview($company, $d['plan_id'], $d['duration_type'], $this->customOf($d));
+        $q = $this->svc->quotePlan($company, $d['plan_id'], $d['duration_type'], $d['coupon_code'] ?? null, null, $this->customOf($d));
+        return response()->json($preview + ['subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'final' => $q['final'], 'starts_at' => $q['starts_at'], 'expires_at' => $q['expires_at'], 'coupon' => $q['coupon']?->only(['code', 'name', 'discount_type', 'discount_value'])]);
     }
 
     /** POST superadmin/companies/{company}/plan-upgrade/order — Razorpay order (or instant activation when a coupon makes it free). */
     public function saUpgradeOrder(Request $request, int $company): JsonResponse
     {
-        $d = $request->validate($this->upgradeRules());
-        return response()->json($this->svc->createPlanOrder($company, auth()->id(), $d['plan_id'], $d['duration_type'], $d['coupon_code'] ?? null, true));
+        $d = $request->validate($this->saUpgradeRules());
+        return response()->json($this->svc->createPlanOrder($company, auth()->id(), $d['plan_id'], $d['duration_type'], $d['coupon_code'] ?? null, true, $this->customOf($d)));
     }
 
     /** POST superadmin/companies/{company}/plan-upgrade/verify — confirm the Razorpay payment and activate. */
@@ -292,9 +305,16 @@ class PlanPurchaseController extends Controller
     /** POST superadmin/companies/{company}/plan-upgrade/manual — cash / bank / UPI received outside the gateway. */
     public function saUpgradeManual(Request $request, int $company): JsonResponse
     {
-        $d = $request->validate($this->upgradeRules() + ['method' => ['required', 'string', 'max:30'], 'reference' => ['nullable', 'string', 'max:100'], 'note' => ['nullable', 'string', 'max:300'], 'amount' => ['nullable', 'numeric', 'min:0']]);
-        $cp = $this->svc->manualPlanPurchase($company, $d['plan_id'], $d['duration_type'], $d['method'], $d['reference'] ?? null, $d['note'] ?? null, $d['coupon_code'] ?? null, isset($d['amount']) ? (float) $d['amount'] : null);
+        $d = $request->validate($this->saUpgradeRules() + ['method' => ['required', 'string', 'max:30'], 'reference' => ['nullable', 'string', 'max:100'], 'note' => ['nullable', 'string', 'max:300'], 'amount' => ['nullable', 'numeric', 'min:0']]);
+        $cp = $this->svc->manualPlanPurchase($company, $d['plan_id'], $d['duration_type'], $d['method'], $d['reference'] ?? null, $d['note'] ?? null, $d['coupon_code'] ?? null, isset($d['amount']) ? (float) $d['amount'] : null, $this->customOf($d));
         return response()->json(['message' => "Plan activated: {$cp->plan->name}", 'company_plan' => $cp]);
+    }
+
+    /** Staff-only: each add-on can have its own period (1 / 3 / 6 / 12 months or custom days, priced pro-rata, typed, or free). */
+    private function saAddonRules(): array
+    {
+        return $this->addonCartRules() + ['items' => ['nullable', 'array'], 'items.*.duration' => ['required_with:items', 'in:monthly,3month,6month,yearly,custom'],
+            'items.*.days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'items.*.mode' => ['nullable', 'in:prorata,manual,free'], 'items.*.amount' => ['nullable', 'numeric', 'min:0']];
     }
 
     private function addonCartRules(): array
@@ -305,19 +325,20 @@ class PlanPurchaseController extends Controller
     /** POST superadmin/companies/{company}/addon-purchase/quote — price add-ons for this company (and a coupon) without creating anything. */
     public function saAddonQuote(Request $request, int $company): JsonResponse
     {
-        $d = $request->validate($this->addonCartRules());
+        $d = $request->validate($this->saAddonRules());
         $this->refuseIncludedModules($d['addon_ids'], \App\Models\Company::findOrFail($company));
-        $q = $this->svc->quoteCart($company, $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null);
+        $q = $this->svc->quoteCart($company, $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null, $d['items'] ?? []);
         return response()->json(['subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'final' => $q['final'], 'coupon' => $q['coupon']?->only(['code', 'name', 'discount_type', 'discount_value']),
-            'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'name' => $l['addon']->name, 'cycle' => $l['cycle'], 'price' => $l['price']])->values()]);
+            'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'name' => $l['addon']->name, 'cycle' => $l['cycle'], 'duration' => $l['duration'], 'days' => $l['days'], 'price' => $l['price'],
+                'expires_at' => $l['expires_at'], 'features' => $l['addon']->feature_list])->values()]);
     }
 
     /** POST superadmin/companies/{company}/addon-purchase/order — Razorpay order (or instant activation when a coupon makes it free). */
     public function saAddonOrder(Request $request, int $company): JsonResponse
     {
-        $d = $request->validate($this->addonCartRules());
+        $d = $request->validate($this->saAddonRules());
         $this->refuseIncludedModules($d['addon_ids'], \App\Models\Company::findOrFail($company));
-        return response()->json($this->svc->createCartOrder($company, auth()->id(), $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null));
+        return response()->json($this->svc->createCartOrder($company, auth()->id(), $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null, $d['items'] ?? []));
     }
 
     /** POST superadmin/companies/{company}/addon-purchase/verify — confirm the Razorpay payment and activate. */
@@ -330,9 +351,9 @@ class PlanPurchaseController extends Controller
     /** POST superadmin/companies/{company}/addon-purchase/manual — cash / bank / UPI received outside the gateway. */
     public function saAddonManual(Request $request, int $company): JsonResponse
     {
-        $d = $request->validate($this->addonCartRules() + ['method' => ['required', 'string', 'max:30'], 'reference' => ['nullable', 'string', 'max:100'], 'note' => ['nullable', 'string', 'max:300']]);
+        $d = $request->validate($this->saAddonRules() + ['method' => ['required', 'string', 'max:30'], 'reference' => ['nullable', 'string', 'max:100'], 'note' => ['nullable', 'string', 'max:300']]);
         $this->refuseIncludedModules($d['addon_ids'], \App\Models\Company::findOrFail($company));
-        $items = $this->svc->manualCartPurchase($company, $d['addon_ids'], $d['billing_cycle'] ?? null, $d['method'], $d['reference'] ?? null, $d['note'] ?? null, $d['coupon_code'] ?? null);
+        $items = $this->svc->manualCartPurchase($company, $d['addon_ids'], $d['billing_cycle'] ?? null, $d['method'], $d['reference'] ?? null, $d['note'] ?? null, $d['coupon_code'] ?? null, $d['items'] ?? []);
         return response()->json(['message' => 'Add-ons activated.', 'company_addons' => $items]);
     }
 

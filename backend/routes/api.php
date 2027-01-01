@@ -1723,6 +1723,10 @@ Route::prefix('v1')->group(function () {
             Route::get('expiries',                    [\App\Modules\PlanPurchase\Http\Controllers\PlanMonitorController::class, 'expiries'])->name('sa.expiries');
             Route::post('expiries/{company}/contacted', [\App\Modules\PlanPurchase\Http\Controllers\PlanMonitorController::class, 'contacted'])->whereNumber('company')->name('sa.expiries.contacted');
             Route::get('pricing/pdf',                 [\App\Modules\PlanPurchase\Http\Controllers\PricingPdfController::class, 'download'])->name('sa.pricing.pdf');
+            Route::get('companies/{company}/invoices/{order}/pdf', [\App\Modules\PlanPurchase\Http\Controllers\InvoicePdfController::class, 'download'])->whereNumber(['company', 'order'])->name('sa.invoice.pdf');
+            Route::get('invoice-settings',  [\App\Modules\PlanPurchase\Http\Controllers\InvoiceDetailsController::class, 'showSeller'])->name('sa.invoice.settings');
+            Route::put('invoice-settings',  [\App\Modules\PlanPurchase\Http\Controllers\InvoiceDetailsController::class, 'saveSeller'])->name('sa.invoice.settings.save');
+            Route::put('companies/{company}/billing-details', [\App\Modules\PlanPurchase\Http\Controllers\InvoiceDetailsController::class, 'saveBuyer'])->whereNumber('company')->name('sa.company.billing');
             Route::post('addons',           [PlanPurchaseController::class, 'superAdminCreateAddon'])->name('sa.addons.store');
             Route::put('addons/{id}',       [PlanPurchaseController::class, 'superAdminUpdateAddon'])->name('sa.addons.update');
             Route::get('topup-packages',    [PlanPurchaseController::class, 'topupPackages'])->name('sa.topup.index');

@@ -30,6 +30,13 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
   const [busy, setBusy] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
   const [buyingAddon, setBuyingAddon] = useState(false)
+  const [invoiceFor, setInvoiceFor] = useState<number | null>(null)
+  const [withGst, setWithGst] = useState(true)
+  const [gstRate, setGstRate] = useState('18')
+  const [seller, setSeller] = useState<any>(null)
+  const [showSeller, setShowSeller] = useState(false)
+  const [editBilling, setEditBilling] = useState(false)
+  const [bill, setBill] = useState<any>({})
   // which validity is being extended: 'plan' or a complimentary module key
   const [ext, setExt] = useState<string | null>(null)
   const [extDays, setExtDays] = useState('1')
@@ -64,6 +71,32 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
       if (ext === 'plan') await superadminApi.extendPlan(companyId, body); else await superadminApi.extendComplimentary(companyId, { module: ext, ...body })
       toast.success(extAction === 'reduce' ? 'Validity reduced' : 'Validity extended'); setExt(null); setExtAction('extend'); setExtNote(''); setExtDays('1'); setExtUnit('months'); load(); onChanged()
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
+  }
+
+  const openInvoice = (orderId: number) => {
+    setInvoiceFor(orderId)
+    if (!seller) superadminApi.invoiceSettings().then(r => { setSeller(r.data.seller); setGstRate(String(r.data.gst_percent ?? 18)) }).catch(() => {})
+  }
+  const saveSeller = async () => {
+    setBusy(true)
+    try { const r = await superadminApi.saveInvoiceSettings(seller); setSeller(r.data.seller); toast.success('Our company details saved'); setShowSeller(false) }
+    catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
+  }
+  const downloadInvoice = async () => {
+    if (!invoiceFor) return
+    setBusy(true)
+    try {
+      const r = await superadminApi.invoicePdf(companyId, invoiceFor, { gst: withGst ? 1 : 0, rate: +gstRate || 18 })
+      const url = URL.createObjectURL(r.data as Blob)
+      const a = document.createElement('a'); a.href = url; a.download = `invoice-${invoiceFor}.pdf`; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      setInvoiceFor(null)
+    } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
+  }
+  const saveBilling = async () => {
+    setBusy(true)
+    try { await superadminApi.saveBillingDetails(companyId, bill); toast.success('Billing details saved'); setEditBilling(false); load() }
+    catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
 
   if (!d) return <div className="card p-6 flex justify-center"><Spinner /></div>
@@ -192,6 +225,51 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
             </div>
           </div>)}
 
+        {/* billing / GST details (printed on invoices) */}
+        <div className="rounded-xl border border-gray-200 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-gray-800">Billing &amp; GST details <span className="font-normal text-gray-400">(printed on invoices)</span></p>
+            <Button size="sm" variant="secondary" onClick={() => { setBill({ legal_name: '', gstin: '', pan: '', address: '', state: '', phone: '', ...(d.billing ?? {}) }); setEditBilling(true) }}>Edit</Button>
+          </div>
+          <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+            {([['Legal name', d.billing?.legal_name], ['GSTIN', d.billing?.gstin], ['PAN', d.billing?.pan], ['Phone', d.billing?.phone], ['State', d.billing?.state], ['Address', d.billing?.address]] as const).map(([k, v]) => (
+              <div key={k}><dt className="inline text-gray-500">{k}: </dt><dd className="inline text-gray-900">{v || <span className="text-gray-400">not set</span>}</dd></div>))}
+          </dl>
+        </div>
+
+        <Drawer open={editBilling} onClose={() => setEditBilling(false)} size="sm" title="Billing & GST details"
+          footer={<><Button variant="secondary" onClick={() => setEditBilling(false)} disabled={busy}>Cancel</Button><Button loading={busy} onClick={saveBilling}>Save</Button></>}>
+          <div className="space-y-3">
+            {([['legal_name', 'Legal / business name'], ['gstin', 'GSTIN (15 characters)'], ['pan', 'PAN'], ['phone', 'Phone'], ['state', 'State'], ['address', 'Address']] as const).map(([k, l]) => (
+              <label key={k} className="block text-xs font-medium text-gray-600">{l}
+                <input className={`input mt-1 block w-full ${k === 'gstin' || k === 'pan' ? 'uppercase' : ''}`} value={bill[k] ?? ''} onChange={e => setBill({ ...bill, [k]: e.target.value })} /></label>))}
+          </div>
+        </Drawer>
+
+        <Drawer open={!!invoiceFor} onClose={() => setInvoiceFor(null)} size="sm" title="Download invoice"
+          footer={<><Button variant="secondary" onClick={() => setInvoiceFor(null)} disabled={busy}>Cancel</Button><Button loading={busy} onClick={downloadInvoice}>⬇ Download PDF</Button></>}>
+          <div className="space-y-4">
+            <label className="flex items-start gap-2 text-sm text-gray-800">
+              <input type="checkbox" className="mt-1" checked={withGst} onChange={e => setWithGst(e.target.checked)} />
+              <span>Include GST <span className="block text-xs text-gray-500">The amount paid already includes GST; this prints the tax split (taxable value + CGST/SGST). Leave unticked for an invoice with no GST.</span></span></label>
+            {withGst && <label className="block text-xs font-medium text-gray-600">GST rate (%)
+              <input type="number" min={0} max={40} className="input mt-1 block w-24" value={gstRate} onChange={e => setGstRate(e.target.value)} /></label>}
+            {withGst && !d.billing?.gstin && <p className="text-[11px] text-amber-600">This company has no GSTIN saved — the invoice will print without a customer GST number.</p>}
+            <div className="rounded-xl bg-gray-50 p-3 text-sm">
+              <div className="flex items-center justify-between"><p className="font-medium text-gray-800">Our company on the invoice</p>
+                <button type="button" className="text-xs text-brand-600 hover:underline" onClick={() => setShowSeller(v => !v)}>{showSeller ? 'Hide' : 'Edit'}</button></div>
+              {seller && !showSeller && <p className="mt-1 text-xs text-gray-600">{seller.name}{seller.gstin ? ` · GSTIN ${seller.gstin}` : ' · no GSTIN set'}{seller.phone ? ` · ${seller.phone}` : ''}</p>}
+              {seller && showSeller && (
+                <div className="mt-2 space-y-2">
+                  {([['name', 'Name'], ['gstin', 'GSTIN'], ['pan', 'PAN'], ['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'], ['state', 'State'], ['address', 'Address']] as const).map(([k, l]) => (
+                    <label key={k} className="block text-xs font-medium text-gray-600">{l}
+                      <input className={`input mt-1 block w-full ${k === 'gstin' || k === 'pan' ? 'uppercase' : ''}`} value={seller[k] ?? ''} onChange={e => setSeller({ ...seller, [k]: e.target.value })} /></label>))}
+                  <Button size="sm" loading={busy} onClick={saveSeller}>Save our details</Button>
+                </div>)}
+            </div>
+          </div>
+        </Drawer>
+
         {/* add-ons + payments */}
         <div className="grid gap-6 md:grid-cols-2">
           <div>
@@ -216,7 +294,10 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
                   <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">
                     <span className="capitalize">{p.purpose} <span className="text-[11px] text-gray-400">· {p.gateway}{p.method ? ` / ${String(p.method).replace('_', ' ')}` : ''}{p.coupon_code ? ` · ${p.coupon_code}` : ''}</span>
                       <span className="block text-[11px] text-gray-400">{fmt.date(p.paid_at ?? p.created_at)}</span></span>
-                    <span className="font-medium">{money(p.amount)}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="font-medium">{money(p.amount)}</span>
+                      <button type="button" className="text-xs text-brand-600 hover:underline disabled:opacity-50" onClick={() => openInvoice(p.id)}>⬇ Invoice</button>
+                    </span>
                   </li>))}
               </ul>)}
           </div>

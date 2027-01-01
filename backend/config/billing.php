@@ -25,4 +25,23 @@ return [
     | Plans use their own `alert_before_days`; add-ons warn this many days before they lapse.
     */
     'addon_alert_days' => (int) env('BILLING_ADDON_ALERT_DAYS', 7),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Invoice issuer ("our company") and tax
+    |--------------------------------------------------------------------------
+    | Printed at the top of every invoice PDF. Set these in .env. gst_percent is how much GST is already inside the
+    | amount customers paid (0 = no tax lines on the invoice).
+    */
+    'seller' => [
+        'name'    => env('INVOICE_SELLER_NAME', 'Univexa Technologies'),
+        'address' => env('INVOICE_SELLER_ADDRESS', ''),
+        'gstin'   => env('INVOICE_SELLER_GSTIN', ''),
+        'pan'     => env('INVOICE_SELLER_PAN', ''),
+        'email'   => env('INVOICE_SELLER_EMAIL', ''),
+        'phone'   => env('INVOICE_SELLER_PHONE', ''),
+        'website' => env('INVOICE_SELLER_WEBSITE', ''),
+        'state'   => env('INVOICE_SELLER_STATE', ''),
+    ],
+    'gst_percent' => (float) env('INVOICE_GST_PERCENT', 0),
 ];

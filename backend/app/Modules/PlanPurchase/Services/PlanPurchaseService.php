@@ -40,11 +40,11 @@ class PlanPurchaseService
     // Returns the change type, the price for the chosen duration, and — for a
     // downgrade — any current usage that exceeds the target plan's limits and
     // would have to be trimmed first.
-    public function changePreview(int $companyId, int $planId, string $durationType): array
+    public function changePreview(int $companyId, int $planId, string $durationType, ?array $custom = null): array
     {
         $company = Company::findOrFail($companyId);
         $target  = Plan::findOrFail($planId);
-        $this->assertOffered($target, $durationType);
+        if ($durationType !== 'custom') { $this->assertOffered($target, $durationType); }
         $current = $company->plan;
 
         $type = 'new';
@@ -74,7 +74,7 @@ class PlanPurchaseService
             'current_plan' => $current ? ['id' => $current->id, 'name' => $current->name, 'price' => (float) $current->price] : null,
             'target_plan'  => ['id' => $target->id, 'name' => $target->name, 'price' => (float) $target->price],
             'duration_type' => $durationType,
-            'amount'       => round($this->calculatePrice($target, $durationType), 2),
+            'amount'       => $durationType === 'custom' ? $this->customPrice((float) $target->price, (array) $custom) : round($this->calculatePrice($target, $durationType), 2),
             'blockers'     => $blockers,
             'can_proceed'  => count($blockers) === 0,
         ];
@@ -82,42 +82,49 @@ class PlanPurchaseService
 
     // ── Quote (price, coupon discount, final) ─────────────────────────────────
     /** What this plan costs for a duration after an optional coupon. Throws a validation error for a bad coupon. */
-    public function quotePlan(?int $companyId, int $planId, string $durationType, ?string $couponCode = null, ?string $email = null): array
+    public function quotePlan(?int $companyId, int $planId, string $durationType, ?string $couponCode = null, ?string $email = null, ?array $custom = null): array
     {
         $plan = Plan::findOrFail($planId);
-        $this->assertOffered($plan, $durationType);
-        $subtotal = round($this->calculatePrice($plan, $durationType), 2);
+        if ($durationType === 'custom') {
+            abort_if(empty($custom['days']), 422, 'Enter the number of days.');
+            $subtotal = $this->customPrice((float) $plan->price, $custom);
+        } else {
+            $this->assertOffered($plan, $durationType);
+            $subtotal = round($this->calculatePrice($plan, $durationType), 2);
+        }
         $coupon = null; $discount = 0.0;
         if (filled($couponCode)) {
             $r = app(CouponService::class)->evaluate($couponCode, $subtotal, 'plan', $companyId, $plan->id, [], $durationType, $email);
             $coupon = $r['coupon']; $discount = $r['discount'];
         }
-        return ['plan' => $plan, 'subtotal' => $subtotal, 'discount' => $discount, 'final' => round($subtotal - $discount, 2), 'coupon' => $coupon];
+        return ['plan' => $plan, 'subtotal' => $subtotal, 'discount' => $discount, 'final' => round($subtotal - $discount, 2), 'coupon' => $coupon,
+                'starts_at' => now(), 'expires_at' => $this->calculateExpiry(now(), $durationType, $plan->duration_months, $durationType === 'custom' ? (int) ($custom['days'] ?? 0) : $plan->duration_days)];
     }
 
     // ── Create Razorpay order for plan purchase ───────────────────────────────
-    public function createPlanOrder(int $companyId, int $userId, int $planId, string $durationType, ?string $couponCode = null, bool $staff = false): array
+    public function createPlanOrder(int $companyId, int $userId, int $planId, string $durationType, ?string $couponCode = null, bool $staff = false, ?array $custom = null): array
     {
         $user = auth()->user();
+        abort_if($custom && !$staff, 403, 'Custom periods are for staff only.');
 
         // A private or archived plan can only be given by staff — unless the company is already on it (renewal).
         $target = Plan::findOrFail($planId);
-        $this->assertOffered($target, $durationType);
+        if ($durationType !== 'custom') { $this->assertOffered($target, $durationType); }
         if (!$staff && !$target->isPurchasable() && Company::whereKey($companyId)->value('plan_id') !== $target->id) {
             throw \Illuminate\Validation\ValidationException::withMessages(['plan_id' => 'This plan is not available for purchase.']);
         }
 
         // Guard: block a downgrade while current usage still exceeds the
         // target plan's limits (mirrors PlanLimitMiddleware at create time).
-        $preview = $this->changePreview($companyId, $planId, $durationType);
+        $preview = $this->changePreview($companyId, $planId, $durationType, $custom);
         if (! $preview['can_proceed']) {
             throw \Illuminate\Validation\ValidationException::withMessages(['plan_id' => $preview['blockers']]);
         }
 
-        $q = $this->quotePlan($companyId, $planId, $durationType, $couponCode);
+        $q = $this->quotePlan($companyId, $planId, $durationType, $couponCode, null, $custom);
         $plan = $q['plan'];
         $fields = ['purpose' => 'plan', 'subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'coupon_id' => $q['coupon']?->id, 'coupon_code' => $q['coupon']?->code,
-                   'meta' => ['plan_id' => $plan->id, 'duration_type' => $durationType]];
+                   'meta' => ['plan_id' => $plan->id, 'duration_type' => $durationType, 'custom' => $custom]];
 
         // A coupon that covers the whole price needs no gateway at all.
         if ($q['final'] <= 0) {
@@ -195,22 +202,22 @@ class PlanPurchaseService
      * Superadmin: the company paid outside the gateway (cash, bank transfer, UPI to account, cheque).
      * Records a paid order and switches the plan on straight away.
      */
-    public function manualPlanPurchase(int $companyId, int $planId, string $durationType, string $method, ?string $reference, ?string $note, ?string $couponCode = null, ?float $amount = null): CompanyPlan
+    public function manualPlanPurchase(int $companyId, int $planId, string $durationType, string $method, ?string $reference, ?string $note, ?string $couponCode = null, ?float $amount = null, ?array $custom = null): CompanyPlan
     {
-        $preview = $this->changePreview($companyId, $planId, $durationType);
+        $preview = $this->changePreview($companyId, $planId, $durationType, $custom);
         if (! $preview['can_proceed']) {
             throw \Illuminate\Validation\ValidationException::withMessages(['plan_id' => $preview['blockers']]);
         }
 
-        $q = $this->quotePlan($companyId, $planId, $durationType, $couponCode);
+        $q = $this->quotePlan($companyId, $planId, $durationType, $couponCode, null, $custom);
         $paid = $amount ?? $q['final'];
 
-        return DB::transaction(function () use ($companyId, $planId, $durationType, $method, $reference, $note, $q, $paid) {
+        return DB::transaction(function () use ($companyId, $planId, $durationType, $method, $reference, $note, $q, $paid, $custom) {
             $order = PaymentOrder::create([
                 'company_id' => $companyId, 'user_id' => auth()->id(), 'razorpay_order_id' => 'MANUAL_' . uniqid(), 'razorpay_payment_id' => $reference,
                 'amount' => $paid, 'subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'coupon_id' => $q['coupon']?->id, 'coupon_code' => $q['coupon']?->code,
                 'messages_credit' => 0, 'status' => 'paid', 'purpose' => 'plan', 'gateway' => 'manual', 'method' => $method, 'paid_at' => now(),
-                'meta' => ['plan_id' => $planId, 'duration_type' => $durationType, 'note' => $note, 'recorded_by' => auth()->id()],
+                'meta' => ['plan_id' => $planId, 'duration_type' => $durationType, 'custom' => $custom, 'note' => $note, 'recorded_by' => auth()->id()],
             ]);
             $cp = $this->activatePlan($order, $companyId, $planId, $durationType);
             app(CouponService::class)->redeem($order);
@@ -226,7 +233,8 @@ class PlanPurchaseService
         CompanyPlan::where('company_id', $companyId)->where('status', 'active')->update(['status' => 'upgraded']);
 
         $startsAt  = now();
-        $expiresAt = $this->calculateExpiry($startsAt, $durationType, $plan->duration_months, $plan->duration_days);
+        $customDays = $durationType === 'custom' ? (int) ($order->meta['custom']['days'] ?? 0) : 0;
+        $expiresAt = $this->calculateExpiry($startsAt, $durationType, $plan->duration_months, $customDays ?: $plan->duration_days);
 
         $companyPlan = CompanyPlan::create([
             'company_id'       => $companyId,
@@ -234,7 +242,7 @@ class PlanPurchaseService
             'payment_order_id' => $order->id,
             'duration_type'    => $durationType,
             'duration_months'  => $plan->duration_months,
-            'duration_days'    => $plan->duration_days,
+            'duration_days'    => $customDays ?: $plan->duration_days,
             'amount_paid'      => $order->amount,
             'status'           => 'active',
             'starts_at'        => $startsAt,
@@ -295,15 +303,28 @@ class PlanPurchaseService
 
     // ── Add-on cart ───────────────────────────────────────────────────────────
     /** Price a set of add-ons for one cycle, with an optional coupon. Items already bought and still running are flagged, not blocked (limit packs stack). */
-    public function quoteCart(?int $companyId, array $addonIds, ?string $cycle, ?string $couponCode = null): array
+    public function quoteCart(?int $companyId, array $addonIds, ?string $cycle, ?string $couponCode = null, array $items = []): array
     {
         $addons = Addon::whereIn('id', $addonIds)->get();
         abort_if($addons->isEmpty(), 422, 'Your cart is empty.');
         abort_if($addons->contains(fn ($a) => !$a->is_active), 422, 'One of the add-ons in your cart is no longer available.');
 
-        $lines = $addons->map(function (Addon $a) use ($cycle) {
-            $c = $this->addonCycle($a, $cycle);
-            return ['addon' => $a, 'cycle' => $c, 'price' => round($this->addonPrice($a, $c), 2)];
+        $lines = $addons->map(function (Addon $a) use ($cycle, $items) {
+            $spec = $a->billing_cycle === 'one_time' ? null : ($items[$a->id] ?? null);
+            if (!$spec) {
+                $c = $this->addonCycle($a, $cycle);
+                return ['addon' => $a, 'cycle' => $c, 'duration' => $c, 'days' => null, 'price' => round($this->addonPrice($a, $c), 2), 'expires_at' => $this->addonExpiry(now(), $c)];
+            }
+            $d = $spec['duration']; $days = $d === 'custom' ? (int) ($spec['days'] ?? 0) : null;
+            $monthly = $this->addonPrice($a, 'monthly');
+            $price = match ($d) {
+                'yearly' => $this->addonPrice($a, 'yearly'),                      // yearly uses only the yearly price
+                '3month' => $monthly * 3, '6month' => $monthly * 6,
+                'custom' => $this->customPrice($monthly, ['mode' => $spec['mode'] ?? 'prorata', 'amount' => $spec['amount'] ?? 0, 'days' => $days]),
+                default  => $monthly,
+            };
+            abort_if($d === 'custom' && !$days, 422, "Enter the number of days for {$a->name}.");
+            return ['addon' => $a, 'cycle' => $d === 'yearly' ? 'yearly' : 'monthly', 'duration' => $d, 'days' => $days, 'price' => round($price, 2), 'expires_at' => $this->addonExpiry(now(), $d, $days)];
         });
         $subtotal = round($lines->sum('price'), 2);
         $coupon = null; $discount = 0.0;
@@ -315,13 +336,13 @@ class PlanPurchaseService
     }
 
     /** One order for one or many add-ons (a single add-on is just a cart of one). */
-    public function createCartOrder(int $companyId, int $userId, array $addonIds, ?string $cycle = null, ?string $couponCode = null): array
+    public function createCartOrder(int $companyId, int $userId, array $addonIds, ?string $cycle = null, ?string $couponCode = null, array $items = []): array
     {
         $addonIds = array_values(array_unique(array_map('intval', $addonIds)));
-        $q = $this->quoteCart($companyId, $addonIds, $cycle, $couponCode);
+        $q = $this->quoteCart($companyId, $addonIds, $cycle, $couponCode, $items);
         $fields = ['purpose' => count($addonIds) > 1 ? 'cart' : 'addon', 'subtotal' => $q['subtotal'], 'discount' => $q['discount'],
                    'coupon_id' => $q['coupon']?->id, 'coupon_code' => $q['coupon']?->code,
-                   'meta' => ['addon_ids' => $addonIds, 'cycle' => $cycle, 'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'cycle' => $l['cycle'], 'price' => $l['price']])->all()]];
+                   'meta' => ['addon_ids' => $addonIds, 'cycle' => $cycle, 'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'cycle' => $l['cycle'], 'duration' => $l['duration'], 'days' => $l['days'], 'price' => $l['price']])->all()]];
 
         if ($q['final'] <= 0) {
             $order = PaymentOrder::create(['company_id' => $companyId, 'user_id' => $userId, 'razorpay_order_id' => 'FREE_' . uniqid(), 'amount' => 0, 'messages_credit' => 0, 'status' => 'paid', 'gateway' => 'free', 'paid_at' => now()] + $fields);
@@ -347,10 +368,10 @@ class PlanPurchaseService
     }
 
     /** Superadmin: the company paid for these add-ons outside the gateway. Records a paid order and switches them on straight away. */
-    public function manualCartPurchase(int $companyId, array $addonIds, ?string $cycle, string $method, ?string $reference, ?string $note, ?string $couponCode = null): array
+    public function manualCartPurchase(int $companyId, array $addonIds, ?string $cycle, string $method, ?string $reference, ?string $note, ?string $couponCode = null, array $items = []): array
     {
         $addonIds = array_values(array_unique(array_map('intval', $addonIds)));
-        $q = $this->quoteCart($companyId, $addonIds, $cycle, $couponCode);
+        $q = $this->quoteCart($companyId, $addonIds, $cycle, $couponCode, $items);
 
         return DB::transaction(function () use ($companyId, $addonIds, $cycle, $method, $reference, $note, $q) {
             $order = PaymentOrder::create([
@@ -358,7 +379,7 @@ class PlanPurchaseService
                 'amount' => $q['final'], 'subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'coupon_id' => $q['coupon']?->id, 'coupon_code' => $q['coupon']?->code,
                 'messages_credit' => 0, 'status' => 'paid', 'purpose' => count($addonIds) > 1 ? 'cart' : 'addon', 'gateway' => 'manual', 'method' => $method, 'paid_at' => now(),
                 'meta' => ['addon_ids' => $addonIds, 'cycle' => $cycle, 'note' => $note, 'recorded_by' => auth()->id(),
-                           'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'cycle' => $l['cycle'], 'price' => $l['price']])->all()],
+                           'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'cycle' => $l['cycle'], 'duration' => $l['duration'], 'days' => $l['days'], 'price' => $l['price']])->all()],
             ]);
             $items = $this->activateCart($order);
             app(CouponService::class)->redeem($order);
@@ -390,17 +411,17 @@ class PlanPurchaseService
             $addon = Addon::withTrashed()->findOrFail($l['addon_id']);
             // Each add-on carries its share of what was actually paid (so revenue per add-on adds up after a coupon).
             $paid = round((float) $order->amount * ((float) $l['price'] / $subtotal), 2);
-            $out[] = $this->activateAddon($order, $addon, $l['cycle'], $paid);
+            $out[] = $this->activateAddon($order, $addon, $l['cycle'], $paid, $l['duration'] ?? null, $l['days'] ?? null);
         }
         \App\Support\Entitlements::forget();
         \App\Support\PlanLimits::forgetCache();
         return $out;
     }
 
-    private function activateAddon(PaymentOrder $order, Addon $addon, string $cycle, float $paid): CompanyAddon
+    private function activateAddon(PaymentOrder $order, Addon $addon, string $cycle, float $paid, ?string $duration = null, ?int $days = null): CompanyAddon
     {
         $startsAt = now();
-        $length = fn (\Carbon\Carbon $from) => match ($cycle) { 'one_time' => null, 'yearly' => $from->copy()->addYear(), default => $from->copy()->addMonth() };
+        $length = fn (\Carbon\Carbon $from) => $this->addonExpiry($from, $cycle === 'one_time' ? 'one_time' : ($duration ?: $cycle), $days);
 
         // A feature (module) add-on is not a stackable pack: buying it again extends the running one instead of adding a copy.
         if ($addon->type === 'module') {
@@ -555,6 +576,29 @@ class PlanPurchaseService
             '6month'   => $base * 6 * (1 - $off('6month') / 100),
             'yearly', '12month' => $yearly,
             default    => $base,
+        };
+    }
+
+    /** Staff-only custom period: pro-rata (monthly price ÷ 30 × days), a typed amount, or free. */
+    public function customPrice(float $monthly, array $c): float
+    {
+        return match ($c['mode'] ?? 'prorata') {
+            'free'   => 0.0,
+            'manual' => round(max(0, (float) ($c['amount'] ?? 0)), 2),
+            default  => round($monthly / 30 * (int) ($c['days'] ?? 0), 2),
+        };
+    }
+
+    /** When an add-on bought now for this duration ends (null = one time / no expiry). */
+    public function addonExpiry(\Carbon\Carbon $from, string $duration, ?int $days = null): ?\Carbon\Carbon
+    {
+        return match ($duration) {
+            'one_time' => null,
+            'custom'   => $from->copy()->addDays(max(1, (int) $days)),
+            'yearly'   => $from->copy()->addYear(),
+            '3month'   => $from->copy()->addMonths(3),
+            '6month'   => $from->copy()->addMonths(6),
+            default    => $from->copy()->addMonth(),
         };
     }
 
