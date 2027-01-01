@@ -52,7 +52,9 @@ export function useWorkspace() {
   const extra: string[] = Array.isArray(user?.extra_permissions) ? user.extra_permissions : []
   const accessPerms = fromSections.length > 0 && Array.isArray(user?.extra_permissions) ? extra : perms
   const fromAccess = Object.keys(WORKSPACE_ACCESS).filter((k) => WORKSPACE_ACCESS[k].some((p) => accessPerms.includes(p)))
-  const list = [...new Set([...fromSections, ...fromAccess])].filter((k) => isSuper || planHas(user, k))
+  // − workspaces the platform owner switched off for every company
+  const hiddenByPlatform: string[] = user?.company?.hidden_workspaces ?? []
+  const list = [...new Set([...fromSections, ...fromAccess])].filter((k) => isSuper || (planHas(user, k) && !hiddenByPlatform.includes(k)))
   // Opens on Company Admin when the person has it (the dashboard they already know), otherwise on their main section.
   const active = list.includes(saved ?? '') ? (saved as string) : list.includes('company_admin') ? 'company_admin' : list[0] ?? null
   const choose = (key: string) => { try { localStorage.setItem(KEY, key) } catch { /* private mode */ } listeners.forEach((f) => f()) }

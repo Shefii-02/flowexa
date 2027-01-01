@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { superadminApi } from '@/api'
 import { StatCard, Spinner, Badge } from '@/components/ui'
 import { fmt } from '@/utils'
+import InvoiceDialog from './InvoiceDialog'
 
 const statusVariant = (s: string): any =>
   s === 'active' ? 'green'
@@ -15,6 +16,7 @@ const statusVariant = (s: string): any =>
 export default function SuperAdminBilling() {
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [bill, setBill] = useState<{ companyId: number; orderId: number } | null>(null)
 
   useEffect(() => {
     superadminApi.billing()
@@ -122,7 +124,7 @@ export default function SuperAdminBilling() {
           <div className="card-header"><h3 className="card-title">Recent payment orders</h3></div>
           <div className="table-wrapper">
             <table className="table">
-              <thead><tr><th>Company</th><th>Kind</th><th className="text-right">Amount</th><th>Status</th><th>When</th></tr></thead>
+              <thead><tr><th>Company</th><th>Kind</th><th className="text-right">Amount</th><th>Status</th><th>When</th><th /></tr></thead>
               <tbody>
                 {(data.recent_orders ?? []).map((o: any) => (
                   <tr key={o.id}>
@@ -131,10 +133,11 @@ export default function SuperAdminBilling() {
                     <td className="text-right">{fmt.currency(o.amount)}</td>
                     <td><Badge variant={statusVariant(o.status)}>{o.status}</Badge></td>
                     <td className="text-xs text-gray-400">{fmt.datetime(o.created_at)}</td>
+                    <td className="whitespace-nowrap text-right">{o.status === 'paid' && o.company_id ? <button type="button" className="text-xs text-brand-600 hover:underline" onClick={() => setBill({ companyId: o.company_id, orderId: o.id })}>👁 View</button> : <span className="text-xs text-gray-300">—</span>}</td>
                   </tr>
                 ))}
                 {(data.recent_orders ?? []).length === 0 && (
-                  <tr><td colSpan={5} className="text-center text-gray-400 py-6">No payments yet</td></tr>
+                  <tr><td colSpan={6} className="text-center text-gray-400 py-6">No payments yet</td></tr>
                 )}
               </tbody>
             </table>
@@ -165,6 +168,7 @@ export default function SuperAdminBilling() {
           </div>
         </div>
       </div>
+      <InvoiceDialog companyId={bill?.companyId ?? 0} orderId={bill?.orderId ?? null} onClose={() => setBill(null)} />
     </div>
   )
 }

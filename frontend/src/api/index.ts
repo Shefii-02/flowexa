@@ -532,6 +532,7 @@ export const superadminApi = {
   plans: () => api.get('/superadmin/plans'),
   planOverview: (id: number) => api.get(`/superadmin/companies/${id}/plan-overview`),
   invoicePdf: (companyId: number, orderId: number, params: { gst: number; rate: number }) => api.get(`/superadmin/companies/${companyId}/invoices/${orderId}/pdf`, { params, responseType: 'blob' }),
+  invoiceDetails: (companyId: number, orderId: number, params: { gst: number; rate: number }) => api.get(`/superadmin/companies/${companyId}/invoices/${orderId}/details`, { params }),
   invoiceSettings: () => api.get('/superadmin/invoice-settings'),
   saveInvoiceSettings: (body: any) => api.put('/superadmin/invoice-settings', body),
   saveBillingDetails: (companyId: number, body: any) => api.put(`/superadmin/companies/${companyId}/billing-details`, body),
@@ -1419,8 +1420,8 @@ export const pricingApi = {
 // ── Services & Pricing: a company's owner/admin browses the price list and sends a request; the platform team works them in Service Requests ──
 export type ServiceRequestRow = { id: number; kind: 'service' | 'combo' | 'addon'; item_id: string | null; item_name: string; billing: 'yearly' | 'monthly' | null; quoted_price: number | null; preferred_time: string | null; message: string | null; status: string; created_at: string }
 // ── Superadmin → Workspaces & Roles: what each workspace gives, and the default roles every company starts with ──
-export type WorkspaceSection = { key: string; label: string; icon: string; color: string | null; description: string; all_permissions: boolean; is_custom: boolean; permissions: string[] }
-export type DefaultRole = { name: string; description: string; color: string; is_custom: boolean; permissions: string[] }
+export type WorkspaceSection = { key: string; label: string; icon: string; color: string | null; description: string; all_permissions: boolean; is_custom: boolean; hidden: boolean; can_hide: boolean; permissions: string[] }
+export type DefaultRole = { name: string; description: string; color: string; is_custom: boolean; enabled: boolean; can_disable: boolean; permissions: string[] }
 export type PermissionGroup = { module: string | null; label: string; permissions: { key: string; label: string; type: string; group: string | null }[] }
 export const workspaceAdminApi = {
   get:          () => api.get<{ sections: WorkspaceSection[]; roles: DefaultRole[]; catalogue: PermissionGroup[]; companies: number }>('/superadmin/workspaces'),
@@ -1428,6 +1429,8 @@ export const workspaceAdminApi = {
   resetSection: (key: string) => api.delete(`/superadmin/workspaces/sections/${key}`),
   saveRole:     (name: string, permissions: string[]) => api.put(`/superadmin/workspaces/roles/${encodeURIComponent(name)}`, { permissions }),
   resetRole:    (name: string) => api.delete(`/superadmin/workspaces/roles/${encodeURIComponent(name)}`),
+  setSectionHidden: (key: string, hidden: boolean) => api.put(`/superadmin/workspaces/sections/${key}/visibility`, { hidden }),
+  setRoleEnabled:   (name: string, enabled: boolean) => api.put(`/superadmin/workspaces/roles/${encodeURIComponent(name)}/enabled`, { enabled }),
   applyRoles:   () => api.post<{ companies: number }>('/superadmin/workspaces/apply-roles'),
 }
 

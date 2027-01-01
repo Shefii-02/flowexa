@@ -24,6 +24,34 @@ class InvoicePdfController extends Controller
     /** GET superadmin/companies/{company}/invoices/{order}/pdf?gst=1&rate=18 — GST is only shown when gst=1; the paid amount already includes it. */
     public function download(Request $request, Company $company, int $order)
     {
+        $v = $this->build($request, $company, $order);
+        $html = view('pdf.invoice', $v)->render();
+
+        $opts = new Options(); $opts->set('defaultFont', 'DejaVu Sans'); $opts->set('isRemoteEnabled', false);
+        $pdf = new Dompdf($opts);
+        $pdf->loadHtml($html, 'UTF-8');
+        $pdf->setPaper('A4', 'portrait');
+        $pdf->render();
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $v['number'] . '.pdf"',
+        ]);
+    }
+
+    /** GET superadmin/companies/{company}/invoices/{order}/details — the same figures as the PDF, for the on-screen view. */
+    public function details(Request $request, Company $company, int $order)
+    {
+        $v = $this->build($request, $company, $order);
+        $o = $v['order'];
+        unset($v['order']);
+        return response()->json($v + ['payment' => ['gateway' => $o->gateway, 'method' => $o->method, 'reference' => $o->razorpay_payment_id ?: $o->razorpay_order_id,
+            'coupon_code' => $o->coupon_code, 'purpose' => $o->purpose, 'paid_at' => $o->paid_at, 'note' => $o->meta['note'] ?? null]]);
+    }
+
+    /** Everything an invoice shows, for one paid order. */
+    private function build(Request $request, Company $company, int $order): array
+    {
         $o = PaymentOrder::where('company_id', $company->id)->where('status', 'paid')->findOrFail($order);
         $cp = CompanyPlan::with('plan')->where('payment_order_id', $o->id)->first();
         $addons = CompanyAddon::with('addon')->where('payment_order_id', $o->id)->get();
@@ -48,25 +76,14 @@ class InvoicePdfController extends Controller
         $gst = $withGst ? (float) ($request->input('rate') ?? (config('billing.gst_percent') ?: 18)) : 0.0;
         $taxable = $gst > 0 ? round($total / (1 + $gst / 100), 2) : $total;
 
-        $html = view('pdf.invoice', [
+        return [
             'number' => $number, 'order' => $o, 'date' => $o->paid_at ?? $o->created_at,
             'seller' => InvoiceDetailsController::seller(), 'buyer' => $this->buyer($company),
             'lines' => $lines, 'subtotal' => (float) ($o->subtotal ?: $total + (float) $o->discount), 'discount' => (float) $o->discount,
             'total' => $total, 'gst' => $gst, 'taxable' => $taxable, 'taxAmount' => round($total - $taxable, 2),
             'plan' => $plan ? $this->planDetails($company, $plan, $cp) : null,
             'addons' => $addons->map(fn ($a) => ['name' => $a->addon?->name, 'type' => $a->addon?->type, 'period' => $this->period($a->starts_at, $a->expires_at)])->all(),
-        ])->render();
-
-        $opts = new Options(); $opts->set('defaultFont', 'DejaVu Sans'); $opts->set('isRemoteEnabled', false);
-        $pdf = new Dompdf($opts);
-        $pdf->loadHtml($html, 'UTF-8');
-        $pdf->setPaper('A4', 'portrait');
-        $pdf->render();
-
-        return response($pdf->output(), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $number . '.pdf"',
-        ]);
+        ];
     }
 
     private function period($from, $to): string

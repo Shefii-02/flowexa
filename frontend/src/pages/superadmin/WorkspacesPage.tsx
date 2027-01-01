@@ -7,7 +7,7 @@ import { getError } from '@/utils'
 import toast from 'react-hot-toast'
 
 type Tab = 'workspaces' | 'roles'
-type Item = { id: string; title: string; icon?: string; sub?: string; custom: boolean; all?: boolean; permissions: string[] }
+type Item = { id: string; title: string; icon?: string; sub?: string; custom: boolean; all?: boolean; permissions: string[]; off: boolean; canToggle: boolean }
 
 export default function WorkspacesPage() {
   const [tab, setTab] = useState<Tab>('workspaces')
@@ -32,8 +32,8 @@ export default function WorkspacesPage() {
   useEffect(() => { void load() }, [load])
 
   const items: Item[] = useMemo(() => tab === 'workspaces'
-    ? sections.map((s) => ({ id: s.key, title: s.label, icon: s.icon, sub: s.description, custom: s.is_custom, all: s.all_permissions, permissions: s.permissions }))
-    : roles.map((r) => ({ id: r.name, title: r.name, sub: r.description, custom: r.is_custom, permissions: r.permissions })), [tab, sections, roles])
+    ? sections.map((s) => ({ id: s.key, title: s.label, icon: s.icon, sub: s.description, custom: s.is_custom, all: s.all_permissions, permissions: s.permissions, off: s.hidden, canToggle: s.can_hide }))
+    : roles.map((r) => ({ id: r.name, title: r.name, sub: r.description, custom: r.is_custom, permissions: r.permissions, off: !r.enabled, canToggle: r.can_disable })), [tab, sections, roles])
   const current = items.find((i) => i.id === sel) ?? items[0]
 
   useEffect(() => { if (current) { setSel(current.id); setPicked(new Set(current.permissions)) } }, [tab, current?.id, sections, roles]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,6 +51,14 @@ export default function WorkspacesPage() {
       toast.success(tab === 'workspaces' ? 'Saved — every company gets this now.' : 'Saved. Press “Apply to all companies” to update existing companies.')
       await load()
     } catch (e) { toast.error(getError(e)) } finally { setSaving(false) }
+  }
+  // Workspaces: show / hide for every company. Default roles: create / don't create for new companies.
+  const flip = async (i: Item) => {
+    try {
+      if (tab === 'workspaces') await workspaceAdminApi.setSectionHidden(i.id, !i.off); else await workspaceAdminApi.setRoleEnabled(i.id, i.off)
+      toast.success(tab === 'workspaces' ? (i.off ? `${i.title} is shown to companies again` : `${i.title} is hidden from all companies`) : (i.off ? `${i.title} will be created for new companies` : `${i.title} will not be created for new companies`))
+      await load()
+    } catch (e) { toast.error(getError(e)) }
   }
   const reset = async () => {
     if (!current) return
@@ -83,9 +91,10 @@ export default function WorkspacesPage() {
       <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
         <div className="card divide-y divide-gray-100 self-start">
           {items.map((i) => (
-            <button key={i.id} onClick={() => setSel(i.id)} className={`flex w-full items-start gap-2 px-3 py-2.5 text-left ${current?.id === i.id ? 'bg-brand-50' : 'hover:bg-gray-50'}`}>
+            <button key={i.id} onClick={() => setSel(i.id)} className={`flex w-full items-start gap-2 px-3 py-2.5 text-left ${current?.id === i.id ? 'bg-brand-50' : 'hover:bg-gray-50'} ${i.off ? 'opacity-60' : ''}`}>
               <span className="text-lg leading-none">{i.icon ?? '👤'}</span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-gray-900">{i.title}</span><span className="block truncate text-xs text-gray-500">{i.sub}</span></span>
+              {i.off && <Badge variant="gray">{tab === 'workspaces' ? 'Hidden' : 'Off'}</Badge>}
               {i.custom && <Badge variant="purple">Edited</Badge>}
             </button>))}
         </div>
@@ -93,7 +102,13 @@ export default function WorkspacesPage() {
         {current && (
           <div className="card p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div><p className="text-base font-semibold text-gray-900">{current.title}</p><p className="text-xs text-gray-500">{picked.size} permissions ticked</p></div>
+              <div><p className="text-base font-semibold text-gray-900">{current.title}</p><p className="text-xs text-gray-500">{picked.size} permissions ticked</p>
+                <label className={`mt-2 flex items-center gap-2 text-sm ${current.canToggle ? 'cursor-pointer text-gray-800' : 'text-gray-400'}`}>
+                  <input type="checkbox" disabled={!current.canToggle} checked={!current.off} onChange={() => void flip(current)} />
+                  {tab === 'workspaces' ? 'Show this workspace to companies' : 'Create this role when a company is created'}</label>
+                <p className="ml-6 text-[11px] text-gray-400">{!current.canToggle ? (tab === 'workspaces' ? 'Company Admin is always shown.' : 'Admin is always created — a company needs an admin role.')
+                  : tab === 'workspaces' ? 'Hidden: no company can switch to it, and default roles stop picking it as their main section.'
+                  : 'Off: only affects new companies. Roles a company already has are not removed, and “Apply to all companies” skips it.'}</p></div>
               {!current.all && (
                 <div className="flex gap-2">
                   {current.custom && <Button variant="ghost" onClick={reset} disabled={saving}>Reset to built-in</Button>}

@@ -620,9 +620,10 @@ class SuperAdminService
             'recent_orders' => DB::table('payment_orders as po')
                 ->leftJoin('companies as c', 'c.id', '=', 'po.company_id')
                 ->orderByDesc('po.created_at')->limit(15)
-                ->get(['po.id', 'po.amount', 'po.status', 'po.messages_credit', 'po.razorpay_order_id', 'po.razorpay_payment_id', 'po.created_at', 'c.name as company'])
+                ->get(['po.id', 'po.amount', 'po.status', 'po.messages_credit', 'po.razorpay_order_id', 'po.razorpay_payment_id', 'po.created_at', 'po.company_id', 'c.name as company'])
                 ->map(fn ($o) => [
                     'id'         => $o->id,
+                    'company_id' => $o->company_id,
                     'company'    => $o->company,
                     'amount'     => (float) $o->amount,
                     'status'     => $o->status,

@@ -35,7 +35,10 @@ class CompanySetupService
 
         $available = \App\Support\WorkspacePermissions::availableFor($company);
 
+        $off = $this->disabledRoles();
         foreach ($this->roleDefs() as $def) {
+            // a default role the superadmin switched off is not created for new companies (roles a company already has are left alone)
+            if (in_array($def['name'], $off, true)) { continue; }
             // the roles that work in a business area get the area their company's services actually offer (see defaultMainFor)
             if (isset(self::MAIN_PREFERENCES[$def['name']])) { $def['access_main'] = $this->defaultMainFor($def['name'], $available); }
             $permKeys = array_values(array_unique($def['permissions']));
@@ -133,6 +136,25 @@ class CompanySetupService
         $out = [];
         foreach ($defs as $d) { $out[$d['name']] = $d; }
         return $out;
+    }
+
+    /** Default roles switched off in Workspaces & Roles → Default roles: new companies do not get them. Admin is always created. */
+    public function disabledRoles(): array
+    {
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('platform_settings')) { return []; }
+            $v = json_decode((string) DB::table('platform_settings')->where('key', 'default_roles_disabled')->value('value'), true);
+            return array_values(array_diff(array_filter((array) $v, 'is_string'), ['Admin']));
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    public function setRoleEnabled(string $name, bool $enabled): void
+    {
+        $list = array_values(array_diff($this->disabledRoles(), [$name]));
+        if (!$enabled) { $list[] = $name; }
+        DB::table('platform_settings')->updateOrInsert(['key' => 'default_roles_disabled'], ['value' => json_encode(array_values(array_unique($list))), 'updated_at' => now(), 'created_at' => now()]);
     }
 
     /** The default roles with the superadmin's edits (Workspaces & Roles → Default roles) applied. */

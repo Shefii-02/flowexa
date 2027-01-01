@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { planApi } from '@/api'
 import { Badge, Button, Input, Modal, Pagination, Spinner, StatCard } from '@/components/ui'
 import { fmt, getError } from '@/utils'
+import InvoiceDialog from './InvoiceDialog'
 
 type Month = { month: string; plan: number; addon: number; topup: number; total: number; orders: number; discount: number }
 const money = (n: number) => `₹${fmt.number(Math.round(n))}`
@@ -18,6 +19,7 @@ export default function SuperAdminRevenue() {
   const [page, setPage] = useState(1)
   const [f, setF] = useState({ purpose: '', gateway: '', status: 'paid', month: '', q: '' })
   const [rec, setRec] = useState(false)
+  const [bill, setBill] = useState<{ companyId: number; orderId: number } | null>(null)
   const [form, setForm] = useState({ company_id: '', amount: '', purpose: 'plan', method: 'bank_transfer', reference: '', note: '' })
 
   useEffect(() => { planApi.saRevenue(months).then(r => setData(r.data)).catch(e => toast.error(getError(e))) }, [months])
@@ -91,7 +93,7 @@ export default function SuperAdminRevenue() {
           <label className="text-sm font-medium text-gray-700">Month<input type="month" className="input mt-1 block" value={f.month} onChange={e => { setPage(1); setF({ ...f, month: e.target.value }) }} /></label>
         </div>
         <div className="table-wrapper"><table className="table">
-          <thead><tr><th>Date</th><th>Company</th><th>For</th><th>Gateway</th><th>Coupon</th><th>Amount</th><th>Status</th></tr></thead>
+          <thead><tr><th>Date</th><th>Company</th><th>For</th><th>Gateway</th><th>Coupon</th><th>Amount</th><th>Status</th><th>Bill</th></tr></thead>
           <tbody>
             {pay?.data?.map((p: any) => (
               <tr key={p.id}>
@@ -102,11 +104,16 @@ export default function SuperAdminRevenue() {
                 <td>{p.coupon_code ? <><span className="font-mono text-xs">{p.coupon_code}</span><span className="text-xs text-amber-600"> −{money(Number(p.discount))}</span></> : '—'}</td>
                 <td className="font-medium">{money(Number(p.amount))}</td>
                 <td><Badge variant={p.status === 'paid' ? 'green' : p.status === 'failed' ? 'red' : 'yellow'}>{p.status}</Badge></td>
+                <td className="whitespace-nowrap">{p.status === 'paid' ? <>
+                  <button type="button" className="text-xs text-brand-600 hover:underline" onClick={() => setBill({ companyId: p.company_id, orderId: p.id })}>👁 View</button>
+                  <button type="button" className="ml-2 text-xs text-brand-600 hover:underline" onClick={() => setBill({ companyId: p.company_id, orderId: p.id })}>⬇ Bill</button></> : <span className="text-xs text-gray-300">—</span>}</td>
               </tr>))}
-            {pay && !pay.data.length && <tr><td colSpan={7} className="py-8 text-center text-sm text-gray-500">No payments match.</td></tr>}
+            {pay && !pay.data.length && <tr><td colSpan={8} className="py-8 text-center text-sm text-gray-500">No payments match.</td></tr>}
           </tbody></table></div>
         {pay && <div className="p-3"><Pagination page={pay.current_page} lastPage={pay.last_page} total={pay.total} perPage={pay.per_page} onChange={setPage} /></div>}
       </div>
+
+      <InvoiceDialog companyId={bill?.companyId ?? 0} orderId={bill?.orderId ?? null} onClose={() => setBill(null)} />
 
       <Modal open={rec} onClose={() => setRec(false)} title="Record a manual payment">
         <div className="space-y-3">

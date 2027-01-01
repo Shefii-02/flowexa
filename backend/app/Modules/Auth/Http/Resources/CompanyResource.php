@@ -62,6 +62,8 @@ class CompanyResource extends JsonResource
             'wa_chat_credits_per_message' => app(\App\Modules\WaChat\Services\WaChatBilling::class)->creditsPerMessage($this->resource),
             // Which modules this company may use (plan + purchased add-ons) — the sidebar and route guards read this.
             'entitlements' => \App\Support\Entitlements::forCompany($this->resource),
+            // workspaces the platform owner switched off for everyone
+            'hidden_workspaces' => \App\Support\WorkspacePermissions::hidden(),
             'plan' => $this->whenLoaded('plan', fn() => [
                 'id'             => $this->plan->id,
                 'name'           => $this->plan->name,

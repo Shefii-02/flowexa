@@ -27,12 +27,14 @@ class WorkspacePermissionController extends Controller
         $all      = Permission::orderBy('sort_order')->pluck('key')->all();
 
         $sections = [];
+        $hidden = WorkspacePermissions::hidden();
         foreach ($defaults as $key => $s) {
             $wild = in_array('*', (array) ($s['permissions'] ?? []), true);
             $sections[] = [
                 'key' => $key, 'label' => $s['label'], 'icon' => $s['icon'] ?? '', 'color' => $s['color'] ?? null, 'description' => $s['description'] ?? '',
                 'all_permissions' => $wild,   // Company Admin: everything, not editable
                 'is_custom' => isset($edited[$key]),
+                'hidden' => in_array($key, $hidden, true), 'can_hide' => $key !== 'company_admin',
                 'permissions' => $wild ? $all : array_values($edited[$key] ?? (array) $s['permissions']),
             ];
         }
@@ -40,9 +42,10 @@ class WorkspacePermissionController extends Controller
         $built   = $this->setup->builtInRoleDefs();
         $current = $this->setup->roleDefs();
         $roles = [];
+        $off = $this->setup->disabledRoles();
         foreach ($built as $name => $d) {
             $roles[] = ['name' => $name, 'description' => $d['description'], 'color' => $d['color'], 'is_custom' => $current[$name]['permissions'] !== $d['permissions'],
-                'permissions' => $current[$name]['permissions']];
+                'permissions' => $current[$name]['permissions'], 'enabled' => !in_array($name, $off, true), 'can_disable' => $name !== 'Admin'];
         }
 
         return response()->json(['sections' => $sections, 'roles' => $roles, 'catalogue' => WorkspacePermissions::catalogue(), 'companies' => Company::count()]);
@@ -58,6 +61,26 @@ class WorkspacePermissionController extends Controller
         DB::table('access_section_overrides')->updateOrInsert(['section_key' => $key], ['permissions' => json_encode($keys), 'updated_by' => auth()->id(), 'updated_at' => now(), 'created_at' => now()]);
         WorkspacePermissions::forget();
         return response()->json(['saved' => count($keys)]);
+    }
+
+    /** PUT workspaces/sections/{key}/visibility — hide a workspace from every company (or show it again). */
+    public function setSectionVisibility(Request $request, string $key): JsonResponse
+    {
+        abort_unless(isset(WorkspacePermissions::defaults()[$key]), 404);
+        abort_if($key === 'company_admin', 422, 'Company Admin can not be hidden.');
+        $d = $request->validate(['hidden' => ['required', 'boolean']]);
+        WorkspacePermissions::setHidden($key, (bool) $d['hidden']);
+        return response()->json(['hidden' => (bool) $d['hidden']]);
+    }
+
+    /** PUT workspaces/roles/{name}/enabled — whether new companies get this default role when they are created. */
+    public function setRoleEnabled(Request $request, string $name): JsonResponse
+    {
+        abort_unless(isset($this->setup->builtInRoleDefs()[$name]), 404);
+        abort_if($name === 'Admin', 422, 'Admin is always created — a company needs an admin role.');
+        $d = $request->validate(['enabled' => ['required', 'boolean']]);
+        $this->setup->setRoleEnabled($name, (bool) $d['enabled']);
+        return response()->json(['enabled' => (bool) $d['enabled']]);
     }
 
     public function resetSection(string $key): JsonResponse

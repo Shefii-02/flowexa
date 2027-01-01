@@ -24,12 +24,37 @@ class WorkspacePermissions
         'accounts'  => ['finance'],
     ];
 
+    private const HIDDEN_KEY = 'hidden_workspaces';
+
+    /** Workspaces the superadmin switched off for every company (Workspaces & Roles → Workspaces → Show / Hide). Company Admin can never be hidden. */
+    public static function hidden(): array
+    {
+        try {
+            return Cache::remember(self::HIDDEN_KEY, 3600, function () {
+                if (!Schema::hasTable('platform_settings')) { return []; }
+                $v = json_decode((string) DB::table('platform_settings')->where('key', self::HIDDEN_KEY)->value('value'), true);
+                return array_values(array_diff(array_filter((array) $v, 'is_string'), ['company_admin']));
+            });
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    public static function setHidden(string $workspace, bool $hidden): void
+    {
+        $list = array_values(array_diff(self::hidden(), [$workspace]));
+        if ($hidden) { $list[] = $workspace; }
+        DB::table('platform_settings')->updateOrInsert(['key' => self::HIDDEN_KEY], ['value' => json_encode(array_values(array_unique($list))), 'updated_at' => now(), 'created_at' => now()]);
+        Cache::forget(self::HIDDEN_KEY);
+    }
+
     /** Workspaces (sales, marketing, hr, accounts — in that order) available for an entitlements array from Entitlements::forCompany(). */
     public static function availableFrom(array $entitlements): array
     {
         $have = array_flip($entitlements['modules'] ?? []);
         $out = [];
         foreach (self::WORKSPACE_MODULES as $workspace => $needs) {
+            if (in_array($workspace, self::hidden(), true)) { continue; }
             if (!empty($entitlements['all']) || array_intersect_key($have, array_flip($needs))) { $out[] = $workspace; }
         }
         return $out;

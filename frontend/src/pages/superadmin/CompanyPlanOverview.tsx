@@ -7,6 +7,7 @@ import { Badge, Button, Drawer, Spinner } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import CompanyPlanUpgradeModal from './CompanyPlanUpgradeModal'
 import CompanyAddonPurchaseModal from './CompanyAddonPurchaseModal'
+import InvoiceDialog from './InvoiceDialog'
 
 type Mod = { key: string; label: string; icon: string; group: string; enabled: boolean; source: 'plan' | 'addon' | 'complimentary' | null; complimentary_until?: string | null; disabled?: boolean }
 type Use = { key: string; label: string; kind: string; used: number; limit: number | null; plan_limit: number | null; addon_extra: number; percent: number | null; exceeded: boolean }
@@ -31,10 +32,6 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
   const [upgrading, setUpgrading] = useState(false)
   const [buyingAddon, setBuyingAddon] = useState(false)
   const [invoiceFor, setInvoiceFor] = useState<number | null>(null)
-  const [withGst, setWithGst] = useState(true)
-  const [gstRate, setGstRate] = useState('18')
-  const [seller, setSeller] = useState<any>(null)
-  const [showSeller, setShowSeller] = useState(false)
   const [editBilling, setEditBilling] = useState(false)
   const [bill, setBill] = useState<any>({})
   // which validity is being extended: 'plan' or a complimentary module key
@@ -73,26 +70,6 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
 
-  const openInvoice = (orderId: number) => {
-    setInvoiceFor(orderId)
-    if (!seller) superadminApi.invoiceSettings().then(r => { setSeller(r.data.seller); setGstRate(String(r.data.gst_percent ?? 18)) }).catch(() => {})
-  }
-  const saveSeller = async () => {
-    setBusy(true)
-    try { const r = await superadminApi.saveInvoiceSettings(seller); setSeller(r.data.seller); toast.success('Our company details saved'); setShowSeller(false) }
-    catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
-  }
-  const downloadInvoice = async () => {
-    if (!invoiceFor) return
-    setBusy(true)
-    try {
-      const r = await superadminApi.invoicePdf(companyId, invoiceFor, { gst: withGst ? 1 : 0, rate: +gstRate || 18 })
-      const url = URL.createObjectURL(r.data as Blob)
-      const a = document.createElement('a'); a.href = url; a.download = `invoice-${invoiceFor}.pdf`; a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 5000)
-      setInvoiceFor(null)
-    } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
-  }
   const saveBilling = async () => {
     setBusy(true)
     try { await superadminApi.saveBillingDetails(companyId, bill); toast.success('Billing details saved'); setEditBilling(false); load() }
@@ -246,29 +223,7 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
           </div>
         </Drawer>
 
-        <Drawer open={!!invoiceFor} onClose={() => setInvoiceFor(null)} size="sm" title="Download invoice"
-          footer={<><Button variant="secondary" onClick={() => setInvoiceFor(null)} disabled={busy}>Cancel</Button><Button loading={busy} onClick={downloadInvoice}>⬇ Download PDF</Button></>}>
-          <div className="space-y-4">
-            <label className="flex items-start gap-2 text-sm text-gray-800">
-              <input type="checkbox" className="mt-1" checked={withGst} onChange={e => setWithGst(e.target.checked)} />
-              <span>Include GST <span className="block text-xs text-gray-500">The amount paid already includes GST; this prints the tax split (taxable value + CGST/SGST). Leave unticked for an invoice with no GST.</span></span></label>
-            {withGst && <label className="block text-xs font-medium text-gray-600">GST rate (%)
-              <input type="number" min={0} max={40} className="input mt-1 block w-24" value={gstRate} onChange={e => setGstRate(e.target.value)} /></label>}
-            {withGst && !d.billing?.gstin && <p className="text-[11px] text-amber-600">This company has no GSTIN saved — the invoice will print without a customer GST number.</p>}
-            <div className="rounded-xl bg-gray-50 p-3 text-sm">
-              <div className="flex items-center justify-between"><p className="font-medium text-gray-800">Our company on the invoice</p>
-                <button type="button" className="text-xs text-brand-600 hover:underline" onClick={() => setShowSeller(v => !v)}>{showSeller ? 'Hide' : 'Edit'}</button></div>
-              {seller && !showSeller && <p className="mt-1 text-xs text-gray-600">{seller.name}{seller.gstin ? ` · GSTIN ${seller.gstin}` : ' · no GSTIN set'}{seller.phone ? ` · ${seller.phone}` : ''}</p>}
-              {seller && showSeller && (
-                <div className="mt-2 space-y-2">
-                  {([['name', 'Name'], ['gstin', 'GSTIN'], ['pan', 'PAN'], ['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'], ['state', 'State'], ['address', 'Address']] as const).map(([k, l]) => (
-                    <label key={k} className="block text-xs font-medium text-gray-600">{l}
-                      <input className={`input mt-1 block w-full ${k === 'gstin' || k === 'pan' ? 'uppercase' : ''}`} value={seller[k] ?? ''} onChange={e => setSeller({ ...seller, [k]: e.target.value })} /></label>))}
-                  <Button size="sm" loading={busy} onClick={saveSeller}>Save our details</Button>
-                </div>)}
-            </div>
-          </div>
-        </Drawer>
+        <InvoiceDialog companyId={companyId} orderId={invoiceFor} onClose={() => setInvoiceFor(null)} />
 
         {/* add-ons + payments */}
         <div className="grid gap-6 md:grid-cols-2">
@@ -296,7 +251,7 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
                       <span className="block text-[11px] text-gray-400">{fmt.date(p.paid_at ?? p.created_at)}</span></span>
                     <span className="flex items-center gap-2">
                       <span className="font-medium">{money(p.amount)}</span>
-                      <button type="button" className="text-xs text-brand-600 hover:underline disabled:opacity-50" onClick={() => openInvoice(p.id)}>⬇ Invoice</button>
+                      <button type="button" className="text-xs text-brand-600 hover:underline disabled:opacity-50" onClick={() => setInvoiceFor(p.id)}>👁 View / ⬇ Bill</button>
                     </span>
                   </li>))}
               </ul>)}

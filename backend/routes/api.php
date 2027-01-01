@@ -397,6 +397,8 @@ Route::prefix('v1')->group(function () {
                 Route::put('pricing',                 [\App\Modules\Settings\Http\Controllers\SalesPricingController::class, 'update']);
                 Route::put('workspaces/sections/{key}',    [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'saveSection'])->where('key', '[a-z_]+');
                 Route::delete('workspaces/sections/{key}', [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'resetSection'])->where('key', '[a-z_]+');
+                Route::put('workspaces/sections/{key}/visibility', [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'setSectionVisibility'])->where('key', '[a-z_]+');
+                Route::put('workspaces/roles/{name}/enabled', [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'setRoleEnabled']);
                 Route::put('workspaces/roles/{name}',      [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'saveRole']);
                 Route::delete('workspaces/roles/{name}',   [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'resetRole']);
                 Route::post('workspaces/apply-roles',      [\App\Modules\Settings\Http\Controllers\WorkspacePermissionController::class, 'applyRoles']);
@@ -1724,6 +1726,7 @@ Route::prefix('v1')->group(function () {
             Route::post('expiries/{company}/contacted', [\App\Modules\PlanPurchase\Http\Controllers\PlanMonitorController::class, 'contacted'])->whereNumber('company')->name('sa.expiries.contacted');
             Route::get('pricing/pdf',                 [\App\Modules\PlanPurchase\Http\Controllers\PricingPdfController::class, 'download'])->name('sa.pricing.pdf');
             Route::get('companies/{company}/invoices/{order}/pdf', [\App\Modules\PlanPurchase\Http\Controllers\InvoicePdfController::class, 'download'])->whereNumber(['company', 'order'])->name('sa.invoice.pdf');
+            Route::get('companies/{company}/invoices/{order}/details', [\App\Modules\PlanPurchase\Http\Controllers\InvoicePdfController::class, 'details'])->whereNumber(['company', 'order'])->name('sa.invoice.details');
             Route::get('invoice-settings',  [\App\Modules\PlanPurchase\Http\Controllers\InvoiceDetailsController::class, 'showSeller'])->name('sa.invoice.settings');
             Route::put('invoice-settings',  [\App\Modules\PlanPurchase\Http\Controllers\InvoiceDetailsController::class, 'saveSeller'])->name('sa.invoice.settings.save');
             Route::put('companies/{company}/billing-details', [\App\Modules\PlanPurchase\Http\Controllers\InvoiceDetailsController::class, 'saveBuyer'])->whereNumber('company')->name('sa.company.billing');
