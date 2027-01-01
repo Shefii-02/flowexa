@@ -84,10 +84,13 @@ class PlanLimits
     }
 
     /** Resources that are not row counts but can still be raised by a "limit" add-on: key => [label, kind]. Media & library storage is in MB. */
-    public const EXTRA_RESOURCES = ['media_storage_mb' => ['Media & library storage (MB)', 'mb']];
+    public const EXTRA_RESOURCES = ['media_storage_mb' => ['Media & library storage (MB)', 'mb'], 'flow_storage_mb' => ['Flow attachments storage (MB)', 'mb']];
 
     /** MB of media / library storage bought through add-ons (storage add-ons and "raise a limit → media storage"). */
     public static function mediaBonusMb(int $companyId): int { return self::bonus($companyId, 'media_storage_mb'); }
+
+    /** MB of flow-attachment storage bought through "raise a limit → flow attachments storage" add-ons. */
+    public static function flowBonusMb(int $companyId): int { return self::bonus($companyId, 'flow_storage_mb'); }
 
     /** Feature groups, in the order customers see them: key => [title, icon, [resource keys]]. Every REGISTRY key belongs to exactly one. */
     public const GROUPS = [

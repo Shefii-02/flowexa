@@ -42,6 +42,10 @@ class SuperAdminCompanyConfigResource extends JsonResource
                 'used_mb'     => round(\App\Support\MediaStorage::usedBytes((int) $this->id) / 1048576, 2),
                 'set_by_plan' => (bool) ($this->plan && $this->plan->max_media_storage_mb !== null),
             ],
+            'flow_storage' => [
+                'limit_bytes' => \App\Support\MediaStorage::flowLimitBytes($this->resource),
+                'set_by_plan' => (bool) ($this->plan && $this->plan->max_flow_storage_mb !== null),
+            ],
             'storage_limit_bytes' => $this->storage_limit_bytes,
             'storage_used_bytes'  => $this->storage_used_bytes,
 

@@ -128,34 +128,38 @@ class SuperAdminController extends Controller
     /** POST /superadmin/companies/{company}/extend-plan — push the plan expiry out by N days (from the current expiry, or from today if already lapsed). */
     public function extendPlan(Request $request, Company $company): JsonResponse
     {
-        $d = $request->validate(['days' => ['required_without:months', 'nullable', 'integer', 'min:1', 'max:3650'], 'months' => ['required_without:days', 'nullable', 'integer', 'min:1', 'max:120'], 'note' => ['nullable', 'string', 'max:255']]);
+        $d = $request->validate(['days' => ['required_without:months', 'nullable', 'integer', 'min:1', 'max:3650'], 'months' => ['required_without:days', 'nullable', 'integer', 'min:1', 'max:120'], 'note' => ['nullable', 'string', 'max:255'], 'action' => ['nullable', 'in:extend,reduce']]);
+        $reduce = ($d['action'] ?? 'extend') === 'reduce';
         $old = $company->plan_expires_at;
-        $base = $old && $old->isFuture() ? $old->copy() : now();
-        $new = !empty($d['months']) ? $base->copy()->addMonths((int) $d['months']) : $base->copy()->addDays((int) $d['days']);
-        $d['days'] = max(1, (int) $base->diffInDays($new));
+        if ($reduce && !$old) { return response()->json(['message' => 'This plan has no expiry date to reduce.'], 422); }
+        $base = $reduce ? $old->copy() : ($old && $old->isFuture() ? $old->copy() : now());
+        $new = $this->shiftDate($base, $d, $reduce);
+        $d['days'] = max(1, (int) $base->diffInDays($new)) * ($reduce ? -1 : 1);
         \Illuminate\Support\Facades\DB::transaction(function () use ($company, $new, $old, $d) {
             $company->forceFill(['plan_expires_at' => $new])->save();
             \App\Models\CompanyPlan::where('company_id', $company->id)->where('status', 'active')->latest()->first()?->forceFill(['expires_at' => $new])->save();
             $this->logExtension($company->id, 'plan', null, $old, $new, (int) $d['days'], $d['note'] ?? null);
         });
         \App\Support\Entitlements::forget();
-        return response()->json(['message' => 'Plan validity extended.', 'plan_expires_at' => $new]);
+        return response()->json(['message' => $reduce ? 'Plan validity reduced.' : 'Plan validity extended.', 'plan_expires_at' => $new]);
     }
 
     /** POST /superadmin/companies/{company}/extend-complimentary — extend (or restart) one complimentary feature's free period. */
     public function extendComplimentary(Request $request, Company $company): JsonResponse
     {
         $d = $request->validate(['module' => ['required', 'string', \Illuminate\Validation\Rule::in(\App\Support\Modules::keys())],
-            'days' => ['required_without:months', 'nullable', 'integer', 'min:1', 'max:3650'], 'months' => ['required_without:days', 'nullable', 'integer', 'min:1', 'max:120'], 'note' => ['nullable', 'string', 'max:255']]);
+            'days' => ['required_without:months', 'nullable', 'integer', 'min:1', 'max:3650'], 'months' => ['required_without:days', 'nullable', 'integer', 'min:1', 'max:120'], 'note' => ['nullable', 'string', 'max:255'], 'action' => ['nullable', 'in:extend,reduce']]);
+        $reduce = ($d['action'] ?? 'extend') === 'reduce';
         $plan = $company->plan;
         $months = $plan?->complimentaryMap()[$d['module']] ?? null;
         $row = \Illuminate\Support\Facades\DB::table('company_complimentary')->where('company_id', $company->id)->where('module', $d['module'])->first();
         if (!$row && !$months) { return response()->json(['message' => 'This plan does not offer that feature as complimentary.'], 422); }
 
         $old = $row ? \Illuminate\Support\Carbon::parse($row->expires_at) : null;
-        $base = $old && $old->isFuture() ? $old->copy() : now();
-        $new = !empty($d['months']) ? $base->copy()->addMonths((int) $d['months']) : $base->copy()->addDays((int) $d['days']);
-        $d['days'] = max(1, (int) $base->diffInDays($new));
+        if ($reduce && !$old) { return response()->json(['message' => 'This free period has not started yet, so there is nothing to reduce.'], 422); }
+        $base = $reduce ? $old->copy() : ($old && $old->isFuture() ? $old->copy() : now());
+        $new = $this->shiftDate($base, $d, $reduce);
+        $d['days'] = max(1, (int) $base->diffInDays($new)) * ($reduce ? -1 : 1);
         if ($row) {
             \Illuminate\Support\Facades\DB::table('company_complimentary')->where('id', $row->id)->update(['expires_at' => $new, 'updated_at' => now()]);
         } else {
@@ -164,7 +168,15 @@ class SuperAdminController extends Controller
         }
         $this->logExtension($company->id, 'complimentary', $d['module'], $old, $new, (int) $d['days'], $d['note'] ?? null);
         \App\Support\Entitlements::forget();
-        return response()->json(['message' => 'Complimentary period extended.', 'expires_at' => $new]);
+        return response()->json(['message' => $reduce ? 'Complimentary period reduced.' : 'Complimentary period extended.', 'expires_at' => $new]);
+    }
+
+    /** $base moved forward (extend) or back (reduce) by the requested months or days. */
+    private function shiftDate(\Illuminate\Support\Carbon $base, array $d, bool $reduce): \Illuminate\Support\Carbon
+    {
+        $n = !empty($d['months']) ? (int) $d['months'] : (int) $d['days'];
+        $unit = !empty($d['months']) ? 'Months' : 'Days';
+        return $base->copy()->{($reduce ? 'sub' : 'add') . $unit}($n);
     }
 
     private function logExtension(int $companyId, string $kind, ?string $module, $old, $new, int $days, ?string $note): void

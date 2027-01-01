@@ -1697,6 +1697,10 @@ Route::prefix('v1')->group(function () {
             Route::post('companies/{company}/plan-upgrade/order',  [PlanPurchaseController::class, 'saUpgradeOrder'])->whereNumber('company')->name('sa.plan-upgrade.order');
             Route::post('companies/{company}/plan-upgrade/verify', [PlanPurchaseController::class, 'saUpgradeVerify'])->whereNumber('company')->name('sa.plan-upgrade.verify');
             Route::post('companies/{company}/plan-upgrade/manual', [PlanPurchaseController::class, 'saUpgradeManual'])->whereNumber('company')->name('sa.plan-upgrade.manual');
+            Route::post('companies/{company}/addon-purchase/quote', [PlanPurchaseController::class, 'saAddonQuote'])->whereNumber('company')->name('sa.addon-purchase.quote');
+            Route::post('companies/{company}/addon-purchase/order', [PlanPurchaseController::class, 'saAddonOrder'])->whereNumber('company')->name('sa.addon-purchase.order');
+            Route::post('companies/{company}/addon-purchase/verify', [PlanPurchaseController::class, 'saAddonVerify'])->whereNumber('company')->name('sa.addon-purchase.verify');
+            Route::post('companies/{company}/addon-purchase/manual', [PlanPurchaseController::class, 'saAddonManual'])->whereNumber('company')->name('sa.addon-purchase.manual');
             Route::get('plans/catalog',     [PlanPurchaseController::class, 'planCatalog'])->name('sa.plans.catalog');
             Route::post('plans/{id}/restore', [PlanPurchaseController::class, 'superAdminRestorePlan'])->name('sa.plans.restore');
             Route::delete('addons/{id}',    [PlanPurchaseController::class, 'superAdminDeleteAddon'])->name('sa.addons.destroy');

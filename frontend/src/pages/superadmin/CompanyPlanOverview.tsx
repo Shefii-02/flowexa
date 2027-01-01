@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { superadminApi, planApi } from '@/api'
-import { Badge, Button, Spinner } from '@/components/ui'
+import { Badge, Button, Drawer, Spinner } from '@/components/ui'
 import { fmt, getError } from '@/utils'
 import CompanyPlanUpgradeModal from './CompanyPlanUpgradeModal'
+import CompanyAddonPurchaseModal from './CompanyAddonPurchaseModal'
 
 type Mod = { key: string; label: string; icon: string; group: string; enabled: boolean; source: 'plan' | 'addon' | 'complimentary' | null; complimentary_until?: string | null; disabled?: boolean }
 type Use = { key: string; label: string; kind: string; used: number; limit: number | null; plan_limit: number | null; addon_extra: number; percent: number | null; exceeded: boolean }
@@ -28,11 +29,13 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
   const [expires, setExpires] = useState('')
   const [busy, setBusy] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
+  const [buyingAddon, setBuyingAddon] = useState(false)
   // which validity is being extended: 'plan' or a complimentary module key
   const [ext, setExt] = useState<string | null>(null)
   const [extDays, setExtDays] = useState('1')
   const [extUnit, setExtUnit] = useState<'months' | 'days'>('months')
   const [extNote, setExtNote] = useState('')
+  const [extAction, setExtAction] = useState<'extend' | 'reduce'>('extend')
 
   const load = useCallback(() => {
     superadminApi.planOverview(companyId).then(r => setD(r.data)).catch(e => toast.error(getError(e)))
@@ -57,9 +60,9 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
     if (!ext || !+extDays) return
     setBusy(true)
     try {
-      const body = { [extUnit]: +extDays, note: extNote || undefined }
+      const body = { [extUnit]: +extDays, note: extNote || undefined, action: extAction }
       if (ext === 'plan') await superadminApi.extendPlan(companyId, body); else await superadminApi.extendComplimentary(companyId, { module: ext, ...body })
-      toast.success('Validity extended'); setExt(null); setExtNote(''); setExtDays('1'); setExtUnit('months'); load(); onChanged()
+      toast.success(extAction === 'reduce' ? 'Validity reduced' : 'Validity extended'); setExt(null); setExtAction('extend'); setExtNote(''); setExtDays('1'); setExtUnit('months'); load(); onChanged()
     } catch (e) { toast.error(getError(e)) } finally { setBusy(false) }
   }
 
@@ -89,8 +92,8 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
           <div><p className="stat-label">{sub.status === 'trial' ? 'Trial ends' : 'Plan expires'}</p>
             <p className="font-medium text-gray-900">{(sub.status === 'trial' ? sub.trial_ends_at : sub.plan_expires_at) ? fmt.date(sub.status === 'trial' ? sub.trial_ends_at : sub.plan_expires_at) : 'No expiry'}</p>
             {left !== null && sub.status !== 'trial' && <p className={`text-xs ${left < 0 ? 'text-red-600' : left <= 7 ? 'text-amber-600' : 'text-gray-400'}`}>{left < 0 ? `expired ${-left} d ago` : `${left} days left`}</p>}
-            {sub.status !== 'trial' && <button type="button" className="text-xs text-brand-600 hover:underline" onClick={() => setExt('plan')}>+ Extend validity</button>}
-            {(d.extensions ?? []).some((x: any) => x.kind === 'plan') && <p className="text-[11px] font-medium text-purple-600">⏱ Extended by staff (+{(d.extensions as any[]).filter(x => x.kind === 'plan').reduce((n, x) => n + x.days, 0)} d)</p>}</div>
+            {sub.status !== 'trial' && <button type="button" className="text-xs text-brand-600 hover:underline" onClick={() => { setExtAction('extend'); setExt('plan') }}>± Extend / reduce validity</button>}
+            {(d.extensions ?? []).some((x: any) => x.kind === 'plan') && <p className="text-[11px] font-medium text-purple-600">⏱ Adjusted by staff ({(() => { const n = (d.extensions as any[]).filter(x => x.kind === 'plan').reduce((t, x) => t + x.days, 0); return `${n >= 0 ? '+' : '−'}${Math.abs(n)}` })()} d)</p>}</div>
           <div><p className="stat-label">Messages included</p><p className="font-medium text-gray-900">{d.plan ? fmt.number(d.plan.messages_limit) : '—'}</p></div>
         </div>
 
@@ -121,26 +124,42 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
                       {c.expires_at ? (c.active ? `free until ${fmt.date(c.expires_at)}` : `ended ${fmt.date(c.expires_at)}`) : `${c.months} month${c.months > 1 ? 's' : ''} free — starts when first used`}
                       {c.extended_days > 0 && <span className="ml-1 font-medium text-purple-600">⏱ extended +{c.extended_days} d</span>}</span></span>
                   <span className="flex items-center gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => setExt(c.key)}>+ Extend</Button>
+                    <Button size="sm" variant="secondary" onClick={() => { setExtAction('extend'); setExt(c.key) }}>± Validity</Button>
                     <Switch on={!c.disabled} onChange={v => toggle(c.key, v)} />
                   </span>
                 </li>))}
             </ul>)}
         </div>
 
-        {ext && (
-          <div className="flex flex-wrap items-end gap-2 rounded-xl border border-purple-200 bg-purple-50 p-3">
-            <p className="basis-full text-sm font-semibold text-gray-800">Extend {ext === 'plan' ? 'plan validity' : `“${mods.find(m => m.key === ext)?.label ?? ext}” free period`}</p>
-            <label className="text-xs font-medium text-gray-600">Extend by
+        <Drawer open={!!ext} onClose={() => { setExt(null); setExtAction('extend') }} size="sm"
+          title={`${extAction === 'reduce' ? 'Reduce' : 'Extend'} ${ext === 'plan' ? 'plan validity' : `“${mods.find(m => m.key === ext)?.label ?? ext}” free period`}`}
+          footer={<>
+            <Button variant="secondary" onClick={() => { setExt(null); setExtAction('extend') }} disabled={busy}>Cancel</Button>
+            <Button loading={busy} disabled={!+extDays} variant={extAction === 'reduce' ? 'danger' : undefined} onClick={extend}>{extAction === 'reduce' ? 'Reduce validity' : 'Extend validity'}</Button>
+          </>}>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              {([['extend', '➕ Extend'], ['reduce', '➖ Reduce']] as const).map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setExtAction(k)}
+                  className={`rounded-lg border px-3 py-2 text-sm ${extAction === k ? (k === 'reduce' ? 'border-red-400 bg-red-50 text-red-700' : 'border-brand-500 bg-brand-50 text-brand-700') : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{l}</button>))}
+            </div>
+            <div className="rounded-xl bg-gray-50 p-3 text-sm">
+              <p className="text-gray-500">{ext === 'plan' ? 'Current expiry' : 'Free until'}</p>
+              <p className="font-medium text-gray-900">{(() => {
+                const cur = ext === 'plan' ? sub.plan_expires_at : (d.complimentary as any[] | undefined)?.find(c => c.key === ext)?.expires_at
+                return cur ? fmt.date(cur) : 'No expiry / not started'
+              })()}</p>
+            </div>
+            <label className="block text-xs font-medium text-gray-600">{extAction === 'reduce' ? 'Reduce by' : 'Extend by'}
               <span className="mt-1 flex gap-1">
-                <input type="number" min={1} className="input block w-20" value={extDays} onChange={e => setExtDays(e.target.value)} />
+                <input type="number" min={1} className="input block w-24" value={extDays} onChange={e => setExtDays(e.target.value)} />
                 <select className="select !w-auto" value={extUnit} onChange={e => setExtUnit(e.target.value as 'months' | 'days')}><option value="months">months</option><option value="days">days</option></select>
               </span></label>
-            <label className="min-w-[12rem] flex-1 text-xs font-medium text-gray-600">Reason <span className="text-gray-400">(optional)</span>
-              <input className="input mt-1 block w-full" value={extNote} onChange={e => setExtNote(e.target.value)} placeholder="e.g. payment delayed, goodwill" /></label>
-            <Button size="sm" loading={busy} onClick={extend}>Extend</Button>
-            <Button size="sm" variant="secondary" onClick={() => setExt(null)}>Cancel</Button>
-          </div>)}
+            <label className="block text-xs font-medium text-gray-600">Reason <span className="text-gray-400">(optional)</span>
+              <input className="input mt-1 block w-full" value={extNote} onChange={e => setExtNote(e.target.value)} placeholder={extAction === 'reduce' ? 'e.g. refund, wrong entry' : 'e.g. payment delayed, goodwill'} /></label>
+            {extAction === 'reduce' && <p className="text-[11px] text-red-600">Reducing moves the expiry date earlier. If it lands in the past, the {ext === 'plan' ? 'plan' : 'feature'} expires immediately.</p>}
+          </div>
+        </Drawer>
 
         {(d.extensions ?? []).length > 0 && (
           <div>
@@ -148,7 +167,7 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
             <ul className="divide-y divide-gray-100 text-sm">
               {(d.extensions as any[]).map(x => (
                 <li key={x.id} className="py-1.5">
-                  <span className="font-medium">{x.kind === 'plan' ? 'Plan validity' : (mods.find(m => m.key === x.module)?.label ?? x.module)}</span> +{x.days} d
+                  <span className="font-medium">{x.kind === 'plan' ? 'Plan validity' : (mods.find(m => m.key === x.module)?.label ?? x.module)}</span> {x.days > 0 ? '+' : '−'}{Math.abs(x.days)} d
                   <span className="text-gray-500"> · {x.old_expires_at ? fmt.date(x.old_expires_at) : 'not started'} → {fmt.date(x.new_expires_at)}</span>
                   <span className="block text-[11px] text-gray-400">by {x.extended_by_name ?? 'staff'} · {fmt.date(x.created_at)}{x.note ? ` · ${x.note}` : ''}</span>
                 </li>))}
@@ -176,7 +195,10 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
         {/* add-ons + payments */}
         <div className="grid gap-6 md:grid-cols-2">
           <div>
-            <p className="mb-2 text-sm font-semibold text-gray-800">Add-ons</p>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-gray-800">Add-ons</p>
+              <Button size="sm" onClick={() => setBuyingAddon(true)}>🛒 Buy add-on</Button>
+            </div>
             {d.addons.length === 0 ? <p className="text-sm text-gray-400">None bought.</p> : (
               <ul className="divide-y divide-gray-100 text-sm">
                 {d.addons.map((a: any) => (
@@ -214,6 +236,8 @@ export default function CompanyPlanOverview({ companyId, onChanged }: { companyI
         </div>
         <CompanyPlanUpgradeModal company={upgrading ? { id: companyId, name: d.company_name ?? `#${companyId}`, plan_id: d.plan?.id } : null}
           onClose={() => setUpgrading(false)} onDone={() => { load(); onChanged() }} />
+        <CompanyAddonPurchaseModal company={buyingAddon ? { id: companyId, name: d.company_name ?? `#${companyId}` } : null}
+          onClose={() => setBuyingAddon(false)} onDone={() => { load(); onChanged() }} />
       </div>
     </div>
   )

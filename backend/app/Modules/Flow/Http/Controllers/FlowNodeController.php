@@ -845,7 +845,7 @@ class FlowNodeController extends Controller
             }
         }
 
-        $limit = $company->storage_limit_bytes + \App\Support\PlanLimits::mediaBonusMb($company->id) * 1048576;   // + storage add-ons
+        $limit = \App\Support\MediaStorage::flowLimitBytes($company);   // plan cap (or company allowance) + storage add-ons
         if ($company->fresh()->storage_used_bytes + $size > $limit) {
             return response()->json([
                 'message' => 'Storage limit reached. Free up space or upgrade your plan to upload more media.',

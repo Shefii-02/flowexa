@@ -23,6 +23,14 @@ class MediaStorage
         return $base + PlanLimits::mediaBonusMb($company->id);
     }
 
+    /** Flow attachments have their own cap: the plan's "Flow attachments storage" when set, else the company's own allowance, plus add-ons (flow and media storage packs). */
+    public static function flowLimitBytes(Company $company): int
+    {
+        $plan = $company->plan;
+        $base = ($plan && $plan->max_flow_storage_mb !== null) ? (int) $plan->max_flow_storage_mb * 1048576 : (int) $company->storage_limit_bytes;
+        return $base + (PlanLimits::flowBonusMb($company->id) + PlanLimits::mediaBonusMb($company->id)) * 1048576;
+    }
+
     public static function usedBytes(int $companyId): int
     {
         return (int) MediaLibrary::where('company_id', $companyId)->sum('size');

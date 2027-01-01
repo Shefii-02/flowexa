@@ -69,9 +69,9 @@ class PlanPurchaseController extends Controller
     }
 
     /** A module the company's plan already includes is not sold again as an add-on (renewing one it bought is still fine). */
-    private function refuseIncludedModules(array $addonIds): void
+    private function refuseIncludedModules(array $addonIds, ?\App\Models\Company $company = null): void
     {
-        $company = auth()->user()->company;
+        $company ??= auth()->user()->company;
         if (!$company?->plan_id) { return; }   // no plan yet = everything is open, nothing is "already included"
         $fromPlan = \App\Support\Entitlements::forCompany($company)['from_plan'] ?? [];
         if (!$fromPlan) { return; }
@@ -172,7 +172,7 @@ class PlanPurchaseController extends Controller
             'max_contacts' => $int(), 'max_labels' => $int(),
             'max_leads_per_month' => $int(), 'max_lead_categories' => $int(),
             'max_instagram_accounts' => $int(), 'max_instagram_automations' => $int(), 'max_instagram_dms_monthly' => $int(),
-            'max_meta_ads_accounts' => $int(), 'max_website_widgets' => $int(), 'max_short_links' => $int(), 'max_sticky_notes_per_user' => $int(), 'max_todos_per_user' => $int(), 'max_media_storage_mb' => $int(), 'wa_chat_credits_per_message' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'max_meta_ads_accounts' => $int(), 'max_website_widgets' => $int(), 'max_short_links' => $int(), 'max_sticky_notes_per_user' => $int(), 'max_todos_per_user' => $int(), 'max_media_storage_mb' => $int(), 'max_flow_storage_mb' => $int(), 'wa_chat_credits_per_message' => ['nullable', 'integer', 'min:0', 'max:20'],
             'throttle_per_minute' => [$req, 'integer', 'min:10', 'max:1000'],
             'features' => ['nullable', 'array'], 'features.*' => ['string', 'max:150'],
             'modules' => ['nullable', 'array'], 'modules.*' => ['string', \Illuminate\Validation\Rule::in(\App\Support\Modules::keys())],
@@ -295,6 +295,45 @@ class PlanPurchaseController extends Controller
         $d = $request->validate($this->upgradeRules() + ['method' => ['required', 'string', 'max:30'], 'reference' => ['nullable', 'string', 'max:100'], 'note' => ['nullable', 'string', 'max:300'], 'amount' => ['nullable', 'numeric', 'min:0']]);
         $cp = $this->svc->manualPlanPurchase($company, $d['plan_id'], $d['duration_type'], $d['method'], $d['reference'] ?? null, $d['note'] ?? null, $d['coupon_code'] ?? null, isset($d['amount']) ? (float) $d['amount'] : null);
         return response()->json(['message' => "Plan activated: {$cp->plan->name}", 'company_plan' => $cp]);
+    }
+
+    private function addonCartRules(): array
+    {
+        return ['addon_ids' => ['required', 'array', 'min:1'], 'addon_ids.*' => ['integer'], 'billing_cycle' => ['nullable', 'in:monthly,yearly'], 'coupon_code' => ['nullable', 'string', 'max:40']];
+    }
+
+    /** POST superadmin/companies/{company}/addon-purchase/quote — price add-ons for this company (and a coupon) without creating anything. */
+    public function saAddonQuote(Request $request, int $company): JsonResponse
+    {
+        $d = $request->validate($this->addonCartRules());
+        $this->refuseIncludedModules($d['addon_ids'], \App\Models\Company::findOrFail($company));
+        $q = $this->svc->quoteCart($company, $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null);
+        return response()->json(['subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'final' => $q['final'], 'coupon' => $q['coupon']?->only(['code', 'name', 'discount_type', 'discount_value']),
+            'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'name' => $l['addon']->name, 'cycle' => $l['cycle'], 'price' => $l['price']])->values()]);
+    }
+
+    /** POST superadmin/companies/{company}/addon-purchase/order — Razorpay order (or instant activation when a coupon makes it free). */
+    public function saAddonOrder(Request $request, int $company): JsonResponse
+    {
+        $d = $request->validate($this->addonCartRules());
+        $this->refuseIncludedModules($d['addon_ids'], \App\Models\Company::findOrFail($company));
+        return response()->json($this->svc->createCartOrder($company, auth()->id(), $d['addon_ids'], $d['billing_cycle'] ?? null, $d['coupon_code'] ?? null));
+    }
+
+    /** POST superadmin/companies/{company}/addon-purchase/verify — confirm the Razorpay payment and activate. */
+    public function saAddonVerify(Request $request, int $company): JsonResponse
+    {
+        $d = $request->validate(['razorpay_order_id' => ['required', 'string'], 'razorpay_payment_id' => ['required', 'string'], 'razorpay_signature' => ['required', 'string']]);
+        return response()->json(['message' => 'Add-ons activated.', 'company_addons' => $this->svc->verifyCartPayment($company, $d)]);
+    }
+
+    /** POST superadmin/companies/{company}/addon-purchase/manual — cash / bank / UPI received outside the gateway. */
+    public function saAddonManual(Request $request, int $company): JsonResponse
+    {
+        $d = $request->validate($this->addonCartRules() + ['method' => ['required', 'string', 'max:30'], 'reference' => ['nullable', 'string', 'max:100'], 'note' => ['nullable', 'string', 'max:300']]);
+        $this->refuseIncludedModules($d['addon_ids'], \App\Models\Company::findOrFail($company));
+        $items = $this->svc->manualCartPurchase($company, $d['addon_ids'], $d['billing_cycle'] ?? null, $d['method'], $d['reference'] ?? null, $d['note'] ?? null, $d['coupon_code'] ?? null);
+        return response()->json(['message' => 'Add-ons activated.', 'company_addons' => $items]);
     }
 
     public function assignCustomPlan(Request $request): JsonResponse

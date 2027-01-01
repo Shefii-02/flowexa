@@ -24,7 +24,7 @@ type LimitField = { key: string; label: string; hint?: string; placeholder?: str
 const LIMIT_BLOCKS: { id: string; title: string; icon: string; module: string | null; fields: LimitField[] }[] = [
   { id: 'common', title: 'Common', icon: '🧰', module: null, fields: [
     { key: 'max_users', label: 'Staff users' }, { key: 'max_roles', label: 'Roles' },
-    { key: 'max_media_storage_mb', label: 'Media storage (MB)' }, { key: 'max_short_links', label: 'Short links' } ] },
+    { key: 'max_media_storage_mb', label: 'Media storage (MB)' }, { key: 'max_flow_storage_mb', label: 'Flow attachments storage (MB)', placeholder: 'company default', hint: 'separate from media storage; empty = the company own flow allowance' }, { key: 'max_short_links', label: 'Short links' } ] },
   { id: 'sticky', title: 'Sticky notes', icon: '🗒️', module: 'sticky_notes', fields: [ { key: 'max_sticky_notes_per_user', label: 'Notes per user', hint: 'how many sticky notes each staff member can keep' } ] },
   { id: 'todo', title: 'To-do list', icon: '✅', module: 'todo', fields: [ { key: 'max_todos_per_user', label: 'Open items per user', hint: 'completed items are not counted' } ] },
   { id: 'wa_chat', title: 'WA Chat', icon: '💬', module: 'wa_chat', fields: [

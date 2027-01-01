@@ -346,6 +346,26 @@ class PlanPurchaseService
                 'user' => ['name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]];
     }
 
+    /** Superadmin: the company paid for these add-ons outside the gateway. Records a paid order and switches them on straight away. */
+    public function manualCartPurchase(int $companyId, array $addonIds, ?string $cycle, string $method, ?string $reference, ?string $note, ?string $couponCode = null): array
+    {
+        $addonIds = array_values(array_unique(array_map('intval', $addonIds)));
+        $q = $this->quoteCart($companyId, $addonIds, $cycle, $couponCode);
+
+        return DB::transaction(function () use ($companyId, $addonIds, $cycle, $method, $reference, $note, $q) {
+            $order = PaymentOrder::create([
+                'company_id' => $companyId, 'user_id' => auth()->id(), 'razorpay_order_id' => 'MANUAL_' . uniqid(), 'razorpay_payment_id' => $reference,
+                'amount' => $q['final'], 'subtotal' => $q['subtotal'], 'discount' => $q['discount'], 'coupon_id' => $q['coupon']?->id, 'coupon_code' => $q['coupon']?->code,
+                'messages_credit' => 0, 'status' => 'paid', 'purpose' => count($addonIds) > 1 ? 'cart' : 'addon', 'gateway' => 'manual', 'method' => $method, 'paid_at' => now(),
+                'meta' => ['addon_ids' => $addonIds, 'cycle' => $cycle, 'note' => $note, 'recorded_by' => auth()->id(),
+                           'lines' => $q['lines']->map(fn ($l) => ['addon_id' => $l['addon']->id, 'cycle' => $l['cycle'], 'price' => $l['price']])->all()],
+            ]);
+            $items = $this->activateCart($order);
+            app(CouponService::class)->redeem($order);
+            return $items;
+        });
+    }
+
     /** Verify a cart payment and switch every add-on in it on. */
     public function verifyCartPayment(int $companyId, array $data): array
     {

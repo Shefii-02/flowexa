@@ -300,7 +300,7 @@ export default function CompanyDetailPage() {
         <div className="card-body grid grid-cols-1 sm:grid-cols-2 gap-5">
           {/* the same figure the customer sees under Plans & Billing and in the Media Library */}
           <UsageBar label={`Media storage${cfg.media_storage?.set_by_plan ? ' (from the plan)' : ''}`} used={cfg.media_storage?.used_mb ?? 0} limit={cfg.media_storage?.limit_mb ?? 0} format={(n) => `${fmt.number(n)} MB`} />
-          <UsageBar label="Flow attachments (separate cap)" used={cfg.storage_used_bytes ?? 0} limit={cfg.storage_limit_bytes ?? 0} format={fmt.bytes} />
+          <UsageBar label={`Flow attachments (separate cap${cfg.flow_storage?.set_by_plan ? ', from the plan' : ''})`} used={cfg.storage_used_bytes ?? 0} limit={cfg.flow_storage?.limit_bytes ?? cfg.storage_limit_bytes ?? 0} format={fmt.bytes} />
         </div>
       </div>
 
