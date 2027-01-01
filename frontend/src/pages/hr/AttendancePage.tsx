@@ -5,9 +5,11 @@ import { api } from '@/api/client'
 import toast from 'react-hot-toast'
 import type { BreakType, BreakSession, Attendance } from './hrShared'
 import LeaveTab from './LeaveTab'
+import WfhTab from './WfhTab'
 import RegularizeBox from './RegularizeBox'
 import PermissionGuide from '@/components/attendance/PermissionGuide'
 import { announceDayStart } from '@/lib/dayStart'
+import { refreshAttendanceGate } from '@/lib/attendanceGate'
 import { PageSkeleton, ListSkeleton } from '@/components/ui'
 
 type MeResponse = {
@@ -102,8 +104,8 @@ export function SelfieCapture({ onDone }: { onDone: (f: File | null) => void }) 
 export default function AttendancePage() {
   // the tab lives in the address (/hr/attendance · /hr/attendance?tab=leave): the sidebar links, back button, reload and shared links all land on the right tab
   const [urlParams, setUrlParams] = useSearchParams()
-  const tab: 'attendance' | 'leave' = urlParams.get('tab') === 'leave' ? 'leave' : 'attendance'
-  const setTab = (t: 'attendance' | 'leave') => setUrlParams(t === 'leave' ? { tab: 'leave' } : {}, { replace: false })
+  const tab: 'attendance' | 'leave' | 'wfh' = urlParams.get('tab') === 'leave' ? 'leave' : urlParams.get('tab') === 'wfh' ? 'wfh' : 'attendance'
+  const setTab = (t: 'attendance' | 'leave' | 'wfh') => setUrlParams(t === 'attendance' ? {} : { tab: t }, { replace: false })
   const [me, setMe] = useState<MeResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -161,7 +163,7 @@ export default function AttendancePage() {
         res = await api.post(path, payload)
       }
       announceDayStart(res.data, me?.settings?.day_start)   // the server says whether this punch opens the day-start screen
-      setNote(''); load(); loadHistory()
+      setNote(''); load(); loadHistory(); void refreshAttendanceGate()
     } catch (e: any) {
       toast.error(e.response?.data?.message ?? (Object.values(e.response?.data?.errors ?? {})[0] as string[] | undefined)?.[0] ?? 'Failed')
     } finally { setBusy(false) }
@@ -183,10 +185,10 @@ export default function AttendancePage() {
       </div>
 
       <div className="flex gap-1 border-b border-gray-200">
-        {(['attendance', 'leave'] as const).map(x => (
+        {(['attendance', 'leave', 'wfh'] as const).map(x => (
           <button key={x} onClick={() => setTab(x)}
             className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === x ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-gray-500'}`}>
-            {x === 'attendance' ? 'Attendance' : 'Leave'}
+            {x === 'attendance' ? 'Attendance' : x === 'leave' ? 'Leave' : 'Work from home'}
           </button>
         ))}
       </div>
@@ -358,6 +360,7 @@ export default function AttendancePage() {
 
       {tab === 'attendance' && <div className="mt-4"><RegularizeBox date={fixDate} onClose={() => setFixDate(null)} /></div>}
       {tab === 'leave' && <LeaveTab />}
+      {tab === 'wfh' && <WfhTab />}
     </div>
   )
 }

@@ -29,8 +29,9 @@ export default function HrMenu() {
               <SubLink to="/hr/admin/day-reports" icon="📝" label="Day Reports" />
               <SubLink to="/hr/admin/staff-availability" icon="🟢" label="Staff Availability" />
             </NestedAccordion>
-            <NestedAccordion icon="🌴" label="Leave" basePaths={['/hr/admin/leave']}>
+            <NestedAccordion icon="🌴" label="Leave" basePaths={['/hr/admin/leave', '/hr/admin/wfh']}>
               <SubLink to="/hr/admin/leave" icon="🌴" label="Leave Requests" />
+              <SubLink to="/hr/admin/wfh" icon="🏠" label="Work from home" />
             </NestedAccordion>
             <NestedAccordion icon="💰" label="Payroll & expenses" basePaths={['/hr/admin/payroll', '/hr/expense-claims']}>
               <SubLink to="/hr/admin/payroll" icon="💰" label="Payroll" />

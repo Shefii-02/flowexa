@@ -20,7 +20,8 @@ const TABS = [
   { key: 'hours', label: 'Attendance office hours' },
   { key: 'geofence', label: 'Geofence & timing' },
   { key: 'selfie', label: 'Selfie verification' },
-  { key: 'daystart', label: 'Day-start screen' },
+  { key: 'daystart', label: 'Clock-in screens' },
+  { key: 'wfh', label: 'Work from home' },
   { key: 'storage', label: 'Storage & Sheets' },
   { key: 'alerts', label: 'Alerts' },
   { key: 'payroll', label: 'Payroll rules' },
@@ -68,6 +69,9 @@ export default function HrOfficeDetailsPage() {
         selfie_required_break_start: !!s.selfie_required_break_start,
         selfie_required_break_end: !!s.selfie_required_break_end,
         selfie_storage: s.selfie_storage ?? 'media_library',
+        wfh_days_per_month: s.wfh_days_per_month === null || s.wfh_days_per_month === undefined || s.wfh_days_per_month === '' ? null : Math.min(31, Math.max(0, Math.floor(Number(s.wfh_days_per_month)) || 0)),
+        clockin_gate_web: !!s.clockin_gate_web,
+        clockin_gate_app: s.clockin_gate_app !== false,
         day_start_screen_enabled: !!s.day_start_screen_enabled,
         day_start_sections: Array.isArray(s.day_start_sections) ? s.day_start_sections : DAY_START_ALL,
         day_start_message: s.day_start_message ? String(s.day_start_message) : null,
@@ -167,6 +171,12 @@ export default function HrOfficeDetailsPage() {
             return (
               <div className="space-y-4" data-testid="daystart-tab">
                 <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+                  <h3 className="text-sm font-semibold text-gray-700">Clock in before using the app</h3>
+                  <p className="text-xs text-gray-400">Only applies to staff whose attendance is switched on. Until they clock in, every page is replaced by a full-screen <b>Clock in</b>; while they are on a break, by <b>End break</b>. After a <b>clock-out</b> the Clock-in screen shows once (with "Not now") and then not again until the next clock-out. Just visiting pages while working never brings it back. Never shown on a weekly off, a holiday or an approved leave day.</p>
+                  <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" data-testid="gate-web" checked={!!s.clockin_gate_web} onChange={e => setF('clockin_gate_web', e.target.checked)} /> Web app</label>
+                  <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" data-testid="gate-app" checked={s.clockin_gate_app !== false} onChange={e => setF('clockin_gate_app', e.target.checked)} /> Phone app</label>
+                </div>
+                <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
                   <h3 className="text-sm font-semibold text-gray-700">Day-start screen</h3>
                   <p className="text-xs text-gray-400">A full-screen summary that opens for staff <b>after their first clock-in of the day</b> and <b>after every break-out</b> (coming back from a break). It does <b>not</b> open after a break-in or after a second clock-in the same day. Works on the web app and the phone app.</p>
                   <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" data-testid="daystart-enabled" checked={!!s.day_start_screen_enabled} onChange={e => setF('day_start_screen_enabled', e.target.checked)} /> Show the day-start screen</label>
@@ -187,6 +197,21 @@ export default function HrOfficeDetailsPage() {
                   <label className="mt-2 block text-xs font-medium text-gray-600">Message from HR <span className="text-gray-400">(optional — shown at the top)</span>
                     <textarea className="input mt-1 block w-full" rows={2} maxLength={500} value={s.day_start_message ?? ''} onChange={e => setF('day_start_message', e.target.value)} placeholder="e.g. Call every lead from yesterday before anything else." /></label>
                 </div>
+              </div>)
+          })()}
+
+          {tab === 'wfh' && (() => {
+            const v = s.wfh_days_per_month
+            const limited = v !== null && v !== undefined && v !== ''
+            return (
+              <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3" data-testid="wfh-settings">
+                <h3 className="text-sm font-semibold text-gray-700">Work from home</h3>
+                <p className="text-xs text-gray-400">Staff pick the dates they want and send them for approval (Attendance → Work from home). Anyone who can approve leave can approve them. On an approved day, clock-in counts as working from home and the office-radius check is skipped.</p>
+                <label className="flex items-center gap-2 text-sm"><input type="radio" name="wfh_limit" checked={!limited} onChange={() => setF('wfh_days_per_month', null)} /> No limit</label>
+                <label className="flex items-center gap-2 text-sm"><input type="radio" name="wfh_limit" checked={limited} onChange={() => setF('wfh_days_per_month', limited ? v : 4)} /> At most
+                  <input type="number" min={0} max={31} data-testid="wfh-days" disabled={!limited} value={limited ? v : ''} onChange={e => setF('wfh_days_per_month', e.target.value)} className="w-20 border border-gray-300 rounded-lg px-2 py-1 text-sm disabled:bg-gray-50" />
+                  days per person, per month</label>
+                <p className="text-[11px] text-gray-400">Waiting and approved days use the allowance; rejected and cancelled days give it back. Enter 0 to switch work from home off.</p>
               </div>)
           })()}
 

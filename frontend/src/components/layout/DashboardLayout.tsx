@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast'
 import { ConfirmHost } from '@/lib/confirmDialog'
 import { CallOutcomeHost } from '@/lib/callOutcome'
 import DayStartHost from '@/components/attendance/DayStartHost'
+import AttendanceGateHost from '@/components/attendance/AttendanceGateHost'
 import { useEffect, useState } from 'react'
 import { useWorkspace } from '@/lib/workspace'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
@@ -107,6 +108,7 @@ export const DashboardLayout = () => {
     <div className="flex h-screen overflow-hidden bg-gray-50">
       <ConfirmHost />
       <CallOutcomeHost />
+      <AttendanceGateHost />
       <DayStartHost />
       <Toaster position="top-right" toastOptions={{
         style: { fontSize: '13px', borderRadius: '10px', padding: '10px 14px', whiteSpace: 'pre-line' },

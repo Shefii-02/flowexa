@@ -72,6 +72,32 @@ class AttendanceController extends Controller
         ]);
     }
 
+    /** Office or home for today: see WfhService::workMode (an approved work-from-home day means home). */
+    private function workModeFor(HrStaffProfile $profile, ?HrAttendance $att, ?string $requested = null): string
+    {
+        return app(\App\Modules\Hr\Support\WfhService::class)->workMode((int) $profile->company_id, (int) $profile->user_id, now(), $requested, $att?->work_mode, (string) $profile->work_mode);
+    }
+
+    /** @param array<string,string> $leaveDays date => on_leave|half_day */
+    private function gate(HrSetting $settings, HrStaffProfile $profile, ?HrAttendance $today, array $leaveDays): array
+    {
+        $channel = request()->header('X-Client') === 'mobile' ? 'mobile' : 'web';
+        $enabled = \App\Modules\Hr\Support\AttendanceGate::enabledFor($settings, $channel);
+
+        return ['enabled' => $enabled, 'state' => \App\Modules\Hr\Support\AttendanceGate::state(
+            $enabled, (bool) $profile->is_active, $this->svc->isWorkingDay($profile, now()), ($leaveDays[now()->toDateString()] ?? null) === 'on_leave', $today, (bool) $today?->openBreak(),
+        )];
+    }
+
+    /** POST /hr/attendance/gate/dismiss — "Not now" on the clock-in screen shown after a clock-out: it does not come back until the next clock-out. */
+    public function dismissGate(): JsonResponse
+    {
+        $today = HrAttendance::where('company_id', $this->companyId())->where('user_id', (int) auth()->id())->whereDate('work_date', now()->toDateString())->first();
+        if ($today?->clock_out_at) { $today->update(['clockin_prompt_dismissed_for' => $today->clock_out_at]); }
+
+        return response()->json(['dismissed' => (bool) $today?->clock_out_at]);
+    }
+
     /** Must this person's punch carry a location? See the `geo_required` note in me(). */
     /** Minutes as hours:minutes for people: 687 -> "11:27", 45 -> "0:45" (written as "11:27 min"). */
     public static function hm(int $minutes): string
@@ -138,9 +164,12 @@ class AttendanceController extends Controller
                 // Does THIS person have to share a location? Only when the company enforces the office radius AND they are GPS-tracked
                 // AND working from the office today. (`geofence_mandatory` alone is a company-wide switch — a work-from-home or
                 // non-GPS colleague must not be blocked by it.)
-                'geo_required' => $this->geoRequired($settings, $profile, (string) ($today?->work_mode ?: $profile->work_mode)),
+                'geo_required' => $this->geoRequired($settings, $profile, $this->workModeFor($profile, $today)),
                 'day_start' => \App\Modules\Hr\Support\DayStartScreen::config($settings),   // the screen after the first clock-in / every break-out
             ],
+            // what to show instead of the page they opened: clock_in | end_break | after_clock_out | null (see AttendanceGate)
+            'gate' => $this->gate($settings, $profile, $today, $leaveDays),
+            'wfh_today' => app(\App\Modules\Hr\Support\WfhService::class)->isApprovedDay($companyId, $userId, now()),   // an approved work-from-home day: clock-in defaults to home
             'schedule' => $this->svc->schedule($settings, $profile, now()),
             'shift'    => $profile->shift_id && $profile->shift?->is_active ? ['name' => $profile->shift->name, 'start' => $profile->shift->start_time, 'end' => $profile->shift->end_time, 'grace_minutes' => $this->svc->graceFor($settings, $profile)] : null,
             'today'    => $today,
@@ -290,7 +319,7 @@ class AttendanceController extends Controller
         $att = HrAttendance::where('company_id', $companyId)->where('user_id', $userId)
             ->whereDate('work_date', $now->toDateString())->first();
 
-        $workMode = $att?->work_mode ?: $profile->work_mode;
+        $workMode = $this->workModeFor($profile, $att);
         $geo = $this->svc->geofence($settings, $profile, $data['lat'] ?? null, $data['lng'] ?? null);
         $radiusReasonNeeded = $workMode === 'wfo' && $settings->geofence_mandatory && $geo['out_of_geofence'];
 
@@ -420,7 +449,7 @@ class AttendanceController extends Controller
             throw ValidationException::withMessages(['clock_in' => "You're already clocked in."]);
         }
 
-        $workMode = $data['work_mode'] ?? $att->work_mode ?? $profile->work_mode;
+        $workMode = $this->workModeFor($profile, $att, $data['work_mode'] ?? null);
         $sched = $this->svc->schedule($settings, $profile, $now);
         $status = $isFirstSession
             ? $this->svc->clockInStatus($now, $sched['start'], $settings->early_window_minutes, $this->svc->graceFor($settings, $profile))
