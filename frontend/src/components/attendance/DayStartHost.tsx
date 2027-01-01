@@ -1,7 +1,7 @@
 // The "Day start" screen, full screen, opened by lib/dayStart after the first clock-in of the day and after every break-out. HR admin picks which
 // blocks it shows and their order; the data is the same as the sales dashboard (today's follow-ups, leads, target), so nothing new is computed here.
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
 import { useAppSelector } from '@/store'
 import { closeDayStart, useDayStart } from '@/lib/dayStart'
@@ -28,10 +28,8 @@ const Stat = ({ label, value, tone = 'text-gray-900' }: { label: string; value: 
 
 export default function DayStartHost() {
   const ev = useDayStart()
-  const navigate = useNavigate()
-  const { pathname } = useLocation()
-  // every way out of this screen (the button, Escape) lands on the dashboard — already being there still re-opens it instead of leaving the person on a stale page
-  const leave = useCallback(() => { closeDayStart(); navigate('/dashboard', { replace: pathname === '/dashboard' }) }, [navigate, pathname])
+  // every way out of this screen (the button, Escape) is a real browser redirect to the dashboard, like <a href="/dashboard">: a fresh page load, even when already there
+  const leave = () => { closeDayStart(); window.location.href = '/dashboard' }
   const user = useAppSelector((s) => s.auth.user) as any
   const [data, setData] = useState<Data>({})
   const [loading, setLoading] = useState(false)
@@ -52,7 +50,7 @@ export default function DayStartHost() {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') leave() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ev, leave])
+  }, [ev])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ev) return null
   const back = ev.event === 'break_end'
