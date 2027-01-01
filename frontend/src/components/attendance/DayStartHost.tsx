@@ -1,7 +1,7 @@
 // The "Day start" screen, full screen, opened by lib/dayStart after the first clock-in of the day and after every break-out. HR admin picks which
 // blocks it shows and their order; the data is the same as the sales dashboard (today's follow-ups, leads, target), so nothing new is computed here.
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import { useAppSelector } from '@/store'
 import { closeDayStart, useDayStart } from '@/lib/dayStart'
@@ -29,6 +29,9 @@ const Stat = ({ label, value, tone = 'text-gray-900' }: { label: string; value: 
 export default function DayStartHost() {
   const ev = useDayStart()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // every way out of this screen (the button, Escape) lands on the dashboard — already being there still re-opens it instead of leaving the person on a stale page
+  const leave = useCallback(() => { closeDayStart(); navigate('/dashboard', { replace: pathname === '/dashboard' }) }, [navigate, pathname])
   const user = useAppSelector((s) => s.auth.user) as any
   const [data, setData] = useState<Data>({})
   const [loading, setLoading] = useState(false)
@@ -46,10 +49,10 @@ export default function DayStartHost() {
 
   useEffect(() => {
     if (!ev) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeDayStart() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') leave() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ev])
+  }, [ev, leave])
 
   if (!ev) return null
   const back = ev.event === 'break_end'
@@ -123,7 +126,7 @@ export default function DayStartHost() {
         </div>
 
         <div className="mt-auto pt-8">
-          <button onClick={() => { closeDayStart(); navigate('/dashboard') }} autoFocus className="w-full rounded-2xl bg-white px-6 py-3.5 text-base font-bold text-indigo-700 shadow-xl transition hover:scale-[1.01] hover:bg-indigo-50 active:scale-100">
+          <button onClick={leave} autoFocus className="w-full rounded-2xl bg-white px-6 py-3.5 text-base font-bold text-indigo-700 shadow-xl transition hover:scale-[1.01] hover:bg-indigo-50 active:scale-100">
             {back ? 'Back to work →' : "Let's go →"}
           </button>
         </div>
