@@ -20,9 +20,12 @@ class HrSetting extends Model
         'selfie_required_break_start', 'selfie_required_break_end', 'selfie_storage', 'attendance_sheet_enabled', 'attendance_sheet_id', 'attendance_sheet_url',
         'late_clockin_notify_user_ids', 'late_clockout_notify_user_ids',
         'break_overrun_notify_user_ids', 'leave_request_notify_user_ids',
+        'day_start_screen_enabled', 'day_start_sections', 'day_start_message',
     ];
 
     protected $casts = [
+        'day_start_screen_enabled' => 'boolean',
+        'day_start_sections' => 'array',
         'post_payroll_to_accounts' => 'boolean',
         'auto_clock_out_enabled' => 'boolean',
         'auto_handover_on_leave' => 'boolean',

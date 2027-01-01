@@ -4,6 +4,7 @@ import PlanLimitModal from '@/components/plan/PlanLimitModal'
 import { Toaster } from 'react-hot-toast'
 import { ConfirmHost } from '@/lib/confirmDialog'
 import { CallOutcomeHost } from '@/lib/callOutcome'
+import DayStartHost from '@/components/attendance/DayStartHost'
 import { useEffect, useState } from 'react'
 import { useWorkspace } from '@/lib/workspace'
 import { moduleForPath, anyModulesForPath } from '@/lib/modules'
@@ -106,6 +107,7 @@ export const DashboardLayout = () => {
     <div className="flex h-screen overflow-hidden bg-gray-50">
       <ConfirmHost />
       <CallOutcomeHost />
+      <DayStartHost />
       <Toaster position="top-right" toastOptions={{
         style: { fontSize: '13px', borderRadius: '10px', padding: '10px 14px', whiteSpace: 'pre-line' },
         success: { iconTheme: { primary: '#1D9E75', secondary: '#fff' } },
