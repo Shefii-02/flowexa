@@ -282,6 +282,36 @@ class GoogleClient
         $this->guard($res, 'append rows');
     }
 
+    /** Append one row and return the sheet row number it landed on (0 when Google does not say). */
+    public function appendRow(GoogleIntegration $i, string $spreadsheetId, array $row): int
+    {
+        $res = Http::withToken($this->token($i))->post(
+            "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheetId}/values/A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+            ['values' => [$row]],
+        );
+        $this->guard($res, 'append row');
+        return preg_match('/[A-Z]+(\d+)(?::[A-Z]+\d+)?$/', (string) $res->json('updates.updatedRange'), $m) ? (int) $m[1] : 0;
+    }
+
+    /** Overwrite one existing row (1-based) in place. */
+    public function updateRow(GoogleIntegration $i, string $spreadsheetId, int $row, array $values): void
+    {
+        $res = Http::withToken($this->token($i))->put(
+            "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheetId}/values/A{$row}?valueInputOption=USER_ENTERED",
+            ['values' => [$values]],
+        );
+        $this->guard($res, 'update row');
+    }
+
+    /** Clear the sheet and write every row (header first) from A1. */
+    public function writeAll(GoogleIntegration $i, string $spreadsheetId, array $rows): void
+    {
+        $this->guard(Http::withToken($this->token($i))->post("https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheetId}/values/A:ZZ:clear", (object) []), 'clear sheet');
+        if (!$rows) { return; }
+        $res = Http::withToken($this->token($i))->put("https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheetId}/values/A1?valueInputOption=USER_ENTERED", ['values' => array_values($rows)]);
+        $this->guard($res, 'write sheet');
+    }
+
     // ── Calendar ─────────────────────────────────────────────────────────
     // Booking itself never depends on this — CalendarService always writes the local
     // calendar_events row first and treats every call here as a best-effort mirror, so a

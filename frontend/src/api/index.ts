@@ -1487,3 +1487,39 @@ export const accountsLeadSalesApi = {
   report: (p?: { from?: string; to?: string; staff_id?: number; status?: string }) => api.get<{ from: string; to: string; totals: Record<string, number>; by_staff: StaffSales[]; data: LeadSaleRow[] }>('/accounts/lead-sales', { params: p }),
   dues: (p?: { view?: string; staff_id?: number }) => api.get<{ summary: Record<string, number>; view: string; data: CustomerDue[] }>('/accounts/customer-dues', { params: p }),
 }
+
+// ── Sales Tracker (CRM): monthly sales sheets built from an admin-chosen template ──
+export type TrackerColumn = { key: string; label: string; type: string; options?: string[]; required?: boolean; total: 'none' | 'sum' | 'count' | 'avg'; dup_key: boolean; computed: boolean; preset: boolean }
+export type TrackerTemplate = { id: number; name: string; industry: string | null; is_default: boolean; columns: TrackerColumn[] }
+export type TrackerRow = {
+  id: number; user_id: number | null; lead_id: number | null; origin: 'lead' | 'manual'; status: string; verification: 'pending' | 'verified' | 'rejected'
+  verified_by: number | null; verification_note: string | null; duplicate_of: number | null; data: Record<string, any>
+}
+export type TrackerStaffTotals = {
+  user_id: number; sales: number; collected: number; balance: number; total_due: number; incentive: number; target: number; achieved_pct: number
+  remaining_target: number; converted: number; leads: number; pending_verification: number; rows: number
+}
+export type TrackerTotals = { grand: TrackerStaffTotals; per_staff: TrackerStaffTotals[]; columns: Record<string, number> }
+export type TrackerSheet = { id: number; month: string; columns: TrackerColumn[]; google_url?: string | null; template_id?: number | null }
+export type TrackerFilters = Partial<Record<'user_id' | 'status' | 'payment_method' | 'payment_type' | 'verification' | 'duplicates' | 'from' | 'to' | 'product' | 'q', string>>
+export const salesTrackerApi = {
+  catalogue: () => api.get<{ presets: TrackerColumn[]; industries: Record<string, { label: string; columns: TrackerColumn[] }> }>('/sales-tracker/catalogue'),
+  templates: () => api.get<{ templates: TrackerTemplate[] }>('/sales-tracker/templates'),
+  createTemplate: (b: any) => api.post<{ template: TrackerTemplate }>('/sales-tracker/templates', b),
+  updateTemplate: (id: number, b: any) => api.put<{ template: TrackerTemplate }>(`/sales-tracker/templates/${id}`, b),
+  deleteTemplate: (id: number) => api.delete(`/sales-tracker/templates/${id}`),
+  makeDefault: (id: number) => api.post(`/sales-tracker/templates/${id}/default`),
+  month: (m: string) => api.get<{ sheet: TrackerSheet; targets: Record<string, number>; staff: { id: number; name: string }[] }>(`/sales-tracker/months/${m}`),
+  chooseTemplate: (m: string, template_id: number) => api.put<{ sheet: TrackerSheet }>(`/sales-tracker/months/${m}/template`, { template_id }),
+  updateToLatest: (m: string) => api.post<{ sheet: TrackerSheet }>(`/sales-tracker/months/${m}/update-template`),
+  setTarget: (m: string, userId: number, amount: number) => api.put(`/sales-tracker/months/${m}/targets/${userId}`, { amount }),
+  entries: (m: string, p?: TrackerFilters) => api.get<{ sheet: TrackerSheet; entries: TrackerRow[]; totals: TrackerTotals; staff: Record<string, string> }>(`/sales-tracker/months/${m}/entries`, { params: p }),
+  addEntry: (m: string, b: { data: Record<string, any>; user_id?: number | null; status?: string; allow_duplicate?: boolean }) => api.post<{ entry: TrackerRow; totals: TrackerTotals }>(`/sales-tracker/months/${m}/entries`, b),
+  updateEntry: (id: number, b: { data?: Record<string, any>; status?: string; allow_duplicate?: boolean }) => api.put<{ entry: TrackerRow; totals: TrackerTotals }>(`/sales-tracker/entries/${id}`, b),
+  deleteEntry: (id: number) => api.delete(`/sales-tracker/entries/${id}`),
+  verify: (id: number, decision: 'verified' | 'rejected', note?: string) => api.post(`/sales-tracker/entries/${id}/verify`, { decision, note }),
+  notDuplicate: (id: number) => api.post(`/sales-tracker/entries/${id}/not-duplicate`),
+  google: () => api.get<{ available: boolean; connected: boolean; email: string | null; reason: string | null; enabled: boolean }>('/sales-tracker/google'),
+  saveGoogle: (enabled: boolean) => api.put('/sales-tracker/google', { enabled }),
+  resync: (m: string) => api.post<{ google_url: string | null }>(`/sales-tracker/months/${m}/resync`),
+}

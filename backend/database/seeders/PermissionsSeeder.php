@@ -59,6 +59,12 @@ class PermissionsSeeder extends Seeder
         // Leads — second-level actions, grantable per role (Roles & permissions → Leads Management)
         ['key' => 'leads.verify',      'label' => 'Verify (approve) converted & closed leads', 'group' => 'Leads Management', 'type' => 'manage', 'sort_order' => 84],
         ['key' => 'leads.recall',      'label' => 'Recall assigned leads from staff',          'group' => 'Leads Management', 'type' => 'manage', 'sort_order' => 85],
+        // Sales Tracker (part of CRM): monthly sales sheets fed from leads
+        ['key' => 'sales_tracker.view',      'label' => 'View my Sales Tracker sheet',                      'group' => 'Sales Tracker', 'type' => 'viewer', 'sort_order' => 86],
+        ['key' => 'sales_tracker.view_all',  'label' => 'View every staff member’s Sales Tracker rows',     'group' => 'Sales Tracker', 'type' => 'viewer', 'sort_order' => 87],
+        ['key' => 'sales_tracker.manage',    'label' => 'Manage Sales Tracker (edit anyone’s rows, add duplicates, Google sync)', 'group' => 'Sales Tracker', 'type' => 'manage', 'sort_order' => 88],
+        ['key' => 'sales_tracker.templates', 'label' => 'Manage Sales Tracker templates & monthly targets', 'group' => 'Sales Tracker', 'type' => 'manage', 'sort_order' => 89],
+        ['key' => 'sales_tracker.verify',    'label' => 'Verify (approve / reject) Sales Tracker entries',  'group' => 'Sales Tracker', 'type' => 'manage', 'sort_order' => 92],
         // Message Logs
         ['key' => 'message_logs.view',   'label' => 'View Message Logs',      'group' => 'Message Logs',                 'type' => 'viewer', 'sort_order' => 90],
         ['key' => 'message_logs.manage', 'label' => 'Manage Message Logs',    'group' => 'Message Logs',                 'type' => 'manage', 'sort_order' => 91],

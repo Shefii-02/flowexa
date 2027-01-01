@@ -622,6 +622,29 @@ Route::prefix('v1')->group(function () {
             });
         });
 
+        // ── Sales Tracker (CRM): monthly sales sheets built from an admin-chosen template ─────────────────
+        Route::prefix('sales-tracker')->middleware(['jwt.auth', 'company.active'])->group(function () {
+            Route::get('catalogue',            [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'catalogue']);
+            Route::get('templates',            [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'index']);
+            Route::post('templates',           [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'store']);
+            Route::put('templates/{id}',       [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'update'])->whereNumber('id');
+            Route::delete('templates/{id}',    [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'destroy'])->whereNumber('id');
+            Route::post('templates/{id}/default', [\App\Modules\SalesTracker\Http\Controllers\TemplateController::class, 'makeDefault'])->whereNumber('id');
+            Route::get('months/{month}',                    [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'show']);
+            Route::put('months/{month}/template',           [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'chooseTemplate']);
+            Route::post('months/{month}/update-template',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'updateTemplate']);
+            Route::put('months/{month}/targets/{userId}',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'setTarget'])->whereNumber('userId');
+            Route::get('google',                     [\App\Modules\SalesTracker\Http\Controllers\GoogleController::class, 'show']);
+            Route::put('google',                     [\App\Modules\SalesTracker\Http\Controllers\GoogleController::class, 'update']);
+            Route::post('months/{month}/resync',     [\App\Modules\SalesTracker\Http\Controllers\GoogleController::class, 'resync']);
+            Route::get('months/{month}/entries',    [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'index']);
+            Route::post('months/{month}/entries',   [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'store']);
+            Route::put('entries/{id}',              [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'update'])->whereNumber('id');
+            Route::delete('entries/{id}',           [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'destroy'])->whereNumber('id');
+            Route::post('entries/{id}/verify',      [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'verify'])->whereNumber('id');
+            Route::post('entries/{id}/not-duplicate', [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'notDuplicate'])->whereNumber('id');
+        });
+
         // 'company.active'
         Route::prefix('analytics')->name('analytics.')->middleware(['jwt.auth',])->group(function () {
             Route::get('overview',  [AnalyticsController::class, 'overview'])->name('overview');

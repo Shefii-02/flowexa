@@ -120,7 +120,7 @@ class CompanySetupService
              'permissions' => $pick([
                  'dashboard.view', 'contacts.view', 'contacts.manage', 'leads.view', 'leads.manage', 'campaigns.view', 'inbox.view', 'inbox.manage',
                  'message_logs.view', 'templates.view', 'wa_chat.chats.view', 'wa_chat.chats.manage', 'wa_chat.message_sender.view', 'wa_chat.message_sender.manage',
-                 'wa_agent.leads.view',
+                 'wa_agent.leads.view', 'sales_tracker.view',
              ])],
             ['name' => 'Marketing Executive', 'description' => 'Runs campaigns, templates, flows and audiences — no leads, HR, accounts or channel setup', 'color' => '#f97316', 'sort_order' => 4,
              'access_main' => 'marketing',

@@ -26,7 +26,7 @@ class Modules
         'wa_cloud'      => ['WA Cloud',       '☁️', 'whatsapp', 'WhatsApp Cloud API, templates, surveys and flows',   ['wa-cloud', 'survey-forms', 'phone-numbers']],
         'ai_agent'      => ['AI Agent',       '🤖', 'whatsapp', 'AI replies, knowledge base and automations',         ['wa-agent', 'meta-ai']],
         // ── Sales ───────────────────────────────────────────────────────────────────
-        'crm'           => ['CRM',            '🗂️', 'sales', 'Contacts, labels, deals, tasks and segments',            ['crm']],   // contacts & labels APIs are shared infrastructure (campaigns, inbox) so only the UI hides them
+        'crm'           => ['CRM',            '🗂️', 'sales', 'Contacts, labels, deals, tasks and segments',            ['crm', 'sales-tracker']],   // contacts & labels APIs are shared infrastructure (campaigns, inbox) so only the UI hides them
         'tasks'         => ['Tasks',          '📋', 'sales', 'Tasks, follow-ups and calendar',                         ['tasks']],
         'leads'         => ['Leads',          '🎯', 'sales', 'Lead capture, categories and assignment',               ['leads', 'lead-categories', 'lead-assignments', 'lead-assignment-rules', 'reviews']],
         // ── Business ────────────────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ class Modules
      */
     public const PERMISSION_MODULES = [
         'wa_chat' => 'wa_chat', 'wa_agent' => 'ai_agent', 'wa_cloud' => 'wa_cloud', 'surveys' => 'wa_cloud', 'phone_numbers' => 'wa_cloud',
-        'leads' => 'leads', 'lead_assignment' => 'leads', 'hr' => 'hr', 'accounts' => 'finance', 'instagram' => 'social_dm',
+        'leads' => 'leads', 'lead_assignment' => 'leads', 'sales_tracker' => 'crm', 'hr' => 'hr', 'accounts' => 'finance', 'instagram' => 'social_dm',
         'calendar' => 'tasks',   // Tasks, follow-ups and calendar
         'team_chat' => 'team_chat', 'widget_chat' => 'web_widgets', 'meta_ads' => 'meta_ads', 'integrations' => 'integrations',
     ];
