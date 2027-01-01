@@ -117,7 +117,8 @@ export function SalesNav() {
       </>}
 
       <SectionHeader label="Performance & HR" />
-      <NestedAccordion id="s-perf" icon="📈" label="My Performance" basePaths={['/hr/target', '/hr/sales-activity', '/hr/earnings', '/hr/day-report', '/hr/visits']}>
+      <NestedAccordion id="s-perf" icon="📈" label="My Performance" basePaths={['/sales-tracker', '/hr/target', '/hr/sales-activity', '/hr/earnings', '/hr/day-report', '/hr/visits']}>
+        <QLink to="/sales-tracker" icon="📊" label="Sales Tracker" />
         <QLink to="/hr/target" icon="🏁" label="My Target" />
         <QLink to="/hr/sales-activity" icon="📞" label="Sales Activity" />
         <QLink to="/hr/earnings" icon="🎁" label="My Earnings" />
