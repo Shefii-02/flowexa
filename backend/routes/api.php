@@ -970,6 +970,12 @@ Route::prefix('v1')->group(function () {
             });
 
             // Leave — types/index/store/cancel are self-service; review is the manage action.
+            // Work from home — self service to ask; approvers (same permission as leave) decide
+            Route::get('wfh',                [\App\Modules\Hr\Http\Controllers\WfhController::class, 'index']);
+            Route::get('wfh/summary',        [\App\Modules\Hr\Http\Controllers\WfhController::class, 'summary']);
+            Route::post('wfh',               [\App\Modules\Hr\Http\Controllers\WfhController::class, 'store']);
+            Route::post('wfh/{id}/cancel',   [\App\Modules\Hr\Http\Controllers\WfhController::class, 'cancel'])->whereNumber('id');
+            Route::post('wfh/{id}/review',   [\App\Modules\Hr\Http\Controllers\WfhController::class, 'review'])->whereNumber('id');
             Route::get('leave/types',   [LeaveController::class, 'types']);
             Route::get('leave/calendar', [LeaveController::class, 'calendar']);
             Route::get('leave/encashments', [LeaveController::class, 'encashments']);

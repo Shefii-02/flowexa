@@ -163,6 +163,27 @@ class WfhServiceTest extends TestCase
         $this->svc()->review($r->fresh(), 'rejected', 'limit is now 2', 99);   // rejecting is always possible
     }
 
+    // ── what an approved day means for clock-in ───────────────────────────────
+
+    public function test_an_approved_day_makes_the_work_mode_home_unless_the_person_says_otherwise(): void
+    {
+        $day = Carbon::parse('2027-03-12');
+        $this->svc()->review($this->ask(['2027-03-12']), 'approved', null, 99);
+        $mode = fn (?string $requested, ?string $existing, string $profile) => $this->svc()->workMode(self::C, self::U, $day, $requested, $existing, $profile);
+        $this->assertSame('wfh', $mode(null, null, 'wfo'), 'an approved home day defaults to home');
+        $this->assertSame('wfo', $mode('wfo', null, 'wfo'), 'choosing the office on that day is allowed');
+        $this->assertSame('wfo', $mode(null, 'wfo', 'wfo'), 'a day already started keeps its mode');
+        $this->assertSame('wfh', $mode(null, null, 'wfh'));
+    }
+
+    public function test_an_ordinary_day_keeps_the_persons_usual_work_mode(): void
+    {
+        $this->svc()->review($this->ask(['2027-03-12']), 'approved', null, 99);
+        $this->assertSame('wfo', $this->svc()->workMode(self::C, self::U, Carbon::parse('2027-03-13'), null, null, 'wfo'));
+        $this->ask(['2027-03-15']);   // waiting, not approved yet
+        $this->assertSame('wfo', $this->svc()->workMode(self::C, self::U, Carbon::parse('2027-03-15'), null, null, 'wfo'));
+    }
+
     // ── cancelling ────────────────────────────────────────────────────────────
 
     public function test_you_can_cancel_your_own_waiting_or_future_approved_request(): void

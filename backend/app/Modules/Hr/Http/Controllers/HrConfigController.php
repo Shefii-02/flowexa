@@ -80,6 +80,7 @@ class HrConfigController extends Controller
             'selfie_required_break_start' => 'boolean',
             'selfie_required_break_end'   => 'boolean',
             'selfie_storage'              => 'nullable|in:media_library,google_drive',
+            'wfh_days_per_month'          => 'nullable|integer|min:0|max:31',   // null = no limit, 0 = work from home is not offered
             'clockin_gate_web'            => 'boolean',
             'clockin_gate_app'            => 'boolean',
             'day_start_screen_enabled'    => 'boolean',

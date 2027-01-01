@@ -142,6 +142,15 @@ class WfhService
         return HrWfhDate::where('company_id', $companyId)->where('user_id', $userId)->where('status', 'approved')->whereDate('date', $date->toDateString())->exists();
     }
 
+    /**
+     * Office (wfo) or home (wfh) for a day's attendance. An explicit choice wins, then the mode the day already has, then an APPROVED work-from-home day
+     * (so the office-radius check does not apply), then the person's usual mode.
+     */
+    public function workMode(int $companyId, int $userId, Carbon $date, ?string $requested, ?string $existing, string $profileMode): string
+    {
+        return $requested ?: ($existing ?: ($this->isApprovedDay($companyId, $userId, $date) ? 'wfh' : $profileMode));
+    }
+
     /** @return array<string,int> 'YYYY-MM' => how many of the dates fall in it */
     private function byMonth(array $dates): array
     {
