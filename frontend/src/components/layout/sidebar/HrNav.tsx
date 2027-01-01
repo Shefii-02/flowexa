@@ -47,8 +47,9 @@ export function HrNav() {
       </NestedAccordion>
 
       <SectionHeader label="Approvals" />
-      <NestedAccordion id="h-appr" icon="✅" label="Approvals" basePaths={['/hr/admin/leave', '/hr/admin/attendance-approvals', '/hr/expense-claims']}>
+      <NestedAccordion id="h-appr" icon="✅" label="Approvals" basePaths={['/hr/admin/leave', '/hr/admin/wfh', '/hr/admin/attendance-approvals', '/hr/expense-claims']}>
         <QLink to="/hr/admin/leave?status=pending" icon="📨" label="Leave requests" badge={needs?.leave_pending} badgeTone="amber" />
+        <QLink to="/hr/admin/wfh" icon="🏠" label="Work from home" />
         <QLink to="/hr/admin/attendance-approvals" icon="🛠️" label="Corrections, overtime & missed clock-outs" badge={approvals} badgeTone="amber" />
         {canExpenses && <QLink to="/hr/expense-claims?scope=all" icon="🧾" label="Expense approvals" badge={needs?.expenses} badgeTone="amber" />}
       </NestedAccordion>

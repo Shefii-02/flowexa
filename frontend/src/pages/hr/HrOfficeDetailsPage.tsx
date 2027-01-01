@@ -21,6 +21,7 @@ const TABS = [
   { key: 'geofence', label: 'Geofence & timing' },
   { key: 'selfie', label: 'Selfie verification' },
   { key: 'daystart', label: 'Clock-in screens' },
+  { key: 'wfh', label: 'Work from home' },
   { key: 'storage', label: 'Storage & Sheets' },
   { key: 'alerts', label: 'Alerts' },
   { key: 'payroll', label: 'Payroll rules' },
@@ -68,6 +69,7 @@ export default function HrOfficeDetailsPage() {
         selfie_required_break_start: !!s.selfie_required_break_start,
         selfie_required_break_end: !!s.selfie_required_break_end,
         selfie_storage: s.selfie_storage ?? 'media_library',
+        wfh_days_per_month: s.wfh_days_per_month === null || s.wfh_days_per_month === undefined || s.wfh_days_per_month === '' ? null : Math.min(31, Math.max(0, Math.floor(Number(s.wfh_days_per_month)) || 0)),
         clockin_gate_web: !!s.clockin_gate_web,
         clockin_gate_app: s.clockin_gate_app !== false,
         day_start_screen_enabled: !!s.day_start_screen_enabled,
@@ -195,6 +197,21 @@ export default function HrOfficeDetailsPage() {
                   <label className="mt-2 block text-xs font-medium text-gray-600">Message from HR <span className="text-gray-400">(optional — shown at the top)</span>
                     <textarea className="input mt-1 block w-full" rows={2} maxLength={500} value={s.day_start_message ?? ''} onChange={e => setF('day_start_message', e.target.value)} placeholder="e.g. Call every lead from yesterday before anything else." /></label>
                 </div>
+              </div>)
+          })()}
+
+          {tab === 'wfh' && (() => {
+            const v = s.wfh_days_per_month
+            const limited = v !== null && v !== undefined && v !== ''
+            return (
+              <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3" data-testid="wfh-settings">
+                <h3 className="text-sm font-semibold text-gray-700">Work from home</h3>
+                <p className="text-xs text-gray-400">Staff pick the dates they want and send them for approval (Attendance → Work from home). Anyone who can approve leave can approve them. On an approved day, clock-in counts as working from home and the office-radius check is skipped.</p>
+                <label className="flex items-center gap-2 text-sm"><input type="radio" name="wfh_limit" checked={!limited} onChange={() => setF('wfh_days_per_month', null)} /> No limit</label>
+                <label className="flex items-center gap-2 text-sm"><input type="radio" name="wfh_limit" checked={limited} onChange={() => setF('wfh_days_per_month', limited ? v : 4)} /> At most
+                  <input type="number" min={0} max={31} data-testid="wfh-days" disabled={!limited} value={limited ? v : ''} onChange={e => setF('wfh_days_per_month', e.target.value)} className="w-20 border border-gray-300 rounded-lg px-2 py-1 text-sm disabled:bg-gray-50" />
+                  days per person, per month</label>
+                <p className="text-[11px] text-gray-400">Waiting and approved days use the allowance; rejected and cancelled days give it back. Enter 0 to switch work from home off.</p>
               </div>)
           })()}
 

@@ -67,6 +67,7 @@ import DayReportsTeamPage from '@/pages/hr/DayReportsTeamPage'
 import HrAttendanceRegisterPage from '@/pages/hr/HrAttendanceRegisterPage'
 import HrPayrollPage from '@/pages/hr/HrPayrollPage'
 import HrSalesActivityPage from '@/pages/hr/HrSalesActivityPage'
+import HrWfhRequestsPage from '@/pages/hr/HrWfhRequestsPage'
 import SalesTrackerPage from '@/pages/sales-tracker/SalesTrackerPage'
 import SalesTrackerSettingsPage from '@/pages/sales-tracker/TemplateSettingsPage'
 import MyTargetPage from '@/pages/hr/MyTargetPage'
@@ -641,6 +642,7 @@ export default function App() {
               <Route path="sales-tracker/settings" element={<PermissionRoute path="/sales-tracker/settings"><SalesTrackerSettingsPage /></PermissionRoute>} />
               <Route path="hr/admin/incentives" element={<HrSalesIncentivesPage />} />
               <Route path="hr/admin/leave" element={<HrLeaveRequestsPage />} />
+              <Route path="hr/admin/wfh" element={<HrWfhRequestsPage />} />
               <Route path="hr/leave-balances" element={<HrLeaveBalancesPage />} />
               <Route path="hr/loans" element={<HrLoansPage />} />
               <Route path="hr/goals" element={<HrGoalsPage />} />
