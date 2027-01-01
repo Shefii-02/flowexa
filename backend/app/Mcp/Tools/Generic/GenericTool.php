@@ -103,7 +103,7 @@ abstract class GenericTool extends TeamzoTool
                 if (!in_array($field, $allowed, true) || !is_string($link)) {
                     return Response::error("\"{$op}\" takes the file field(s): " . implode(', ', $allowed) . '.');
                 }
-                [$file, $err] = RemoteFile::fetch($link);
+                [$file, $err] = RemoteFile::fetch($link, $user);
                 if ($err) {
                     return Response::error($err);
                 }

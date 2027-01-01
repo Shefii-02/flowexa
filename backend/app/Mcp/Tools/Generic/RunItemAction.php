@@ -22,7 +22,7 @@ class RunItemAction extends GenericTool
     {
         return [
             'resource' => $schema->string()->description('Resource key from list_resources, e.g. wa_cloud.templates.')->required(),
-            'files'    => $schema->object()->description('Files to upload, as {"file": "https://…"}: a public https link per upload field (up to 16 MB). Only for actions that take a file; list_resources shows which.'),
+            'files'    => $schema->object()->description('Files to upload, as {"file": "https://…"} (a public https link) or {"file": "upload:<token>"} (a file you uploaded with request_file_upload — use this for images on the person\'s computer). Up to 16 MB per field. Only for actions that take a file; list_resources shows which.'),
             'path'     => $schema->object()->description('Extra ids some resources need, e.g. {"parent": 3} for an Instagram account. list_resources says which.'),
             'action'   => $schema->string()->description('The action name from list_resources.')->required(),
             'id'       => $schema->string()->description('The item id, when the action needs one.'),
