@@ -188,6 +188,17 @@ class EntryServiceTest extends TrackerTestCase
         $this->assertNull($fixed->duplicate_of);
     }
 
+    public function test_computed_rows_can_be_limited_to_given_ids_without_changing_the_numbers(): void
+    {
+        $sheet = $this->sheet();
+        $this->svc()->create($sheet, 1, $this->sale());
+        $second = $this->svc()->create($sheet, 2, $this->sale(['name' => 'Asha C']));
+        $only = $this->svc()->withComputed($sheet, [$second->id]);
+        $this->assertCount(1, $only);
+        $this->assertSame(2, $only->first()['data']['no']);
+        $this->assertEquals(8000, $only->first()['data']['balance']);
+    }
+
     public function test_entries_fire_a_changed_event_for_the_google_sync(): void
     {
         Event::fake([TrackerEntryChanged::class]);

@@ -89,7 +89,7 @@ class EntryService
      * Every row of the sheet (oldest first) with the computed columns filled: no, balance, total_due, incentive, target_reduced, and — for a lead with an
      * installment plan — next_amount / next_date / total_due from that plan. Computed values are never stored.
      */
-    public function withComputed(TrackerSheet $sheet): Collection
+    public function withComputed(TrackerSheet $sheet, ?array $only = null): Collection
     {
         $entries = TrackerEntry::where('sheet_id', $sheet->id)->orderBy('id')->get();
         $num = fn ($v) => is_numeric($v) ? (float) $v : 0.0;
@@ -100,7 +100,8 @@ class EntryService
             $due[$customer($e)] = ($due[$customer($e)] ?? 0) + $num($e->data['original_cost'] ?? 0) - $num($e->data['paid'] ?? 0);
         }
 
-        return $entries->values()->map(function (TrackerEntry $e, int $i) use ($sheet, $num, $customer, $due) {
+        return $entries->values()->map(function (TrackerEntry $e, int $i) use ($sheet, $num, $customer, $due, $only) {
+            if ($only !== null && !in_array($e->id, $only, true)) { return null; }   // the numbers (no, total_due) still come from the whole sheet; the costly lookups only run for these rows
             $d = $e->data;
             $rejected = $e->verification === 'rejected';
             $converted = $e->status === 'Converted' && !$rejected;
@@ -116,7 +117,7 @@ class EntryService
             return ['id' => $e->id, 'user_id' => $e->user_id, 'lead_id' => $e->lead_id, 'origin' => $e->origin, 'status' => $e->status, 'verification' => $e->verification,
                 'verified_by' => $e->verified_by, 'verified_at' => $e->verified_at, 'verification_note' => $e->verification_note, 'duplicate_of' => $e->duplicate_of,
                 'created_at' => $e->created_at, 'data' => $d];
-        });
+        })->filter()->values();
     }
 
     private function duplicate(TrackerEntry $original): DuplicateEntryException

@@ -631,6 +631,9 @@ Route::prefix('v1')->group(function () {
             Route::put('months/{month}/template',           [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'chooseTemplate']);
             Route::post('months/{month}/update-template',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'updateTemplate']);
             Route::put('months/{month}/targets/{userId}',   [\App\Modules\SalesTracker\Http\Controllers\SheetController::class, 'setTarget'])->whereNumber('userId');
+            Route::get('google',                     [\App\Modules\SalesTracker\Http\Controllers\GoogleController::class, 'show']);
+            Route::put('google',                     [\App\Modules\SalesTracker\Http\Controllers\GoogleController::class, 'update']);
+            Route::post('months/{month}/resync',     [\App\Modules\SalesTracker\Http\Controllers\GoogleController::class, 'resync']);
             Route::get('months/{month}/entries',    [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'index']);
             Route::post('months/{month}/entries',   [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'store']);
             Route::put('entries/{id}',              [\App\Modules\SalesTracker\Http\Controllers\EntryController::class, 'update'])->whereNumber('id');
