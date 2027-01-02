@@ -78,7 +78,7 @@ class ContributionService
         $policy = app(PayoutPolicy::class)->current((int) $lead->company_id);
         $prev = $this->current($lead);
         $cfg = ContributionShares::normalize($prev ? ['shares' => $prev->shares, 'follow_up_rule' => $prev->follow_up_rule] : []);
-        $out = array_map(fn ($r) => ['user_id' => (int) $r['user_id'], 'role' => (string) $r['role'], 'percent' => round((float) $r['commission'], 3), 'target' => round((float) $r['target'], 3), 'points' => round((float) $r['points'], 3), 'commission' => round((float) $r['commission'], 3)], $rows);
+        $out = array_map(fn ($r) => ['user_id' => (int) $r['user_id'], 'role' => (string) $r['role'], 'percent' => round((float) $r['commission'], 3), 'target' => round((float) $r['target'], 3), 'points' => round((float) $r['points'], 3), 'commission' => round((float) $r['commission'], 3), 'commission_amount' => isset($r['commission_amount']) && $r['commission_amount'] !== '' ? round((float) $r['commission_amount'], 2) : null], $rows);
         return $this->write($lead, ($prev?->version ?? 0) + 1, $out, $cfg, $policy, $note, $by, $splitId);
     }
 
@@ -143,7 +143,7 @@ class ContributionService
         return DB::transaction(function () use ($lead, $version, $rows, $cfg, $policy, $reason, $by, $splitId) {
             $snap = AdmissionSnapshot::create(['company_id' => $lead->company_id, 'lead_id' => $lead->id, 'version' => $version, 'policy_id' => $policy['id'] ?? null, 'policy_version' => $policy['version'] ?? null,
                 'shares' => $cfg['shares'], 'follow_up_rule' => $cfg['follow_up_rule'], 'override_reason' => $reason, 'split_id' => $splitId, 'created_by' => $by, 'created_at' => now()]);
-            foreach ($rows as $r) { AdmissionContribution::create(['snapshot_id' => $snap->id, 'user_id' => $r['user_id'], 'role' => $r['role'], 'share_percent' => $r['percent'], 'target_percent' => $r['target'] ?? null, 'points_percent' => $r['points'] ?? null, 'commission_percent' => $r['commission'] ?? null, 'created_at' => now()]); }
+            foreach ($rows as $r) { AdmissionContribution::create(['snapshot_id' => $snap->id, 'user_id' => $r['user_id'], 'role' => $r['role'], 'share_percent' => $r['percent'], 'target_percent' => $r['target'] ?? null, 'points_percent' => $r['points'] ?? null, 'commission_percent' => $r['commission'] ?? null, 'created_at' => now()] + (isset($r['commission_amount']) ? ['commission_amount' => $r['commission_amount']] : [])); }
             LeadEvent::create(['lead_id' => $lead->id, 'company_id' => $lead->company_id, 'user_id' => $by, 'event' => $splitId ? 'contribution_split_approved' : ($reason ? 'contribution_overridden' : 'contribution_saved'), 'payload' => ['snapshot' => $snap->id, 'version' => $version, 'reason' => $reason]]);
             return $snap;
         });

@@ -764,6 +764,14 @@ Route::prefix('v1')->group(function () {
             Route::post('clear',        [\App\Http\Controllers\UserNotificationController::class, 'clear']);
         });
 
+        // ── Company admin: who receives each company-wide notification (push + bell) + a test that reaches only them ──
+        Route::prefix('company-notifications')->middleware(['company.active', 'permission:settings.manage', 'company.wide'])->group(function () {
+            $c = \App\Http\Controllers\CompanyNotificationController::class;
+            Route::get('/',              [$c, 'index']);
+            Route::put('{type}',         [$c, 'update']);
+            Route::post('{type}/test',   [$c, 'test']);
+        });
+
         // ── Notification preferences (mobile app + web, self-service) ─────────
         Route::prefix('notification-preferences')->middleware(['company.active'])->group(function () {
             Route::get('me', [\App\Http\Controllers\NotificationPreferenceController::class, 'me']);
@@ -1323,6 +1331,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/', [LeadAssignmentController::class, 'saveRule'])->name('save');
             Route::post('/run-now',        [LeadAssignmentController::class, 'runNow'])->name('run-now');
             Route::get('/runs',            [LeadAssignmentController::class, 'runs'])->name('runs');
+            Route::get('/attend',          [\App\Modules\Lead\Http\Controllers\LeadAttendRulesController::class, 'show'])->name('attend.show');
+            Route::put('/attend',          [\App\Modules\Lead\Http\Controllers\LeadAttendRulesController::class, 'save'])->name('attend.save');
+            Route::get('/attend/moves',    [\App\Modules\Lead\Http\Controllers\LeadAttendRulesController::class, 'moves'])->name('attend.moves');
             Route::get('/eligibility',     [LeadAssignmentController::class, 'eligibility'])->name('eligibility');
             Route::patch('/staff/{staff}/limits', [LeadAssignmentController::class, 'updateStaffLimits'])->whereNumber('staff')->name('staff-limits');
             Route::get('/sheet',           [\App\Modules\Lead\Http\Controllers\LeadSourceController::class, 'sheet'])->name('sheet.show');

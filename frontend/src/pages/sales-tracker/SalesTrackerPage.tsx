@@ -11,6 +11,9 @@ import TrackerGrid from './TrackerGrid'
 import { StaffSummary, TrackerKpis } from './TrackerTotals'
 import { monthKey, monthLabel, shiftMonth } from './trackerFormat'
 
+const HIDDEN_KEY = 'sales-tracker.hidden-columns'
+const readHidden = (): string[] => { try { const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
+
 export default function SalesTrackerPage() {
   const me = useAppSelector((s) => s.auth.user) as any
   const meId: number | null = me?.id ?? null
@@ -31,6 +34,15 @@ export default function SalesTrackerPage() {
   const [del, setDel] = useState<TrackerRow | null>(null)
   const [verify, setVerify] = useState<{ row: TrackerRow; decision: 'verified' | 'rejected'; note: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  // which fields this person wants in the listing (remembered in this browser); the first column always stays as the row's anchor
+  const [hidden, setHidden] = useState<string[]>(readHidden)
+  const [pickOpen, setPickOpen] = useState(false)
+  const toggleCol = (key: string) => setHidden((h) => {
+    const next = h.includes(key) ? h.filter((k) => k !== key) : [...h, key]
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(next)) } catch { /* private window */ }
+    return next
+  })
+  const shownColumns = useMemo(() => (sheet?.columns ?? []).filter((c, i) => i === 0 || !hidden.includes(c.key)), [sheet, hidden])
 
   const params = useMemo(() => Object.fromEntries(Object.entries({ ...filters, q }).filter(([, v]) => v !== undefined && v !== '')) as TrackerFilters, [filters, q])
 
@@ -65,6 +77,25 @@ export default function SalesTrackerPage() {
             <button className="px-3 py-1.5 hover:bg-gray-50" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Next month">›</button>
           </div>
           {sheet?.google_url && <a href={sheet.google_url} target="_blank" rel="noreferrer" className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm text-emerald-700 hover:bg-emerald-50">📗 Google Sheet</a>}
+          {sheet && (
+            <div className="relative">
+              <button className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" onClick={() => setPickOpen((o) => !o)}>
+                ☰ Fields ({shownColumns.length}/{sheet.columns.length})</button>
+              {pickOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setPickOpen(false)} />
+                  <div className="absolute right-0 z-40 mt-1 max-h-80 w-64 overflow-auto rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
+                    <p className="px-2 pb-1 text-[11px] text-gray-400">Tick the fields to show in the listing</p>
+                    {sheet.columns.map((c, i) => (
+                      <label key={c.key} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-gray-50">
+                        <input type="checkbox" disabled={i === 0} checked={i === 0 || !hidden.includes(c.key)} onChange={() => toggleCol(c.key)} />{c.label}
+                      </label>))}
+                    {hidden.length > 0 && <button className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-brand-600 hover:bg-gray-50" onClick={() => { setHidden([]); try { localStorage.removeItem(HIDDEN_KEY) } catch { /* ignore */ } }}>Show all fields</button>}
+                  </div>
+                </>)}
+            </div>)}
+          {canTemplates && <button className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" disabled={busy}
+            title="Add the template's newer fields to this month's listing" onClick={() => void act(() => salesTrackerApi.updateToLatest(month), 'Listing now has the template’s latest fields')}>↻ Apply latest template</button>}
           {canTemplates && <Link to="/sales-tracker/settings" className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">⚙ Template &amp; targets</Link>}
           <Button onClick={() => setDrawer({ entry: null })}>+ Add entry</Button>
         </div>
@@ -87,7 +118,7 @@ export default function SalesTrackerPage() {
       </div>
 
       {sheet && totals && (
-        <TrackerGrid columns={sheet.columns} rows={rows} totals={totals} names={names} viewAll={viewAll} canManage={canManage} canVerify={canVerify} meId={meId}
+        <TrackerGrid columns={shownColumns} rows={rows} totals={totals} names={names} viewAll={viewAll} canManage={canManage} canVerify={canVerify} meId={meId}
           onEdit={(r) => setDrawer({ entry: r })} onDelete={setDel} onVerify={(r, d) => setVerify({ row: r, decision: d, note: '' })}
           onNotDuplicate={(r) => void act(() => salesTrackerApi.notDuplicate(r.id), 'Marked as not a duplicate')} />)}
 

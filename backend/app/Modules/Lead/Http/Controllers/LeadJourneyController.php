@@ -94,7 +94,7 @@ class LeadJourneyController extends Controller
     /** POST /leads/{lead}/split/apply { rows[{user_id,role,target,points,commission}], note? } — set the split and approve it in one step (reverses and re-posts credits already given) */
     public function apply(Request $request, int $lead): JsonResponse
     {
-        $d = $request->validate(['rows' => 'required|array|min:1', 'rows.*.user_id' => 'required|integer', 'rows.*.role' => 'required|string', 'rows.*.target' => 'required|numeric|min:0', 'rows.*.points' => 'required|numeric|min:0', 'rows.*.commission' => 'required|numeric|min:0', 'note' => 'nullable|string|max:1000']);
+        $d = $request->validate(['rows' => 'required|array|min:1', 'rows.*.user_id' => 'required|integer', 'rows.*.role' => 'required|string', 'rows.*.target' => 'required|numeric|min:0', 'rows.*.points' => 'required|numeric|min:0', 'rows.*.commission' => 'required|numeric|min:0', 'rows.*.commission_amount' => 'nullable|numeric|min:0', 'note' => 'nullable|string|max:1000']);
         $l = $this->lead($lead);
         if ($l->stage !== 'enrolled') { return response()->json(['message' => 'Only an enrolled lead has an admission to split.'], 422); }
         $this->splits->apply($l, $d['rows'], $d['note'] ?? null, (int) auth()->id());

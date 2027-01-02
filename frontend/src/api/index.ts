@@ -569,7 +569,7 @@ export interface HandoverItem {
   from: HandoverPerson | null; to: HandoverPerson | null; by: HandoverPerson | null; tasks: number; starts_at: string | null; ends_at: string | null; ended_at: string | null
 }
 export interface HandoverCandidate { id: number; name: string; phone: string | null; stage: string; open_tasks: number; next_follow_up_at: string | null; created_at: string }
-export interface SplitRow { user_id: number; role: string; target: number; points: number; commission: number; name?: string }
+export interface SplitRow { user_id: number; role: string; target: number; points: number; commission: number; name?: string; commission_amount?: number | null; plan_commission?: number | null }
 export interface ConvertedRow {
   lead_id: number; latest: TransferRow; moves: { source: string; type: string }[]; sale_value: number | string | null
   handled: { id: number; name: string; roles: string[] }[]; handled_count: number
@@ -592,7 +592,7 @@ export const leadRolesApi = {
   primary:  (id: number) => api.post(`/leads/roles/${id}/primary`),
 }
 export const leadSplitApi = {
-  apply: (leadId: number, rows: SplitRow[], note?: string) => api.post(`/leads/${leadId}/split/apply`, { rows: rows.map((r) => ({ user_id: r.user_id, role: r.role, target: r.target, points: r.points, commission: r.commission })), note }),
+  apply: (leadId: number, rows: SplitRow[], note?: string) => api.post(`/leads/${leadId}/split/apply`, { rows: rows.map((r) => ({ user_id: r.user_id, role: r.role, target: r.target, points: r.points, commission: r.commission, commission_amount: r.commission_amount ?? null })), note }),
 }
 export const leadHandoverApi = {
   history: (leadId: number) => api.get<HandoverHistory>(`/leads/${leadId}/handovers`),
@@ -1023,6 +1023,9 @@ export const leadAssignmentApi = {
   runNow: () => api.post('/lead-assignment-rules/run-now'),
   staffLimits: (staffId: number, d: { max_leads?: number; lead_weight?: number }) => api.patch(`/lead-assignment-rules/staff/${staffId}/limits`, d),
   runs: () => api.get('/lead-assignment-rules/runs'),
+  attend: () => api.get('/lead-assignment-rules/attend'),
+  saveAttend: (rules: Record<string, unknown>) => api.put('/lead-assignment-rules/attend', { rules }),
+  attendMoves: () => api.get('/lead-assignment-rules/attend/moves'),
   eligibility: () => api.get('/lead-assignment-rules/eligibility'),
   routingList: () => api.get('/lead-assignment-rules/routing'),
   routingSave: (d: Record<string, unknown>, id?: number) => id ? api.put(`/lead-assignment-rules/routing/${id}`, d) : api.post('/lead-assignment-rules/routing', d),

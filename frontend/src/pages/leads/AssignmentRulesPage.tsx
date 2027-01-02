@@ -7,6 +7,7 @@ import StaffScopePicker, { needsStaff, type StaffOpt, type StaffScope } from './
 import toast from 'react-hot-toast'
 import RoutingRulesPanel from './components/RoutingRulesPanel'
 import AutoAssignRunsPanel from './components/AutoAssignRunsPanel'
+import NotAttendedPanel from './components/NotAttendedPanel'
 import EligibleStaffPanel from './components/EligibleStaffPanel'
 import LeadSourcesPanel from './components/LeadSourcesPanel'
 import LeadSheetPanel from './components/LeadSheetPanel'
@@ -101,6 +102,7 @@ export default function AssignmentRulesPage() {
   const notifying = rule.notification_mode === 'uber' || rule.notification_mode === 'hybrid'
   const tabs: VTab[] = [
     { id: 'routing',    icon: '🧭', label: 'Routing',                   desc: 'How the next lead picks its staff member' },
+    { id: 'not-attended', icon: '⏰', label: 'Not attended leads', desc: 'Take leads back from staff who do not pick them up — new, transferred and missed' },
     { id: 'eligible',   icon: '✅', label: 'Eligible staff (live)',     desc: 'Who can take the next lead now, and why others cannot' },
     { id: 'sources',    icon: '🔌', label: 'Lead sources',              desc: 'Switch incoming channels on or off' },
     { id: 'run-report', icon: '📋', label: 'Auto-assign report', desc: 'What each run placed, and why the rest were left' },
@@ -332,6 +334,7 @@ export default function AssignmentRulesPage() {
             {id === 'sources' && <><LeadSourcesPanel /><LeadSheetPanel /></>}
             {id === 'routing-rules' && <RoutingRulesPanel />}
             {id === 'run-report' && <AutoAssignRunsPanel />}
+            {id === 'not-attended' && <NotAttendedPanel />}
             {id === 'eligible' && <EligibleStaffPanel refreshKey={savedTick} />}
             {id === 'weights' && algo && (
               <section className={card}>

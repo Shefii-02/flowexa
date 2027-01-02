@@ -24,10 +24,13 @@ class FirebasePushService
     }
 
     // ── Send to all company staff ─────────────────────────────────────────
+    /** Reaches only the staff the admin picked for this type (Settings → Push → Who gets which notification) — see NotificationRouting. */
     public function sendToCompany(int $companyId, string $type, string $title, string $body, array $data = []): void
     {
-        \App\Services\UserNotifier::record(\App\Models\User::where('company_id', $companyId)->where('is_active', true)->limit(500)->pluck('id')->all(), $companyId, $type, $title, $body, $data);
-        $tokens = PushToken::where('company_id', $companyId)->where('is_active', true)->get(['fcm_token', 'user_id', 'modes']);
+        $ids = \App\Services\NotificationRouting::recipients($companyId, $type);
+        if (!$ids) return;
+        \App\Services\UserNotifier::record($ids, $companyId, $type, $title, $body, $data);
+        $tokens = PushToken::where('company_id', $companyId)->whereIn('user_id', $ids)->where('is_active', true)->get(['fcm_token', 'user_id', 'modes']);
         if ($tokens->isEmpty()) return;
         $this->sendToTokens($tokens, null, $companyId, $type, $title, $body, $data);
     }

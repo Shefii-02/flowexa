@@ -32,6 +32,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   const [first, setFirst] = useState(() => ymd(new Date()))   // the first payment is today unless changed
   const [rows, setRows] = useState<Row[]>([])
   const [note, setNote] = useState('')
+  const [admissionDate, setAdmissionDate] = useState(() => ymd(new Date()))   // the day it was won — today unless changed
   const [hasPlan, setHasPlan] = useState(false)
   // the first installment can be taken right now: mark it paid with how it was paid
   const [paidNow, setPaidNow] = useState(false)
@@ -44,7 +45,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   useEffect(() => {
     if (!open || !lead) return
     setListingId(lead.listing_id ? String(lead.listing_id) : ''); setSale(lead.sale_value != null ? String(lead.sale_value) : ''); setCost(lead.cost != null ? String(lead.cost) : '')
-    setPaidNow(false); setPf({ amount: '', paid_on: ymd(new Date()), method: 'UPI', reference: '' }); setPay('full'); setCount('3'); setEvery('month'); setFirst(ymd(new Date())); setNote('')
+    setPaidNow(false); setPf({ amount: '', paid_on: ymd(new Date()), method: 'UPI', reference: '' }); setPay('full'); setCount('3'); setEvery('month'); setFirst(ymd(new Date())); setNote(''); setAdmissionDate(ymd(new Date()))
     installmentApi.forLead(lead.id).then((r) => setHasPlan(!!r.data?.plan)).catch(() => setHasPlan(false))
   }, [open, lead?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -85,7 +86,7 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
         const made = await installmentApi.createPlan(lead.id, { total_amount: total, installments: rows.map((r, i) => ({ due_date: i === 0 && paidNow && pf.paid_on && payAmt >= firstAmt - 0.009 ? pf.paid_on : r.due_date, amount: +r.amount }))  /* an instalment paid in full today is due today, not on its old schedule date */, note: note.trim().slice(0, 255) || undefined })
         firstInst = (made.data?.installments ?? [])[0]
       }
-      if (moveToStage && lead.stage !== 'enrolled') await leadApi.update(lead.id, { stage: 'enrolled', reason: note.trim() || undefined })
+      if (moveToStage && lead.stage !== 'enrolled') await leadApi.update(lead.id, { stage: 'enrolled', reason: note.trim() || undefined, admission_date: admissionDate || undefined })
       // recorded after the stage change, so the sale credit lands on an enrolled lead
       if (paidNow && firstInst) {
         try { await installmentApi.pay(firstInst.id, { amount: payAmt, late_fee_amount: 0, paid_on: pf.paid_on, method: pf.method, reference: pf.reference.trim() || undefined }) }
@@ -116,6 +117,10 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
           {!itemOk && <span className="text-xs text-red-600">Choose the product / service to enroll this lead.</span>}
         </label>
 
+        {moveToStage && lead?.stage !== 'enrolled' && (
+          <label className="block"><span className="label">Admission date</span>
+            <input type="date" className="input w-full mt-1" value={admissionDate} max={ymd(new Date())} onChange={(e) => setAdmissionDate(e.target.value)} /></label>
+        )}
         <div className="grid grid-cols-2 gap-3">
           {dealVisible && <label className="block"><span className="label">Deal value (₹) <span className="font-normal text-gray-400">— product / service cost</span></span>
             <input type="number" min={0} className="input w-full mt-1" placeholder="Total amount for this sale" value={sale} onChange={(e) => setSale(e.target.value)} />

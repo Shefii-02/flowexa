@@ -307,9 +307,10 @@ class LeadHandoverController extends Controller
                 ->merge(($roles[$leadId] ?? collect())->pluck('user_id'))->filter()->map(fn ($v) => (int) $v)->unique()->values();
             $snap = null; $latestSplit = null; $hasSplits = \Illuminate\Support\Facades\Schema::hasTable('admission_splits') && \Illuminate\Support\Facades\Schema::hasTable('admission_snapshots');   // payout tables may not be migrated yet
             if ($hasSplits) { try { $snap = $contrib->current($lead); } catch (\Throwable $e) { $snap = null; } }
-            try { $base = $snap ? $snap->contributions()->get()->map(fn ($c) => ['user_id' => (int) $c->user_id, 'role' => $c->role, 'target' => (float) ($c->target_percent ?? $c->share_percent), 'points' => (float) ($c->points_percent ?? $c->share_percent), 'commission' => (float) ($c->commission_percent ?? $c->share_percent)])->all()
+            try { $base = $snap ? $snap->contributions()->get()->map(fn ($c) => ['user_id' => (int) $c->user_id, 'role' => $c->role, 'target' => (float) ($c->target_percent ?? $c->share_percent), 'points' => (float) ($c->points_percent ?? $c->share_percent), 'commission' => (float) ($c->commission_percent ?? $c->share_percent), 'commission_amount' => $c->commission_amount !== null ? (float) $c->commission_amount : null])->all()
                                   : array_map(fn ($r) => ['user_id' => (int) $r['user_id'], 'role' => $r['role'], 'target' => (float) $r['percent'], 'points' => (float) $r['percent'], 'commission' => (float) $r['percent']], $contrib->proposed($lead)); }
             catch (\Throwable $e) { $base = []; }
+            $base = array_map(fn ($r) => $r + ['commission_amount' => $r['commission_amount'] ?? null, 'plan_commission' => $this->planCommission($lead, (int) $r['user_id'], (float) $r['commission'])], $base);
             if ($hasSplits) { $latestSplit = DB::table('admission_splits')->where('lead_id', $leadId)->orderByDesc('id')->first(); }
             $userIds = $userIds->merge($people)->merge(array_column($base, 'user_id'));
             $data[] = ['lead_id' => (int) $leadId, 'latest' => $latest, 'moves' => $moveRows->map(fn ($r) => ['source' => $r['source'], 'type' => $r['type']])->values()->all(), 'people' => $people->all(), 'sale_value' => $lead->sale_value,
@@ -327,6 +328,19 @@ class LeadHandoverController extends Controller
         unset($d);
         $u = auth()->user();
         return response()->json(['can_split' => $u->isOwner() || $u->isSuperAdmin() || $u->hasPermission('leads.manage'), 'data' => $data]);
+    }
+
+    /** What the company's commission plan pays this person for the lead at their share — null when commission is off, so the screen asks for an amount by hand. */
+    private function planCommission(Lead $lead, int $userId, float $sharePercent): ?float
+    {
+        $policy = app(\App\Modules\Lead\Services\PayoutPolicy::class)->current((int) $lead->company_id);
+        if (! $policy || ($policy['mode'] ?? 'off') === 'off' || ! ($policy['commission_enabled'] ?? false)) { return null; }
+        $c = $policy['commission'];
+        $rule = (array) ($c['staff_rules'][$userId] ?? $c['course_rules'][$lead->listing_id] ?? []);
+        $fee = (float) ($lead->sale_value ?? 0);
+        $amount = ($c['basis'] ?? '') === 'fixed' ? (float) ($rule['fixed'] ?? $c['fixed_amount']) * $sharePercent / 100
+            : $fee * (float) ($rule['percent'] ?? $c['percent']) / 100 * $sharePercent / 100;
+        return round($amount, 2);
     }
 
     /** POST /leads/handovers/return-to-original-bulk { lead_ids[], reason? } — several leads back to their original owners at once */

@@ -33,9 +33,15 @@ class PayoutService
                 foreach ($rows as $r) { $this->emit($lead, $policy, $snap, $r, $ref, 'target', 0.0, 0.0, $by, (float) ($lead->sale_value ?? 0), true, round((float) ($lead->sale_value ?? 0) * (float) ($r->target_percent ?? $r->share_percent) / 100, 2)); }
             }
             $basis = $policy['commission']['basis'];
+            if ($policy['commission_enabled']) {   // an amount typed in by the admin when approving the split is paid as it is, whatever the plan's basis
+                foreach ($rows as $r) {
+                    if ($r->commission_amount !== null) { $this->emit($lead, $policy, $snap, $r, $ref, 'commission', 0.0, round((float) $r->commission_amount, 2), $by, (float) ($lead->sale_value ?? 0), true); }
+                }
+            }
             if ($policy['commission_enabled'] && in_array($basis, ['course_fee', 'fixed'], true)) {
                 $fee = (float) ($lead->sale_value ?? 0);
                 foreach ($rows as $r) {
+                    if ($r->commission_amount !== null) { continue; }
                     $rule = $this->rule($policy, (int) $r->user_id, $lead->listing_id);
                     $cp = (float) ($r->commission_percent ?? $r->share_percent);
                     $amount = $basis === 'fixed' ? (float) ($rule['fixed'] ?? $policy['commission']['fixed_amount']) * $cp / 100
@@ -61,6 +67,7 @@ class PayoutService
             }
             $snap = $this->contributions->snapshot($lead, $by);
             foreach ($snap->contributions()->get() as $r) {
+                if ($r->commission_amount !== null) { continue; }   // paid as the fixed amount given with the approval
                 $rule = $this->rule($policy, (int) $r->user_id, $lead->listing_id);
                 $amount = $received * (float) ($rule['percent'] ?? $c['percent']) / 100 * (float) ($r->commission_percent ?? $r->share_percent) / 100;
                 $this->emit($lead, $policy, $snap, $r, $ref, 'commission', 0.0, round($amount, 2), $by, $received);

@@ -18,6 +18,7 @@ import { forgetPushToken } from '@/lib/pushToken'
 import type { Role } from '@/types'
 import WorkingHoursPanel from '@/components/leads/WorkingHoursPanel'
 import NotificationModes from './NotificationModes'
+import CompanyNotificationRouting from './CompanyNotificationRouting'
 import StaffFormDrawer from '../staff/StaffFormDrawer'
 import { pid } from '@/lib/publicId'
 import { useSettingsTabs, type SettingsTabId, type SettingsTabDef } from '@/lib/settingsTabs'
@@ -603,6 +604,7 @@ function DevicesTab() {
 interface PushStep { key: string; label: string; ok: boolean; detail: string }
 
 function PushTab() {
+  const canRouteNotifications = usePermission('settings.manage')
   const [steps, setSteps] = useState<PushStep[]>([])
   const [devices, setDevices] = useState<{ id: number; device_type: string; last_used_at: string | null }[]>([])
   const [browser, setBrowser] = useState<{ supported: boolean; permission: string; hasVapid: boolean } | null>(null)
@@ -660,6 +662,7 @@ function PushTab() {
   return (
     <div className="space-y-5">
       <NotificationModes />
+      {canRouteNotifications && <CompanyNotificationRouting />}
 
       <div className="card">
         <div className="card-header"><h3 className="card-title">Server (Firebase)</h3>

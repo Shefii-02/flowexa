@@ -124,6 +124,7 @@ function SplitDrawer({ row, onClose, onDone }: { row: ConvertedRow | null; onClo
   const was = (uid: number) => row?.split.rows.filter((r) => r.user_id === uid).reduce((a, r) => a + sale * r.target / 100, 0) ?? 0
   const ok = rows.length > 0 && (['target', 'points', 'commission'] as const).every((k) => Math.abs(sum(k) - 100) < 0.0005)
   const set = (i: number, k: 'target' | 'points' | 'commission', v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v === '' ? 0 : Number(v) } : r)))
+  const setAmt = (i: number, v: string | number | null) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, commission_amount: v === null || v === '' ? (v === '' ? 0 : null) : Number(v) } : r)))
   const evenly = () => setRows((rs) => { const live = rs.filter((r) => r.target > 0 || r.points > 0 || r.commission > 0); const use = live.length ? live : rs; const each = Math.floor(100000 / use.length) / 1000; return rs.map((r) => use.includes(r) ? { ...r, target: each, points: each, commission: each } : { ...r, target: 0, points: 0, commission: 0 }) })
 
   const save = async () => {
@@ -140,7 +141,7 @@ function SplitDrawer({ row, onClose, onDone }: { row: ConvertedRow | null; onClo
           <p className="text-gray-500">{row.handled_count} staff handled this lead. Decide each person's share; every column must add up to 100%. Target credit is each person's share of the deal value <b>₹{sale.toLocaleString('en-IN')}</b>.</p>
           <div className="overflow-x-auto rounded-lg border border-gray-100">
             <table className="w-full text-xs">
-              <thead className="bg-gray-50 text-left text-gray-500"><tr><th className="p-2">Staff</th><th className="p-2">Role</th><th className="p-2 text-right">Target %</th><th className="p-2 text-right">Target credit ₹</th><th className="p-2 text-right">Points %</th><th className="p-2 text-right">Commission %</th></tr></thead>
+              <thead className="bg-gray-50 text-left text-gray-500"><tr><th className="p-2">Staff</th><th className="p-2">Role</th><th className="p-2 text-right">Target %</th><th className="p-2 text-right">Target credit ₹</th><th className="p-2 text-right">Points %</th><th className="p-2 text-right">Commission %</th><th className="p-2 text-right">Commission ₹</th></tr></thead>
               <tbody className="divide-y divide-gray-50">
                 {rows.map((r, i) => {
                   const credit = sale * (Number(r.target) || 0) / 100; const diff = credit - was(r.user_id)
@@ -152,11 +153,17 @@ function SplitDrawer({ row, onClose, onDone }: { row: ConvertedRow | null; onClo
                       <td className="p-2 text-right">₹{credit.toLocaleString('en-IN', { maximumFractionDigits: 0 })}{Math.abs(diff) > 0.5 && <span className={`ml-1 text-[10px] ${diff < 0 ? 'text-red-600' : 'text-green-600'}`}>{diff < 0 ? '▼' : '▲'} {Math.abs(diff).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>}</td>
                       <td className="p-2 text-right"><input type="number" min={0} max={100} step="0.01" className="input !py-1 w-20 text-right" value={r.points} onChange={(e) => set(i, 'points', e.target.value)} /></td>
                       <td className="p-2 text-right"><input type="number" min={0} max={100} step="0.01" className="input !py-1 w-20 text-right" value={r.commission} onChange={(e) => set(i, 'commission', e.target.value)} /></td>
+                      <td className="p-2 text-right">
+                        {r.commission_amount != null
+                          ? <div className="flex items-center justify-end gap-1"><input type="number" min={0} step="0.01" className="input !py-1 w-24 text-right" value={r.commission_amount} onChange={(e) => setAmt(i, e.target.value)} /><button type="button" className="text-[10px] text-brand-600 hover:underline" onClick={() => setAmt(i, null)}>Use plan</button></div>
+                          : <div><span className="font-medium text-gray-800">{r.plan_commission != null ? money(r.plan_commission) : '—'}</span><span className="ml-1 text-[10px] text-gray-400">{r.plan_commission != null ? 'plan' : 'plan off'}</span><button type="button" className="block w-full text-right text-[10px] text-brand-600 hover:underline" onClick={() => setAmt(i, r.plan_commission ?? 0)}>Enter manually</button></div>}
+                      </td>
                     </tr>)
                 })}
               </tbody>
               <tfoot className="bg-gray-50 font-semibold text-gray-700"><tr><td className="p-2" colSpan={2}>Total</td>
                 {(['target', 'points', 'commission'] as const).map((k, n) => <td key={k} colSpan={k === 'target' ? 2 : 1} className={`p-2 text-right ${Math.abs(sum(k) - 100) < 0.0005 ? 'text-green-700' : 'text-red-600'}`}>{sum(k)}%{n === 0 ? '' : ''}</td>)}
+                <td className="p-2 text-right text-gray-700">{money(rows.reduce((t, r) => t + (r.commission_amount ?? r.plan_commission ?? 0), 0))}</td>
               </tr></tfoot>
             </table>
           </div>

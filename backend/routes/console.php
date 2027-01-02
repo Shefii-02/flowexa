@@ -49,6 +49,7 @@ Schedule::command('leads:check-sla')->everyMinute();
 // "Unassigned" and routes them via the same round-robin / weighted engine as any other lead.
 Schedule::command('leads:recount-workload')->hourly()->withoutOverlapping();   // heal drifted open-lead counters
 Schedule::command('leads:process-unassigned')->everyMinute()->withoutOverlapping();   // each company runs on its own interval / window (Assignment rules → schedule)
+Schedule::command('leads:sweep-not-attended')->everyMinute()->withoutOverlapping();   // Assignment rules → Not attended: new / transferred / missed leads nobody picked up go to someone available
 Schedule::command('leads:process-handoffs')->everyFiveMinutes();
 Schedule::command('leads:update-performance')->dailyAt('01:00');
 Schedule::command('leads:reset-daily-counts')->dailyAt('00:00');

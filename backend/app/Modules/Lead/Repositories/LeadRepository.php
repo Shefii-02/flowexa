@@ -217,7 +217,7 @@ class LeadRepository implements LeadRepositoryInterface
         ], fn($v) => !is_null($v));
 
         if (isset($data['stage']) && $data['stage'] === 'enrolled') {
-            $data['enrolled_at'] = now();
+            $data['enrolled_at'] = $dto->admissionDate ? \Illuminate\Support\Carbon::parse($dto->admissionDate)->setTimeFrom(now()) : now();
         }
         if (isset($data['stage']) && $data['stage'] === 'lost') {
             $data['lost_at'] = now();
