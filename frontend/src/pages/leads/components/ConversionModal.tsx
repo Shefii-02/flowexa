@@ -73,7 +73,9 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
   const payAmt = pf.amount === '' ? firstAmt : +pf.amount
   const paidOk = !paidNow || (payAmt > 0 && payAmt <= firstAmt + 0.009 && !!pf.paid_on && !!pf.method)
   const itemOk = !rules.require_item_on_enroll || !!listingId
-  const planOk = itemOk && (pay === 'full' || (total > 0 && rows.length > 0 && Math.abs(sum - total) <= 0.009 && rows.every((r) => r.due_date) && paidOk))
+  const payFull = pay === 'full' && +pf.amount > 0   // a one-time purchase with money received now
+  const fullPaidOk = pay !== 'full' || pf.amount === '' || (total > 0 && +pf.amount <= total + 0.009 && !!pf.paid_on && !!pf.method)
+  const planOk = itemOk && (pay === 'full' ? fullPaidOk : (total > 0 && rows.length > 0 && Math.abs(sum - total) <= 0.009 && rows.every((r) => r.due_date) && paidOk))
 
   const save = async () => {
     if (!lead) return
@@ -82,13 +84,15 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
       await leadApi.update(lead.id, { listing_id: listingId ? Number(listingId) : null, ...(sale !== '' ? { sale_value: Number(sale) } : {}) })
       let firstInst: any = null
       if (canCost && cost !== '') await leadActivityApi.setCost(lead.id, Number(cost))
-      if (pay === 'installments') {
-        const made = await installmentApi.createPlan(lead.id, { total_amount: total, installments: rows.map((r, i) => ({ due_date: i === 0 && paidNow && pf.paid_on && payAmt >= firstAmt - 0.009 ? pf.paid_on : r.due_date, amount: +r.amount }))  /* an instalment paid in full today is due today, not on its old schedule date */, note: note.trim().slice(0, 255) || undefined })
+      if (pay === 'installments' || payFull) {
+        // a one-time purchase that is paid now is kept as one payment, so its method / date / reference are on record
+        const planRows = pay === 'full' ? [{ due_date: pf.paid_on, amount: String(total) }] : rows
+        const made = await installmentApi.createPlan(lead.id, { total_amount: total, installments: planRows.map((r, i) => ({ due_date: i === 0 && paidNow && pf.paid_on && payAmt >= firstAmt - 0.009 ? pf.paid_on : r.due_date, amount: +r.amount }))  /* an instalment paid in full today is due today, not on its old schedule date */, note: note.trim().slice(0, 255) || undefined })
         firstInst = (made.data?.installments ?? [])[0]
       }
       if (moveToStage && lead.stage !== 'enrolled') await leadApi.update(lead.id, { stage: 'enrolled', reason: note.trim() || undefined, admission_date: admissionDate || undefined })
       // recorded after the stage change, so the sale credit lands on an enrolled lead
-      if (paidNow && firstInst) {
+      if ((paidNow || payFull) && firstInst) {
         try { await installmentApi.pay(firstInst.id, { amount: payAmt, late_fee_amount: 0, paid_on: pf.paid_on, method: pf.method, reference: pf.reference.trim() || undefined }) }
         catch (e) { toast.error(`Plan saved, but the first payment was not recorded: ${getError(e)} — record it from the Installments tab.`) }
       }
@@ -146,6 +150,28 @@ export default function ConversionModal({ open, lead, listings, onClose, onSaved
           </div>
           {pay === 'full' && rules.show_purchase_amount && <p className="mt-1.5 text-xs text-gray-500">Purchase amount: <b>{fmt.currency(total)}</b> — a one-time purchase pays the whole deal value.</p>}
         </div>
+
+        {pay === 'full' && (
+          <div className="rounded-lg border border-gray-200 p-3 space-y-3" data-testid="conv-full-payment">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block"><span className="label">Amount received now (₹)</span>
+                <input type="number" min={0} step="0.01" className="input w-full mt-1" placeholder="Leave empty if nothing is paid yet" value={pf.amount} onChange={(e) => setPf({ ...pf, amount: e.target.value })} />
+                {payFull && total <= 0 && <span className="text-xs text-red-600">Enter the deal value above first.</span>}
+                {payFull && total > 0 && +pf.amount > total + 0.009 && <span className="text-xs text-red-600">More than the deal value ({fmt.currency(total)})</span>}
+                {payFull && total > 0 && +pf.amount < total - 0.009 && <span className="text-xs text-gray-500">Part payment — {fmt.currency(total - +pf.amount)} stays due.</span>}</label>
+              {payFull && <>
+                <label className="block"><span className="label">Paid on</span>
+                  <input type="date" className="input w-full mt-1" value={pf.paid_on} max={ymd(new Date())} onChange={(e) => setPf({ ...pf, paid_on: e.target.value })} /></label>
+                <label className="block"><span className="label">Payment method</span>
+                  <select className="select w-full mt-1" value={pf.method} onChange={(e) => setPf({ ...pf, method: e.target.value })}>
+                    {['UPI', 'Cash', 'Card', 'Bank transfer', 'Cheque', 'Other'].map((m) => <option key={m}>{m}</option>)}
+                  </select></label>
+                <label className="block"><span className="label">Reference no.</span>
+                  <input className="input w-full mt-1" placeholder="Transaction id / receipt no." maxLength={100} value={pf.reference} onChange={(e) => setPf({ ...pf, reference: e.target.value })} /></label>
+              </>}
+            </div>
+          </div>
+        )}
 
         {pay === 'installments' && (
           <div className="rounded-lg border border-gray-200 p-3 space-y-3" data-testid="conv-installments">
